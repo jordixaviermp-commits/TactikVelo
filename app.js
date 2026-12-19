@@ -397,6 +397,23 @@ function invHtml(inv, compact = false) {
   }) : '';
   return `${score}${water}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
 }
+/** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
+function briefingHtml() {
+  if (!S.feeding) return '<div class="briefing-empty"><b>Inventario de salida</b><p class="hint">Crea tu TactikVelo arriba para ver aquí el material previsto.</p></div>';
+  const inv = invData(), rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
+  const group = (z, title) => {
+    const list = rows.filter(r=>r.zone===z);
+    return list.length ? `<section class="briefing-group"><h4>${esc(title)}</h4><ul class="gear">${list.map(r=>`<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id]?'checked':''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : '';
+  };
+  return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
+    ${group('bici','En la bici')}
+    ${inv.pockets.map(pk=>group(pk.key,pk.label)).join('')}
+    ${group('central','Sobres de recarga')}
+    ${group('coger','Recogidas en ruta')}
+    ${!rows.length?'<p class="hint">El plan no contiene material de avituallamiento.</p>':''}
+    ${inv.warn ? `<p class="bad">${esc(inv.warn)}</p>` : ''}
+  </section>`;
+}
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
 const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
 const gearDay = () => new Date(S.start).toLocaleDateString('sv-SE');
@@ -969,8 +986,60 @@ function showRecent() {
 
 // ---------- Primer menú: track, salida y ritmo ----------
 function render() { if (S.stage === 'plan') renderPlan(); else renderSetup(); }
+// Calendar propio: los selectores nativos de fecha/hora de algunos móviles son ruletas.
+let START_PICK = null;
+const startDayLabel = ms => new Date(ms).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const startMonth = ms => {const d=new Date(ms);return new Date(d.getFullYear(),d.getMonth(),1).getTime();};
+function startCalendarCells(month) {
+  const d=new Date(month), y=d.getFullYear(), m=d.getMonth(), lead=(new Date(y,m,1).getDay()+6)%7, n=new Date(y,m+1,0).getDate();
+  return [...Array(lead).fill(null), ...Array.from({length:n},(_,i)=>new Date(y,m,i+1).getTime())];
+}
+function startPickerHtml(p) {
+  const ms=p.month, title=new Date(ms).toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+  return `<div class="dlg start-picker"><h3>Fecha y hora de salida <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+    <div class="cal-nav"><button type="button" class="rb" data-act="start-month" data-delta="-1" aria-label="Mes anterior">‹</button><b aria-live="polite">${esc(title)}</b><button type="button" class="rb" data-act="start-month" data-delta="1" aria-label="Mes siguiente">›</button></div>
+    <div class="cal-grid" role="group" aria-label="Calendario">${['L','M','X','J','V','S','D'].map((l,i)=>`<span aria-label="${['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'][i]}">${l}</span>`).join('')}
+    ${startCalendarCells(ms).map(day=>day===null?'<span></span>':`<button type="button" data-act="start-day" data-day="${day}" aria-pressed="${day===p.day}" aria-label="${esc(startDayLabel(day))}" ${day===startOfDay(Date.now())?'aria-current="date"':''}>${new Date(day).getDate()}</button>`).join('')}</div>
+    <div class="cal-selected"><span class="eyebrow">Salida seleccionada</span><b>${esc(startDayLabel(p.day))}</b></div>
+    <div class="cal-time"><label>Hora<input id="start-hour" type="text" inputmode="numeric" maxlength="2" value="${esc(p.h)}" autocomplete="off"></label><b>:</b><label>Minutos<input id="start-minute" type="text" inputmode="numeric" maxlength="2" value="${esc(p.min)}" autocomplete="off"></label></div>
+    <p id="start-error" class="bad" role="alert" hidden>Introduce una hora válida entre 00:00 y 23:59.</p>
+    <button type="button" class="btn go block" data-act="start-apply">Aplicar salida</button></div>`;
+}
+function startPickerOpen() {
+  const d=new Date(S.start);
+  START_PICK={month:startMonth(S.start),day:startOfDay(S.start),h:String(d.getHours()).padStart(2,'0'),min:String(d.getMinutes()).padStart(2,'0')};
+  dialog.innerHTML=startPickerHtml(START_PICK); if(!dialog.open)dialog.showModal();
+}
+function readStartPickerTime() {
+  if(!START_PICK)return;
+  START_PICK.h=document.getElementById('start-hour')?.value??START_PICK.h;
+  START_PICK.min=document.getElementById('start-minute')?.value??START_PICK.min;
+}
+function startPickerMove(delta) {
+  if(!START_PICK)return;
+  readStartPickerTime();const d=new Date(START_PICK.month);
+  START_PICK.month=new Date(d.getFullYear(),d.getMonth()+delta,1).getTime();
+  dialog.innerHTML=startPickerHtml(START_PICK);
+  dialog.querySelector(`[data-act="start-month"][data-delta="${delta}"]`)?.focus();
+}
+function startPickerDay(day) {
+  if(!START_PICK||!Number.isFinite(day))return;
+  readStartPickerTime();START_PICK.day=day;
+  dialog.innerHTML=startPickerHtml(START_PICK);
+  dialog.querySelector(`[data-day="${day}"]`)?.focus();
+}
+function startPickerValue(p) {
+  if(!p||!/^\d{1,2}$/.test(p.h)||!/^\d{1,2}$/.test(p.min)||+p.h>23||+p.min>59)return null;
+  const d=new Date(p.day); d.setHours(+p.h,+p.min,0,0);
+  return d.getHours()===+p.h && d.getMinutes()===+p.min ? d.getTime():null;
+}
+function startPickerApply() {
+  readStartPickerTime();const ms=startPickerValue(START_PICK);
+  if(ms===null) {document.getElementById('start-error').hidden=false;return;}
+  S.start=ms;dialog.close();retime();update();fetchWeather();
+}
 function salidaHtml() {
-  return `<label>Hora de salida <input type="datetime-local" id="start" value="${localInput(S.start)}"></label>
+  return `<button type="button" class="btn block setup-start" data-act="start-calendar" aria-haspopup="dialog"><span>Fecha y hora de salida</span><b class="num">${esc(new Date(S.start).toLocaleDateString('es-ES'))} · ${hm(S.start)}</b></button>
     <button class="btn block" data-act="best">Mejor hora</button>
     <div class="shift"><span>${dayName(S.start)}</span> · <button class="linkbtn" data-act="shift" data-min="-15">−15 min</button> <button class="linkbtn" data-act="shift" data-min="15">+15 min</button></div>`;
 }
@@ -1282,7 +1351,8 @@ function skyRain() {
     rainMain: rainK ? rainK.main : wait[0], rainSub: rainK ? rainK.sub : wait[1] };
 }
 /** Pestaña de la cabecera del plan: «ruta» (los números de la ruta y el ritmo) o «tiempo» (cielo, viento y avisos). Se recuerda. */
-const topTab = () => (store.get('tv-toptab', 'ruta') === 'tiempo' ? 'tiempo' : 'ruta');
+const TOP_TABS = ['ruta','tiempo','briefing'];
+const topTab = () => { const t=store.get('tv-toptab','ruta'); return TOP_TABS.includes(t)?t:'ruta'; };
 /** Celda de la rejilla: etiqueta, cifra grande (con la unidad aparte y pequeña) y una nota. */
 const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span class="eyebrow">${label}</span><b class="num">${main}${unit ? `<small class="u">${unit}</small>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 function confidenceHtml() {
@@ -1365,7 +1435,7 @@ function renderTop() {
   const gridRuta = `<div class="kgrid kscan" role="group" aria-label="Números de la ruta">
         ${kcell('Distancia', km(t.distance), 'km', S.range ? `tramo de ${km(S.full.distance)} km` : '')}
         ${kcell('Desnivel', `+${int(t.gain)}`, 'm', t.hasEle ? `baja ${int(t.loss)} m` : 'sin altitud')}
-        <label class="k k-edit"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b><input type="datetime-local" id="start" class="hz-in" value="${localInput(S.start)}" aria-label="Hora de salida"></label>
+        <button type="button" class="k k-edit" data-act="start-calendar" aria-label="Cambiar fecha y hora de salida" aria-haspopup="dialog"><span class="eyebrow">Salida · cambiar</span><b class="num">${hm(S.start)}</b></button>
         ${kcell('Llegada', hm(end), '', '<span class="num time-range">Máx. est.: '+arrivalMax()+'</span>', ' k-time')}
         ${kcell('Duración', durBig, durU, durationSub(), ' k-time')}
         ${kcell('Media', nf1.format(t.distance / 1000 / (moving / 3600000)), 'km/h', S.tl.wind ? 'con viento previsto' : 'sin previsión de viento')}
@@ -1377,7 +1447,7 @@ function renderTop() {
         ${kcell('Viento máx.', wind, 'km/h', windSub, wcls)}
       </div>`;
   // El nivel de riesgo permanece visible; solo los motivos ocupan espacio al desplegar.
-  const vmini = tab === 'ruta' && v && v.level !== 'go' ? compactVerdictHtml(v) : '';
+  const vmini = tab !== 'tiempo' && v && v.level !== 'go' ? compactVerdictHtml(v) : '';
   const pacePanel = `
       <details class="ritmo dash-pace" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}>
         <summary>
@@ -1408,7 +1478,7 @@ function renderTop() {
   const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
   const topEl = document.getElementById('top'), ae = document.activeElement;
-  const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : paceFocusKey(ae)) : null;
+  const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : ae.dataset.inv ? `[data-inv="${CSS.escape(ae.dataset.inv)}"]` : paceFocusKey(ae)) : null;
   topEl.innerHTML = `
     <div class="brief">
       <div class="dash-nav"><button type="button" class="linkbtn dash-home" data-act="home" aria-label="Volver al inicio">‹ Inicio</button><span class="eyebrow">${dayShort(S.start)}</span></div>
@@ -1419,9 +1489,10 @@ function renderTop() {
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
         ${tabBtn('tiempo', 'Tiempo', RL.length ? `<b class="tt-n bad" aria-hidden="true">${RL.length}</b>` : '', RL.length ? `Tiempo, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
+        ${tabBtn('briefing', 'Brífing', '')}
       </div>
-      <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : panelTiempo}</div>
-      ${besth}
+      <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : tab === 'tiempo' ? panelTiempo : briefingHtml()}</div>
+      ${tab === 'briefing' ? '' : besth}
       ${vmini}
       <div class="qvrow"><button type="button" class="btn block qv-go" data-act="qv-open">Vista rápida</button><button type="button" class="btn block qv-go" data-act="er-open">En ruta ${ic('expand')}</button></div>
     </div>`;
@@ -4222,7 +4293,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
-dialog.addEventListener('close', () => { BEST.open = false; });
+dialog.addEventListener('close', () => { BEST.open = false; START_PICK = null; });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -4238,7 +4309,7 @@ document.addEventListener('keydown', (e) => {   // pestañas de la cabecera: fle
   const tb = e.target.closest?.('.toptabs [role=tab]');
   if (!tb || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
   e.preventDefault();
-  const to = e.key === 'ArrowLeft' || e.key === 'Home' ? 'ruta' : 'tiempo';
+  const i=TOP_TABS.indexOf(tb.dataset.toptab), to=e.key==='Home'?TOP_TABS[0]:e.key==='End'?TOP_TABS.at(-1):TOP_TABS[(i+(e.key==='ArrowLeft'?-1:1)+TOP_TABS.length)%TOP_TABS.length];
   if (tb.dataset.toptab === to) return;
   store.set('tv-toptab', to); renderTop(); document.getElementById(`tt-${to}`)?.focus();
 });
@@ -4301,6 +4372,10 @@ document.addEventListener('click', async (e) => {
     if (r) openRoute(r.name, r.pts, { ...(recentPlan(r.id) || {id:r.id}), dem:r.dem });
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
   else if (act === 'del-rec') { store.set(K_REC, store.get(K_REC, []).filter((x) => x.id !== b.dataset.id)); store.del(K_GEAR(b.dataset.id)); store.del(K_INV(b.dataset.id)); store.del(K_ROUTE_PLAN(b.dataset.id)); if (store.get(K_LAST,null)?.id === b.dataset.id) store.del(K_LAST); showRecent(); }
+  else if (act === 'start-calendar') startPickerOpen();
+  else if (act === 'start-month') startPickerMove(+b.dataset.delta);
+  else if (act === 'start-day') startPickerDay(+b.dataset.day);
+  else if (act === 'start-apply') startPickerApply();
   else if (act === 'best') openBest();
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
@@ -4602,7 +4677,6 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.qvHide !== undefined) { QVS.all = !t.checked; renderQuick(); }
   else if (t.id === 'cmpcomparable') { if(S.cmp) {S.cmp.comparable=t.checked; document.getElementById('cmpres').innerHTML=cmpHtml();} }
   else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
-  else if (t.id === 'start' && t.value) { S.start = new Date(t.value).getTime(); retime(); update(); fetchWeather(); }
   else if (t.dataset.stopsel) {
     const k = t.dataset.stopsel, v = Math.max(0, Math.min(60, parseInt(t.value, 10) || 0));
     if (k === 'refillMin' && S.feeding) { if (!keepOwn()) { t.value = String(S.pace.refillMin); return; } fuel().tomas = null; }   // cambia las horas de lo que viene después
@@ -4741,7 +4815,10 @@ document.addEventListener('change', (e) => {
   }
   else if (t.id === 'feedmap') { S.feedOnMap = t.checked; saveLast(); renderProfile(); }
   else if (t.dataset.invPockets !== undefined) { store.set(K_POCKETS, t.checked); update(); }
-  else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st); }
+  else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st);
+    document.querySelectorAll('input[data-inv]').forEach(x=>{if(x.dataset.inv===t.dataset.inv)x.checked=t.checked;});
+    document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=rows.filter(r=>st.done[r.id]).length+'/'+rows.length;});
+  }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote(); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }

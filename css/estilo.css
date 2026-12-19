@@ -1244,3 +1244,39 @@ details[data-sec="f-serv"][open] > summary { background:var(--volt); color:var(-
 .er-surface-legend span { font-size:clamp(.65rem,2.7vw,.75rem); }
 
 .toptabs .tt-n.bad { display:inline-flex; align-items:center; justify-content:center; flex:none; width:1.5rem; height:1.5rem; min-width:0; padding:0; border:0; border-radius:50%; background:var(--bad); color:#fff; font:700 .72rem/1 var(--mono); }
+
+/* Tres pestañas de igual peso; brífing usa las filas del inventario, sin repetir gráficas. */
+.brief .toptabs button { flex:1 1 0; min-width:0; gap:.3rem; padding:0 .25rem; font-size:clamp(.75rem,3.3vw,.88rem); }
+.brief .toptabs button:first-child { flex:1 1 0; }
+.briefing, .briefing-empty { border:1px solid var(--line); border-radius:2px; background:var(--surface); padding:0 .65rem; }
+.briefing-empty { padding:.65rem; }
+.briefing-empty p { margin:.3rem 0 0; }
+.briefing-head { display:flex; align-items:center; justify-content:space-between; gap:.4rem; padding:.55rem 0; }
+.briefing-head h3 { margin:0; font:700 .94rem/1.3 var(--font-display); text-transform:uppercase; }
+.briefing-head [data-briefing-progress] { color:var(--muted); font-size:.8rem; }
+.briefing-group { border-top:1px solid var(--line); padding:.4rem 0 .1rem; }
+.briefing-group h4 { margin:0; font:700 .77rem/1.25 var(--font-display); text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.briefing-group .gear { margin:0; padding:0; border:0; background:none; }
+.briefing-group .gear .grow { border-bottom:1px solid var(--line); padding:.1rem 0; }
+.briefing-group .gear .grow:last-child { border-bottom:0; }
+.briefing-group .check { min-height:36px; margin:0; }
+.briefing-group .gl { overflow-wrap:anywhere; }
+
+/* Calendario explícito, independiente del selector nativo del móvil. */
+button.k-edit { background:var(--surface); border-radius:0; border-right:0; border-bottom:0; font:inherit; text-align:left; cursor:pointer; }
+button.k-edit:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.setup-start { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem; text-align:left; }
+.cal-nav { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:.4rem; margin:.45rem 0; }
+.cal-nav b { text-align:center; text-transform:capitalize; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }
+.cal-grid > span { display:grid; place-items:center; min-height:24px; color:var(--muted); font:600 .75rem var(--font); }
+.cal-grid > button { border:1px solid var(--line); border-radius:2px; min-width:0; min-height:40px; padding:0; background:var(--surface); color:var(--navy); font:600 .85rem var(--mono); cursor:pointer; }
+.cal-grid > button[aria-current="date"] { border-color:var(--navy); }
+.cal-grid > button[aria-pressed="true"] { background:var(--volt); color:var(--navy); border-color:var(--navy); font-weight:800; }
+.cal-grid > button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.cal-selected { margin:.6rem 0; padding:.45rem 0; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.25rem; }
+.cal-selected b { font-size:.82rem; text-transform:capitalize; }
+.cal-time { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:end; gap:.5rem; margin-bottom:.8rem; }
+.cal-time label { margin:0; font-size:.8rem; }
+.cal-time input { text-align:center; width:100%; min-width:0; font:700 1.15rem var(--mono); }
+.cal-time > b { margin-bottom:.75rem; font-family:var(--mono); }

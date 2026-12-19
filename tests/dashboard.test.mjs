@@ -13,7 +13,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml})', {
     R, navigator:{}, AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -63,7 +63,7 @@ test('NO-GO conserva su nivel en el resumen y despliega los motivos tras las mé
 
 test('La acción superior está disponible en ambos tabs y todos los modos',()=>{
   const {S,render,api}=dashboard();
-  for (const tab of ['ruta','tiempo']) {
+  for (const tab of ['ruta','tiempo','briefing']) {
     api.store.set('tv-toptab',tab);
     for (const mode of ['sencilla','rapida','completa']) {
       S.view=mode;
@@ -164,4 +164,34 @@ test('Ayudas de portada explican modos y alcance de creación sin duplicar la ac
   for(const name of ['Reparto de las tomas','Bidones y agua','Totales e inventario de salida','Paradas, puntos de agua y servicios','Lo que conserva']) assert.ok(tactic.includes(name));
   const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
   assert.equal((source.match(/data-act="tactica"/g)||[]).length,1);
+});
+
+test('Brífing utiliza exactamente el inventario de la estrategia y no genera otra',()=>{
+  const {S,api,render}=dashboard();
+  api.store.set('tv-toptab','briefing');
+  assert.match(render(),/id="tp-briefing"/);
+  assert.match(render(),/Crea tu TactikVelo arriba/);
+  assert.equal(S.feeding,false);
+  api.tacticaStart();
+  const inv=api.invRows(api.invData()), html=render();
+  assert.ok(inv.length>0);
+  assert.match(html,/data-briefing-progress/);
+  for(const item of inv) assert.ok(html.includes('data-inv="'+item.id+'"'),item.id);
+  assert.equal((html.match(/data-inv="/g)||[]).length,inv.length);
+  api.store.set('tv-toptab','ruta');
+  assert.doesNotMatch(render(),/data-briefing-progress/);
+});
+
+test('Calendario mensual empieza en lunes, selecciona fecha y acepta hora escrita',()=>{
+  const {api}=dashboard();
+  const day=new Date(2028,1,29).getTime(),month=new Date(2028,1,1).getTime();
+  const cells=api.startCalendarCells(month);
+  assert.equal(cells[0],null);
+  assert.equal(cells.filter(x=>x!==null).length,29);
+  assert.equal(api.startPickerValue({day,h:'07',min:'45'}),new Date(2028,1,29,7,45).getTime());
+  assert.equal(api.startPickerValue({day,h:'24',min:'00'}),null);
+  assert.equal(api.startPickerValue({day,h:'09',min:'60'}),null);
+  const html=api.startPickerHtml({month,day,h:'07',min:'45'});
+  assert.match(html,/data-day="\d+" aria-pressed="true"/);
+  assert.match(html,/id="start-hour" type="text" inputmode="numeric"/);
 });

@@ -36,8 +36,18 @@ try {
     await page.locator('#dialog').getByText('Totales e inventario de salida',{exact:true}).waitFor();
     await page.locator('#dialog [data-act="close"]').click();
     // Una salida de noche debe anunciar NO-GO sin dedicar espacio a sus motivos.
-    const start=top.locator('#start'), prior=await start.inputValue();
-    await start.fill(prior.slice(0,10)+'T23:30');
+    const start=top.locator('[data-act="start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
+    const changeTime=async(h,m)=>{
+      await start.click();
+      const dlg=page.locator('#dialog');
+      await dlg.locator('[data-act="start-month"][data-delta="1"]').click();
+      await dlg.locator('[data-act="start-month"][data-delta="-1"]').click();
+      await dlg.locator('[data-act="start-day"][aria-pressed="true"]').click();
+      await dlg.locator('#start-hour').fill(h);
+      await dlg.locator('#start-minute').fill(m);
+      await dlg.locator('[data-act="start-apply"]').click();
+    };
+    await changeTime('23','30');
     const risk=top.locator('.verdict-compact');
     await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
     assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
@@ -45,14 +55,23 @@ try {
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
-    await start.fill(prior);
-
+    await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     await create.click();
     await top.getByText('Estrategia creada',{exact:true}).waitFor();
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
     await top.locator('[role="tab"][data-toptab="tiempo"]').click();
     assert.ok(await create.isVisible());
+    await top.locator('[role="tab"][data-toptab="briefing"]').click();
+    const briefing=top.locator('#tp-briefing');
+    await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
+    const item=briefing.locator('input[data-inv]').first();
+    await item.check();
+    const id=await item.getAttribute('data-inv');
+    await top.locator('[data-toptab="briefing"]').press('ArrowRight');
+    assert.equal(await top.locator('[data-toptab="ruta"]').getAttribute('aria-selected'),'true');
+    await top.locator('[data-toptab="briefing"]').click();
+    assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
     await top.locator('[role="tab"][data-toptab="ruta"]').click();
     assert.ok(await top.locator('.dash-tac-summary').isVisible());
     assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
