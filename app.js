@@ -5,7 +5,8 @@ import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { freezePlan, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import { buildCard } from './card.js';
-import { PACING_URL } from './config.js';
+import { PACING_URL, GARMIN_STORE_ID } from './config.js';
+import { storeListing, fitForSharing, shareFit } from './garmin-transfer.js';
 import { buildCheatSheet } from './chuleta.js';
 import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
@@ -1037,10 +1038,14 @@ function hubChoose(module) {
   const list = store.get(K_REC, []), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
   dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    ${list.length ? `<p class="muted">${module === 'race' ? 'Elige una estrategia para llevarla al Garmin o abrir En ruta.' : 'Elige la ruta que quieres comparar con una actividad grabada.'}</p>` : ''}
-    ${module === 'race' ? raceInstallGuide() : ''}
-    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}</div>`;
+    ${module === 'race' ? `${raceInstallGuide()}
+      <h4 class="garmin-route-title">Trayecto FIT</h4>
+      <p class="garmin-subtitle">${list.length ? 'Elige tu ruta, descarga el FIT y envíalo al Edge desde Garmin Connect.' : 'Puedes enviar tu ruta al Edge desde Garmin Connect sin instalar la pantalla.'}</p>`
+      : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
+    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
+    ${module === 'race' ? fitInstructions() : ''}</div>`;
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
 }
 function hubOpen(id, module) {
   const r = store.get(K_REC, []).find(x => x.id === id);
@@ -1054,9 +1059,9 @@ function hubOpen(id, module) {
 }
 function showRaceActions() {
   dialog.innerHTML = `<div class="dlg sheet race-actions"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
-    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Race Display · piloto Connect IQ</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
+    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Plan de ritmo y pantalla TactikVelo</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
-    ${raceInstallGuide()}</div>`;
+    ${fitInstructions()}${raceInstallGuide()}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -3705,41 +3710,88 @@ function racePreviewHtml(plan, d, delta) {
 function raceClock(seconds) {
   const n=Math.max(0,Math.round(seconds)); return `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 }
-// Guía única: consultable desde Inicio incluso sin ruta y desde el plan preparado.
-function raceInstallGuide(plan = null) {
-  const id = plan ? `TV${esc(plan.id)}` : 'TVxxx';
-  const link = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-  const manual = 'https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/';
-  return `<details class="race-install">
-    <summary><span><b>Cómo ponerlo en tu Garmin</b><small>Edge 850 · Trayecto FIT y pantalla piloto</small></span>${ic('chevronright')}</summary>
-    <div class="race-guide-body">
-      <h4>Enviar el trayecto al Edge</h4>
-      <ol class="race-guide-steps">
-        <li>${plan ? `Descarga el <b>FIT · ${id}</b> de esta pantalla.` : 'Abre una ruta de Planner en <b>Race Display</b>. Elige la referencia de Virtual Partner y pulsa <b>Descargar FIT</b>.'}</li>
-        <li>Abre el FIT con <b>Garmin Connect</b> en el móvil. Elige ciclismo, guarda el trayecto y pulsa <b>Enviar al dispositivo</b>. Selecciona tu Edge 850 y sincroniza.</li>
-        <li>En el Edge abre <b>Navegación → Trayectos</b>. Comprueba el nombre, el sentido y la duración. Selecciona <b>Ir</b> cuando estés en la salida.</li>
-      </ol>
-      <div class="race-guide-links">${link('https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5','Importar FIT en Garmin Connect')} ${link(manual+'GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html','Enviar trayecto al Edge')}</div>
-      <p class="race-guide-state"><b>El FIT sirve para navegar.</b> La pantalla personalizada requiere un campo Connect IQ en fase piloto. Todavía no hay instalador validado ni descarga en la tienda.</p>
-      <details class="race-guide-part"><summary>Configurar la pantalla piloto</summary>
+// La instalación del campo se hace una vez. El FIT y el código cambian con cada plan.
+const edgeManual = 'https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/';
+const garminHelp = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID)) {
+  const id = plan ? 'TV'+esc(plan.id) : 'TVxxx';
+  return `<section class="garmin-field" aria-label="Pantalla TactikVelo">
+    <div class="garmin-heading">
+      <div class="garmin-device" aria-hidden="true"><span>TV</span><strong>−0:42</strong><i></i></div>
+      <div><small>EDGE 850 · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4>
+        <p class="race-guide-state">${storeUrl ? 'Instálala una vez para ver tu desfase y el próximo control.' : '<b>En pruebas.</b> Aún no está disponible en la tienda de Garmin.'}</p>
+      </div>
+    </div>
+    ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
+    <details class="race-install">
+      <summary><b>${storeUrl ? 'Configurar la pantalla en el Edge' : 'Cómo se instalará la pantalla'}</b>${ic('chevronright')}</summary>
+      <div class="race-guide-body">
+        ${storeUrl ? '' : '<p>Cuando se publique, podrás abrir la ficha desde aquí. Mientras tanto puedes usar el trayecto FIT con las funciones de Garmin.</p>'}
         <ol class="race-guide-steps">
-          <li>${plan ? `Guarda el código de <b>${id}</b> junto con su FIT.` : 'En <b>Preparar Edge 850</b>, descarga el FIT y el código del mismo plan.'} Si cambias la estrategia, vuelve a generar los dos.</li>
-          <li>Necesitas un ordenador y un <b>.PRG compilado para Edge 850</b>. Copia el PRG por USB a <code>GARMIN/APPS</code>. Para transferir el FIT original por USB puedes usar <code>GARMIN/NewFiles</code> si está accesible. Desconecta el Edge de forma segura.</li>
-          <li>En <b>Perfiles de actividad</b>, elige tu perfil. En <b>Pantallas de datos → Añadir pantalla de datos</b>, selecciona una pantalla de un campo. Busca <b>TactikVelo Race Display</b> en Connect IQ y guarda.</li>
-          <li>En la versión configurable, si los ajustes están disponibles, pega el código completo en <b>Codigo del plan TV1</b>. Si usas un PRG con plan fijo, hay que recompilarlo para cada cambio de plan.</li>
+          <li>Vincula el Edge 850 en <b>Garmin Connect</b>. En la ficha de <b>Connect IQ</b>, elige el Edge, pulsa <b>Instalar</b> y sincroniza.</li>
+          <li>En el Edge entra en <b>Perfiles de actividad</b>, elige tu perfil y abre <b>Pantallas de datos → Añadir pantalla de datos → Pantalla de datos</b>. Usa un solo campo, selecciona <b>Connect IQ → TactikVelo Race Display</b> y guarda.</li>
+          <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Edge 850</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b>, guarda y sincroniza.</li>
         </ol>
-        <div class="race-guide-links">${link(manual+'GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')} ${link('https://github.com/jordixaviermp-commits/TactikVelo/tree/main/garmin/race-display','Guía técnica de compilación')}</div>
-      </details>
-      <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
-        <ul class="race-guide-checks">
-          <li>En parado, revisa el nombre, el sentido y la distancia. El identificador <b>${id}</b> debe coincidir en la cabecera del campo y en el nombre del trayecto. Comprueba también el tiempo objetivo.</li>
-          <li>Activa la navegación y espera a tener GPS en la salida. Cuando veas <b>PLAN LISTO</b>, inicia la actividad. El signo − indica adelanto y + indica retraso. El margen de «En tiempo» es de 10 segundos.</li>
-          <li><b>CARGA EL PLAN</b> o <b>CODIGO INVALIDO</b>. Vuelve a copiar el código completo de este FIT. En la versión fija, comprueba el PRG.</li>
-          <li><b>SIN REFERENCIA</b> o <b>TRAYECTO DISTINTO</b>. Revisa la señal GPS y el trayecto activo antes de usar el desfase estimado.</li>
-        </ul>
-      </details>
-    </div></details>`;
+        <div class="race-guide-links">${garminHelp(edgeManual+'GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')}</div>
+        <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
+          <ul class="race-guide-checks">
+            <li>Antes de salir, comprueba el identificador <b>${id}</b> del campo y del trayecto, el sentido, la distancia y el tiempo objetivo.</li>
+            <li>Activa la navegación y espera al GPS en la salida. Cuando veas <b>PLAN LISTO</b>, inicia la actividad. El signo − indica adelanto y + indica retraso. El margen de «En tiempo» es de 10 segundos.</li>
+            <li><b>CARGA EL PLAN</b> o <b>CODIGO INVALIDO</b>. Copia otra vez el código completo del mismo plan.</li>
+            <li><b>SIN REFERENCIA</b> o <b>TRAYECTO DISTINTO</b>. Revisa la señal GPS y el trayecto activo.</li>
+          </ul>
+        </details>
+        ${storeUrl ? '' : `<details class="race-guide-part"><summary>Pruebas técnicas por USB</summary>
+          <p>Solo para desarrollo. Se necesita un PRG compilado para el Edge 850 con el plan integrado. Por USB no se pueden usar los ajustes móviles. Cada cambio requiere compilar de nuevo.</p>
+          <div class="race-guide-links">${garminHelp('https://github.com/jordixaviermp-commits/TactikVelo/tree/main/garmin/race-display','Guía técnica de compilación')}</div>
+        </details>`}
+      </div>
+    </details>
+  </section>`;
 }
+
+function fitInstructions() {
+  return `<p class="garmin-next" role="status" hidden></p><details class="garmin-steps">
+    <summary>Cómo enviar el FIT al Garmin ${ic('chevronright')}</summary>
+    <div class="race-guide-body">
+      <ol class="race-guide-steps">
+        <li>Si descargaste el <b>.fit</b>, ábrelo desde Descargas. En Android elige <b>Abrir con → Connect</b>. En iPhone, <b>Compartir → Connect</b>.</li>
+        <li>Elige ciclismo, guarda el trayecto y pulsa <b>Enviar al dispositivo</b>. Selecciona tu Edge 850 y sincroniza.</li>
+        <li>En el Edge abre <b>Navegación → Trayectos</b>. Comprueba el nombre, el sentido y la duración antes de pulsar <b>Ir</b>.</li>
+      </ol>
+      <p>El FIT sirve para navegar. La pantalla TactikVelo se instala por separado.</p>
+      <div class="race-guide-links">${garminHelp('https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5','Importar FIT en Garmin Connect')} ${garminHelp(edgeManual+'GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html','Enviar trayecto al Edge')}</div>
+    </div>
+  </details>`;
+}
+
+function fitNextStep(file, result = 'download') {
+  const guide = dialog.querySelector('.garmin-steps');
+  if (!guide) return;
+  const message = dialog.querySelector('.garmin-next');
+  message.hidden = false;
+  message.textContent = result === 'shared' ? 'Comprueba que el trayecto se ha abierto en Garmin Connect. Si no aparece, descarga el FIT.'
+    : result === 'unavailable' ? 'El móvil no ha podido compartir este archivo. Pulsa Descargar FIT y ábrelo con Garmin Connect.'
+    : `Busca ${file} en Descargas y ábrelo con Garmin Connect.`;
+  guide.open = true;
+  message.scrollIntoView({block:'nearest'});
+}
+
+async function transferRaceFit(snap, share) {
+  let result = 'download';
+  if (share) {
+    result = await shareFit(snap.files);
+    if (result === 'cancelled') return;
+  } else {
+    saveBlob(snap.fit.file, snap.fit.blob);
+  }
+  if (raceSnapshot === snap && dialog.open) fitNextStep(snap.fit.file, result);
+  if (result !== 'unavailable' && snap.analytics) {
+    await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);
+  }
+}
+
 function setFitReference(mode) {
   FIT_VP = mode;
   store.set(FIT_VP_KEY,mode);
@@ -3777,26 +3829,30 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
     if(!tl)throw Error('Horario no disponible');
     const plan=buildRacePlan(S.track.points,tl,mode), fit=exportFIT(mode,plan.id);
     let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-    raceSnapshot={plan,fit,timeline:tl,analytics};
+    raceSnapshot={plan,fit,timeline:tl,analytics,files:fitForSharing(fit)};
+    const storeUrl=storeListing(GARMIN_STORE_ID);
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       ${FIT_VP==='off' ? '<p class="hint race-info">Este FIT incluye el ritmo del plan. La descarga directa mantiene Virtual Partner desactivado.</p>' : ''}
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
-      ${raceInstallGuide(plan)}
       <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario. Las descargas conservan el plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar FIT y código</button></div>
+      ${fit.cut ? `<p class="warn">El FIT incluye los primeros ${fit.n} avisos. Quedan fuera los últimos ${fit.cut}.</p>` : ''}
+      ${exportIdx() ? '<p class="hint race-info">Este FIT conserva el trazado completo para respetar los tiempos de paso.</p>' : ''}
+      <button class="btn primary block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
+      ${raceSnapshot.files ? `<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>` : ''}
+      ${fitInstructions()}
+      ${raceInstallGuide(plan,storeUrl)}
+      <h4 class="garmin-route-title">Vista previa del plan</h4>
       <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
       <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${position}"></label>
       <label class="race-range">Simular desfase <output id="race-delta-value">${raceDeltaLabel(delta).value}</output><input id="race-delay" type="range" min="-300" max="300" value="${delta}"></label>
       <p class="hint race-info">Simulación · Error estimado del horario en marcha de hasta ${plan.maxError} s. El GPS y la detección de paradas pueden aumentar la diferencia.</p>
       ${plan.maxError>15?'<p class="warn">Revisa los controles. El horario simplificado tiene un margen de tiempo apreciable.</p>':''}
-      ${fit.cut ? `<p class="warn">El FIT incluye los primeros ${fit.n} avisos. Quedan fuera los últimos ${fit.cut}.</p>` : ''}
-      ${exportIdx() ? '<p class="hint race-info">Este FIT conserva el trazado completo para respetar los tiempos de paso.</p>' : ''}
-      <button class="btn primary block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
       <div class="race-code-tools">
-        <b>Código del piloto · TV${plan.id}</b>
-        <p class="hint race-info">Solo para el campo de prueba. Incluye la ubicación aproximada de salida.</p>
+        <b>Código ${storeUrl ? 'del plan' : 'del piloto'} · TV${plan.id}</b>
+        <p class="hint race-info">${storeUrl ? 'Pégalo en los ajustes del campo en Connect IQ.' : 'Solo para pruebas.'} Incluye la ubicación aproximada de salida.</p>
         <button class="btn block" data-act="race-copy">${ic('clip')} Copiar código del plan</button>
         <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
@@ -4782,7 +4838,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
   else if (act === 'race-open') openRace();
-  else if (act === 'race-fit' && raceSnapshot) {const snap=raceSnapshot;saveBlob(snap.fit.file,snap.fit.blob);if(snap.analytics)await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);}
+  else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-code' && raceSnapshot) {const snap=raceSnapshot;saveBlob(`TACTIKVELO-TV${snap.plan.id}.txt`,new Blob([snap.plan.code],{type:'text/plain'}));if(snap.analytics)await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);}
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-refresh' && raceSnapshot) openRace(raceSnapshot.plan.mode);
@@ -4799,7 +4855,7 @@ document.addEventListener('click', async (e) => {
         <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<span class="share-text"><b>Enlace</b><small>El plan, sin archivo</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Texto para WhatsApp</small></span>${ic('chevronright')}</button>
-      </div></div>`;
+      </div>${fitInstructions()}</div>`;
     if(!dialog.open)dialog.showModal();
     dialog.scrollTop=0;
   }
@@ -5038,7 +5094,15 @@ document.addEventListener('click', async (e) => {
     const v = parseInt(prompt('Gramos de hidratos por hora', String(S.gph)) || '', 10);
     if (v > 0 && v <= 200) { S.gph = v; update(); }
   } else if (act === 'gpx') { const { text, file } = exportGPX(); download(file, text); if(S.exp.times)await keepAnalyticsPlan('central','gpx'); }
-  else if (act === 'fit') { try { const { blob, file, n, cut } = exportFIT(); const mode=FIT_VP; saveBlob(file, blob); toast(cut ? `Curso .fit con ${n} avisos (el Garmin admite 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`); if(mode!=='off')await keepAnalyticsPlan(mode,'fit'); } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); } }
+  else if (act === 'fit') {
+    try {
+      const { blob, file, n, cut } = exportFIT(), mode = FIT_VP;
+      saveBlob(file, blob);
+      if (dialog.open && dialog.contains(b)) fitNextStep(file);
+      toast(cut ? `Curso .fit con ${n} avisos (el Garmin admite 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
+      if (mode !== 'off') await keepAnalyticsPlan(mode,'fit');
+    } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); }
+  }
   else if (act === 'whatsapp') window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');
   else if (act === 'card') openCard();
   else if (act === 'card-share') shareCard();
@@ -5201,6 +5265,8 @@ document.addEventListener('change', (e) => {
   }
   else if (t.hasAttribute('data-fit-vp') && FIT_VP_MODES.includes(t.value)) {
     setFitReference(t.value);
+    const message = dialog.querySelector('.garmin-next');
+    if (message) message.hidden = true;
   }
   else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; saveLast(); const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote(); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }

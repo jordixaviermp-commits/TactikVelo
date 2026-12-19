@@ -24,6 +24,7 @@ try {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();
     await page.route('**/*',route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
+    await page.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'export const PACING_URL=null, GARMIN_STORE_ID=null;'}));
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
@@ -32,10 +33,14 @@ try {
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
     await welcome.locator('[data-act="hub-race"]').click();
     const freshGuide=page.locator('#dialog .race-install');
+    const field=page.locator('#dialog .garmin-field');
+    assert.ok(await field.locator('.race-guide-state').isVisible());
+    assert.match(await field.locator('.race-guide-state').textContent(),/En pruebas/);
+    assert.equal(await field.locator('a[href*="apps.garmin.com"]').count(),0);
+    assert.ok(await page.locator('#dialog [data-act="hub-new"]').isVisible());
     await freshGuide.locator(':scope > summary').click();
-    assert.ok(await freshGuide.locator('.race-guide-state').isVisible());
-    assert.match(await freshGuide.locator('.race-guide-state').textContent(),/no hay instalador validado/);
-    await freshGuide.getByText('Configurar la pantalla piloto',{exact:true}).click();
+    await freshGuide.getByText('Pruebas técnicas por USB',{exact:true}).click();
+    assert.match(await freshGuide.textContent(),/Por USB no se pueden usar los ajustes móviles/);
     assert.ok(await freshGuide.getByRole('link',{name:'Añadir pantalla de datos (manual Edge 850)'}).isVisible());
     assert.equal(await freshGuide.locator('textarea').count(),0);
     assert.ok(await freshGuide.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -189,6 +194,8 @@ try {
     await share.getByRole('button',{name:'Descargar FIT Ruta y avisos configurados'}).click();
     const fitFile=await fitDownload;
     assert.ok(fitFile.suggestedFilename().endsWith('.fit'));
+    assert.ok((await page.locator('#dialog .garmin-next').textContent()).includes(fitFile.suggestedFilename()));
+    assert.ok(await page.locator('#dialog .garmin-steps').evaluate(el=>el.open));
     const fitBytes=await readFile(await fitFile.path());
     assert.equal(fitBytes.subarray(8,12).toString('ascii'),'.FIT');
     assert.ok(R.parseFIT(fitBytes.buffer.slice(fitBytes.byteOffset,fitBytes.byteOffset+fitBytes.byteLength)).points.length>1);
@@ -208,6 +215,8 @@ try {
     await share.locator('[data-act="race-open"]').click();
     const race=page.locator('dialog[open] .race-dlg');
     await race.locator('.race-display').waitFor();
+    assert.equal(await race.locator('[data-act="race-share"]').count(),0);
+    assert.ok(await race.locator('[data-act="race-fit"]').isVisible());
     assert.match(await race.locator('.race-delta').textContent(),/ADELANTADO/);
     await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
@@ -226,7 +235,10 @@ try {
     await planGuide.locator(':scope > summary').click();
     const raceDownload=page.waitForEvent('download');await race.locator('[data-act="race-fit"]').click();
     const raceFile=await raceDownload;assert.ok(raceFile.suggestedFilename().includes('TV'+plan.id));
+    assert.ok((await race.locator('.garmin-next').textContent()).includes(raceFile.suggestedFilename()));
+    assert.ok(await race.locator('.garmin-steps').evaluate(el=>el.open && el.scrollWidth<=el.clientWidth+1));
     await race.locator('[data-race-mode]').selectOption('slow');
+    assert.equal(await race.locator('.garmin-next').isVisible(),false);
     const slowCodeDownload=page.waitForEvent('download');await race.locator('[data-act="race-code"]').click();
     const raceSlow=decodeRacePlan(await readFile(await (await slowCodeDownload).path(),'utf8'));
     assert.equal(raceSlow.mode,'slow');assert.ok(raceSlow.total>plan.total);
@@ -503,7 +515,17 @@ try {
   const bike=await late.newPage(), errors=[];
   bike.on('pageerror',err=>errors.push(err.message));
   await bike.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  // Simular una futura ficha sin abrir la tienda real y compartir con el selector del sistema.
+  const storeId='e581d7d4-a079-4bb7-ab62-ec142169f874';
+  await bike.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:`export const PACING_URL=null, GARMIN_STORE_ID='${storeId}';`}));
   await bike.addInitScript(()=>{
+    Object.defineProperties(navigator,{
+      canShare:{value:({files})=>files.length===1 && files[0].name.endsWith('.fit')},
+      share:{value:async({files})=>{
+        if(window.failShare)throw new DOMException('Prueba',window.failShare);
+        window.sent=files[0];
+      }}
+    });
     const request=window.fetch;
     window.pending=[];
     window.fetch=(url,options)=>{
@@ -512,6 +534,10 @@ try {
     };
   });
   await bike.goto(origin);
+  await bike.locator('[data-act="hub-race"]').click();
+  assert.equal(await bike.locator('.garmin-store').getAttribute('href'),'https://apps.garmin.com/apps/'+storeId);
+  assert.doesNotMatch(await bike.locator('.garmin-field').textContent(),/En pruebas|técnicas por USB/);
+  await bike.locator('#dialog [data-act="close"]').click();
   const plain=gpx.replace(/<ele>[^<]+<\/ele>/g,'');
   await bike.locator('#file').setInputFiles({name:'llano.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(plain)});
   await bike.locator('[data-act="go"]').click();
@@ -534,6 +560,27 @@ try {
   });
   await bike.locator('.race-update').waitFor();
   assert.equal(await code.inputValue(),before);
+  const send=bike.locator('[data-act="race-share"]'), next=bike.locator('#dialog .garmin-next');
+  const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>p.raceId));
+  const {decodeRacePlan}=await import('../race-plan.js'), oldId=decodeRacePlan(before).id;
+  await bike.evaluate(()=>window.failShare='AbortError');
+  await send.click();
+  assert.equal(await next.isVisible(),false);
+  await bike.evaluate(()=>window.failShare='NotAllowedError');
+  await send.click();
+  assert.match(await next.textContent(),/Pulsa Descargar FIT/);
+  assert.deepEqual(await plans(),[]);
+  await bike.evaluate(()=>window.failShare=null);
+  await send.click();
+  assert.match(await next.textContent(),/Comprueba/);
+  await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).length>0);
+  assert.deepEqual(await plans(),[oldId]);
+  const fitReady=bike.waitForEvent('download');
+  await bike.locator('[data-act="race-fit"]').click();
+  const frozen=await fitReady;
+  assert.equal(await bike.evaluate(()=>window.sent.name),frozen.suggestedFilename());
+  assert.ok(frozen.suggestedFilename().includes('TV'+oldId));
+  assert.deepEqual(Buffer.from(await bike.evaluate(async()=>Array.from(new Uint8Array(await window.sent.arrayBuffer())))),await readFile(await frozen.path()));
   await bike.locator('[data-act="race-refresh"]').click();
   assert.notEqual(await code.inputValue(),before);
   assert.equal(await bike.locator('.race-update').isVisible(),false);

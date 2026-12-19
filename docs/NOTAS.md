@@ -396,3 +396,10 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 
 ## v30 · Mis rutas
 - La lista de recientes usa tres columnas estables para nombre y fecha, Abrir y Quitar. Los títulos largos se ajustan sin desplazar controles, con áreas táctiles de al menos 44 px.
+
+## v31 · Garmin desde Race Display
+
+- Inicio separa la instalación del campo Connect IQ del envío del trayecto, también sin rutas guardadas. Si falta la ficha pública, muestra el estado «En pruebas». La activación se documenta en `garmin/race-display/README.md`.
+- El FIT se puede descargar desde la cabecera del plan y, si el navegador lo admite, compartir con el selector del móvil. Se muestran el nombre del archivo y los pasos para Garmin Connect. La web no puede confirmar la recepción en el Edge.
+- Compartir conserva los mismos bytes, nombre e instantánea de Analytics que Descargar FIT. Si el usuario cancela o el sistema rechaza compartir, se mantiene la descarga manual y se evita guardar la referencia.
+- Caché `tv-v31` con `garmin-transfer.js`. Sin publicación en la tienda ni verificación física del Edge 850.

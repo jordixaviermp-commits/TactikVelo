@@ -6,6 +6,18 @@ Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, si
 
 Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo al Edge](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
 
+En **Preparar Edge 850**, **Descargar FIT** guarda el archivo del plan. **Compartir FIT** aparece solo si el navegador acepta ese archivo concreto. Si el selector ofrece Garmin Connect, elígelo. Si no aparece, descarga el FIT, ábrelo desde Descargas en Android o compártelo desde Archivos en iPhone. Elige ciclismo, guarda el trayecto, selecciona **Enviar al dispositivo** y sincroniza. En el Edge comprueba **Navegación → Trayectos**. El FIT no instala un campo de datos.
+
+## Activar la instalación para usuarios
+
+El panel de **Inicio → Race Display** informa del estado incluso sin ruta. Mientras el campo esté en pruebas, conserva `GARMIN_STORE_ID = null` en `config.js`.
+
+1. Compila y prueba con el perfil Edge 850. Para distribución, exporta la versión configurable sin código de ruta integrado ni coordenadas personales. El paquete `.iq` se [envía a Garmin](https://developer.garmin.com/connect-iq/submit-an-app/).
+2. Valida desde la cuenta de desarrollador la instalación, la sincronización y el cambio de código TV1 desde el móvil con el dispositivo físico. Prueba también el texto máximo. [Los ajustes móviles requieren la tienda](https://forums.garmin.com/developer/connect-iq/w/wiki/4/new-developer-faq) y no funcionan en una instalación manual por USB.
+3. Tras la aprobación, comprueba la ficha pública desde otra cuenta y copia solo el UUID con guiones de `https://apps.garmin.com/apps/<UUID>` en `GARMIN_STORE_ID`. El identificador de `manifest.xml` no es el de la ficha. Sube la versión de caché en `sw.js` y verifica el botón **Instalar en Connect IQ**. Para retirar el enlace, restaura `null` y vuelve a actualizar la caché.
+
+La instalación se confirma en Connect IQ. En el Edge añade una pantalla de un solo campo en el perfil de actividad. Para cada nueva estrategia descarga el FIT y copia el código asociado en los ajustes del campo. Sincroniza y verifica que coincida el identificador TV.
+
 ## Preparar el campo personalizado
 
 1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Edge 850**.
@@ -29,7 +41,7 @@ Para una primera prueba por USB, la variante más fiable a nivel de configuraci�
 python3 build-plan.py --monkeyc /ruta/al/sdk/bin/monkeyc --key /ruta/a/clave.der --code /ruta/a/TACTIKVELO-TVxxx.txt --out /ruta/salida/RaceDisplay.prg
 ```
 
-La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
+La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. En la prueba por USB usa la variante compilada con plan.
 
 Conecta el 850 por USB y copia el `.prg` compatible a `GARMIN/APPS`. El procedimiento de prueba usa `GARMIN/NewFiles` para el FIT original si está accesible. También puedes importarlo en Garmin Connect. Desconecta el Edge de forma segura.
 
