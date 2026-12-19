@@ -47,6 +47,8 @@ try {
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
     assert.equal(await menu.locator('.menu-actions .mi').count(),7);
     assert.ok(await menu.locator('[data-act="fit"]').isVisible());
+    assert.ok(await menu.locator('[data-act="reverse"]').isVisible());
+    assert.equal(await page.locator('#sec-mapa [data-act="reverse"]').count(),0);
     assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
     assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await menu.locator('[data-act="menu-close"]').click();

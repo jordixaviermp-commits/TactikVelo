@@ -1227,7 +1227,7 @@ function renderPlan() {
       <div class="chiprow seg mini chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div>
       <div class="map-wrap" id="mapwrap"><div id="map"></div><div class="hint-map" id="maphint" hidden>Toca el track donde quieras el waypoint · <button class="linkbtn" style="color:inherit" data-act="cancelwp">Cancelar</button></div>
         <div class="windbadge" id="windbadge" role="img" hidden></div></div>
-      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button><button type="button" class="btn small" data-act="reverse" aria-label="Invertir el sentido de la ruta">${ic('reverse')}<span>Invertir sentido</span></button></div>
+      <div class="cardfoot"><button class="btn small" data-act="addwp">+ Waypoint en el mapa</button></div>
       </div>
     </details>
     <details class="card2 sub fsub" id="profbox" data-sec="subperfil" ${isOpen('subperfil', true) ? 'open' : ''}>

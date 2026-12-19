@@ -359,3 +359,4 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 - Vista rápida: los botones GPS y pantalla encendida se concentran en el panel En ruta. El diálogo independiente ofrece un acceso directo al mapa y conserva bloqueo/foco al cambiar de vista.
 - En el mapa normal, el acceso a En ruta es únicamente el símbolo de ampliación (44 × 44 px, como zoom), con nombre accesible. Se oculta al abrir el mapa completo.
+- Eliminado Invertir sentido de la tarjeta del mapa; sigue en el menú general y en la configuración inicial.
