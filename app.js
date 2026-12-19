@@ -3445,7 +3445,6 @@ function renderRest0() {
     <details class="sec" id="sec-compare" data-sec="compare" ${S.open.compare ? 'open' : ''}><summary class="sechead"><span class="stepb">06</span><span class="sect"><b>Después de la salida</b><small>Compara lo previsto con lo que has hecho y afina tu ritmo</small></span><span class="ver">${S.open.compare ? 'Cerrar' : 'Ver'}</span></summary>
       <p class="hint">Sube la actividad que grabó tu ciclocomputador (.fit o .gpx con horas). La app la sitúa sobre esta ruta, te dice cuánto te has desviado de lo previsto y, si quieres, ajusta tu ritmo para la próxima.</p>
       <button class="btn" data-act="ride-pick">Subir mi salida (.fit o .gpx)</button>
-      <input type="file" id="ridefile" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
       <div id="cmpres">${cmpHtml()}</div>
       ${calList().length ? `<p class="hint">Tienes ${calList().length} salida${calList().length > 1 ? 's' : ''} guardada${calList().length > 1 ? 's' : ''} para calibrar. <button class="linkbtn" data-act="cal-clear">Borrar el historial</button></p>` : ''}
     </details>`;
@@ -3614,6 +3613,26 @@ const calNote = () => {
   const txt = 'ftp' in c ? `FTP de ${c.ftp} W` : `${c.pFlat} W en llano y ${c.pClimb} W en subidas`;
   return `<div class="calnote"><b>Tu ritmo calibrado</b> (mediana de ${c.n} salida${c.n > 1 ? 's' : ''} con bici ${R.BIKE_PROFILES[S.pace.profile].label.toLowerCase()}): ${txt}. <button class="linkbtn" data-act="cal-use">Usarlo</button></div>`;
 };
+/** El mismo criterio para explicar y guardar: ninguna actividad se acepta por error. */
+function timeRegistration(X) {
+  if (!X) return { reason:'Sube primero una actividad FIT o GPX con horas.' };
+  if (X.group) return {reason:'No se registra una actividad en grupo para calibrar tiempo.'};
+  if (X.head>15) return {reason:'Demasiado viento de cara para una comparación fiable.'};
+  if (X.c.coverage<.9 || X.c.offFrac>.1) return {reason:'Debe reconocerse al menos el 90 % del recorrido y no más del 10 % fuera de ruta.'};
+  if (X.c.warn?.length) return {reason:'Revisa los avisos de la comparación.'};
+  const sample=R.timeCalibrationSample(X.c,X.baselinePace,{comparable:true});
+  if (!sample) return {reason:'Los tiempos de la actividad no permiten una calibración fiable.'};
+  if (!X.comparable) return {reason:'Confirma que la bici, el ritmo y las condiciones son comparables.'};
+  const saved=timeRows().some(r=>r.key===sample.key&&r.id===sample.id);
+  return {sample,saved};
+}
+function registerTimeActivity() {
+  const state=timeRegistration(S.cmp);
+  if (!state.sample) { toast(state.reason,true); return false; }
+  if (state.saved) { toast('Esta actividad ya está registrada'); return false; }
+  if (!store.set(K_TIME_CAL,[...timeRows(),state.sample].slice(-100))) {toast('No se pudo guardar la actividad',true);return false;}
+  retime(); update(); toast('Actividad registrada para calibrar tiempo'); return true;
+}
 function cmpHtml() {
   const X = S.cmp;
   if (!X) return '';
@@ -3621,7 +3640,7 @@ function cmpHtml() {
   const p = S.pace, np = fit.pace;
   const fitTxt = p.intent === 'custom' ? `Con lo que has hecho, tus vatios serían <b>${np.pFlat} W en llano y ${np.pClimb} W en subidas</b> (ahora: ${p.pFlat} y ${p.pClimb}).`
     : `Con lo que has hecho, tu FTP sería de <b>${np.ftp} W</b> (ahora: ${p.ftp}).`;
-  const blocked = X.group || (head !== null && head > 15);
+  const blocked = X.group || (head !== null && head > 15), registration=timeRegistration(X);
   return `<div class="cmp">
     <p><b>${esc(X.name)}</b> · ${dayShort(c.t0)} · ${km(c.dB - c.dA)} km reconocidos</p>
     <div class="facts"><div><small>Previsto sin calibrar</small><b>${dur(c.planMoving)}</b></div><div><small>Real</small><b>${dur(c.realMoving)}</b></div><div><small>Diferencia</small><b class="${Math.abs(pc) > 0.08 ? 'bad' : ''}">${sign(pc * 100)} %</b></div></div>
@@ -3631,17 +3650,23 @@ function cmpHtml() {
       ${c.rows.map((r) => { const cl = S.climbs[r.i]; return `<tr><td><b>${climbNo(cl)}</b> ${esc(climbName(cl) || `km ${km(cl.start)}`)}</td><td>${dur(r.planMs)}</td><td>${dur(r.realMs)}</td><td class="${Math.abs(r.pct) > 10 ? 'bad' : ''}">${sign(r.pct)} %</td>${c.rows.some((x) => x.watts !== null) ? `<td>${r.watts !== null ? int(r.watts) : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : ''}
     <p>${fitTxt}</p>
     <label class="check"><input type="checkbox" id="cmpcomparable" ${X.comparable?'checked':''}> Misma bici, ritmo y condiciones comparables; actividad sin ayudas externas</label>
-    <p class="hint">Calibración del tiempo separada del FTP. Usa la mediana de hasta 5 actividades comparables, a partir de 3. No modifica tus vatios.</p>
-    <button class="btn small" data-act="time-cal-save" ${!X.comparable||X.group||X.c.warn.length||X.head>15?'disabled':''}>Registrar para calibrar tiempo</button>
     <label class="check"><input type="checkbox" id="cmpgroup" ${X.group ? 'checked' : ''}> Fue en grupo (ir a rueda cambia mucho el ritmo)</label>
+    <div class="time-registration">
+      <p class="hint">Calibración del tiempo independiente del FTP. Se activa con 3 actividades comparables.</p>
+      <p class="time-registration-state ${registration.saved?'ok':registration.reason?'muted':''}" role="status">${registration.saved?'Actividad registrada':registration.reason?esc(registration.reason):'Actividad lista para registrar'} · <span class="num">${R.timeCalibration(timeRows(),X.baselinePace).n}/3</span></p>
+      <button type="button" class="btn small ${registration.sample&&!registration.saved?'primary':''}" data-act="time-cal-save" ${registration.saved?'disabled':''}>${registration.saved?'Registrada':'Registrar para calibrar tiempo'}</button>
+    </div>
     ${blocked ? `<p class="hint">${X.group ? 'Al ser en grupo' : 'Con tanto viento de cara'}, esta salida no se guardará en tu historial para calibrar; sí puedes usarla ahora.</p>` : '<p class="hint">Se guardará en tu historial: con 2 o 3 salidas, la app te ofrecerá tu ritmo calibrado.</p>'}
     <div class="row"><button class="btn primary" data-act="cmp-apply">Usar este ritmo</button></div>
     <p class="hint">El viento no entra en el cálculo del tiempo: una salida con mucho viento sale más lenta de lo que eres.</p></div>`;
 }
 async function readRide(file) {
+  if(S.stage!=='plan'||!S.track) return;
+  const track=S.track, routeId=S.id;
   try {
     const isFit = /\.fit$/i.test(file.name);
     const ride = isFit ? R.parseRideFIT(await file.arrayBuffer()) : R.parseRideGPX(await file.text());
+    if(S.track!==track||S.id!==routeId||S.stage!=='plan') return toast('La ruta ha cambiado. Vuelve a seleccionar la actividad.',true);
     if (ride.length < 10) throw new Error(isFit ? 'el archivo no trae puntos con posición y hora' : 'el archivo no trae horas: es una ruta, no una actividad grabada');
     const tl0 = R.timeline(S.track.points, { ...paceOpts(), stopsPerHour: 0, stopsMin: 0, dwells: [] });
     const c = R.compareRide(S.track.points, tl0, ride, S.climbs);
@@ -3649,7 +3674,7 @@ async function readRide(file) {
     const a = (S.along || []).filter((w) => w.wind !== undefined);
     const head = sameDay && a.length ? a.reduce((x, w) => x + Math.max(0, w.rel.head), 0) / a.length : null;
     S.cmp = { c, fit: R.fitPace(S.track.points, c.dA, c.dB, c.realMoving, S.pace, { surfaces: surfSegs() }), head, baselinePace: JSON.parse(JSON.stringify(S.pace)), comparable:false, name: file.name.replace(/\.(fit|gpx)$/i, ''), group: false };
-    S.open.compare = true; update();
+    S.view='completa'; S.open.compare = true; update();
     document.getElementById('cmpres')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { toast(`No se ha podido comparar: ${e.message}`, true); }
 }
@@ -3878,7 +3903,7 @@ function menuCalibrationHtml() {
     <div class="menu-cal-head"><h3>Calibración de tiempo</h3><span class="menu-cal-status ${active?'active':''}">${active?'ACTIVA':c.n?'EN CURSO':'PENDIENTE'}</span></div>
     <div class="menu-cal-factor"><span>Factor <b class="num">${factor}</b></span><b class="num">${pct>0?'+':''}${pct} %</b></div>
     <p class="menu-cal-note">${c.n} actividad${c.n===1?'':'es'} comparable${c.n===1?'':'s'}${active?(last?' · Última: '+esc(last):''):' · Mínimo 3'}</p>
-    <button type="button" class="mi menu-cal-register" data-act="goto" data-to="sec-compare"><span>Registrar actividad</span>${ic('chevronright')}</button>
+    <button type="button" class="mi menu-cal-register" data-act="ride-pick"><span>Registrar actividad</span>${ic('chevronright')}</button>
   </section>`;
 }
 function menuHtml() {
@@ -4478,15 +4503,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'zoom-w') { S.zoomW = +b.dataset.w; saveLast(); renderProfile(); }
   else if (act === 'zoom-pan') { const w = (S.zoomW || 5) * 1000; focusAt(Math.max(0, Math.min(S.track.distance, (S.cursorD ?? 0) + +b.dataset.n * w * 0.8))); }
   else if (act === 'zoom-close') { S.zoomOn = false; saveLast(); renderProfile(); }
-  else if (act === 'ride-pick') document.getElementById('ridefile').click();
+  else if (act === 'ride-pick') { if (S.stage==='plan') document.getElementById('ridefile').click(); }
   else if (act === 'cmp-apply') cmpApply();
-  else if (act === 'time-cal-save') {
-    const X=S.cmp, sample=X && R.timeCalibrationSample(X.c,X.baselinePace,{group:X.group,comparable:X.comparable && !(X.head>15)});
-    if(!sample) return toast('Actividad no comparable para calibrar',true);
-    const rows=timeRows().filter(r=>!(r.key===sample.key && r.id===sample.id));
-    if(!store.set(K_TIME_CAL,[...rows,sample].slice(-100))) return toast('No se pudo guardar',true);
-    retime(); update(); toast('Actividad registrada para calibrar tiempo');
-  }
+  else if (act === 'time-cal-save') registerTimeActivity();
   else if (act === 'time-cal-clear') { if(confirm('¿Borrar la calibración del tiempo?')) {store.del(K_TIME_CAL); retime(); update();} }
   else if (act === 'cal-use') { const c = calibrated(); if (c) { if ('ftp' in c) S.pace.ftp = c.ftp; else Object.assign(S.pace, { pFlat: c.pFlat, pClimb: c.pClimb, ...(c.pDown !== null ? { pDown: c.pDown } : {}) }); S.pace.ok = { ...R.paceOk(S.pace.ok), ...('ftp' in c ? { ftp: true } : { pFlat: true, pClimb: true }) }; delete S.pace.migrated; retime(); update(); toast('Ritmo calibrado aplicado'); } }
   else if (act === 'pace-ok') { S.pace.ok = { ...R.paceOk(S.pace.ok), ...Object.fromEntries((S.pace.intent === 'custom' ? ['pFlat', 'pClimb'] : ['ftp']).concat('rider', 'bike', 'profile').map((k) => [k, true])) }; update(); }

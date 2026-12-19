@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE para forzar que se vuelva a bajar todo.
-const CACHE = 'tv-v19';
+const CACHE = 'tv-v20';
 const PRECACHE = [
   './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css',

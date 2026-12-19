@@ -339,3 +339,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ### Alineación de Salida (tv-v19)
 - Todas las filas de 01 comparten tres columnas: etiqueta, valor y expansión. Mismo tamaño de texto, cifras mono y ajuste de valores largos sin variar la alineación.
+
+### Registro de actividades (tv-v20)
+- El menú abre directamente el selector FIT/GPX. El input permanece fuera del contenido que se repinta para no perder la selección del móvil durante una actualización. Tras importar, se abre Después de la salida en modo Completa.
+- Registrar muestra el motivo exacto si no se cumplen las condiciones, confirma el guardado y evita duplicados; conserva el criterio de comparabilidad y no modifica los vatios.

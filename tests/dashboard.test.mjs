@@ -13,7 +13,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,secSums,renderSummary,briefingTotalsHtml})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml})', {
     R, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -200,7 +200,7 @@ test('Menú de acciones y calibración real, sin índice Ir a',()=>{
   const {S,api}=dashboard(), menu=api.menuHtml();
   assert.doesNotMatch(menu,/Ir a|Los \d+ bloques/);
   const acts=[...menu.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(acts,['menu-close','er-open','qv-open','llevar','fit','best','reverse','change-route','goto','sec-all','sec-all']);
+  assert.deepEqual(acts,['menu-close','er-open','qv-open','llevar','fit','best','reverse','change-route','ride-pick','sec-all','sec-all']);
   assert.match(menu,/PENDIENTE/);
   const key=R.timeCalibrationKey(S.pace);
   api.store.set('tv-tiempo-cal-v1',[1,2,3].map(i=>({key,id:String(Date.UTC(2026,11,i)),ratio:1.02,at:1})));
@@ -256,4 +256,20 @@ test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si ha
   const rows=[...html.matchAll(/<summary><b>[^<]+<\/b>(.*?)<\/summary>/gs)];
   assert.ok(rows.length>=7);
   for(const row of rows) assert.match(row[1],/^<span class="s1-value(?: muted)?">/);
+});
+
+test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
+  const {S,api}=dashboard(), X={c:{coverage:1,offFrac:0,warn:[],planMoving:3600000,realMoving:3672000,t0:Date.UTC(2026,0,1)},baselinePace:{...S.pace},head:null,group:false,comparable:false};
+  S.cmp=X;
+  assert.match(api.timeRegistration(X).reason,/Confirma/);
+  assert.equal(api.registerTimeActivity(),false);
+  X.comparable=true;
+  X.group=true;assert.match(api.timeRegistration(X).reason,/grupo/);X.group=false;
+  X.c.coverage=.85;assert.match(api.timeRegistration(X).reason,/90 %/);X.c.coverage=1;
+  X.head=20;assert.match(api.timeRegistration(X).reason,/viento/);X.head=null;
+  assert.ok(api.timeRegistration(X).sample);
+  assert.equal(api.registerTimeActivity(),true);
+  assert.equal(api.timeRegistration(X).saved,true);
+  assert.equal(api.registerTimeActivity(),false);
+  assert.equal(api.store.get('tv-tiempo-cal-v1',[]).length,1);
 });
