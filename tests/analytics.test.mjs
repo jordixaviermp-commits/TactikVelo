@@ -72,3 +72,12 @@ test('archivo FIT de trayecto y GPX exportado no cuentan como actividad',()=>{
 test('tiempos y deltas legibles con segundos y más de 24 horas',()=>{
   assert.equal(clock(90061000),'25:01:01');assert.equal(delta(-121000),'−00:02:01');
 });
+test('registro sintético de 12 h: cobertura completa, sin sensor, gráfica acotada',()=>{
+  const points=R.buildTrack(Array.from({length:4000},(_,i)=>({lat:40+i*.00048,lon:1+.025*Math.sin(i/90),ele:150+120*Math.sin(i/18)}))).points;
+  const tl=R.timeline(points,{mode:'speed',flatKmh:22}),duration=43200000,pace={profile:'mtb',ftp:250,intent:'z2',rider:72,bike:8};
+  const plan=freezePlan({routeId:'long',name:'Sintética',start,mode:'slow',points,timeline:tl,baseline:tl,pace});
+  const data=[];for(let t=0;t<=duration;t+=5000)data.push({...R.pointAt(points,points.at(-1).d*t/duration),t:start+t,w:null});
+  const r=analyzeRide(plan,data);
+  assert.ok(r.coverage>.99); assert.equal(r.moving,duration); assert.equal(r.unknown,0);
+  assert.equal(r.stopped,0); assert.equal(r.watts,null); assert.ok(r.graph.length<=401);
+});

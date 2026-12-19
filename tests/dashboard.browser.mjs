@@ -326,6 +326,7 @@ try {
       await analytics.locator('#an-file').setInputFiles({name:'renombrada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
       await analytics.locator('.an-results').waitFor();
       await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('[data-an="report"]').first().waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1,'Sin duplicar la actividad');
       await analytics.locator('.an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
