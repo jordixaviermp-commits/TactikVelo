@@ -47,6 +47,23 @@ try {
     await page.locator('#dialog').getByText('Aún no has planificado ninguna ruta en este dispositivo.').waitFor();
     await page.locator('#dialog [data-act="close"]').click();
 
+    // Los títulos de varias líneas nunca desplazan los botones de recientes.
+    await page.evaluate(()=>{
+      const names=['Clàssica Penedès 2026 Recorregut Llarg','el pla SM, la mora 5h',"10a Sortida Cap d'any 2026 (llarga)",'RutaExtremadamenteLargaSinEspaciosParaComprobarElAjuste'];
+      localStorage.setItem('tv-recientes',JSON.stringify(names.map((name,i)=>({id:'recent-layout-'+i,name,at:Date.now(),pts:[]}))));
+    });
+    await welcome.locator('[data-act="recent"]').click();
+    const recList=page.locator('#dialog .recent-list');
+    assert.equal(await recList.locator('li').count(),4);
+    const recLayout=await recList.evaluate(list=>[...list.children].map(li=>{
+      const rect=sel=>li.querySelector(sel).getBoundingClientRect();
+      const info=rect('.recent-info'), open=rect('.recent-open'), remove=rect('.recent-remove'), row=li.getBoundingClientRect();
+      return {open:open.x,remove:remove.x,center:Math.abs(open.y+open.height/2-remove.y-remove.height/2),width:remove.width,touch:Math.min(open.height,remove.height),fits:info.right<=open.left+1&&open.right<=remove.left+1&&remove.right<=row.right+1&&li.scrollWidth<=li.clientWidth+1};
+    }));
+    assert.ok(recLayout.every(row=>Math.abs(row.open-recLayout[0].open)<=1&&Math.abs(row.remove-recLayout[0].remove)<=1&&row.center<=1&&row.width>=44&&row.touch>=44&&row.fits),'Recientes alineados sin desbordamiento a '+width+'px');
+    await page.locator('#dialog [data-act="close"]').click();
+    await page.evaluate(()=>localStorage.removeItem('tv-recientes'));
+
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');

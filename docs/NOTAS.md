@@ -393,3 +393,6 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - El ajuste del tiempo es independiente del FTP y usa el modelo base del plan guardado. Conserva reglas de v26; además se excluyen referencias reconstruidas, cobertura inferior al 98 %, huecos y puntos fuera del recorrido por encima del criterio anterior. Confirmación manual y retirada individual; se usa la misma muestra y clave que el registro de tiempo existente.
 - Sin sincronización externa, validación física del Edge ni ajuste automático por firme. Los informes se guardan en el dispositivo y se pueden borrar individualmente. No se eliminan por falta de espacio.
 - Planner vuelve a la portada del ecosistema con el icono de casa en la cabecera; conserva la estrategia y elimina el acceso redundante del resumen.
+
+## v30 · Mis rutas
+- La lista de recientes usa tres columnas estables para nombre y fecha, Abrir y Quitar. Los títulos largos se ajustan sin desplazar controles, con áreas táctiles de al menos 44 px.

@@ -1127,8 +1127,8 @@ function openRoute(name, points, settings = null) {
 function showRecent() {
   const rec = store.get(K_REC, []);
   dialog.innerHTML = `<div class="dlg"><h3>Recientes <button class="linkbtn" data-act="close">Cerrar</button></h3>
-    ${rec.length ? `<ul class="mini-list">${rec.map((r) => `<li><div><b>${esc(r.name)}</b><small class="muted">${new Date(r.at).toLocaleDateString('es-ES')}</small></div>
-      <span class="row"><button class="btn small" data-act="open-rec" data-id="${r.id}">Abrir</button><button class="btn small ghost" data-act="del-rec" data-id="${r.id}" aria-label="Quitar">✕</button></span></li>`).join('')}</ul>`
+    ${rec.length ? `<ul class="mini-list recent-list">${rec.map((r) => `<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}</small></div>
+      <button class="btn small recent-open" data-act="open-rec" data-id="${esc(r.id)}">Abrir</button><button class="iconbtn recent-remove" data-act="del-rec" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.name)}" title="Quitar ruta">${ic('close')}</button></li>`).join('')}</ul>`
       : '<p class="muted">Aún no has planificado ninguna ruta en este dispositivo.</p>'}</div>`;
   dialog.showModal();
 }
