@@ -356,3 +356,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Nueva entrada con ilustración topográfica esquemática, carga GPX/FIT destacada y accesos compactos a recientes y ejemplo.
 - La última ruta aparece solo si existe un plan recuperable; muestra su distancia calculada desde sus puntos guardados, conserva continuar y ocultar, sin borrar rutas ni modificar planes.
 - Se mantienen los flujos de importación, instalación y atribuciones.
+
+- Vista rápida: los botones GPS y pantalla encendida se concentran en el panel En ruta. El diálogo independiente ofrece un acceso directo al mapa y conserva bloqueo/foco al cambiar de vista.
+- En el mapa normal, el acceso a En ruta es únicamente el símbolo de ampliación (44 × 44 px, como zoom), con nombre accesible. Se oculta al abrir el mapa completo.

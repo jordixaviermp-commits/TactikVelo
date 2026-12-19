@@ -1649,10 +1649,10 @@ function initMap() {
     return box;
   } });
   new Tools().addTo(map);
-  // «En ruta» con su palabra, aparte de los iconos: así se encuentra sin adivinar qué hace un símbolo
+  // Acceso compacto a En ruta, con nombre accesible y tooltip.
   new (L.Control.extend({ options: { position: 'topleft' }, onAdd() {
     const box = L.DomUtil.create('div', 'leaflet-bar ertoolbar');
-    box.innerHTML = `<a href="#" role="button" data-act="er-open" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta"><span>En ruta</span>${ic('expand')}</a>`;
+    box.innerHTML = `<a href="#" role="button" data-act="er-open" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta">${ic('expand')}</a>`;
     L.DomEvent.disableClickPropagation(box);
     return box;
   } }))().addTo(map);
@@ -4014,7 +4014,7 @@ const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
 const qvLive = () => qvOpen() || (S.enruta && S.sheet === 'expanded');
 const WAKE_OK = () => 'wakeLock' in navigator;
 async function qvWake() {
-  if (!WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
+  if (!S.enruta || !WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
   QV.lock = 'pidiendo'; // evita pedir dos bloqueos a la vez
   try {
     const lock = await navigator.wakeLock.request('screen');
@@ -4032,6 +4032,7 @@ function ensureQuick() {
   dlg.addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
   dlg.addEventListener('close', () => {
     QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true);
+    if (S.enruta) return; // el modo En ruta conserva el bloqueo de scroll y su propio foco
     if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
     (QV.from && document.contains(QV.from) ? QV.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
   });
@@ -4046,7 +4047,6 @@ function openQuick(from) {
   document.body.classList.add('noscroll');
   dlg.querySelector('#qv-title')?.focus({ preventScroll: true });
   clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000);
-  qvWake();
 }
 /** El punto elegido en el mapa, el perfil o las gráficas: la fila visible más cercana queda marcada; al abrir, se baja hasta ella. */
 function qvPick(dlg, body, mode) {
@@ -4171,7 +4171,6 @@ function renderQuickPlan(central) {
       <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
       ${wxHtml}
       ${packHtml}
-      ${geo ? '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>' : ''}
     </div>
 `, wakeH = `    ${geo || WAKE_OK() ? `<div class="qv-wakebar">
       ${geo ? `<button type="button" class="btn qv-gpsb" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir' : 'Ver dónde voy'}</button>` : ''}
@@ -4180,7 +4179,7 @@ function renderQuickPlan(central) {
 `;
   const erRoad = S.enruta && S.sheet === 'expanded' ? document.getElementById('er-road') : null;
   if (dlg.open || !erRoad) {
-    dlg.innerHTML = barH + bodyH + wakeH;
+    dlg.innerHTML = barH + bodyH + `<div class="qv-wakebar qv-mapbar"><button type="button" class="btn" data-act="er-open">${ic('map')} En ruta · Abrir mapa ${ic('chevronright')}</button></div>`;
     const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
     qvPick(dlg, nb, qv.mode);
     if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
@@ -4188,6 +4187,7 @@ function renderQuickPlan(central) {
   if (erRoad) {   // el mismo contenido, sin la barra del diálogo, dentro del panel
     const k2 = erRoad.querySelector('.qv-body')?.scrollTop || 0;
     erRoad.innerHTML = bodyH + wakeH;
+    if (geo) erRoad.querySelector('.qv-body').insertAdjacentHTML('beforeend', '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>');
     const nb2 = erRoad.querySelector('.qv-body'); if (nb2) nb2.scrollTop = k2;
     qvPick(erRoad, nb2, qv.mode); ER.qvMode = qv.mode;
     if (focused) erRoad.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
@@ -4287,8 +4287,8 @@ function erDragBind(hd, sh) {
 function enrutaEnter(from) {
   const wrap = document.getElementById('mapwrap');
   if (S.enruta || !S.track || !S.tl || S.stage !== 'plan' || !map || !wrap) return;
-  closeMenu(); const q = document.getElementById('qv'); if (q?.open) q.close();
-  ER.from = from || null; ER.prof = null; ER.firmPrev = 'track';
+  closeMenu(); const q = document.getElementById('qv'), fromQuick = !!q?.open; if (fromQuick) q.close();
+  ER.from = (fromQuick ? QV.from : from) || null; ER.prof = null; ER.firmPrev = 'track';
   const root = document.createElement('div'); root.id = 'enruta'; root.className = 'enruta'; root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'En ruta');
   root.innerHTML = `<div class="er-top"><button type="button" class="erexit" data-act="er-exit" aria-label="Salir del modo En ruta">${ic('close')}<span>Salir</span></button><b class="er-name">${esc(S.name)}</b>
       <div class="chiprow seg mini chips er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml(true)}</div><div class="legend er-surface-legend" id="er-surface-legend" aria-label="Leyenda del firme" hidden></div></div>

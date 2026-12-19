@@ -214,8 +214,21 @@ try {
     await top.locator('[data-act="smart-undo"]').click();
     await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
     if(width===390) {
-      await top.locator('[data-act="er-open"]').click();
+      const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
+      assert.equal((await mapEntry.textContent()).trim(),'');
+      assert.equal(await mapEntry.getAttribute('aria-label'),'Abrir el modo En ruta');
+      assert.deepEqual(await mapEntry.evaluate(el=>[getComputedStyle(el).width,getComputedStyle(el).height]),['44px','44px']);
+      await top.locator('[data-act="qv-open"]').click();
+      const quick=page.locator('#qv[open]');
+      await quick.locator('[data-act="er-open"]').waitFor();
+      assert.equal(await quick.locator('[data-act="qv-gps"],[data-act="qv-wake"]').count(),0);
+      assert.equal(await quick.locator('.qv-mapbar button').count(),1);
+      await quick.locator('[data-act="er-open"]').click();
       const er=page.locator('#enruta'), firm=er.locator('[data-chip="surface"]');
+      await er.waitFor();
+      assert.equal(await mapEntry.isVisible(),false);
+      assert.equal(await quick.count(),0);
+      await page.waitForFunction(()=>document.body.classList.contains('noscroll')&&document.activeElement?.matches('#enruta .erexit'));
       await firm.waitFor();
       assert.equal(await er.locator('[data-chip="mapArrows"]').count(),0);
       if(await firm.getAttribute('aria-pressed')==='true') await firm.click();
@@ -225,6 +238,11 @@ try {
       await firm.click();
       assert.equal(await firm.getAttribute('aria-pressed'),'false');
       assert.equal(await er.locator('#er-surface-legend').isVisible(),false);
+      await er.locator('.er-handle').press('Enter');
+      await er.locator('.er-handle').press('Enter');
+      await er.locator('#er-road .qv-body').waitFor();
+      assert.equal(await er.locator('#er-road [data-act="er-open"]').count(),0);
+      assert.ok(await er.locator('#er-road [data-act="qv-wake"],#er-road [data-act="qv-gps"]').count()>0);
       await er.locator('[data-act="er-exit"]').click();
     }
     await top.locator('[data-act="home"]').click();

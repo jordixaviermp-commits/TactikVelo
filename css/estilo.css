@@ -924,7 +924,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 #er-road .qv-wakebar { padding-bottom: .5rem; }
 
 /* «En ruta» en la barra del mapa: icono con texto, como el resto de controles neutros; dentro del modo ya no hace falta */
-.leaflet-bar.ertoolbar a { width: auto; min-width: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: .35rem; font: 600 .85rem var(--font); }
+.leaflet-bar.ertoolbar a { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 .leaflet-bar.ertoolbar a svg { flex: none; width: 18px; height: 18px; }
 #surfstatus:empty { display: none; }
 .legend .num { font-family: var(--mono); }
@@ -1212,7 +1212,7 @@ details[data-sec="f-serv"][open] > summary { background:var(--volt); color:var(-
 .brief .vmini { margin:.35rem 0; padding:.4rem .65rem; }
 .brief .kscan .k { padding:.45rem clamp(.4rem,2.4vw,.7rem); }
 .brief .qvrow { margin-top:.4rem; }
-.brief .qvrow .ic, .leaflet-bar.ertoolbar a svg.ic { width:13px; height:13px; }
+.brief .qvrow .ic { width:13px; height:13px; }
 @media(max-width:359px) { .pace-power > span { padding-inline:.25rem; font-size:.68rem; } .pace-power strong{font-size:1rem;} }
 .seg.chips button { font-size:clamp(.65rem,2.7vw,.85rem); }
 
@@ -1391,3 +1391,7 @@ button.k-edit:focus-visible { outline:2px solid var(--focus); outline-offset:-2p
   .welcome-features svg.ic { width: 24px; height: 24px; }
   .welcome-route-name { font-size: 1.2rem; }
 }
+
+/* Vista rápida: único acceso al mapa, con GPS y pantalla en el panel En ruta. */
+.qv-mapbar .btn { background: var(--navy); color: var(--surface); border: 1px solid var(--navy); font-size: .9rem; }
+.qv-mapbar .btn svg.ic:last-child { margin-left: .1rem; }
