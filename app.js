@@ -3697,8 +3697,8 @@ const CHU = { chuleta: { blob: null, url: '' }, tubo: { blob: null, url: '' } };
 const SHEETS = {
   chuleta: { title: 'Chuleta', file: 'chuleta', alt: 'Chuleta de la ruta: puertos, comida y agua', build: () => buildCheatSheet(chuletaData()),
     hint: 'Para llevarla en el móvil, pegada al cuadro o impresa: puertos con su hora de paso y todo lo de comer y beber por kilómetro. Solo salen los puntos de agua que has marcado.' },
-  tubo: { title: 'Chuleta de tubo', file: 'tubo', alt: 'Chuleta de tubo: qué tomar y dónde, por kilómetro', build: () => buildTubeSheet(tuboData()),
-    hint: 'La tira que se pega al cuadro: por kilómetro, qué tomar, dónde rellenar agua, las paradas y dónde empiezan los puertos. En blanco y negro para imprimirla.' },
+  tubo: { title: 'Chuleta de tubo', file: 'tubo', alt: 'Chuleta de tubo: qué tomar y dónde, por kilómetro', build: (data) => buildTubeSheet(data),
+    hint: 'Comida, bebida y avituallamientos marcados, por kilómetro. Sin puertos.' },
 };
 /** Texto corto de lo que se toma en una toma: «Gel + 2× Barrita» (sin cantidades entre paréntesis del nombre). */
 const tomaText = (f) => f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${String(it.food?.name || '?').replace(/\s*\(\d+\)\s*$/, '')}`).join(' + ');
@@ -3725,21 +3725,18 @@ function tuboData() {
   const P = S.track.points, water = usedWaterNow();
   const tomas = S.feeding ? feeding().map((f) => ({ d: f.d, ms: R.timeAt(P,S.tl.t,f.d), text: tomaText(f), grams: f.grams, ...(f.station !== undefined ? { station: f.station } : {}) })) : [];
   const stops = stations().map((x) => ({ d: x.d, ms: x.ms, name: x.name, stop: x.stop, water: x.water }));
-  const puertos = R.climbFilter(S.climbs, 'medianas').map((c) => ({ d: c.start, ms: R.timeAt(P, S.tl.t, c.start), n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, len: c.length, avg: c.avg }));
   const picks = picksNow().map((x) => ({ d: x.d, ms: x.ms, name: x.name, ml: x.ml }));
-  const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), puertos, picks });
-  const hc = tomas.reduce((a, x) => a + (x.grams || 0), 0);
-  return { name: S.name, start: S.start, total: S.tl.total, km: S.track.distance, rows,
-    resumen: S.feeding ? `${int(hc)} g de hidratos en comida · ${water.length} punto${water.length === 1 ? '' : 's'} de agua` : 'Plan de comida apagado: solo paradas, agua y puertos',
-    footer: `TactikVelo · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
+  const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), picks });
+  return { name: S.name, km: S.track.distance, track: S.track, rows };
 }
 async function openSheet(kind) {
   const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>`;
   dialog.innerHTML = `<div class="dlg">${head}<p class="hint">Preparando la imagen…</p></div>`;
   if (!dialog.open) dialog.showModal();
   try {
-    const { blob } = await sh.build();
-    const c = CHU[kind];
+    const data = kind === 'tubo' ? tuboData() : null;
+    const { blob } = await sh.build(data);
+    const c = CHU[kind]; c.data = data;
     if (c.url) URL.revokeObjectURL(c.url);
     c.blob = blob; c.url = URL.createObjectURL(blob);
     if (!dialog.open) return;
@@ -3747,8 +3744,8 @@ async function openSheet(kind) {
       <p class="hint">${sh.hint}</p>
       <div class="cardprev"><img src="${c.url}" alt="${sh.alt}"></div>
       <button class="btn primary block" data-act="chu-share" data-k="${kind}">Compartir</button>
-      <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button>
-      ${kind === 'tubo' ? '<button class="btn block" data-act="tubo-pdf">Imprimir tiras a tamaño real (PDF)</button><p class="hint">Tiras de 3,5 × 15 cm para recortar y pegar en el tubo, con el texto como se lee desde el sillín. Imprime al 100 %: la regla de la hoja debe medir 5 cm.</p>' : ''}</div>`;
+      ${kind === 'tubo' ? `<label class="tube-size">Formato de impresión<select id="tubeheight"><option value="150">35 × 150 mm</option><option value="200" selected>35 × 200 mm</option></select></label><button class="btn block" data-act="tubo-pdf" ${data.rows.length ? '' : 'disabled'}>Descargar PDF a tamaño real</button><p class="hint">Imprime al 100 %. Si no cabe, se divide en tiras numeradas. Comprueba la regla de 5 cm.</p>` : ''}
+      <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button></div>`;
   } catch (e) { dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
 }
 const openChuleta = () => openSheet('chuleta'), openTubo = () => openSheet('tubo');
@@ -4459,13 +4456,13 @@ document.addEventListener('click', async (e) => {
   else if (act === 'change-route') returnHome();
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-      <div class="sheetgrid">
-        <button class="sheetbtn go" data-act="llevar-go" data-do="export">${ic('watch')}<b>Al ciclocomputador</b><small>.gpx con avisos</small></button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<b>Ficha</b><small>imagen para compartir</small></button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<b>Chuleta</b><small>puertos y comida</small></button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<b>Chuleta de tubo</b><small>qué tomar y dónde</small></button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<b>Enlace</b><small>el plan, sin archivo</small></button>
-        <button class="sheetbtn" data-act="brief">${ic('clip')}<b>Resumen para la grupeta</b><small>texto corto, para WhatsApp</small></button>
+      <div class="sheetgrid share-list">
+        <button class="sheetbtn go" data-act="llevar-go" data-do="export">${ic('watch')}<span class="share-text"><b>Al ciclocomputador</b><small>FIT / GPX con avisos</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<span class="share-text"><b>Enlace</b><small>El plan, sin archivo</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Texto para WhatsApp</small></span>${ic('chevronright')}</button>
       </div></div>`;
     dialog.showModal();
   }
@@ -4516,7 +4513,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chu-save') { const k = b.dataset.k || 'chuleta'; if (CHU[k]?.blob) saveBlob(chuName(k), CHU[k].blob); }
   else if (act === 'tubo-pdf') {
     b.disabled = true;
-    try { const { pdf, strips } = await buildTubeStrips(tuboData()); saveBlob(`tiras-${chuName('tubo').replace(/\.png$/, '')}.pdf`, pdf); toast(`PDF con ${strips} tira${strips === 1 ? '' : 's'}: imprímelo al 100 %`); }
+    try { const { pdf, strips } = await buildTubeStrips(CHU.tubo.data || tuboData(), { heightMm: Number(document.getElementById('tubeheight')?.value || 200) }); saveBlob(`tiras-${chuName('tubo').replace(/\.png$/, '')}.pdf`, pdf); toast(`PDF con ${strips} tira${strips === 1 ? '' : 's'}: imprímelo al 100 %`); }
     catch (e) { toast(`No se ha podido crear el PDF (${e.message})`, true); }
     b.disabled = false;
   }

@@ -28,3 +28,30 @@ test('makePdf: xref exacto, número de páginas e imágenes, tamaño de las tira
   assert.equal((s.match(/\/Subtype \/Image/g) || []).length, 7);
   assert.match(s, /Debe medir 5 cm/);
 });
+
+import { packTubeRows, tubeSize } from '../tubo-tiras.js';
+import { tubeItems, tubeLabel } from '../tubo.js';
+
+test('chuleta de tubo: conserva registros y excluye puertos en ambos tamaños', () => {
+  const rows = Array.from({length: 80}, (_,i)=>({d:i*1000,kind:['toma','agua','bidon','parada','puerto'][i%5],eat:'Registro',title:'Punto '+i}));
+  for(const mm of [150,200]){
+    const usable=Math.round(mm*300/25.4)-56-35;
+    const pages=packTubeRows(rows,r=>[tubeLabel(r)],usable);
+    assert.ok(pages.length>1);
+    assert.deepEqual(pages.flat().map(x=>x.r),tubeItems(rows));
+    assert.ok(pages.every(p=>p.reduce((sum,r)=>sum+r.height,0)<=usable));
+    assert.deepEqual(tubeSize(mm),[35,mm]);
+  }
+});
+test('chuleta de tubo: un nombre largo continúa sin perder texto',()=>{
+  const row={kind:'parada',d:12345,title:'Punto'};
+  const lines=Array.from({length:100},(_,i)=>'Texto '+i);
+  const pages=packTubeRows([row],()=>lines,400);
+  assert.deepEqual(pages.flat().flatMap(x=>x.lines),lines);
+  assert.ok(pages.every(p=>p.reduce((sum,r)=>sum+r.height,0)<=400));
+  assert.equal(pages.flat()[0].continuation,false);
+  assert.ok(pages.flat().slice(1).every(x=>x.continuation));
+});
+test('PDF: tira de 35 × 200 mm a escala real',()=>{
+  assert.match(str(makePdf([{title:'Prueba',strips:[{jpeg:fakeJpeg(50),wPx:413,hPx:2362}]}],{stripMm:tubeSize(200)})),/99\.21 0 0 566\.93 /);
+});

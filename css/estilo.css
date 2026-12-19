@@ -1338,3 +1338,16 @@ button.k-edit:focus-visible { outline:2px solid var(--focus); outline-offset:-2p
 .time-registration-state { font-size:.84rem; font-weight:600; }
 .time-registration-state.ok { color:var(--tick); }
 .time-registration .btn { width:100%; min-height:44px; }
+
+/* Exportación: acciones en filas, sin tarjetas altas ni columnas estrechas. */
+.share-list { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); }
+.share-list .sheetbtn { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: center; gap: .65rem; min-height: 52px; padding: .5rem .65rem; background: var(--surface); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.share-list .sheetbtn:last-child { border-bottom: 0; }
+.share-list .sheetbtn.go { background: var(--navy); color: #fff; }
+.share-list .sheetbtn svg.ic { width: 22px; height: 22px; margin: 0; }
+.share-list .sheetbtn svg.ic:last-child { width: 16px; height: 16px; }
+.share-text { display: flex; flex-direction: column; min-width: 0; gap: .1rem; }
+.share-text b { line-height: 1.2; }
+.share-text small { line-height: 1.25; }
+.tube-size { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; margin: .65rem 0 .4rem; font-size: .82rem; font-weight: 600; }
+.tube-size select { font: 600 .85rem var(--mono); max-width: 100%; padding: .35rem; border: 1px solid var(--line-strong); border-radius: 2px; color: var(--text); background: var(--surface); }

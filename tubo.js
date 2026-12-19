@@ -1,73 +1,53 @@
-// Chuleta de tubo: una tira estrecha en blanco y negro para pegar al cuadro o imprimir. Va por kilómetro:
-// qué tomar, dónde rellenar agua, paradas y el inicio de cada puerto. Sin colores ni emojis: se lee igual impresa.
-import { wrap, hm, kmf, FONT } from './chuleta.js';
+// Vista móvil compartible, en blanco y negro. Solo representa los registros del plan existente.
+import { wrap, kmf, FONT } from './chuleta.js';
 
-const W = 540, M = 22, ROW = 120, MAXROWS = 18, GAP = 26;
-const elapsed = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
-const LABEL = { puerto: 'PUERTO', toma: 'COME', agua: 'AGUA', bidon: 'BIDÓN', parada: 'PARADA' };
-
-/**
- * d: { name, start, total (ms), km (m de la ruta), rows: [{ kind, d, ms (desde la salida), title, eat, grams, stop, water, n, len, avg }],
- *      resumen (texto de una línea), footer }. Devuelve { blob, canvas }.
- */
+const W=650, M=20, MONO='"JetBrains Mono", monospace';
+export const tubeItems = rows => (rows||[]).filter(r=>['toma','agua','bidon','parada'].includes(r.kind));
+export function tubeLabel(r) {
+  if(r.kind==='agua') return r.title && r.title!=='Rellenar bidones' ? 'Relleno: '+r.title : 'Rellenar agua';
+  if(r.kind==='bidon') return ['Bidón',r.title||'',r.ml?'('+r.ml+' ml)':''].filter(Boolean).join(' ');
+  if(r.kind==='parada') return [r.title||'Avituallamiento',r.water?'Rellenar agua':'',r.eat].filter(Boolean).join(' · ');
+  if(r.kind==='meta') return 'Meta / Llegada';
+  return r.eat||'Comida';
+}
+/** Iconos monocromos, sin depender de emoji ni color. */
+export function tubeIcon(ctx,kind,x,y,size) {
+  ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);ctx.fillStyle='#111';ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.beginPath();
+  if(kind==='agua') {ctx.moveTo(12,2);ctx.bezierCurveTo(9,7,5,11,5,15);ctx.arc(12,15,7,Math.PI,0,true);ctx.bezierCurveTo(19,11,15,7,12,2);ctx.fill();}
+  else if(kind==='bidon') {ctx.fillRect(9,2,6,3);ctx.beginPath();ctx.roundRect(7,6,10,16,2);ctx.fill();}
+  else if(kind==='parada') {ctx.moveTo(2,10);ctx.lineTo(12,3);ctx.lineTo(22,10);ctx.lineTo(19,10);ctx.lineTo(19,22);ctx.lineTo(5,22);ctx.lineTo(5,10);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(10,14,4,8);}
+  else if(kind==='meta') {ctx.moveTo(5,22);ctx.lineTo(5,3);ctx.lineTo(20,3);ctx.lineTo(20,14);ctx.lineTo(5,14);ctx.stroke();ctx.fillRect(5,3,5,5);ctx.fillRect(15,3,5,5);ctx.fillRect(10,8,5,6);}
+  else {ctx.moveTo(4,3);ctx.lineTo(4,11);ctx.lineTo(10,11);ctx.lineTo(10,3);ctx.moveTo(7,3);ctx.lineTo(7,22);ctx.moveTo(18,3);ctx.lineTo(18,22);ctx.moveTo(18,3);ctx.quadraticCurveTo(11,10,18,13);ctx.stroke();}
+  ctx.restore();
+}
+export async function tubeFonts() {
+  try {await Promise.race([Promise.all([document.fonts.load('700 36px Inter'),document.fonts.load('700 36px "JetBrains Mono"')]),new Promise(r=>setTimeout(r,1500))]);}catch{}
+}
+function profile(ctx,d,rows,y) {
+  const x=M,w=W-2*M,h=96,pts=d.track?.points||[],end=d.km||1;
+  ctx.strokeStyle='#cbd5e1';ctx.strokeRect(x,y,w,h+48);
+  ctx.fillStyle='#111';ctx.font=`700 18px ${FONT}`;ctx.fillText('AVITUALLAMIENTOS EN RUTA',x+10,y+23);
+  const p=d.track?.hasEle===false?[]:pts.filter(q=>Number.isFinite(q.ele)), lo=p.reduce((a,q)=>Math.min(a,q.ele),Infinity),hi=p.reduce((a,q)=>Math.max(a,q.ele),-Infinity);
+  const yy=e=>y+h-10-(hi>lo?(e-lo)/(hi-lo):.5)*43;
+  const xx=dist=>x+8+Math.max(0,Math.min(1,dist/end))*(w-16);
+  ctx.beginPath();if(p.length>1){p.forEach((q,i)=>i?ctx.lineTo(xx(q.d),yy(q.ele)):ctx.moveTo(xx(q.d),yy(q.ele)));}else{ctx.moveTo(xx(0),y+h-10);ctx.lineTo(xx(end),y+h-10);ctx.font=`500 17px ${FONT}`;ctx.fillText('Sin perfil de altitud disponible',x+10,y+51);}ctx.lineWidth=2;ctx.strokeStyle='#111';ctx.stroke();
+  const marks=rows.filter(r=>r.kind!=='toma');
+  let last=-Infinity;ctx.font=`600 16px ${MONO}`;
+  for(const r of marks){const px=xx(r.d);let py=y+h-10;if(p.length>1){let i=p.findIndex(q=>q.d>=r.d);if(i<0)i=p.length-1;const a=p[Math.max(0,i-1)],b=p[i],f=b.d>a.d?(r.d-a.d)/(b.d-a.d):0;py=yy(a.ele+(b.ele-a.ele)*Math.max(0,Math.min(1,f)));}ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,y+h+5);ctx.strokeStyle='#64748b';ctx.stroke();ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();if(px-last>70&&px<x+w-55){ctx.fillText(kmf(r.d),px,y+h+24);last=px;}}
+  ctx.fillText('0 km',x+8,y+h+43);ctx.textAlign='right';ctx.fillText(kmf(end)+' km',x+w-8,y+h+43);ctx.textAlign='left';return y+h+48;
+}
 export async function buildTubeSheet(d) {
-  try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes se usa la del sistema */ }
-  const cols = d.rows.length > MAXROWS ? 2 : 1, per = Math.ceil(d.rows.length / cols) || 1;
-  const cw = W - 2 * M, width = cols * W + (cols - 1) * GAP;
-  const cv = document.createElement('canvas');
-  const probe = cv.getContext('2d');
-  // cabecera
-  let head = M + 8;
-  const ctx0 = probe; ctx0.font = `800 36px ${FONT}`;
-  const nameLines = wrap(ctx0, d.name, width - 2 * M, 2);
-  head += nameLines.length * 42 + 86;
-  const bodyH = Math.max(per, 1) * ROW + (d.rows.length ? 0 : 90);
-  cv.width = width; cv.height = head + bodyH + 70;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  let y = M + 8;
-  ctx.fillStyle = '#000'; ctx.font = `800 36px ${FONT}`;
-  for (const l of nameLines) { y += 42; ctx.fillText(l, M, y); }
-  ctx.font = `700 22px ${FONT}`; y += 32;
-  ctx.fillText(`${kmf(d.km)} km · salida ${hm(d.start)} · llegada ${hm(d.start + d.total)}`, M, y);
-  ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#333'; y += 28;
-  ctx.fillText(wrap(ctx, d.resumen || '', width - 2 * M, 1)[0] || '', M, y);
-  ctx.fillStyle = '#000'; ctx.fillRect(M, head - 6, width - 2 * M, 4);
-  if (!d.rows.length) {
-    ctx.font = `600 24px ${FONT}`; ctx.fillStyle = '#333';
-    wrap(ctx, 'No hay nada que poner: activa el avituallamiento o añade paradas y rellenos.', cw, 3).forEach((l, i) => ctx.fillText(l, M, head + 50 + i * 32));
-  }
-  d.rows.forEach((r, i) => {
-    const col = Math.floor(i / per), k = i % per, x0 = col * (W + GAP) + M, y0 = head + k * ROW;
-    if (k % 2 === 0) { ctx.fillStyle = '#f0f0f0'; ctx.fillRect(x0 - 12, y0, cw + 24, ROW - 4); }
-    // km grande y tiempo de marcha: el km manda, la hora de reloj depende de a qué hora salgas
-    ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.font = `800 40px ${FONT}`;
-    ctx.fillText(kmf(r.d), x0, y0 + 46);
-    ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#333'; ctx.fillText(`km · ${elapsed(r.ms)}`, x0, y0 + 74);
-    ctx.fillStyle = '#555'; ctx.font = `600 18px ${FONT}`; ctx.fillText(hm(d.start + r.ms), x0, y0 + 94);
-    // etiqueta de tipo, en negro sobre blanco
-    const tx = x0 + 150; ctx.font = `800 16px ${FONT}`;
-    const lw = ctx.measureText(LABEL[r.kind]).width + 16;
-    if (r.kind === 'puerto' || r.kind === 'parada') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.roundRect(tx, y0 + 12, lw, 24, 5); ctx.fill(); ctx.fillStyle = '#fff'; }
-    else { ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(tx + 1, y0 + 13, lw - 2, 22, 5); ctx.stroke(); ctx.fillStyle = '#000'; }
-    ctx.fillText(LABEL[r.kind], tx + 8, y0 + 30);
-    ctx.fillStyle = '#000'; ctx.font = `800 26px ${FONT}`;
-    const tw = cw - 150;
-    let title = r.kind === 'puerto' ? `${r.n} · ${r.title}` : r.kind === 'agua' ? 'Rellenar agua' : r.kind === 'bidon' ? `Coger bidón de ${r.ml} ml` : r.kind === 'parada' ? r.title : (r.eat || 'Comer');
-    const lines = wrap(ctx, title, tw, 2);
-    lines.forEach((l, j) => ctx.fillText(l, tx, y0 + 62 + j * 28));
-    const subY = y0 + 62 + (lines.length - 1) * 28 + 26;
-    let sub = '';
-    if (r.kind === 'puerto') sub = `${kmf(r.len)} km al ${(r.avg * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`;
-    else if (r.kind === 'agua') sub = r.title === 'Rellenar bidones' ? '' : r.title;
-    else if (r.kind === 'bidon') sub = r.title;
-    else if (r.kind === 'parada') sub = [r.eat, r.stop > 0 ? `${r.stop} min` : '', r.water ? 'agua' : ''].filter(Boolean).join(' · ');
-    else if (r.grams > 0) sub = `${Math.round(r.grams)} g de hidratos`;
-    if (sub) { ctx.fillStyle = '#333'; ctx.font = `600 20px ${FONT}`; ctx.fillText(wrap(ctx, sub, tw, 1)[0], tx, subY); }
-  });
-  ctx.fillStyle = '#555'; ctx.font = `600 18px ${FONT}`; ctx.textAlign = 'left';
-  ctx.fillText(d.footer, M, cv.height - 22);
-  const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-  return { blob, canvas: cv };
+  await tubeFonts();
+  const rows=[...tubeItems(d.rows),{kind:'meta',d:d.km}],cv=document.createElement('canvas'),probe=cv.getContext('2d');
+  probe.font=`800 30px ${FONT}`;const title=wrap(probe,d.name,W-2*M,Infinity);
+  probe.font=`600 24px ${FONT}`;
+  const layout=rows.map(r=>({r,lines:wrap(probe,tubeLabel(r),W-2*M-177,Infinity)}));
+  const top=title.length*36+M+51, graph=144, heights=layout.map(({lines})=>Math.max(45,lines.length*29+12));
+  cv.width=W;cv.height=top+graph+12+heights.reduce((a,b)=>a+b,0)+M;
+  const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,cv.height);ctx.fillStyle='#111';ctx.font=`800 30px ${FONT}`;
+  title.forEach((line,i)=>ctx.fillText(line,M,M+30+i*36));ctx.font=`700 22px ${MONO}`;ctx.fillText(kmf(d.km)+' km',M,top-20);
+  let y=profile(ctx,d,rows,top)+12;
+  layout.forEach(({r,lines},i)=>{const h=heights[i];ctx.strokeStyle='#cbd5e1';ctx.beginPath();ctx.moveTo(M,y+h);ctx.lineTo(W-M,y+h);ctx.stroke();ctx.fillStyle='#111';ctx.font=`700 23px ${MONO}`;ctx.fillText(kmf(r.d)+' km',M,y+30,120);tubeIcon(ctx,r.kind,M+125,y+9,26);ctx.font=`600 24px ${FONT}`;lines.forEach((l,j)=>ctx.fillText(l,M+177,y+30+j*29));y+=h;});
+  const blob=await new Promise(res=>cv.toBlob(res,'image/png'));return {blob,canvas:cv};
 }

@@ -343,3 +343,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Registro de actividades (tv-v20)
 - El menú abre directamente el selector FIT/GPX. El input permanece fuera del contenido que se repinta para no perder la selección del móvil durante una actualización. Tras importar, se abre Después de la salida en modo Completa.
 - Registrar muestra el motivo exacto si no se cumplen las condiciones, confirma el guardado y evita duplicados; conserva el criterio de comparabilidad y no modifica los vatios.
+
+### Compartir y chuleta de tubo (tv-v21)
+- Acciones de exportación en filas compactas, manteniendo las seis opciones existentes.
+- Chuleta móvil con perfil y registros del plan, sin puertos. Tiras PDF de 35 × 150/200 mm, sin perfil ni horas, a 300 ppp. El paginado conserva las filas y las divide si el texto es demasiado largo.

@@ -132,6 +132,28 @@ try {
     await create.click();
     await top.getByText('Estrategia creada',{exact:true}).waitFor();
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
+    await page.locator('#change').click();
+    const share=page.locator('dialog[open] .share-list');
+    assert.equal(await share.locator('button').count(),6);
+    assert.equal(await share.locator('button').nth(1).getAttribute('data-do'),'tubo');
+    assert.ok(await share.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&new Set([...el.children].map(c=>c.getBoundingClientRect().left)).size===1));
+    await share.locator('[data-do="tubo"]').click();
+    const tube=page.locator('dialog[open] .cardlg');
+    await tube.locator('img').waitFor();
+    await page.waitForFunction(()=>document.querySelector('dialog[open] .cardlg img')?.naturalWidth>0);
+    const tubeSizes=tube.locator('#tubeheight');
+    assert.equal(await tubeSizes.inputValue(),'200');
+    if(await tube.locator('[data-act="tubo-pdf"]').isEnabled()){
+      for(const [mm,pt] of [['150','425.20'],['200','566.93']]){
+        await tubeSizes.selectOption(mm);
+        const waiting=page.waitForEvent('download');
+        await tube.locator('[data-act="tubo-pdf"]').click();
+        const download=await waiting;
+        const contents=(await readFile(await download.path())).toString('latin1');
+        assert.ok(contents.includes('99.21 0 0 '+pt+' '));
+      }
+    }
+    await tube.locator('[data-act="close"]').click();
     await top.locator('[role="tab"][data-toptab="tiempo"]').click();
     assert.ok(await create.isVisible());
     await top.locator('[role="tab"][data-toptab="briefing"]').click();
