@@ -1328,6 +1328,7 @@ export async function decodePlan(code) {
 // ---------- Comparar lo previsto con lo real ----------
 /** Actividad grabada en GPX: puntos con hora (y potencia si el archivo la trae). Los que no tienen hora se descartan. */
 export function parseRideGPX(text) {
+  if (/<gpx\b[^>]*\bcreator=["']TactikVelo["']/i.test(text)) throw new Error('Es un trayecto exportado por TactikVelo, no una actividad grabada');
   const out = [], re = /<(?:\w+:)?trkpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?trkpt>)/g;
   let m;
   while ((m = re.exec(text))) {
@@ -1349,7 +1350,8 @@ export function parseRideFIT(buf) {
   if (u8.length < 14) throw new Error('Archivo FIT demasiado corto');
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== '.FIT') throw new Error('No es un archivo FIT');
-  const end = Math.min(u8.length, u8[0] + dv.getUint32(4, true)), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
+  const end = u8[0] + dv.getUint32(4, true), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
+  if (u8[0] < 12 || end > u8.length) throw new Error('Archivo FIT incompleto');
   let p = u8[0], ref = 0;
   while (p < end) {
     const h = u8[p++];
@@ -1369,8 +1371,10 @@ export function parseRideFIT(buf) {
     }
     const d = defs[local];
     if (!d) throw new Error('Archivo FIT dañado');
+    if (d.global === 31) throw new Error('Es un trayecto FIT, no una actividad grabada');
     let q = p, lat = null, lon = null, w = null, ts = cts;
     for (const f of d.fields) {
+      if (d.global === 0 && f.num === 0 && f.size === 1 && u8[q] === 6) throw new Error('Es un trayecto FIT, no una actividad grabada');
       if (f.num === 253 && f.size === 4) { const v = dv.getUint32(q, d.little); if (v !== 0xffffffff) { ts = v; ref = v; } }
       else if (d.global === 20 && f.num === 0 && f.size === 4) { const v = dv.getInt32(q, d.little); if (v !== 0x7fffffff) lat = v * SEMI; }
       else if (d.global === 20 && f.num === 1 && f.size === 4) { const v = dv.getInt32(q, d.little); if (v !== 0x7fffffff) lon = v * SEMI; }
