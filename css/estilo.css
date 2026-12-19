@@ -1163,3 +1163,60 @@ label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .dash-tac-status { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: .2rem .55rem; margin-top: .2rem; color: var(--muted); font: 500 .75rem/1.35 var(--font); text-align: center; }
 .dash-tac-status .linkbtn { font-size: .75rem; }
 .dash-tac-summary { margin: .3rem 0 0; border-top: 1px solid var(--line); padding-top: .3rem; font-size: .78rem; color: var(--muted); }
+
+/* Acceso al inicio y resumen de firme junto al ritmo. */
+.dash-nav { display:flex; align-items:center; justify-content:space-between; gap:.3rem; }
+.dash-home { min-height:36px; font:700 .8rem/1.2 var(--font-display); text-transform:uppercase; }
+.dash-trail { border:1px solid var(--line); border-radius:2px; padding:0 .65rem; background:var(--surface); margin:-.15rem 0 .4rem; }
+.dash-trail > summary { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; cursor:pointer; padding:.4rem 0; min-height:35px; list-style:none; font-size:.75rem; }
+.dash-trail > summary::-webkit-details-marker { display:none; }
+.dash-trail > summary b { font-size:.83rem; }
+.dash-trail .trail-more { margin-left:auto; color:var(--muted); }
+.dash-trail .trail-more::after { content:' +'; }
+.dash-trail[open] .trail-more::after { content:' −'; }
+.dash-trail .hint { margin:.2rem 0 .55rem; }
+.poi-popup { display:grid; gap:.4rem; min-width:0; max-width:260px; color:var(--navy); font:500 .84rem/1.35 var(--font); }
+.poi-popup > strong { font-size:1.04rem; overflow-wrap:anywhere; }
+.poi-popup small { display:block; font-size:.75rem; color:var(--muted); }
+.poi-popup label { margin:0; }
+.poi-popup .inline { display:flex; align-items:center; justify-content:space-between; gap:.35rem; }
+.poi-popup select { min-width:0; width:auto; }
+.poi-popup .poi-add { min-height:42px; margin:0; padding:.45rem; border-radius:2px; background:var(--navy); color:#fff; font-size:.82rem; }
+.poi-popup .check { font-size:.75rem; align-items:flex-start; }
+.poi-added { display:inline-block; font:700 .7rem/1.25 var(--font-display); color:var(--tick); text-transform:uppercase; }
+.poi-saved { margin:.35rem 0; }
+.poi-saved > li { flex-wrap:wrap; }
+.poi-row-actions { display:flex; gap:.3rem; flex-wrap:wrap; }
+.poi-row-actions .btn { flex:none; }
+details[data-sec="f-serv"][open] > summary { background:var(--volt); color:var(--navy); }
+
+/* Portada compacta: una línea de separación entre datos relacionados. */
+.brief > .dash-pace { border:1px solid var(--line); background:var(--surface); border-radius:2px; }
+.brief > .dash-pace > summary { padding:.48rem .6rem; gap:.3rem .4rem; }
+.dash-pace .pace-label { font-size:.94rem; }
+.pace-power { border-top:1px solid var(--line); padding-top:.35rem; gap:.22rem 0; align-items:center; }
+.pace-power > span { flex:1 0 auto; padding:0 .4rem; text-align:center; white-space:nowrap; }
+.pace-power > span:first-child { padding-left:0; text-align:left; }
+.pace-power > span + span { border-left:1px solid var(--line); }
+.pace-power strong { font-size:clamp(1rem,4.8vw,1.35rem); line-height:1.15; }
+.pace-power > span:last-child { padding-right:0; }
+.dash-pace .dash-trail { grid-column:1/-1; display:flex; gap:.3rem; align-items:center; margin:0; padding:.3rem 0 0; border:0; border-top:1px solid var(--line); border-radius:0; font-size:.75rem; background:transparent; }
+.dash-trail b { font-size:.8rem; }
+.brief .dash-tactic { margin:.4rem 0 .65rem; }
+.dash-tac-bar { display:flex; overflow:hidden; background:var(--navy); border:1px solid var(--navy); border-radius:2px; }
+.brief .dash-tac-bar .dash-tac-btn { flex:1; min-width:0; min-height:44px; margin:0; border:0; border-radius:0; }
+.dash-tac-info { flex:0 0 44px; background:var(--navy); color:#fff; font:italic 700 .9rem var(--mono); border:0; border-left:1px solid #ffffff3b; cursor:pointer; }
+.dash-tac-info:focus-visible { outline:2px solid var(--volt); outline-offset:-3px; }
+.brief .confidence { border:1px solid var(--line); background:var(--surface); border-radius:2px; margin:.35rem 0; padding:0 .65rem; }
+.brief .confidence > summary { min-height:36px; }
+.brief .besth { padding:.3rem .65rem; gap:.35rem; margin:.35rem 0; border-color:var(--line); border-radius:2px; }
+.besth .bh-t { display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:center; gap:0 .4rem; }
+.besth .bh-t small { grid-column:1/-1; font-size:.72rem; }
+.besth .bh-b { border-left:1px solid var(--line); padding-left:.35rem; }
+.besth .bh-b .rb { border:0; min-height:36px; padding:.3rem .45rem; }
+.brief .vmini { margin:.35rem 0; padding:.4rem .65rem; }
+.brief .kscan .k { padding:.45rem clamp(.4rem,2.4vw,.7rem); }
+.brief .qvrow { margin-top:.4rem; }
+.brief .qvrow .ic, .leaflet-bar.ertoolbar a svg.ic { width:13px; height:13px; }
+@media(max-width:359px) { .pace-power > span { padding-inline:.25rem; font-size:.68rem; } .pace-power strong{font-size:1rem;} }
+.seg.chips button { font-size:clamp(.65rem,2.7vw,.85rem); }

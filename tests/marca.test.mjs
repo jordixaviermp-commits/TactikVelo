@@ -124,8 +124,8 @@ test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
     const r = app.slice(app.indexOf(a), app.indexOf(b));
     const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = (r.match(/, (?:true, true|!planOn)[,)]/g) || []).length, cierres = (r.match(/\$\{FZ\}/g) || []).length;
     assert.ok(abren >= 2, `faltan bloques en ${a}`);
-    assert.equal(primeros, 1, `un solo primer bloque en ${a}`);
-    assert.equal(cierres, 1, `un solo cierre final en ${a}`);
+    assert.ok(primeros >= 1, `al menos un primer bloque en ${a}`);
+    assert.equal(cierres, primeros, `cada secuencia debe cerrar en ${a}`);
   }
 });
 

@@ -311,3 +311,9 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ### Creación de estrategia en portada (tv-v14)
 - Modo y ritmo aparecen antes del botón principal, común a las pestañas. Usa la acción de creación existente y respeta su confirmación de ajustes manuales y Deshacer. El estado se deriva del plan activo, incluidas rutas restauradas; las estimaciones automáticas se actualizan con la ruta. En Sencilla se ofrece un resumen de bidones y recargas, sin ocultar alertas ni asumir que las fuentes están verificadas.
+
+### Servicios guardados, navegación y portada compacta (tv-v15)
+- Fuentes y servicios se pueden añadir directamente desde sus marcadores o los listados. El punto conserva su identificador, coordenadas, parada y recarga explícita, incluso sin caché OSM; el desvío no se añade al tiempo. Puntos secos no se cuentan como recarga.
+- Puntos de agua, servicios y bidones tienen secciones independientes. Inicio conserva el plan por identificador de ruta y Recientes lo restaura.
+- La portada separa los vatios y FTP con líneas finas, muestra el sendero estimado junto al ritmo, compacta Confianza y Mejor hora y presenta el aviso después de las métricas. La ayuda de creación se abre con «i», sin texto permanente de estrategia pendiente. Solo En ruta amplía el mapa.
+- Pruebas de guardado, restauración, parada central y conservadora, fuente seca y diseño móvil.

@@ -13,7 +13,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml})', {
     R, navigator:{}, AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -33,7 +33,7 @@ test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',(
     assert.match(html,new RegExp('data-view="'+mode+'" class="on" aria-pressed="true"'));
     assert.equal(html.match(/data-sec="ritmo3"/g)?.length,1);
     assert.ok(html.indexOf('id="view"') < html.indexOf('data-sec="ritmo3"'));
-    assert.match(html,/W<\/strong> llano.*W<\/strong> subida/);
+    assert.match(html,/<\/strong> W llano.*<\/strong> W subida/);
     const confidence=html.match(/<details class="confidence">([\s\S]*?)<\/details>/)[1];
     assert.match(confidence,/<summary><b>Confianza BAJA<\/b><span>Detalles<\/span><\/summary>/);
     assert.match(confidence,/Firme sin confirmar/);
@@ -41,14 +41,14 @@ test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',(
   }
 });
 
-test('El aviso de noche sigue visible fuera de Detalles y antes de las métricas',()=>{
+test('El aviso de noche sigue visible fuera de Detalles y después de las métricas y confianza',()=>{
   const {S,render}=dashboard();
   S.start=Date.UTC(2026,11,19,22);
   S.open.ritmo3=true;
   S.pace.drift={on:true,pct:8};
   const html=render();
   const risk=html.indexOf('Llegada conservadora de noche');
-  assert.ok(risk>=0 && risk<html.indexOf('aria-label="Números de la ruta"'));
+  assert.ok(risk>=0 && risk>html.indexOf('class="confidence"'));
   assert.match(html,/class="vline">[^<]*Llegada conservadora de noche/);
   assert.match(html,/Deriva <strong class="num">−8 %/);
 });
@@ -71,7 +71,8 @@ test('La acción superior está disponible en ambos tabs y todos los modos',()=>
 test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',()=>{
   const {S,render,api}=dashboard();
   S.view='sencilla';
-  assert.match(render(),/Estrategia pendiente de crear/);
+  assert.doesNotMatch(render(),/Estrategia pendiente de crear/);
+  assert.match(render(),/data-act="tactica-info"/);
   api.tacticaStart();
   assert.equal(S.feeding,true);
   assert.equal(S.view,'sencilla');
@@ -93,4 +94,58 @@ test('Una estrategia restaurada muestra el estado activo; los ajustes manuales r
   assert.equal(JSON.stringify(F),before);
   assert.match(dialog.innerHTML,/Tienes puesto a mano/);
   assert.match(dialog.innerHTML,/tus bidones/);
+});
+
+
+test('Servicio guardado desde el mapa: parada, tiempo conservador, sin recarga y sin duplicados',()=>{
+  const {S,api}=dashboard();
+  S.services={items:[{i:'node42',la:41.045,lo:0,k:'bar',n:'Bar de prueba'}],at:Date.now()};
+  const v=api.poiData('service','node42');
+  const before=S.tl.total, slow=S.tlSlow.total;
+  assert.match(api.poiPopup('service',v),/Añadir a mi ruta/);
+  assert.match(api.poiPopup('service',v),/data-poi-water >/);
+  assert.equal(api.savePoi('service','node42',10,false),true);
+  assert.equal(S.wps.length,1);
+  assert.equal(S.wps[0].water,false);
+  assert.equal(S.tl.total-before,600000);
+  assert.equal(S.tlSlow.total-slow,600000);
+  assert.equal(api.stationRefills().length,0);
+  assert.match(api.savedPoiRows('service'),/Bar de prueba/);
+  assert.match(api.recentPlan(S.id).wps[0].name,/Bar de prueba/);
+  assert.equal(api.savePoi('service','node42',15,true),true);
+  assert.equal(S.wps.length,1);
+  assert.equal(api.stationRefills().length,1);
+  assert.equal(api.dwellsNow()[0].min,15);
+  S.services=null; // recuperable aunque se pierda la caché OSM
+  assert.match(api.poiPopup('service',api.poiData('service','node42')),/Guardar cambios/);
+  assert.equal(api.savePoi('service','node42',5,false),true);
+  assert.equal(api.stationRefills().length,0);
+  assert.equal(S.wps[0].stop,5);
+});
+
+test('Fuente guardada sin recarga; una fuente seca no puede convertirse en relleno',()=>{
+  const {S,api}=dashboard();
+  S.fountains={elements:[{type:'node',id:123,lat:41.045,lon:0,tags:{amenity:'drinking_water',name:'Fuente prueba'}}],at:Date.now()};
+  api.savePoi('water','123',0,false);
+  assert.equal(S.wps[0].water,false);
+  assert.equal(api.stationRefills().length,0);
+  assert.match(api.fountainsPickerHtml(),/Añadido a la ruta/);
+  api.store.set('tv-fuentes-verificadas-v1',{'123':{status:'dry',at:Date.now()}});
+  assert.doesNotMatch(api.poiPopup('water',api.poiData('water','123')),/data-poi-water/);
+  api.savePoi('water','123',5,true);
+  assert.equal(S.wps[0].water,false);
+  assert.equal(api.stationRefills().length,0);
+});
+
+test('La estrategia de cada ruta se restaura por ID y el porcentaje de sendero distingue estimaciones',()=>{
+  const {S,api,render}=dashboard();
+  S.id='uno'; S.wps=[{d:1000,type:'oficial',name:'Parada A',stop:10,water:false}]; api.saveLast();
+  S.id='dos'; S.wps=[]; api.saveLast();
+  assert.equal(api.recentPlan('uno').wps[0].name,'Parada A');
+  assert.equal(api.recentPlan('dos').wps.length,0);
+  S.pace.terrain='mtb'; S.tl.surface={coverage:.5,senderoShare:.2};
+  assert.match(api.trailShareHtml(),/≈ 20 % SENDERO/);
+  S.tl.surface.coverage=1;
+  assert.doesNotMatch(api.trailShareHtml(),/estimado/);
+  assert.match(render(),/data-act="home" aria-label="Volver al inicio"/);
 });

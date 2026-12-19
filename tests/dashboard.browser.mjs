@@ -18,7 +18,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin = 'http://127.0.0.1:'+server.address().port;
 let browser;
 try {
-  browser = await chromium.launch({channel:'chrome',headless:true});
+  browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
   for (const width of [320,390,768]) {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();
@@ -50,6 +50,56 @@ try {
     await context.close();
   }
   console.log('Portada comprobada en Chrome a 320, 390 y 768 px.');
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const page=await context.newPage();
+  const gpx=await readFile(resolve(root,'ejemplo.gpx'),'utf8');
+  const gpxPoint=[...gpx.matchAll(/<trkpt lat="([^"]+)" lon="([^"]+)"/g)][100];
+  const fixture={elements:[{type:'node',id:987654,lat:+gpxPoint[1],lon:+gpxPoint[2],tags:{amenity:'cafe',name:'Bar de prueba'}}]};
+  await page.route('**/*',route=>{
+    const url=route.request().url();
+    if(url.startsWith(origin))return route.continue();
+    if(url.includes('interpreter') && route.request().method()==='POST') {
+      return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(fixture)});
+    }
+    return route.abort();
+  });
+  await page.goto(origin);
+  await page.locator('[data-act="example"]').click();
+  await page.locator('[data-act="go"]').click();
+  const top=page.locator('#top');
+  // Select service layer and open actual marker popup (no real POIs or external calls).
+  const layer=page.locator('[data-chip="showServ"]');
+  if(await layer.getAttribute('aria-pressed')!=='true') await layer.click();
+  const marker=page.locator('#map .svdot.k-bar').first();
+  await marker.waitFor({timeout:45000});
+  await marker.click();
+  const popup=page.locator('#map .poi-popup');
+  await popup.getByText('Bar de prueba',{exact:true}).waitFor();
+  await popup.locator('[data-poi-stop]').selectOption('10');
+  assert.equal(await popup.locator('[data-poi-water]').isChecked(),false);
+  await popup.locator('[data-act="poi-save"]').click();
+  const readPlan=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
+  const first=await readPlan();
+  assert.equal(first.wps.length,1);
+  assert.equal(first.wps[0].name,'Bar de prueba');
+  assert.equal(first.wps[0].stop,10);
+  assert.equal(first.wps[0].water,false);
+  await top.locator('[data-view="completa"]').click();
+  await top.locator('.dash-tac-btn').click();
+  await top.getByText('Estrategia creada',{exact:true}).waitFor();
+  const sections=await page.locator('#sec-avit').evaluate(el=>['f-bidones','f-agua','f-serv'].map(k=>el.querySelector('[data-sec="'+k+'"]')?.parentElement===el));
+  assert.deepEqual(sections,[true,true,true]);
+  await top.locator('[data-act="home"]').click();
+  await page.locator('[data-act="example"]').click();
+  await page.locator('[data-act="go"]').click();
+  await top.locator('[data-act="home"]').click();
+  await page.locator('[data-act="recent"]').click();
+  await page.locator('[data-act="open-rec"][data-id="'+first.id+'"]').click();
+  await top.locator('.dash-tac-btn').waitFor();
+  assert.equal((await readPlan()).wps[0].name,'Bar de prueba');
+  await context.close();
+  console.log('Mapa, servicio guardado, secciones independientes y recuperación de ruta comprobados en Chrome.');
+
 } finally {
   await browser?.close();
   await new Promise(r=>server.close(r));
