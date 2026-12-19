@@ -2,11 +2,22 @@
 
 Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, sin grabador ni navegador propio. **Pendiente de compilación con el perfil oficial del Edge 850 y de ensayo físico.** La compilación genérica de Monkey C es una comprobación de código, no garantiza compatibilidad con el dispositivo. Este repositorio no incluye una aplicación publicada en Connect IQ Store.
 
-## Preparar el plan desde la web
+## Usar el trayecto
 
-1. Abre una ruta y configura su sentido, tramo, ritmo y paradas.
-2. En **Llevar y compartir → Preparar Edge 850**, selecciona central o conservador. La vista previa muestra datos simulados y el margen máximo estimado de la simplificación temporal.
-3. Descarga el FIT `...-TVxxx.fit` y el código `TACTIKVELO-TVxxx.txt`. El identificador de tres caracteres coincide con el prefijo del nombre del trayecto y la cabecera del campo. Los dos archivos se crean a partir de una misma instantánea; si cambia la estrategia, genera ambos otra vez.
+Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo al Edge](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
+
+## Preparar el campo personalizado
+
+1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Edge 850**.
+2. Elige la referencia central o conservadora. La previsualización simula la posición y el desfase. El margen indicado corresponde al horario en marcha. Los errores de GPS, navegación y detección de paradas pueden aumentar la diferencia.
+3. Descarga el FIT de esta pantalla y el código del mismo plan, por ejemplo `ruta-TVxxx.fit` y `TACTIKVELO-TVxxx.txt`. El piloto conserva el trazado completo aunque se haya elegido simplificar la descarga directa.
+4. Si aparece el aviso de recálculo y quieres usar el nuevo horario, pulsa **Actualizar FIT y código** y vuelve a descargar ambos. Hasta entonces se conserva el par anterior. El prefijo TV con tres caracteres identifica el horario de forma abreviada. Verifica también el nombre, el sentido y la distancia del recorrido.
+
+Puedes comprobar el fichero de texto con Python 3 desde la carpeta de este proyecto, sin SDK ni clave de firma. La comprobación muestra el identificador, escenario, número de controles y duración. No prueba la compatibilidad con el dispositivo.
+
+```sh
+python3 build-plan.py --check-only --code /ruta/a/TACTIKVELO-TVxxx.txt
+```
 
 ## Construir e instalar el piloto
 
@@ -20,7 +31,11 @@ python3 build-plan.py --monkeyc /ruta/al/sdk/bin/monkeyc --key /ruta/a/clave.der
 
 La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
 
-Conecta el 850 por USB y copia el `.prg` a `GARMIN/APPS`, y el `.fit` a `GARMIN/NewFiles` (o importa el FIT a Garmin Connect como trayecto). Selecciona una página de un solo campo en el perfil de ciclismo y añade TactikVelo Race Display. Selecciona el trayecto con prefijo TV correcto. La cabecera debe coincidir; en reposo debe mostrar objetivo y plan central o conservador. No pulses START hasta la salida real. El calentamiento se graba aparte. Cuando cambie el plan incrustado, recompila con el nuevo código usando la misma clave y sustituye la instalación de prueba al finalizar cualquier actividad.
+Conecta el 850 por USB y copia el `.prg` compatible a `GARMIN/APPS`. El procedimiento de prueba usa `GARMIN/NewFiles` para el FIT original si está accesible. También puedes importarlo en Garmin Connect. Desconecta el Edge de forma segura.
+
+En el perfil de ciclismo, [añade una pantalla de un único campo](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html) y selecciona TactikVelo Race Display. Arranca la navegación con el trayecto correcto. Revisa que el prefijo TV, el tiempo y el escenario coincidan antes de iniciar la actividad. El campo comprueba la posición al inicio y vuelve a verificarla al pulsar START. El calentamiento se graba aparte.
+
+La versión con plan fijo oculta el ajuste de texto. Para reemplazar el plan, recompila el PRG con el nuevo código y la misma clave, y sustituye la instalación de prueba tras finalizar cualquier actividad. El PRG de plan fijo contiene la posición aproximada de salida y debe mantenerse privado.
 
 ## Contrato y límites
 
@@ -28,6 +43,15 @@ Conecta el 850 por USB y copia el `.prg` a `GARMIN/APPS`, y el `.fit` a `GARMIN/
 - `RacePlan.mc` valida cada campo y el checksum. `RaceView.mc` recibe `Activity.Info` y utiliza la distancia restante y el desvío de Garmin; se exige curso activo, calidad GPS y comprobación del inicio. Si se pierde la referencia, un salto sospechoso o un trayecto incorrecto impiden mostrar diferencia. No se usa odómetro como sustituto del progreso. Se muestra **ESTIM.** porque la API de Garmin no garantiza que la distancia usada refleje el km exacto del FIT en todos los firmwares, cruces ni recálculos. La identificación por nombre se comprueba manualmente; se rechaza un nombre con prefijo TV distinto cuando la API lo devuelve.
 - El tiempo transcurrido de la actividad incluye el tiempo parado según la API. Una parada planificada se acredita hasta su presupuesto; fuera del radio y al reanudar el movimiento se aplica el horario de salida. Tolerancia espacial del piloto: 25 m. No es un cronometraje oficial. La potencia se muestra como dato de referencia, sin instrucciones de aumentar esfuerzo.
 - La referencia está congelada para la sesión. Se vuelve a leer la propiedad al reiniciar. Se confirma el código, no se hace sincronización automática ni se publica en la Store. Se deja el mapa y los avisos a Garmin. El perfil completo, la proyección independiente del GPS, los circuitos multivuelta y la sincronización en un paso son trabajo futuro.
+
+## Verificación en simulador y dispositivo
+
+Con el perfil del Edge 850 instalado y el simulador iniciado, ejecuta las pruebas de Monkey C del proyecto configurable. Comprueban lectura de TV1, cambios de sesión, posición, pérdida de GPS, parada y potencia tras pausas.
+
+```sh
+monkeyc -f monkey.jungle -d edge850 -y /ruta/a/clave.der -o RaceDisplayTest.prg -l 3 -t -w
+monkeydo RaceDisplayTest.prg edge850 -t
+```
 
 ## Prueba de aceptación
 

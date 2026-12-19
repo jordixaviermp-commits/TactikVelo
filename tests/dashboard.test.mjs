@@ -154,7 +154,9 @@ test('La estrategia de cada ruta se restaura por ID y el porcentaje de sendero d
   assert.match(api.trailShareHtml(),/≈ 20 % SENDERO/);
   S.tl.surface.coverage=1;
   assert.doesNotMatch(api.trailShareHtml(),/estimado/);
-  assert.match(render(),/data-act="home" aria-label="Volver al inicio"/);
+  assert.doesNotMatch(render(),/data-act="home"/);
+  const html=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
+  assert.match(html,/<button[^>]+id="homebtn"[^>]+data-act="home"[^>]+aria-label="Volver al inicio"[^>]+hidden/);
 });
 
 test('Ayudas de portada explican modos y alcance de creación sin duplicar la acción',()=>{

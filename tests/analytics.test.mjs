@@ -66,8 +66,8 @@ test('pausa automática larga sin muestras queda sin clasificar',()=>{
 });
 test('archivo FIT de trayecto y GPX exportado no cuentan como actividad',()=>{
   const {points,tl}=fixture(),fit=buildCourseFit({name:'Curso',...fitPlanSchedule(points,tl,tl,'central')});
-  assert.throws(()=>R.parseRideFIT(fit),/trayecto FIT/);
-  assert.throws(()=>R.parseRideGPX(R.toGPX('Curso',points,[],{startMs:start,t:tl.t})),/trayecto exportado/);
+  assert.throws(()=>R.parseRideFIT(fit),/trayecto.+actividad grabada/);
+  assert.throws(()=>R.parseRideGPX(R.toGPX('Curso',points,[],{startMs:start,t:tl.t})),/plan de TactikVelo.+actividad grabada/);
 });
 test('tiempos y deltas legibles con segundos y más de 24 horas',()=>{
   assert.equal(clock(90061000),'25:01:01');assert.equal(delta(-121000),'−00:02:01');

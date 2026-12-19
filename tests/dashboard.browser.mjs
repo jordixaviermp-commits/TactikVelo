@@ -30,6 +30,16 @@ try {
     assert.equal(await welcome.locator('.welcome-resume').count(),0);
     assert.ok(await welcome.locator('[data-act="file"]').isVisible());
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
+    await welcome.locator('[data-act="hub-race"]').click();
+    const freshGuide=page.locator('#dialog .race-install');
+    await freshGuide.locator(':scope > summary').click();
+    assert.ok(await freshGuide.locator('.race-guide-state').isVisible());
+    assert.match(await freshGuide.locator('.race-guide-state').textContent(),/no hay instalador validado/);
+    await freshGuide.getByText('Configurar la pantalla piloto',{exact:true}).click();
+    assert.ok(await freshGuide.getByRole('link',{name:'Añadir pantalla de datos (manual Edge 850)'}).isVisible());
+    assert.equal(await freshGuide.locator('textarea').count(),0);
+    assert.ok(await freshGuide.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.locator('#dialog [data-act="close"]').click();
     const uploadChooser=page.waitForEvent('filechooser');
     await welcome.locator('[data-act="file"]').click();
     await (await uploadChooser).setFiles([]);
@@ -190,13 +200,43 @@ try {
     const raceCode=await readFile(await (await codeDownload).path(),'utf8');
     const {decodeRacePlan}=await import('../race-plan.js');
     const plan=decodeRacePlan(raceCode);assert.equal(plan.mode,'central');
+    const planGuide=race.locator('.race-install');
+    await planGuide.locator(':scope > summary').click();
+    assert.equal(await race.locator('#race-code-text').inputValue(),raceCode);
+    await planGuide.getByText('Comprobar el plan y resolver avisos',{exact:true}).click();
+    assert.match(await planGuide.locator('.race-guide-checks').textContent(),new RegExp('TV'+plan.id));
+    assert.ok(await planGuide.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await planGuide.locator(':scope > summary').click();
     const raceDownload=page.waitForEvent('download');await race.locator('[data-act="race-fit"]').click();
     const raceFile=await raceDownload;assert.ok(raceFile.suggestedFilename().includes('TV'+plan.id));
     await race.locator('[data-race-mode]').selectOption('slow');
     const slowCodeDownload=page.waitForEvent('download');await race.locator('[data-act="race-code"]').click();
     const raceSlow=decodeRacePlan(await readFile(await (await slowCodeDownload).path(),'utf8'));
     assert.equal(raceSlow.mode,'slow');assert.ok(raceSlow.total>plan.total);
+    assert.equal(await race.locator('#race-delay').inputValue(),'48');
+    assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
+    const last=raceSlow.rows.at(-1), nearFinish=race.locator('#race-pos');
+    await nearFinish.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));},last.d-1);
+    const clock=new Date(last.t*1000).toISOString().slice(11,19).replace(/^0/,'');
+    assert.ok((await race.locator('.race-next small').textContent()).includes(clock));
+    assert.equal(await race.locator('.race-next b').textContent(),'1 m');
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
+    await race.locator('[data-act="race-copy"]').click();
+    await race.locator('#race-copy-status').waitFor();
+    assert.ok(await race.locator('#race-code-text').evaluate(el=>el.selectionStart===0 && el.selectionEnd===el.value.length));
+    assert.equal(await race.locator('.race-install').evaluate(el=>el.open),false);
+    await race.locator('.race-install > summary').click();
+    assert.equal(decodeRacePlan(await race.locator('#race-code-text').inputValue()).id,raceSlow.id);
+    await race.locator('.race-install > summary').click();
     await race.locator('[data-act="race-back"]').click();
+    assert.equal(await vp.inputValue(),'slow');
+    await vp.selectOption('off');
+    await share.locator('[data-act="race-open"]').click();
+    await race.locator('[data-race-mode]').selectOption('slow');
+    assert.match(await race.textContent(),/Virtual Partner desactivado/);
+    await race.locator('[data-act="race-back"]').click();
+    assert.equal(await vp.inputValue(),'off');
+    await vp.selectOption('central');
     await share.locator('[data-do="tubo"]').click();
     const tube=page.locator('dialog[open] .cardlg');
     await tube.locator('img').waitFor();
@@ -282,8 +322,15 @@ try {
       assert.ok(await er.locator('#er-road [data-act="qv-wake"],#er-road [data-act="qv-gps"]').count()>0);
       await er.locator('[data-act="er-exit"]').click();
     }
-    await top.locator('[data-act="home"]').click();
+    assert.equal(await top.locator('.dash-home').count(),0);
+    const home=page.locator('#homebtn');
+    assert.ok(await home.isVisible());
+    assert.equal(await home.getAttribute('aria-label'),'Volver al inicio');
+    assert.deepEqual(await home.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[44,44]);
+    assert.ok(await page.locator('header.top').evaluate(el=>{const brand=el.querySelector('#menubtn').getBoundingClientRect(),home=el.querySelector('#homebtn').getBoundingClientRect(),share=el.querySelector('#change').getBoundingClientRect();return brand.right<=home.left+1&&home.right<=share.left+1&&share.right<=innerWidth;}), 'Cabecera sin solapamiento a '+width+'px');
+    await home.click();
     await welcome.locator('.welcome-resume').waitFor();
+    assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
@@ -293,8 +340,12 @@ try {
       assert.ok(await page.locator('#dialog [data-act="fit"]').isVisible());
       await page.locator('#dialog [data-act="race-open"]').click();
       await page.locator('#dialog .race-display').waitFor();
+      await page.locator('#dialog [data-race-mode]').selectOption('slow');
+      await page.locator('#dialog [data-act="race-back"]').click();
+      assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
+      assert.equal(await page.locator('#dialog [data-fit-vp]').inputValue(),'slow');
       await page.locator('#dialog [data-act="close"]').click();
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
     }
     {
       await welcome.locator('[data-act="hub-analytics"]').click();
@@ -332,12 +383,12 @@ try {
       await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#sec-compare[open]').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
     }
     await welcome.locator('[data-act="resume"]').click();
     await top.locator('.dash-tac-btn').waitFor();
     if (width===320) {
-      await top.locator('[data-act="home"]').click();
+      await page.locator('#homebtn').click();
       await welcome.locator('[data-act="forget"]').click();
       assert.equal(await welcome.locator('.welcome-resume').count(),0);
       await welcome.locator('[data-act="recent"]').click();
@@ -384,18 +435,101 @@ try {
   await top.locator('[data-view="completa"]').click();
   await top.locator('.dash-tac-btn').click();
   await top.getByText('Estrategia creada',{exact:true}).waitFor();
+  // El nombre, los avisos y la simplificación pertenecen a cada plan.
+  const exp=page.locator('#sec-export');
+  await exp.evaluate(el=>{el.open=true;});
+  await exp.locator('#expname').fill('Ruta de control');
+  await exp.locator('[data-exp="climbs"]').check();
+  await exp.locator('[data-exp="wps"]').uncheck();
+  await exp.locator('[data-expn="simp"]').selectOption('1000');
+  const firstOptions=(await readPlan()).exp;
+  assert.equal(firstOptions.simp,1000);
+  assert.equal(firstOptions.name,'Ruta de control');
+  assert.equal(firstOptions.climbs,true);
+  assert.equal(firstOptions.wps,false);
+  assert.equal(firstOptions.tomas,true);
   const sections=await page.locator('#sec-avit').evaluate(el=>['f-bidones','f-agua','f-serv'].map(k=>el.querySelector('[data-sec="'+k+'"]')?.parentElement===el));
   assert.deepEqual(sections,[true,true,true]);
-  await top.locator('[data-act="home"]').click();
+  await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
-  await top.locator('[data-act="home"]').click();
+  const newOptions=(await readPlan()).exp;
+  assert.equal(newOptions.simp,0);
+  assert.equal(newOptions.name,'');
+  assert.equal(newOptions.climbs,false);
+  assert.equal(newOptions.wps,true);
+  assert.equal(newOptions.tomas,false);
+  await page.locator('#homebtn').click();
+  await page.reload();
   await page.locator('[data-act="recent"]').click();
   await page.locator('[data-act="open-rec"][data-id="'+first.id+'"]').click();
   await top.locator('.dash-tac-btn').waitFor();
   assert.equal((await readPlan()).wps[0].name,'Bar de prueba');
+  assert.deepEqual((await readPlan()).exp,firstOptions);
+  assert.equal(await exp.locator('#expname').inputValue(),'Ruta de control');
+  await page.locator('#change').click();
+  await page.locator('#dialog [data-act="race-open"]').click();
+  const raceDownload=page.waitForEvent('download');
+  await page.locator('#dialog [data-act="race-fit"]').click();
+  const download=await raceDownload;
+  assert.match(download.suggestedFilename(),/^Ruta-de-control-TV[0-9A-Z]{3}\.fit$/);
+  const fit=await readFile(await download.path());
+  const bytes=fit.buffer.slice(fit.byteOffset,fit.byteOffset+fit.byteLength);
+  assert.ok(R.parseFIT(bytes).points.length>1000);
+  assert.throws(()=>R.parseRideFIT(bytes),/trayecto/);
   await context.close();
   console.log('Mapa, servicio guardado, secciones independientes y recuperación de ruta comprobados en Chrome.');
+
+  // Retrasar el tiempo y la altitud a propósito. Volver a Inicio debe cancelar
+  // ambas consultas. Un fallo tardío no puede modificar la siguiente ruta.
+  const late=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const bike=await late.newPage(), errors=[];
+  bike.on('pageerror',err=>errors.push(err.message));
+  await bike.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  await bike.addInitScript(()=>{
+    const request=window.fetch;
+    window.pending=[];
+    window.fetch=(url,options)=>{
+      if(!String(url).startsWith('https://api.open-meteo.com/v1/'))return request(url,options);
+      return new Promise((resolve,reject)=>window.pending.push({url,signal:options?.signal,resolve,reject}));
+    };
+  });
+  await bike.goto(origin);
+  const plain=gpx.replace(/<ele>[^<]+<\/ele>/g,'');
+  await bike.locator('#file').setInputFiles({name:'llano.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(plain)});
+  await bike.locator('[data-act="go"]').click();
+  await bike.waitForFunction(()=>window.pending.length>=2);
+  await bike.locator('#homebtn').click();
+  assert.ok(await bike.evaluate(()=>window.pending.every(item=>item.signal?.aborted)));
+  await bike.evaluate(()=>window.pending.splice(0).forEach(item=>item.reject(Error('Petición anterior'))));
+  await bike.locator('[data-act="example"]').click();
+  await bike.locator('[data-act="go"]').click();
+  await bike.locator('#change').click();
+  await bike.locator('#dialog [data-act="race-open"]').click();
+  const code=bike.locator('#race-code-text'), before=await code.inputValue();
+  await bike.evaluate(()=>{
+    const call=window.pending.find(item=>item.url.includes('/forecast?'));
+    const params=new URL(call.url).searchParams;
+    const time=Array.from({length:96},(_,i)=>Date.parse(params.get('start_date'))/1000+3600*i);
+    const hourly={time};
+    for (const k of params.get('hourly').split(',')) hourly[k]=time.map(()=>k==='wind_speed_10m'?25:k==='temperature_2m'?16:0);
+    call.resolve(new Response(JSON.stringify(params.get('latitude').split(',').map(()=>({hourly})))));
+  });
+  await bike.locator('.race-update').waitFor();
+  assert.equal(await code.inputValue(),before);
+  await bike.locator('[data-act="race-refresh"]').click();
+  assert.notEqual(await code.inputValue(),before);
+  assert.equal(await bike.locator('.race-update').isVisible(),false);
+  await bike.locator('#dialog [data-act="close"]').click();
+  await bike.locator('#homebtn').click();
+  await bike.locator('[data-act="recent"]').click();
+  await bike.locator('#dialog [data-act="del-rec"]').first().click();
+  await bike.locator('#dialog [data-act="close"]').click();
+  assert.equal(await bike.locator('.welcome [data-act="resume"]').count(),0);
+  assert.ok(await bike.locator('.hub-modules [data-act="file"]').isVisible());
+  assert.deepEqual(errors,[]);
+  await late.close();
+  console.log('Cambio de ruta, cancelación de solicitudes y actualización del plan comprobados.');
 
 } finally {
   await browser?.close();

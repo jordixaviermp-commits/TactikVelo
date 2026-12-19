@@ -35,17 +35,22 @@ export function buildRacePlan(points, timeline, mode='central', {maxRows=MAX_ROW
   if (!['central','slow'].includes(mode)) throw Error('Elige plan central o conservador');
   if (!Number.isInteger(maxRows)||maxRows<2||maxRows>MAX_ROWS) throw Error('Límite de puntos inválido');
   const schedule=fitPlanSchedule(points,timeline,timeline,mode);
-  const raw=[];
+  const raw=[], finish=Math.round(schedule.points.at(-1).d);
   for(let i=0;i<schedule.points.length;i++){
-    const d=Math.round(schedule.points[i].d), t=Math.round(schedule.tSec[i]);
-    if (!Number.isFinite(d)||!Number.isFinite(t)) throw Error('Horario inválido');
+    const position=schedule.points[i].d, d=Math.round(position), t=Math.round(schedule.tSec[i]);
+    // Detectar la pareja llegada/salida ANTES de pasar a metros enteros.
+    // Una muestra de GPS próxima puede redondear al metro de la parada.
+    const hasStop=schedule.points[i+1]?.d===position;
+    const stop=hasStop ? Math.round(schedule.tSec[++i])-t : 0;
+    if(stop && (d===0 || d===finish)) throw Error('Una parada coincide con la salida o la meta al redondear a metros');
     const prev=raw.at(-1);
-    if(prev && d===prev.d){
-      // Los registros con la misma coordenada de fitPlanSchedule contienen las paradas.
-      if(schedule.points[i].d===schedule.points[i-1].d) prev.stop=t-prev.t;
-      else if(prev.stop || timeline.t.dw?.some(w=>Math.round(w.d)===d)) throw Error('Paradas demasiado próximas para el piloto');
-      else if(d!==0) prev.t=t;
-    } else raw.push({d,t,stop:0});
+    if(!prev || d!==prev.d) raw.push({d,t,stop});
+    else if(stop){
+      // Si dos paradas comparten el mismo metro, conservar ambas duraciones
+      // y la primera llegada. El tiempo total sigue siendo el del FIT.
+      if(!prev.stop) prev.t=t;
+      prev.stop+=stop;
+    } else if(!prev.stop && d!==0) prev.t=t;
   }
   if(raw.length<2 || raw[0].d!==0 || raw[0].t!==0) throw Error('Ruta demasiado corta o incoherente');
   const kept=new Set([0,raw.length-1]);

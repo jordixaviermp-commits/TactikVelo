@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as R from '../logic.js';
+import { buildCourseFit, fitPlanSchedule } from '../fit.js';
 
 const ejemplo = async () => R.parseGPX(await readFile(new URL('../ejemplo.gpx', import.meta.url), 'utf8'));
 
@@ -578,6 +579,21 @@ test('comparar: otra ruta se avisa y un archivo sin horas no sirve', () => {
   assert.equal(R.medianOf([20, 24, 25, 40, 26, 25], 5), 25);
 });
 
+test('Analytics rechaza los trayectos FIT y GPX de Planner aunque tengan horas, y Planner puede abrirlos', () => {
+  const { points } = R.buildTrack(perfil(3, () => 200).points);
+  const tl = R.timeline(points, { mode: 'speed', kmh: 24 });
+  for (const mode of ['central', 'off']) {
+    const fit = buildCourseFit({ name: 'TVABC Ruta', ...fitPlanSchedule(points, tl, null, mode) });
+    assert.equal(R.parseFIT(fit).points.length, points.length);
+    assert.throws(() => R.parseRideFIT(fit), /trayecto.+actividad grabada/);
+  }
+  const gpx = R.toGPX('Ruta', points, [], { startMs: Date.UTC(2026, 0, 1), t: tl.t });
+  assert.equal(R.parseGPX(gpx).points.length, points.length);
+  assert.throws(() => R.parseRideGPX(gpx), /plan de TactikVelo.+actividad grabada/);
+  assert.throws(() => R.parseRideGPX(gpx.replace('creator="TactikVelo"', "creator = 'TactikVelo'")), /actividad grabada/);
+  assert.equal(R.parseRideGPX(gpx.replace('creator="TactikVelo"', 'creator="Garmin"')).length, points.length);
+});
+
 test('FIT de actividad: horas completas y comprimidas (con el cambio de ciclo de 32 s) y potencia', () => {
   const b = [];
   const u16 = (v) => b.push(v & 255, (v >> 8) & 255), u32 = (v) => b.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
@@ -598,6 +614,15 @@ test('FIT de actividad: horas completas y comprimidas (con el cambio de ciclo de
   assert.deepEqual(r.map((q) => (q.t / 1000) - E), [1000, 1002, 1012, 1026]);
   assert.deepEqual(r.map((q) => q.w), [210, 220, 230, 240]);
   assert.ok(Math.abs(r[3].lat - 41.503) < 1e-5);
+  // Mensaje file_id en el número local 2, con fabricante antes del tipo.
+  const withType = (type) => {
+    const fileId = [0x42, 0, 0, 0, 0, 2, 1, 2, 0x84, 0, 1, 0, 0x02, 1, 0, type];
+    const typed = Uint8Array.from([...hdr, ...fileId, ...body]);
+    new DataView(typed.buffer).setUint32(4, fileId.length + body.length, true);
+    return typed;
+  };
+  assert.deepEqual(R.parseRideFIT(withType(4)), r);
+  assert.throws(() => R.parseRideFIT(withType(5)), /FIT no es de actividad/);
   assert.throws(() => R.parseRideFIT(new Uint8Array(20)), /No es un archivo FIT/);
 });
 

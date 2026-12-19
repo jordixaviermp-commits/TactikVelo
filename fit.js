@@ -74,13 +74,27 @@ const semi = (deg) => Math.round(deg * SEMI);
  * con dos registros en la misma coordenada (llegada y salida), incluso al simplificar.
  * El FIT sin compañero mantiene el exportador de navegación habitual. */
 export function fitPlanSchedule(points, central, slow, mode='central', indices=null, anchors=[]) {
+  if (!['central','slow','off'].includes(mode)) throw Error('Referencia FIT desconocida');
+  if (!points || points.length < 2 || points[0].d !== 0 ||
+      points.some((p,i) => !Number.isFinite(p.d) || (i && p.d < points[i-1].d)) ||
+      points.at(-1).d <= 0) throw Error('Distancias del trayecto inválidas');
+  if (indices && (indices[0] !== 0 || indices.at(-1) !== points.length-1 ||
+      indices.some((k,i) => !Number.isInteger(k) || (i && k <= indices[i-1])))) throw Error('Simplificación del trayecto inválida');
   const selected = indices ? indices.map(i => points[i]) : points;
   if (mode === 'off') return { points: selected, tSec: null, withTime: false };
   const tl = mode === 'slow' ? slow : central;
   if (!tl?.t || tl.t.length !== points.length) throw Error('Horario de referencia no disponible');
+  // Comprobar antes de simplificar: un punto erróneo podría desaparecer de la
+  // selección y acabar convertido en un tiempo aparentemente válido.
+  validateSchedule(tl.t, points.length);
+  if (tl.total !== undefined && (!Number.isFinite(tl.total) || Math.abs(tl.total-tl.t.at(-1)) > 1)) {
+    throw Error('La duración no coincide con el horario de referencia');
+  }
   const end = points.at(-1).d, byD = new Map(selected.map(p => [p.d,p])), stops = new Map();
   for (const w of tl.t.dw || []) {
     if (!(w.d > 0 && w.d < end && w.ms > 0)) continue;
+    if (!Number.isFinite(w.ms) || !Number.isFinite(w.d) || !Number.isInteger(w.j) ||
+        !(points[w.j]?.d <= w.d && w.d < points[w.j+1]?.d)) throw Error('Parada fuera de su tramo');
     stops.set(w.d,(stops.get(w.d)||0)+w.ms);
     if (!byD.has(w.d)) byD.set(w.d,pointAt(points,w.d));
   }
@@ -91,7 +105,17 @@ export function fitPlanSchedule(points, central, slow, mode='central', indices=n
     result.push(p);tSec.push(arrival/1000);
     if(stops.has(d)){result.push({...p});tSec.push((arrival+stops.get(d))/1000);}
   }
+  validateSchedule(tSec, result.length);
   return {points:result,tSec,withTime:true};
+}
+
+// Las horas de salida y llegada se comparten con el código TV1. Aceptamos
+// tiempos iguales en puntos consecutivos y el ruido de redondeo de los cálculos.
+function validateSchedule(times, n) {
+  if (!times || times.length !== n || times[0] !== 0 || !(times[n-1] > 0)) throw Error('Horario de referencia inválido');
+  for (let i=1; i<n; i++) {
+    if (!Number.isFinite(times[i]) || times[i] < times[i-1] - 1e-8) throw Error('Horario de referencia inválido');
+  }
 }
 
 /**
@@ -107,6 +131,7 @@ export function fitPlanSchedule(points, central, slow, mode='central', indices=n
 export function buildCourseFit({ name = 'Ruta', points, cps = [], tSec = null, withTime = false, baseUnixMs, maxCps = 250, ascent = null, descent = null } = {}) {
   if (!points || points.length < 2) throw new Error('El track necesita al menos dos puntos');
   const n = points.length, total = points[n - 1].d;
+  if (withTime) validateSchedule(tSec, n);
   const base = Math.round((baseUnixMs ?? Date.UTC(2020, 0, 1, 8)) / 1000) - FIT_EPOCH_S;
   const synth = (d) => (d / (25 / 3.6));
   const tAt = new Array(n);

@@ -105,3 +105,20 @@ test('Virtual Partner: central y conservador, paradas y anclas exactas incluso a
   assert.equal(decode(buildCourseFit({name:'Off',...off})).find(x=>x.g===31).f[6]&4,0);
   assert.throws(()=>fitPlanSchedule(pts2,central,null,'slow'),/no disponible/);
 });
+
+test('FIT rechaza un horario corrupto incluso si se simplifica la muestra afectada',()=>{
+  const p=pts.slice(0,3), valid={t:[0,15000,30000],total:30000};
+  for(const t of [[0,NaN,30000],[0,31000,30000],[10,15000,30000]]){
+    assert.throws(()=>fitPlanSchedule(p,{t},null,'central',[0,2]),/Horario/);
+    assert.throws(()=>buildCourseFit({points:p,tSec:t,withTime:true}),/Horario/);
+  }
+  assert.throws(()=>buildCourseFit({points:p,withTime:true}),/Horario/);
+  assert.throws(()=>fitPlanSchedule(p,valid,null,'fast'),/Referencia/);
+  assert.throws(()=>fitPlanSchedule(p,valid,null,'central',[0,1]),/Simplificación/);
+  assert.throws(()=>fitPlanSchedule(p,{...valid,total:45000},null),/duración/);
+  const t=[...valid.t]; t.dw=[{d:50,ms:60000,j:0}];
+  assert.throws(()=>fitPlanSchedule(p,{t},null),/Horario/);
+  t.dw[0].j=1;
+  assert.throws(()=>fitPlanSchedule(p,{t},null),/Parada/);
+  assert.equal(fitPlanSchedule(p,null,null,'off').withTime,false);
+});
