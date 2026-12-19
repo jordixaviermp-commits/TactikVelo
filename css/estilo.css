@@ -1456,3 +1456,30 @@ main:has(>.hub) { max-width: 1080px; }
   .hub-copy { padding:.65rem .7rem; }
   .hub-stats dd { font-size:clamp(.72rem,3.5vw,1.1rem); }
 }
+
+
+/* Race Display: previsualización a escala del campo Edge, sin confundirla con la actividad real. */
+.race-dlg { max-width: 430px; }
+.race-summary { font-size: var(--fs-2); }
+.race-display { max-width: 310px; margin: 8px auto; border: 1px solid var(--navy); background: var(--surface); color: var(--navy); }
+.race-brand { display:flex; justify-content:space-between; align-items:center; gap:4px; background:var(--navy); color:#fff; padding:9px 10px; font-size:.75rem; font-weight:700; }
+.race-brand b { color:var(--volt); }
+.race-delta { display:grid; text-align:center; gap:0; padding:12px 4px; background:var(--mist, #EEF1F5); color:var(--navy); border-bottom:1px solid var(--navy); }
+.race-delta.ahead { background:var(--volt); }
+.race-delta.behind { background:var(--amber); }
+.race-delta strong { font-family:var(--font-display); font-size:clamp(2rem,13vw,3.8rem); line-height:1.04; font-variant-numeric:tabular-nums; }
+.race-delta span { font-size:.82rem; font-weight:800; }
+.race-progress { padding:9px 10px; font-size:.78rem; font-weight:700; }
+.race-progress progress { display:block; width:100%; height:7px; accent-color:var(--navy); margin-top:5px; }
+.race-metrics { display:grid; grid-template-columns:1fr 1fr; text-align:center; border-top:1px solid var(--line); }
+.race-metrics div { min-width:0; padding:10px 3px; }
+.race-metrics div+div { border-left:1px solid var(--line); }
+.race-metrics small,.race-next small { display:block; font-size:.66rem; font-weight:700; }
+.race-metrics b,.race-next b { display:block; font-family:var(--font-display); font-size:1.45rem; line-height:1.2; }
+.race-next { background:var(--navy); color:#fff; padding:10px; }
+.race-next small { color:#fff; }
+.race-range { display:block; font-size:var(--fs-2); margin:8px 0; }
+.race-range output { float:right; font-weight:700; }
+.race-range input { display:block; width:100%; accent-color:var(--navy); }
+.race-install { margin:8px 0; font-size:var(--fs-2); }
+.race-install textarea { width:100%; box-sizing:border-box; font:inherit; overflow-wrap:anywhere; }

@@ -1,6 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
+import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { buildCard } from './card.js';
 import { PACING_URL } from './config.js';
 import { buildCheatSheet } from './chuleta.js';
@@ -975,7 +976,7 @@ function renderHome() {
       <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h3>De la ruta al resultado.</h3><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
-      ${hubModule('Durante','Race Display','Garmin · En ruta','hub-race','watch')}
+      ${hubModule('Durante','Race Display','Edge 850 · En ruta','hub-race','watch')}
       ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
     </nav>
     <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
@@ -1003,9 +1004,9 @@ function hubOpen(id, module) {
   if (S.stage !== 'plan') { toast('Completa primero la configuración en Planner'); return; }
   if (module === 'analytics') return goTo('sec-compare');
   dialog.innerHTML = `<div class="dlg sheet"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
-    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
+    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Race Display · piloto Connect IQ</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
-    <p class="hint">Pantalla propia Connect IQ para Edge 850: pendiente de integración. El FIT es la opción disponible.</p></div>`;
+    <p class="hint">El campo Connect IQ se encuentra en fase piloto; requiere instalación y validación en el Edge 850.</p></div>`;
   dialog.showModal();
 }
 // ---------- Instalar como app propia ----------
@@ -3595,12 +3596,57 @@ function exportGPX() {
   return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
 /** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT() {
+function exportFIT(mode = FIT_VP, raceId = null) {
   const { name, wps, base } = exportData();
-  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, FIT_VP, exportIdx(), wps.slice().sort((a,b)=>a.d-b.d).slice(0,250).map(w=>w.d));
-  const bytes = buildCourseFit({ name: name.slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
+  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, mode, exportIdx(), wps.slice().sort((a,b)=>a.d-b.d).slice(0,250).map(w=>w.d));
+  const bytes = buildCourseFit({ name: (raceId ? `TV${raceId} ${name}` : name).slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
     cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
-  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}${raceId ? `-TV${raceId}` : ''}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
+}
+// Instantánea local de Race Display: el código y el FIT se preparan juntos.
+let raceSnapshot = null;
+function racePreviewHtml(plan, d, delta) {
+  const ref = raceReference(plan, d), v = raceDeltaLabel(delta);
+  return `<div class="race-display" aria-label="Simulación del campo Garmin">
+    <div class="race-brand"><span>TACTIK<b>VELO</b></span><span>${esc('TV'+plan.id)} · ESTIM.</span></div>
+    <div class="race-delta ${v.tone}"><strong>${v.value}</strong><span>${v.status}</span></div>
+    <div class="race-progress"><span>KM ${km(d)} / ${km(plan.distance)}</span><progress max="${plan.distance}" value="${d}"></progress></div>
+    <div class="race-metrics"><div><small>POTENCIA 3 s</small><b>— W</b></div><div><small>MEDIA TRAMO</small><b>${ref.w<0?'—':ref.w+' W'}</b></div></div>
+    <div class="race-next"><small>PRÓXIMO CONTROL · PLAN ${raceClock(ref.t)}</small><b>${d>=plan.distance?'META':km(ref.next-d)+' km'}</b></div>
+  </div>`;
+}
+function raceClock(seconds) {
+  const n=Math.max(0,Math.round(seconds)); return `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+}
+function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
+  raceSnapshot=null;
+  try {
+    const tl=mode==='slow'?S.tlSlow:S.tl;
+    if(!tl)throw Error('Horario no disponible');
+    const plan=buildRacePlan(S.track.points,tl,mode), fit=exportFIT(mode,plan.id);
+    raceSnapshot={plan,fit};
+    const mid=Math.round(plan.distance/2);
+    dialog.innerHTML=`<div class="dlg race-dlg"><h3>TACTIKVELO · Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      <label class="fit-vp"><span>Referencia</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
+      <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · ${plan.rows.length} controles</p>
+      <div id="race-preview">${racePreviewHtml(plan,mid,-42)}</div>
+      <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${mid}"></label>
+      <label class="race-range">Simular desfase <output id="race-delta-value">−00:42</output><input id="race-delay" type="range" min="-300" max="300" value="-42"></label>
+      <p class="hint">Vista previa con datos simulados. Diferencia máxima estimada al comprimir los puntos del horario: ${plan.maxError} s. No incluye errores de GPS o navegación.</p>
+      ${plan.maxError>15?'<p class="warn">La referencia simplificada tiene un margen de tiempo apreciable. Comprueba los controles antes de usarla.</p>':''}
+      <button class="btn primary block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
+      <button class="btn block" data-act="race-copy">${ic('clip')} Copiar código del plan</button><p id="race-copy-status" role="status" class="hint" hidden></p>
+      <button class="btn block" data-act="race-code">${ic('downloadmenu')} Guardar código del plan (.txt)</button>
+      <details class="race-install"><summary>Instalación y uso (piloto)</summary><p>Requiere instalar y configurar el campo Connect IQ TactikVelo Race Display para Edge 850. Pega el código en sus ajustes o úsalo para compilar el campo de prueba. En el Edge selecciona el trayecto TV${plan.id}, revisa el identificador y pulsa START en la salida. El campo compara el horario con la distancia que informa Garmin; si pierde la referencia no muestra diferencia. No requiere conexión en marcha. La carga por ajustes y el progreso de navegación todavía requieren validación física.</p><label>Código del plan<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
+      <button class="btn block ghost" data-act="race-back">Volver a compartir</button></div>`;
+  }catch(e){dialog.innerHTML=`<div class="dlg"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p class="warn">${esc(e.message)}</p><button class="btn block" data-act="race-back">Volver a compartir</button></div>`;}
+  if(!dialog.open)dialog.showModal();
+}
+function updateRacePreview() {
+  if(!raceSnapshot)return;
+  const d=+document.getElementById('race-pos').value, delta=+document.getElementById('race-delay').value;
+  document.getElementById('race-preview').innerHTML=racePreviewHtml(raceSnapshot.plan,d,delta);
+  document.getElementById('race-delta-value').textContent=raceDeltaLabel(delta).value;
 }
 /** Texto bajo «Descargar .FIT»: cuántos avisos lleva el archivo, por tipo, con lo mismo que `exportFIT`. */
 function fitNote() {
@@ -4538,18 +4584,26 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); goTo(b.dataset.to); }
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
-  else if (act === 'llevar') {
+  else if (act === 'race-open') openRace();
+  else if (act === 'race-fit' && raceSnapshot) saveBlob(raceSnapshot.fit.file,raceSnapshot.fit.blob);
+  else if (act === 'race-code' && raceSnapshot) saveBlob(`TACTIKVELO-TV${raceSnapshot.plan.id}.txt`,new Blob([raceSnapshot.plan.code],{type:'text/plain'}));
+  else if (act === 'race-copy' && raceSnapshot) {
+    try { await navigator.clipboard.writeText(raceSnapshot.plan.code); const status=dialog.querySelector('#race-copy-status'); if(status){status.hidden=false;status.textContent='Código del plan copiado';} }
+    catch { const details=dialog.querySelector('.race-install'); if(details){details.open=true; const t=dialog.querySelector('#race-code-text'); t.focus(); t.select(); const status=dialog.querySelector('#race-copy-status'); status.hidden=false;status.textContent='Selecciona y copia el código.';} }
+  }
+  else if (act === 'race-back' || act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       ${fitVpHtml()}
       <div class="sheetgrid share-list">
         <button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Ruta y avisos configurados</small></span>${ic('downloadmenu')}</button>
+        <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Race Display · plan de ritmo</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<span class="share-text"><b>Enlace</b><small>El plan, sin archivo</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Texto para WhatsApp</small></span>${ic('chevronright')}</button>
       </div></div>`;
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
   }
   else if (act === 'llevar-go') {
     const what = b.dataset.do; dialog.close();
@@ -4943,6 +4997,7 @@ document.addEventListener('change', (e) => {
     document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=rows.filter(r=>st.done[r.id]).length+'/'+rows.length;});
   }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
+  else if (t.hasAttribute('data-race-mode')) openRace(t.value);
   else if (t.hasAttribute('data-fit-vp') && FIT_VP_MODES.includes(t.value)) {
     FIT_VP = t.value; store.set(FIT_VP_KEY,FIT_VP);
     document.querySelectorAll('[data-fit-vp]').forEach(el=>{el.value=FIT_VP;});
@@ -4955,7 +5010,8 @@ document.addEventListener('change', (e) => {
   else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'servq') { // el filtro solo oculta filas: no se rehace la lista para no perder el foco del teclado
+  if (['race-pos','race-delay'].includes(e.target.id)) updateRacePreview();
+  else if (e.target.id === 'servq') { // el filtro solo oculta filas: no se rehace la lista para no perder el foco del teclado
     S.svQ = e.target.value; const q = S.svQ.trim().toLowerCase(), vs = services().filter((v) => (S.svKind === 'todos' || v.kind === S.svKind) && !savedPoi('service',v.id));
     document.querySelectorAll('#spick li').forEach((li, i) => { const v = vs[i]; li.hidden = !!(q && v && !`${v.name} ${R.SERVICE_KINDS[v.kind]}`.toLowerCase().includes(q)); });
   }
