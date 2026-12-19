@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCourseFit, fitCrc, fitName, COURSE_POINT, CAT_ICON } from '../fit.js';
-import { parseFIT } from '../lib/track.js';
+import { buildCourseFit, fitPlanSchedule, fitCrc, fitName, COURSE_POINT, CAT_ICON } from '../fit.js';
+import { parseFIT, timeline, timeAt } from '../lib/track.js';
+import { paceRange, conservativeTimeline } from '../logic.js';
 
 /** Decodificador mínimo: devuelve los mensajes [{ g (número global), v: [valores por campo en orden de definición] , f: {num: valor}}]. */
 function decode(u8) {
@@ -80,4 +81,27 @@ test('FIT curso: ritmo previsto (compañero virtual) y capacidades', () => {
   assert.ok(decode(sin).filter((x) => x.g === 20)[49].f[253] > t0, 'pero con marcas de tiempo válidas');
   assert.equal(fitName('Ñandú – Muro 14 %'), 'Nandu Muro 14 %'.slice(0, 15).trim());
   assert.throws(() => buildCourseFit({ name: 'R', points: [pts[0]] }), /dos puntos/);
+});
+
+test('Virtual Partner: central y conservador, paradas y anclas exactas incluso al simplificar', () => {
+  const d=1350, a=1700, pts2=pts.map(p=>({...p,ele:p.es}));
+  const central=timeline(pts2,{mode:'speed',flatKmh:25,dwells:[{d,min:4},{d,min:2}]}), slow=conservativeTimeline(central,paceRange(central,'gravel'));
+  for(const [mode,tl] of [['central',central],['slow',slow]]){
+    const schedule=fitPlanSchedule(pts2,central,slow,mode,[0,20,49],[a]);
+    const records=decode(buildCourseFit({name:'VP',...schedule,cps:[{d,type:'generic',name:'Punto'}]}));
+    const rec=records.filter(x=>x.g===20), stopped=rec.filter(x=>x.f[5]===d*100), t0=rec[0].f[253];
+    assert.equal(stopped.length,2);
+    assert.equal(stopped[1].f[253]-stopped[0].f[253],360);
+    assert.equal(stopped[0].f[253]-t0,Math.round(timeAt(pts2,tl.t,d)/1000));
+    assert.equal(rec.find(x=>x.f[5]===a*100).f[253]-t0,Math.round(timeAt(pts2,tl.t,a)/1000));
+    assert.equal(rec.at(-1).f[253]-t0,Math.round(tl.total/1000));
+    assert.equal(records.find(x=>x.g===32).f[1],stopped[0].f[253]);
+    assert.equal(records.find(x=>x.g===31).f[6]&4,4);
+  }
+  assert.ok(slow.total>central.total);
+  const off=fitPlanSchedule(pts2,central,slow,'off',[0,49]);
+  assert.equal(off.tSec,null);
+  assert.equal(off.points.length,2);
+  assert.equal(decode(buildCourseFit({name:'Off',...off})).find(x=>x.g===31).f[6]&4,0);
+  assert.throws(()=>fitPlanSchedule(pts2,central,null,'slow'),/no disponible/);
 });

@@ -1395,3 +1395,8 @@ button.k-edit:focus-visible { outline:2px solid var(--focus); outline-offset:-2p
 /* Vista rápida: único acceso al mapa, con GPS y pantalla en el panel En ruta. */
 .qv-mapbar .btn { background: var(--navy); color: var(--surface); border: 1px solid var(--navy); font-size: .9rem; }
 .qv-mapbar .btn svg.ic:last-child { margin-left: .1rem; }
+
+/* Referencia del FIT, antes de descargar y sin un diálogo adicional. */
+.fit-vp { display: grid; grid-template-columns: minmax(0,1fr); gap: .3rem; padding: .5rem 0; margin: .25rem 0; }
+.fit-vp > span { font: 700 .73rem var(--font-display); letter-spacing: .06em; text-transform: uppercase; }
+.fit-vp select { font: 600 .85rem var(--mono); min-height: 44px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface); color: var(--text); }

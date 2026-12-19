@@ -154,6 +154,9 @@ try {
     assert.equal(await share.locator('button').count(),6);
     assert.equal(await share.locator('button').nth(1).getAttribute('data-do'),'tubo');
     assert.ok(await share.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&new Set([...el.children].map(c=>c.getBoundingClientRect().left)).size===1));
+    const vp=page.locator('dialog[open] [data-fit-vp]');
+    assert.equal(await vp.inputValue(),'central');
+    assert.match(await vp.locator('option[value="slow"]').textContent(),/Plan conservador/);
     const fitDownload=page.waitForEvent('download');
     await share.getByRole('button',{name:'Descargar FIT Ruta y avisos configurados'}).click();
     const fitFile=await fitDownload;
@@ -161,6 +164,18 @@ try {
     const fitBytes=await readFile(await fitFile.path());
     assert.equal(fitBytes.subarray(8,12).toString('ascii'),'.FIT');
     assert.ok(R.parseFIT(fitBytes.buffer.slice(fitBytes.byteOffset,fitBytes.byteOffset+fitBytes.byteLength)).points.length>1);
+    await vp.selectOption('slow');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'slow');
+    if(await page.locator('#sec-export [data-fit-vp]').count()) assert.equal(await page.locator('#sec-export [data-fit-vp]').inputValue(),'slow');
+    const slowDownload=page.waitForEvent('download');
+    await share.locator('[data-act="fit"]').click();
+    const slowBytes=await readFile(await (await slowDownload).path());
+    assert.notDeepEqual(slowBytes,fitBytes);
+    await vp.selectOption('off');
+    const offDownload=page.waitForEvent('download');
+    await share.locator('[data-act="fit"]').click();
+    assert.notDeepEqual(await readFile(await (await offDownload).path()),slowBytes);
+    await vp.selectOption('central');
     assert.ok(await share.isVisible());
     await share.locator('[data-do="tubo"]').click();
     const tube=page.locator('dialog[open] .cardlg');

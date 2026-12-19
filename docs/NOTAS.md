@@ -360,3 +360,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Vista rápida: los botones GPS y pantalla encendida se concentran en el panel En ruta. El diálogo independiente ofrece un acceso directo al mapa y conserva bloqueo/foco al cambiar de vista.
 - En el mapa normal, el acceso a En ruta es únicamente el símbolo de ampliación (44 × 44 px, como zoom), con nombre accesible. Se oculta al abrir el mapa completo.
 - Eliminado Invertir sentido de la tarjeta del mapa; sigue en el menú general y en la configuración inicial.
+
+### Virtual Partner FIT (tv-v24)
+- Referencia central por defecto; conservadora o desactivada desde Compartir y 05, con preferencia local sincronizada. El GPX conserva su propia casilla.
+- El FIT usa la línea temporal elegida, incluidos tiempos de parada. Se añaden registros de llegada/salida en la misma posición y anclajes de los avisos aunque se simplifique el track. El formato se verifica por pruebas; el comportamiento exacto del Edge 850 debe comprobarse en el equipo físico.

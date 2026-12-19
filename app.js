@@ -1,6 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
-import { buildCourseFit, CAT_ICON } from './fit.js';
+import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
 import { buildCard } from './card.js';
 import { PACING_URL } from './config.js';
 import { buildCheatSheet } from './chuleta.js';
@@ -26,6 +26,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch { /* sin almacenamiento */ } },
 };
+const FIT_VP_KEY = 'tv-fit-virtual-partner';
+const FIT_VP_MODES = ['central', 'slow', 'off'];
+let FIT_VP = store.get(FIT_VP_KEY, 'central');
+if (!FIT_VP_MODES.includes(FIT_VP)) FIT_VP = 'central';
+function fitVpHtml() {
+  const opts = [['central',`Plan central · ${dur(S.tl.total)}`],['slow',S.tlSlow?`Plan conservador · ${dur(S.tlSlow.total)}`:'Plan conservador no disponible'],['off','Desactivado']];
+  return `<label class="fit-vp"><span>Virtual Partner · FIT</span><select data-fit-vp aria-label="Referencia Virtual Partner">${opts.map(([k,l])=>`<option value="${k}" ${FIT_VP===k?'selected':''} ${k==='slow'&&!S.tlSlow?'disabled':''}>${l}</option>`).join('')}</select></label>`;
+}
 const K_REC = 'tv-recientes', K_LAST = 'tv-ultima';
 const K_ROUTE_PLAN = id => 'tv-plan-ruta-' + id;
 const K_TIME_CAL = 'tv-tiempo-cal-v1', K_WATER_CHECK = 'tv-fuentes-verificadas-v1';
@@ -3474,8 +3482,9 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
       <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll ? 'checked' : ''} ${fountains().length ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
-      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Horas de paso previstas (para el «compañero virtual»; van con fecha de 2020 para que Garmin las acepte, el ritmo es el mismo)</label>
+      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX</label>
       ${simpHtml()}
+      ${fitVpHtml()}
       <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
       <p class="hint" id="fitnote">${fitNote()}</p>
       <button class="btn" data-act="gpx">Descargar .gpx</button>
@@ -3571,9 +3580,9 @@ function exportGPX() {
 }
 /** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
 function exportFIT() {
-  const { name, P, tt, wps, base } = exportData();
-  const real = !!S.exp.times;
-  const bytes = buildCourseFit({ name: name.slice(0, 15), points: P, tSec: real ? tt.map((x) => x / 1000) : null, withTime: real, baseUnixMs: R.pastStart(S.start),
+  const { name, wps, base } = exportData();
+  const schedule = fitPlanSchedule(S.track.points, S.tl, S.tlSlow, FIT_VP, exportIdx(), wps.slice().sort((a,b)=>a.d-b.d).slice(0,250).map(w=>w.d));
+  const bytes = buildCourseFit({ name: name.slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
     cps: wps.map((w) => ({ d: w.d, lat: w.lat, lon: w.lon, name: w.name, type: w.ty })), ascent: S.track.gain });
   return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}.fit`, n: Math.min(250, wps.length), cut: Math.max(0, wps.length - 250) };
 }
@@ -4507,6 +4516,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'change-route') returnHome();
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      ${fitVpHtml()}
       <div class="sheetgrid share-list">
         <button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Ruta y avisos configurados</small></span>${ic('downloadmenu')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
@@ -4909,6 +4919,10 @@ document.addEventListener('change', (e) => {
     document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=rows.filter(r=>st.done[r.id]).length+'/'+rows.length;});
   }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
+  else if (t.hasAttribute('data-fit-vp') && FIT_VP_MODES.includes(t.value)) {
+    FIT_VP = t.value; store.set(FIT_VP_KEY,FIT_VP);
+    document.querySelectorAll('[data-fit-vp]').forEach(el=>{el.value=FIT_VP;});
+  }
   else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote(); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }

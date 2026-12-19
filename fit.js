@@ -2,6 +2,8 @@
 // que el Garmin Edge o el Wahoo enseñan en «Próximos puntos» (Up Ahead) con su icono y aviso sonoro.
 // Módulo puro (sin DOM): recibe puntos y avisos y devuelve los bytes. Perfil FIT 2.0, little-endian.
 
+import { pointAt, timeAt } from './lib/track.js';
+
 const FIT_EPOCH_S = 631065600;            // 1989-12-31T00:00:00Z en segundos Unix
 const SEMI = 2 ** 31 / 180;               // grados → semicírculos
 const INV8 = 0xff, INV16 = 0xffff, INV32 = 0xffffffff, INVS32 = 0x7fffffff;
@@ -67,6 +69,30 @@ function define(out, name, local) {
 }
 
 const semi = (deg) => Math.round(deg * SEMI);
+
+/** Selección del horario FIT. Conserva los tiempos de paso y representa cada parada
+ * con dos registros en la misma coordenada (llegada y salida), incluso al simplificar.
+ * El FIT sin compañero mantiene el exportador de navegación habitual. */
+export function fitPlanSchedule(points, central, slow, mode='central', indices=null, anchors=[]) {
+  const selected = indices ? indices.map(i => points[i]) : points;
+  if (mode === 'off') return { points: selected, tSec: null, withTime: false };
+  const tl = mode === 'slow' ? slow : central;
+  if (!tl?.t || tl.t.length !== points.length) throw Error('Horario de referencia no disponible');
+  const end = points.at(-1).d, byD = new Map(selected.map(p => [p.d,p])), stops = new Map();
+  for (const w of tl.t.dw || []) {
+    if (!(w.d > 0 && w.d < end && w.ms > 0)) continue;
+    stops.set(w.d,(stops.get(w.d)||0)+w.ms);
+    if (!byD.has(w.d)) byD.set(w.d,pointAt(points,w.d));
+  }
+  for(const d of anchors) if(Number.isFinite(d)&&d>0&&d<end&&!byD.has(d)) byD.set(d,pointAt(points,d));
+  const result=[], tSec=[];
+  for(const [d,p] of [...byD.entries()].sort((a,b)=>a[0]-b[0])){
+    const arrival=timeAt(points,tl.t,d);
+    result.push(p);tSec.push(arrival/1000);
+    if(stops.has(d)){result.push({...p});tSec.push((arrival+stops.get(d))/1000);}
+  }
+  return {points:result,tSec,withTime:true};
+}
 
 /**
  * Curso FIT.
