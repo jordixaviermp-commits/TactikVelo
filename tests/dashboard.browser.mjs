@@ -266,6 +266,19 @@ try {
     await welcome.locator('.welcome-resume').waitFor();
     assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
+    if (width===390) {
+      await welcome.locator('[data-act="hub-race"]').click();
+      await page.locator('#dialog [data-act="hub-open"]').first().click();
+      await page.locator('#dialog [data-fit-vp]').waitFor();
+      assert.ok(await page.locator('#dialog [data-act="fit"]').isVisible());
+      await page.locator('#dialog [data-act="close"]').click();
+      await top.locator('[data-act="home"]').click();
+      await welcome.locator('[data-act="hub-analytics"]').click();
+      await page.locator('#dialog [data-act="hub-open"]').first().click();
+      await page.locator('#sec-compare[open]').waitFor();
+      assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
+      await top.locator('[data-act="home"]').click();
+    }
     await welcome.locator('[data-act="resume"]').click();
     await top.locator('.dash-tac-btn').waitFor();
     if (width===320) {

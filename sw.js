@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE para forzar que se vuelva a bajar todo.
-const CACHE = 'tv-v24';
+const CACHE = 'tv-v25';
 const PRECACHE = [
   './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css',
@@ -9,7 +9,7 @@ const PRECACHE = [
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',
   'vendor/leaflet-1.9.4/images/layers.png', 'vendor/leaflet-1.9.4/images/layers-2x.png',
   'vendor/leaflet-1.9.4/images/marker-icon.png', 'vendor/leaflet-1.9.4/images/marker-icon-2x.png', 'vendor/leaflet-1.9.4/images/marker-shadow.png',
-  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch.png', 'icons/mark.svg', 'icons/mark-mono.svg',
+  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch.png', 'icons/mark.svg', 'icons/mark-mono.svg', 'icons/home-relief.webp',
   'manifest.webmanifest', 'ejemplo.gpx',
 ];
 

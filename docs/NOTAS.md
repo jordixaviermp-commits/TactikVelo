@@ -364,3 +364,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Virtual Partner FIT (tv-v24)
 - Referencia central por defecto; conservadora o desactivada desde Compartir y 05, con preferencia local sincronizada. El GPX conserva su propia casilla.
 - El FIT usa la línea temporal elegida, incluidos tiempos de parada. Se añaden registros de llegada/salida en la misma posición y anclajes de los avisos aunque se simplifique el track. El formato se verifica por pruebas; el comportamiento exacto del Edge 850 debe comprobarse en el equipo físico.
+
+## v25 · Inicio del ecosistema
+La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planificador existente con las opciones y estrategia guardadas, o importa GPX/FIT. **Race Display** recupera una ruta y permite exportar el FIT con el Virtual Partner actual o abrir En ruta; no implica que exista aún una pantalla Connect IQ instalada. **Analytics** abre la comparación existente (se necesita importar una actividad real). El inicio muestra resúmenes locales de actividades reconocidas, no una comparación histórica con el FIT exportado. No se altera la lógica de planificación. El relieve de fondo es ilustrativo; el trazado y perfil superpuestos proceden del archivo guardado.

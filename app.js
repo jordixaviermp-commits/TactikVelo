@@ -36,6 +36,7 @@ function fitVpHtml() {
 }
 const K_REC = 'tv-recientes', K_LAST = 'tv-ultima';
 const K_ROUTE_PLAN = id => 'tv-plan-ruta-' + id;
+const K_ANALYTICS = 'tv-analytics-v1';
 const K_TIME_CAL = 'tv-tiempo-cal-v1', K_WATER_CHECK = 'tv-fuentes-verificadas-v1';
 const timeRows = () => { const r=store.get(K_TIME_CAL,[]); return Array.isArray(r)?r:[]; };
 const timeCal = () => R.timeCalibration(timeRows(),S.pace);
@@ -157,7 +158,7 @@ let map = null, mapLayer = null, arrowLayer = null, wallLayer = null, kmLayer = 
 function saveLast() {
   if (!S.id) return;
   const plan = { id: S.id, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames };
+    gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, summary: S.track && S.tl ? { total: S.tl.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last = store.get(K_LAST,null);
   if (last?.id && last.id!==S.id && !store.get(K_ROUTE_PLAN(last.id),null)) store.set(K_ROUTE_PLAN(last.id),last);
   const saved = store.set(K_ROUTE_PLAN(S.id), plan);
@@ -919,78 +920,93 @@ function dayPick(ev) {
 }
 
 // ---------- Inicio ----------
-/** Distancia guardada, sin cargar la ruta ni consultar servicios externos. */
-function welcomeDistance(route, plan) {
+/** Reconstruye el mismo tramo y sentido guardados, sin abrir el Planner ni consultar servicios externos. */
+function welcomeTrack(route, plan) {
   try {
-    const points = route.pts.map(([lat, lon, ele]) => ({ lat, lon, ele }));
+    const points = route.pts.map(([lat, lon, ele], i) => ({ lat, lon, ele: plan.eleSrc === 'dem' && route.dem?.length === route.pts.length ? route.dem[i] : ele }));
     if (plan.reversed) points.reverse();
     const full = R.buildTrack(points);
     if (Array.isArray(plan.range)) {
       const [a, b] = plan.range, part = full.points.filter(p => p.d >= a && p.d <= b);
-      if (part.length > 1) return R.buildTrack(part).distance;
+      if (part.length > 1) return R.buildTrack(part);
     }
-    return full.distance;
+    return full;
   } catch { return null; }
 }
-/** Ilustración de bienvenida, no representa ningún recorrido real. */
-const welcomeMap = () => `<svg class="welcome-map" viewBox="0 0 170 140" aria-hidden="true" focusable="false">
-  <g fill="none" stroke="#CBD5E1" stroke-width=".8" stroke-linecap="round">
-    <path d="M1 22C24 5 38 25 58 13S87 1 101 4"/>
-    <path d="M1 37C27 20 38 38 61 24S95 7 110 12 141 24 168 5"/>
-    <path d="M0 51C27 30 39 47 62 35S95 17 111 22 139 40 170 20"/>
-    <path d="M0 65C25 43 41 59 64 46S91 29 111 32 141 53 170 34"/>
-    <path d="M0 80C26 53 40 72 65 58S93 39 113 43 141 67 170 48"/>
-    <path d="M0 94C26 68 43 86 66 70S96 50 114 54 142 81 170 63"/>
-    <path d="M0 110C29 85 43 100 68 82S96 61 116 65 143 96 170 78"/>
-    <path d="M0 125C28 100 43 112 71 94S101 74 119 79 143 111 169 91"/>
-    <path d="M6 140C30 116 46 126 73 107S103 88 122 93 145 125 170 105"/>
-    <path d="M33 140C52 136 62 127 79 119S103 101 125 108 146 139 170 119"/>
-  </g>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M16 116 36 102 37 83 52 73 67 80 82 66 94 67 104 48 118 46 137 52 149 42 150 25 161 17" stroke="var(--navy)" stroke-width="4"/>
-    <path d="M52 73 67 80 82 66 94 67 M118 46 137 52 149 42 150 25" stroke="var(--volt)" stroke-width="4"/>
-  </g>
-  <circle cx="16" cy="116" r="5" fill="var(--surface)" stroke="var(--navy)" stroke-width="2.5"/>
-  <circle cx="161" cy="17" r="5" fill="var(--volt)" stroke="var(--navy)" stroke-width="2.5"/>
-</svg>`;
+function hubMap(track) {
+  if (!track) return '<div class="hub-map hub-empty-map" aria-hidden="true"></div>';
+  const pts = track.points, lat = pts.map(p => p.lat), lon = pts.map(p => p.lon);
+  const c = Math.max(.01, Math.cos(lat[0] * Math.PI / 180));
+  const minX = Math.min(...lon), maxX = Math.max(...lon), minY = Math.min(...lat), maxY = Math.max(...lat);
+  const w = (maxX - minX) * c, h = maxY - minY, scale = Math.min(290 / (w || 1e-9), 144 / (h || 1e-9));
+  const xy = p => [160 + (p.lon - (minX + maxX) / 2) * c * scale, 84 - (p.lat - (minY + maxY) / 2) * scale];
+  const line = pts.map(p => xy(p).map(v => v.toFixed(1)).join(',')).join(' ');
+  const [x0,y0] = xy(pts[0]), [x1,y1] = xy(pts.at(-1));
+  return `<div class="hub-map"><svg viewBox="0 0 320 168" role="img" aria-label="Forma del recorrido guardado"><polyline points="${line}" fill="none" stroke="#0B111E" stroke-width="5" stroke-linejoin="round"/><polyline points="${line}" fill="none" stroke="#D2FF00" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${x0}" cy="${y0}" r="5" fill="#fff" stroke="#0B111E" stroke-width="2"/><circle cx="${x1}" cy="${y1}" r="3" fill="#0B111E" stroke="#D2FF00" stroke-width="1"/></svg><span>Trazado esquemático · fondo ilustrativo</span></div>`;
+}
+function hubProfile(t) {
+  if (!t?.hasEle || !t.distance) return '';
+  const xs = t.points.map(p => `${(p.d / t.distance * 320).toFixed(1)},${(38 - (p.es - t.minEle) / (t.maxEle - t.minEle || 1) * 34).toFixed(1)}`).join(' ');
+  return `<svg class="hub-profile" viewBox="0 0 320 40" preserveAspectRatio="none" role="img" aria-label="Perfil de altitud del recorrido"><polygon points="0,40 ${xs} 320,40" fill="#E6EBF3"/><polyline points="${xs}" fill="none" stroke="#0B111E" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function hubAnalytics() {
+  const rows = store.get(K_ANALYTICS, []);
+  return Array.isArray(rows) ? rows : [];
+}
+function hubModule(period, name, task, action, icon, active = false) {
+  return `<button type="button" class="hub-module${active ? ' active' : ''}" data-act="${action}"><span><small>${period}</small><b>${name}</b><span>${task}</span></span><i>${ic(icon)}</i>${ic('chevronright')}</button>`;
+}
 function renderHome() {
   windAnimStop();
   planChrome(false);
   if (S.enruta) enrutaExit({ silent: true });
   if (map) { map.remove(); map = null; }
-  const last = store.get(K_LAST, null);
-  const rec = store.get(K_REC, []);
-  const lastRoute = last && rec.find((r) => r.id === last.id);
-  const distance = lastRoute ? welcomeDistance(lastRoute, last) : null;
-  main.innerHTML = `
-    <div class="welcome">
-      <section class="welcome-hero" aria-labelledby="welcome-title">
-        <p class="tagline">Planificador táctico de rutas · Estrategia y logística</p>
-        <div class="welcome-head">
-          <h2 id="welcome-title">Tu ruta.<br>Tu estrategia.</h2>
-          ${welcomeMap()}
-        </div>
-        <p class="welcome-lead">Convierte tu GPX o FIT en un plan de ruta.</p>
-        <button type="button" class="welcome-upload" data-act="file">${ic('up')}<b>Cargar GPX / FIT</b>${ic('chevronright')}</button>
-        <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
-        <ul class="welcome-features" aria-label="Qué ofrece TactikVelo">
-          <li>${ic('clockmenu')}<span>Ritmo y tiempo</span></li>
-          <li>${ic('partly')}<span>Meteorología</span></li>
-          <li>${ic('bottle')}<span>Logística</span></li>
-        </ul>
-      </section>
-      ${lastRoute ? `<section class="welcome-resume" aria-label="Última ruta">
-        <div class="welcome-resume-head"><span class="eyebrow">Continuar ruta</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
-        <div class="welcome-resume-grid"><div><b class="welcome-route-name">${esc(lastRoute.name)}</b>${distance !== null && Number.isFinite(distance) ? `<span class="welcome-distance">${km(distance)} km</span>` : ''}</div>
-          <button type="button" class="welcome-continue" data-act="resume">Continuar ${ic('chevronright')}</button></div>
-      </section>` : ''}
-      <div class="welcome-links">
-        <button type="button" class="welcome-link" data-act="recent">${ic('hist')}<span><b>Rutas recientes</b><small>Tus rutas guardadas</small></span>${ic('chevronright')}</button>
-        <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
-      </div>
-      ${installRow()}
-      ${foot()}
-    </div>`;
+  const last = store.get(K_LAST, null), rec = store.get(K_REC, []);
+  const lastRoute = last && rec.find(r => r.id === last.id);
+  const track = lastRoute ? welcomeTrack(lastRoute, last) : null;
+  const ready = !!lastRoute && last.stage === 'plan';
+  const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
+  main.innerHTML = `<div class="welcome hub">
+    <div class="hub-toolbar"><h2 id="welcome-title">Tu ruta. Tu estrategia.</h2><button class="btn small" data-act="recent">${ic('hist')} Mis rutas</button></div>
+    ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
+      <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
+      <b class="welcome-route-name">${esc(lastRoute.name)}</b>
+      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}</p>
+      <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h3>De la ruta al resultado.</h3><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
+    <nav class="hub-modules" aria-label="Módulos de TactikVelo">
+      ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
+      ${hubModule('Durante','Race Display','Garmin · En ruta','hub-race','watch')}
+      ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
+    </nav>
+    <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
+    ${lastRoute ? `<button class="welcome-upload" data-act="file">${ic('up')}<b>Nueva ruta · GPX / FIT</b>${ic('chevronright')}</button>` : ''}
+    <section class="hub-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
+    <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
+    ${installRow()}${foot()}
+  </div>`;
+}
+/** Los módulos acceden al plan existente; nunca crean una estrategia diferente. */
+function hubChoose(module) {
+  const list = store.get(K_REC, []), last = store.get(K_LAST, null);
+  const title = module === 'race' ? 'Race Display' : 'Analytics';
+  dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    <p class="muted">${module === 'race' ? 'Elige una estrategia para llevarla al Garmin o abrir En ruta.' : 'Elige la ruta que quieres comparar con una actividad grabada.'}</p>
+    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}</div>`;
+  if (!dialog.open) dialog.showModal();
+}
+function hubOpen(id, module) {
+  const r = store.get(K_REC, []).find(x => x.id === id);
+  if (!r) return;
+  const settings = recentPlan(r.id);
+  if (dialog.open) dialog.close();
+  openRoute(r.name, r.pts, { ...(settings || { id:r.id }), dem:r.dem });
+  if (S.stage !== 'plan') { toast('Completa primero la configuración en Planner'); return; }
+  if (module === 'analytics') return goTo('sec-compare');
+  dialog.innerHTML = `<div class="dlg sheet"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
+    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
+      <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
+    <p class="hint">Pantalla propia Connect IQ para Edge 850: pendiente de integración. El FIT es la opción disponible.</p></div>`;
+  dialog.showModal();
 }
 // ---------- Instalar como app propia ----------
 const APP_URL = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
@@ -3735,6 +3751,10 @@ async function readRide(file) {
     const a = (S.along || []).filter((w) => w.wind !== undefined);
     const head = sameDay && a.length ? a.reduce((x, w) => x + Math.max(0, w.rel.head), 0) / a.length : null;
     S.cmp = { c, fit: R.fitPace(S.track.points, c.dA, c.dB, c.realMoving, S.pace, { surfaces: surfSegs() }), head, baselinePace: JSON.parse(JSON.stringify(S.pace)), comparable:false, name: file.name.replace(/\.(fit|gpx)$/i, ''), group: false };
+    const row = { id: S.id, name: S.name, at: c.t0, moving: c.realMoving, coverage: c.coverage };
+    if (Number.isFinite(row.at) && Number.isFinite(row.moving) && row.moving >= 0 && c.coverage >= .8 && c.offFrac <= .3) {
+      store.set(K_ANALYTICS, [row, ...hubAnalytics().filter(a => a.id !== row.id || a.at !== row.at)].sort((a,b) => b.at-a.at).slice(0,12));
+    }
     S.view='completa'; S.open.compare = true; update();
     document.getElementById('cmpres')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { toast(`No se ha podido comparar: ${e.message}`, true); }
@@ -4464,6 +4484,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
+  else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
+  else if (act === 'hub-open') hubOpen(b.dataset.id,b.dataset.module);
+  else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }
+  else if (act === 'hub-enruta') { dialog.close(); enrutaEnter(document.querySelector('[data-act="er-open"]')); }
   else if (act === 'close') dialog.close();
   else if (act === 'example') {
     try { const res = await fetch('ejemplo.gpx'); const g = R.parseGPX(await res.text()); openRoute(g.name, g.points); }
