@@ -13,7 +13,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml})', {
     R, navigator:{}, AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -37,11 +37,15 @@ test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',(
     const confidence=html.match(/<details class="confidence">([\s\S]*?)<\/details>/)[1];
     assert.match(confidence,/<summary><b>Confianza BAJA<\/b><span>Detalles<\/span><\/summary>/);
     assert.match(confidence,/Firme sin confirmar/);
-    assert.ok(!confidence.includes('vmini'));
+    assert.ok(!confidence.includes('verdict-compact'));
+    assert.doesNotMatch(html,/vsel-d/);
+    assert.match(html,/data-act="view-info"/);
+    assert.doesNotMatch(html,/Tiempo y avisos/);
+    assert.match(html,/id="tt-tiempo"[^>]*>Tiempo/);
   }
 });
 
-test('El aviso de noche sigue visible fuera de Detalles y después de las métricas y confianza',()=>{
+test('NO-GO conserva su nivel en el resumen y despliega los motivos tras las métricas y confianza',()=>{
   const {S,render}=dashboard();
   S.start=Date.UTC(2026,11,19,22);
   S.open.ritmo3=true;
@@ -49,7 +53,10 @@ test('El aviso de noche sigue visible fuera de Detalles y después de las métri
   const html=render();
   const risk=html.indexOf('Llegada conservadora de noche');
   assert.ok(risk>=0 && risk>html.indexOf('class="confidence"'));
-  assert.match(html,/class="vline">[^<]*Llegada conservadora de noche/);
+  const verdict=html.match(/<details class="verdict verdict-compact bad"[^>]*>([\s\S]*?)<\/details>/)[1];
+  assert.match(verdict,/<summary><b class="vlabel">NO-GO \/\/ RIESGO<\/b>/);
+  assert.doesNotMatch(verdict.match(/<summary>(.*?)<\/summary>/)[1],/Llegada conservadora de noche/);
+  assert.match(verdict,/class="vline">[^<]*Llegada conservadora de noche/);
   assert.match(html,/Deriva <strong class="num">−8 %/);
 });
 
@@ -148,4 +155,13 @@ test('La estrategia de cada ruta se restaura por ID y el porcentaje de sendero d
   S.tl.surface.coverage=1;
   assert.doesNotMatch(api.trailShareHtml(),/estimado/);
   assert.match(render(),/data-act="home" aria-label="Volver al inicio"/);
+});
+
+test('Ayudas de portada explican modos y alcance de creación sin duplicar la acción',()=>{
+  const {api}=dashboard();
+  const modes=api.viewInfoHtml(), tactic=api.tacticInfoHtml();
+  for(const name of ['Sencilla','Rápida','Completa']) assert.match(modes,new RegExp('<dt>'+name+'</dt>'));
+  for(const name of ['Reparto de las tomas','Bidones y agua','Totales e inventario de salida','Paradas, puntos de agua y servicios','Lo que conserva']) assert.ok(tactic.includes(name));
+  const source=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+  assert.equal((source.match(/data-act="tactica"/g)||[]).length,1);
 });

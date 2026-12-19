@@ -317,3 +317,11 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Puntos de agua, servicios y bidones tienen secciones independientes. Inicio conserva el plan por identificador de ruta y Recientes lo restaura.
 - La portada separa los vatios y FTP con líneas finas, muestra el sendero estimado junto al ritmo, compacta Confianza y Mejor hora y presenta el aviso después de las métricas. La ayuda de creación se abre con «i», sin texto permanente de estrategia pendiente. Solo En ruta amplía el mapa.
 - Pruebas de guardado, restauración, parada central y conservadora, fuente seca y diseño móvil.
+
+
+### Portada sin redundancias (tv-v16)
+- NO-GO y Precaución muestran el nivel de riesgo en una sola fila; sus motivos y barro se despliegan en Ruta, Tiempo y avisos y Vista rápida. No se modifican los criterios de riesgo.
+- La ayuda de modos se abre con «i» y explica Sencilla, Rápida y Completa. La ayuda de creación describe qué apartados recalcula, qué conserva y los límites.
+- Se quitan los botones duplicados de creación de Avituallamiento; se mantienen los controles manuales, el estado y Deshacer.
+- En ruta, el acceso directo Firme conmuta la coloración del recorrido y muestra su leyenda (incluido firme desconocido). Flechas se mantiene en Más capas.
+- La pestaña Tiempo usa un contador circular rojo para los avisos activos, con etiqueta accesible; se oculta si no hay avisos.

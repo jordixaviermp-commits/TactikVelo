@@ -1177,11 +1177,20 @@ function mudChip() {
   if (m) return `<span class="vchip mud-${m.level}" title="Lluvia de los 3 días anteriores a la salida, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${S.mud.forecast ? ' (incluye previsión)' : ''}</span>`;
   return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
 }
+function compactVerdictHtml(v, { quick = false } = {}) {
+  if (!v) return '';
+  const state = quick ? 'data-qk="verd"' : 'data-sec="dash-verdict"';
+  const open = quick ? QVS.verd : S.open['dash-verdict'];
+  return `<details class="verdict verdict-compact ${v.level}" ${state} ${open ? 'open' : ''}>
+    <summary><b class="vlabel">${esc(v.label)}</b><span class="verdict-more">Detalles</span></summary>
+    <div class="verdict-detail">${v.line ? `<p class="vline">${esc(v.line)}</p>` : ''}${mudChip()}</div>
+  </details>`;
+}
 function verdictHtml({ fold = false } = {}) {
   const v = verdictData();
   if (!v) return '';
-  if (fold && v.line) return `<details class="verdict ${v.level} vfold" data-qk="verd" ${QVS.verd ? 'open' : ''}><summary aria-label="Veredicto de la salida: ${v.label}"><b class="vlabel">${v.label}</b><span class="vline">${esc(v.line)}</span><span class="vmore" aria-hidden="true"></span></summary>${mudChip()}</details>`;
-  return `<div class="verdict ${v.level}" role="status" aria-label="Veredicto de la salida: ${v.label}"><b class="vlabel">${v.label}</b>${v.line ? `<span class="vline">${esc(v.line)}</span>` : ''}${mudChip()}</div>`;
+  if (fold) return compactVerdictHtml(v, { quick: true });
+  return compactVerdictHtml(v);
 }
 async function loadMud(key, ahead) {
   const P = S.track.points, c = R.pointAt(P, P[P.length - 1].d / 2), day = ymd(S.start), today = ymd(Date.now());
@@ -1309,6 +1318,25 @@ function dashboardTacticHtml() {
   </div>`;
 }
 
+/** Las ayudas se abren a demanda; no ocupan una línea en la portada. */
+function viewInfoHtml() {
+  return `<div class="dlg dashboard-help"><h3>¿Qué TactikVelo quieres? <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, fuentes y servicios. Si ya hay estrategia, muestra su resumen.</dd>
+    <dt>Rápida</dt><dd>Para preparar la salida habitual con la información esencial, avituallamiento resumido, bidones, puntos de agua, servicios, inventario y exportación. Oculta gráficas y ajustes detallados para reducir el desplazamiento.</dd>
+    <dt>Completa</dt><dd>Para revisar la planificación a fondo: meteorología y gráficas, despensa y tomas, paradas, agua, servicios, totales, inventario, exportación y comparación de rutas.</dd></dl>
+    <p class="hint">Cambiar de modo solo cambia lo que se muestra. No borra la ruta, los ajustes ni la estrategia.</p></div>`;
+}
+function tacticInfoHtml() {
+  return `<div class="dlg dashboard-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+    <p>Genera o actualiza el plan de avituallamiento a partir de la ruta, el tiempo conservador y tus ajustes.</p>
+    <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
+    <dt>Bidones y agua</dt><dd>Recalcula el plan de bidones y propone recargas en puntos de agua conocidos, junto con las estimaciones de bebida y sodio cuando hay previsión de temperatura.</dd>
+    <dt>Totales e inventario de salida</dt><dd>Actualiza los totales, el material de avituallamiento a llevar y la hoja de ruta. Las tomas quedan disponibles para exportar.</dd>
+    <dt>Paradas, puntos de agua y servicios</dt><dd>Conserva las paradas y servicios que hayas añadido, busca fuentes si aún no hay datos y tiene en cuenta las fuentes descartadas. No confirma que estén abiertas ni que tengan agua potable.</dd>
+    <dt>Lo que conserva</dt><dd>No sustituye el GPX, la hora de salida, la bici, el ritmo, el objetivo de hidratos ni tu despensa. Sí puede cambiar los tiempos de paso al recalcular las recargas. Si hay tomas, hora tipo u otros ajustes manuales, te pregunta antes de sustituirlos. Puedes deshacer los cambios.</dd></dl>
+    <p class="hint">Revisa siempre los avisos, las paradas y los puntos de agua antes de salir. La estrategia es una estimación, no una garantía de seguridad.</p></div>`;
+}
+
 function trailShareHtml() {
   if (!['mtb','gravel'].includes(S.pace.terrain)) return '';
   const surface = S.tl.surface, share = surface?.senderoShare;
@@ -1348,8 +1376,8 @@ function renderTop() {
         ${kcell('Temperatura', temp, '°C', tempSub, tcls)}
         ${kcell('Viento máx.', wind, 'km/h', windSub, wcls)}
       </div>`;
-  // un veredicto que no es «GO» no se esconde en la otra pestaña: un aviso con su color lleva a ella
-  const vmini = tab === 'ruta' && v && v.level !== 'go' ? `<button type="button" class="vmini ${v.level}" data-toptab="tiempo" aria-label="${esc(v.label)}: ${esc(v.line || '')}. Ver el detalle en Tiempo y avisos"><b class="vlabel">${esc(v.label)}</b><span class="vline">${esc(v.line || '')}</span><span class="vmore" aria-hidden="true">›</span></button>` : '';
+  // El nivel de riesgo permanece visible; solo los motivos ocupan espacio al desplegar.
+  const vmini = tab === 'ruta' && v && v.level !== 'go' ? compactVerdictHtml(v) : '';
   const pacePanel = `
       <details class="ritmo dash-pace" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}>
         <summary>
@@ -1378,7 +1406,6 @@ function renderTop() {
   const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
   const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), bh.why.join(' · ')] : BH_TXT[bh.s];
   const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
-  const VIEW_D = { sencilla: 'Resumen, mapa y perfil.', rapida: 'Lo esencial y avituallamiento resumido.', completa: 'Meteo, nutrición detallada, exportar y comparar.' };
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
   const topEl = document.getElementById('top'), ae = document.activeElement;
   const keep = ae && topEl.contains(ae) ? (ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.toptab ? `[data-toptab="${ae.dataset.toptab}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : paceFocusKey(ae)) : null;
@@ -1386,12 +1413,12 @@ function renderTop() {
     <div class="brief">
       <div class="dash-nav"><button type="button" class="linkbtn dash-home" data-act="home" aria-label="Volver al inicio">‹ Inicio</button><span class="eyebrow">${dayShort(S.start)}</span></div>
       <h2 class="bt"><span class="bt-n">${esc(S.name)}</span></h2>
-      <div class="vsel" role="group" aria-labelledby="vsel-t" aria-describedby="vsel-d"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div><p class="vsel-d" id="vsel-d">${VIEW_D[S.view] || VIEW_D.completa}</p></div>
+      <div class="vsel" role="group" aria-labelledby="vsel-t"><div class="vsel-head"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><button type="button" class="info-trigger" data-act="view-info" aria-haspopup="dialog" aria-label="Explicación de los tres modos">i</button></div><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div></div>
       ${pacePanel}
       ${dashboardTacticHtml()}
       <div class="toptabs" role="tablist" aria-label="Resumen de la salida">
         ${tabBtn('ruta', 'Ruta', '')}
-        ${tabBtn('tiempo', 'Tiempo y avisos', RL.length ? `<b class="tt-n ${badN ? 'bad' : 'warn'}">${RL.length}</b>` : '', RL.length ? `Tiempo y avisos, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
+        ${tabBtn('tiempo', 'Tiempo', RL.length ? `<b class="tt-n bad" aria-hidden="true">${RL.length}</b>` : '', RL.length ? `Tiempo, ${RL.length} ${RL.length === 1 ? 'aviso' : 'avisos'}${badN ? ', con peligros' : ''}` : '')}
       </div>
       <div class="tp" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${tab === 'ruta' ? panelRuta : panelTiempo}</div>
       ${besth}
@@ -1559,6 +1586,7 @@ function renderLegend() {
     el.innerHTML = `<b>Track</b>${sw(p.cara, 'De cara')}${sw(p.lateral, 'Lateral')}${sw(p.poco, 'Poco')}${sw(p.favor, 'A favor')}${rng ? `<span class="num">${rng.trim().slice(1, -1)}</span>` : ''}`;
   }
   surfStatus();
+  renderErSurface();
 }
 /** Recuadro del mapa con el viento en el punto marcado (o al salir). */
 function windBadge() {
@@ -2058,7 +2086,9 @@ function focusAtKeepZoom(d, d0, d1) { S.zoomLock = [d0, d1]; focusAt(d); S.zoomL
 /** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
 /** Las 4 capas que importan, siempre a la vista sobre el mapa. El resto de capas queda en «Más». */
 const CHIPS = [['showFont', 'Fuentes'], ['showServ', 'Servicios'], ['mapArrows', 'Flechas'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
-const chipRowHtml = () => CHIPS.map(([k, l]) => `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
+const chipRowHtml = (enruta = false) => CHIPS.map(([k, l]) => enruta && k === 'mapArrows'
+  ? `<button type="button" data-chip="surface" aria-pressed="${S.mode === 'superficie'}">Firme</button>`
+  : `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
@@ -2072,7 +2102,7 @@ function layersUi() {
       <div class="lfoot"><button type="button" class="linkbtn" data-act="layers-none">Solo el recorrido</button><button type="button" class="linkbtn" data-act="layers-all">Todo</button></div>`;
     if (had) lp.querySelector(had)?.focus({ preventScroll: true });
   }
-  document.querySelectorAll('.chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.chip])));
+  document.querySelectorAll('.chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.chip === 'surface' ? S.mode === 'superficie' : !!S[b.dataset.chip])));
   const dot = document.querySelector('.layersbtn .dot');
   if (dot) dot.hidden = LAYERS.every(([k]) => S[k]);
   const btn = document.querySelector('.layersbtn'); if (btn) btn.setAttribute('aria-expanded', String(!!lp && !lp.hidden));
@@ -3072,14 +3102,14 @@ function fuelHtmlPlan(tomas) {
       ${hp.slots.some((x) => x.min < 10) ? '<p class="hint info" data-info="hora-min10">En la primera hora no se pone ninguna toma antes del minuto 10 (acabas de salir); a partir de la segunda hora sí salen. Tampoco se pone ninguna en los últimos 10 minutos.</p>' : ''}
       ${hp.slots.length ? `<p class="hint">Cada hora: <b>${int(hpHc)} g</b> de comida${hcPerH ? ` + unos ${int(hcPerH)} g/h de bebida` : ''} = <b>${int(hpHc + hcPerH)} g</b> de tu objetivo de ${S.gph} g/h.</p>` : '<p class="hint">Añade una toma y los alimentos que sueles tomar a ese minuto de cada hora (por ejemplo, a los 15 min, 2 dátiles).</p>'}
       ${hpGone.length ? `<p class="warn-inline">Tu hora tipo lleva ${esc(hpGone.join(', '))}, que no marcas en la despensa: no se cuenta.</p>` : ''}
-      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que pulses «Crear tu TactikVelo».</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
+      ${F.tomas ? '<p class="warn-inline">Estás usando tus tomas a mano: la hora tipo no se aplica hasta que actualices la estrategia en la portada.</p>' : (hpUse && !tomas.length ? '<p class="warn-inline">Salida corta: tu hora tipo no llega a aplicarse.</p>' : '')}
       <label class="check"><input type="checkbox" data-hour="terrain" ${hp.terrain ? 'checked' : ''}> Mover cada toma hasta 8 min para no caer en una bajada ni en una rampa dura</label>` : '<p class="hint">Si solo llevas dos o tres alimentos, defines una hora y se repite: así sabes qué toca a cada minuto.</p>'}`;
   const repartoFA = `${FA('reparto', 'Reparto de las tomas', true, false, F.tomas ? 'a mano' : hpUse ? 'con tu hora tipo' : S.feedMode === 'smart' ? 'reparto inteligente' : `cada ${S.every} min`)}`;
   const nT = `${tomas.length} toma${tomas.length === 1 ? '' : 's'} · ${int(tot.hc)} g`;
-  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que pulses «Crear tu TactikVelo». Sus horas no se mueven si cambia el tiempo de la ruta (paradas, viento).</span>`
+  const fbSt = F.tomas ? `<span class="fb-st edit">Editado a mano: tus cambios de despensa y de objetivo no llegan a las tomas hasta que actualices la estrategia en la portada. Sus horas no se mueven si cambia el tiempo de la ruta (paradas, viento).</span>`
     : TAC_AT[S.id] ? `<span class="fb-st">TactikVelo creado ${hm(TAC_AT[S.id])} · ${nT}</span>` : `<span class="fb-st">Plan al día · ${nT}</span>`;
   return `
-    <div class="fuelbar"><button class="btn small go" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
+    <div class="fuelbar">${undoOk() ? `<button class="btn small ghost" data-act="smart-undo">Deshacer ${SMART_UNDO.what === 'tomas' ? 'tomas' : 'TactikVelo'}</button>` : ''}${fbSt}</div>
     <div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${S.gph} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(tot.hc)} g · ${nf1.format(drink.need / 1000)} l</b><small>${int(tot.na)} mg de sodio</small></div></div>
     <div class="row fsub-all">${foldBtns('fsub-all', 'bloques')}</div>
     ${planHtml}
@@ -3106,7 +3136,7 @@ function fuelHtmlPlan(tomas) {
     <label style="flex-direction:row;align-items:center;gap:.6rem">Una toma cada <select id="every">${[20, 30, 40, 45, 60].map((m) => `<option value="${m}" ${S.every === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`}
     ${hpUse ? '' : `<details class="more"><summary>Cómo hace el plan</summary><p class="hint">La primera toma a los 25 minutos y después cada ${S.feedMode === 'smart' && S.fuelCad ? S.fuelCad : S.every} minutos${S.feedMode === 'smart' ? (S.fuelCad && S.fuelCad !== S.every ? ` (ajustado a lo que llevas, para repartir unidades enteras; tú tienes puesto ${S.every})` : '') + '. Cada toma va donde mejor sienta: rodando en llano o en una bajada suave, y unos 5 a 30 minutos antes de un puerto largo, para llegar con energía. Se mueve (hasta unos 20 minutos) para no caer en una bajada rápida ni en una rampa dura, y los huecos quedan parejos' : ''}. En cada toma elige hasta dos alimentos distintos de tu despensa (y hasta cuatro unidades, si hace falta repetir) para llegar a ${S.gph} g/h, contando lo que bebes; lo que falte o sobre pasa a la siguiente. Sólidos solo en los primeros dos tercios y en llano (si solo llevas sólidos, también en subida y al final); geles en las subidas y al final; cafeína a partir de la mitad (como mucho ${int(cafMax())} mg); no repite el mismo alimento dos tomas seguidas; si marcas pastillas de sales, las reparte para llegar a tu objetivo de sodio (o, sin objetivo, una cada hora con calor y cada hora y media si no). Valores orientativos: ajústalos a lo que toleras entrenando.</p></details>`}
     ${F.tomas ? '<p class="hint">Estás usando tus propias tomas. <button class="linkbtn" data-act="fuel-auto">Volver al plan automático</button></p>' : ''}
-    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Pulsa «Crear tu TactikVelo» para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
+    ${stale.length ? `<p class="warn-inline">Tus tomas aún llevan ${esc(stale.join(', '))}, que ya no marcas en la despensa. Actualiza la estrategia en la portada para rehacerlo, o vuelve a marcarlos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button></p>` : ''}
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
 
     ${FA('paradas', 'Paradas y avituallamientos', sts.length > 0, false, sts.length ? `${sts.length} parada${sts.length === 1 ? '' : 's'}` : 'ninguna', 'En la ruta')}
@@ -3272,7 +3302,6 @@ function renderRest0() {
   const tomas = S.feeding ? feeding() : [];
   const avit = S.feeding ? fuelHtml(tomas) : `<div class="avit-empty"><span class="eyebrow">Tu salida dura</span><b class="num">${dur(planTotal())}</b>
       <ol class="steps"><li><span class="num">01</span>Objetivo de hidratos por hora</li><li><span class="num">02</span>Lo que llevas: despensa y bidones</li><li><span class="num">03</span>Qué tomar y cuándo, en la hoja de ruta</li></ol>
-      <button class="btn go block" data-act="tactica">${svg('bolt')}<span>Crear tu TactikVelo</span></button>
       <button class="btn ghost block" data-act="feed-on" style="margin-top:.5rem">Ajustarlo yo primero</button></div>${fountainsPickerHtml()}${servicesPickerHtml()}`;
 
   const name15 = S.name.slice(0, 15), usedF = usedFountains();
@@ -4003,6 +4032,15 @@ function renderQuickPlan(central) {
 // las gráficas y la hoja de ruta se pintan de nuevo dentro del panel (no se mueven, para no duplicar ids).
 const ER = { ph: null, from: null, h: null, drag: null, prof: null, raf: 0, follow: false };
 const ER_STATES = ['collapsed', 'half', 'expanded'];
+function renderErSurface() {
+  const box = document.getElementById('er-surface-legend');
+  if (!box) return;
+  const on = S.mode === 'superficie', changed = box.hidden === on;
+  box.hidden = !on;
+  if (on) box.innerHTML = ['carretera','pista','sendero',''].map(k => sw(surfColor(k), SURF[k])).join('');
+  document.querySelectorAll('[data-chip="surface"]').forEach(b=>b.setAttribute('aria-pressed',String(on)));
+  if (changed) erLayout();
+}
 function erHeights() {
   const root = document.getElementById('enruta'); if (!root) return null;
   const H = root.clientHeight, top = root.querySelector('.er-top')?.offsetHeight || 0;
@@ -4084,10 +4122,10 @@ function enrutaEnter(from) {
   const wrap = document.getElementById('mapwrap');
   if (S.enruta || !S.track || !S.tl || S.stage !== 'plan' || !map || !wrap) return;
   closeMenu(); const q = document.getElementById('qv'); if (q?.open) q.close();
-  ER.from = from || null; ER.prof = null;
+  ER.from = from || null; ER.prof = null; ER.firmPrev = 'track';
   const root = document.createElement('div'); root.id = 'enruta'; root.className = 'enruta'; root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'En ruta');
   root.innerHTML = `<div class="er-top"><button type="button" class="erexit" data-act="er-exit" aria-label="Salir del modo En ruta">${ic('close')}<span>Salir</span></button><b class="er-name">${esc(S.name)}</b>
-      <div class="chiprow seg mini chips er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml()}</div></div>
+      <div class="chiprow seg mini chips er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml(true)}</div><div class="legend er-surface-legend" id="er-surface-legend" aria-label="Leyenda del firme" hidden></div></div>
     <div class="er-map" id="er-map"></div>
     <section class="er-sheet" id="er-sheet" data-state="collapsed" aria-label="Datos del punto elegido">
       <div class="er-handle" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Panel: arrastra o pulsa Intro para cambiar su altura" aria-valuetext="Cerrado"><i></i><a class="er-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
@@ -4104,7 +4142,7 @@ function enrutaEnter(from) {
   try { history.pushState({ enruta: 1 }, ''); } catch { /* sin historial: se sale con el botón */ }
   erDragBind(root.querySelector('.er-handle'), document.getElementById('er-sheet'));
   document.getElementById('er-road').addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
-  erLayout(); erSet('collapsed');
+  renderErSurface(); erLayout(); erSet('collapsed');
   if (!fitted) drawMap();
   layersUi(); windAnimToggle(); windCanvasReset();
   root.querySelector('.erexit').focus({ preventScroll: true });
@@ -4219,6 +4257,11 @@ document.addEventListener('click', async (e) => {
     }
   }
   const chip = e.target.closest('[data-chip]');
+  if (chip?.dataset.chip === 'surface') {
+    if (S.mode === 'superficie') S.mode = ER.firmPrev || 'track';
+    else { ER.firmPrev = S.mode; S.mode = 'superficie'; if (!S.surf && !S.sLoading) fetchSurface(); }
+    return update();
+  }
   if (chip && LAYERS.some(([k]) => k === chip.dataset.chip)) { S[chip.dataset.chip] = !S[chip.dataset.chip]; layersApplied(); return; }
   const mode = e.target.closest('[data-mode]');
   if (mode) { S.mode = mode.dataset.mode; return update(); }
@@ -4496,8 +4539,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-add-slot') hourEdit((h) => { const used = new Set(h.slots.map((x) => x.min)); h.slots.push({ min: [15, 45, 0, 30, 5, 10, 20, 25, 35, 40, 50, 55].find((m) => !used.has(m)) ?? 0, items: [] }); h.slots.sort((x, y) => x.min - y.min); });
   else if (act === 'hour-del-slot') hourEdit((h) => { h.slots.splice(+b.dataset.s, 1); });
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
-  else if (act === 'tactica-info') {
-    dialog.innerHTML = '<div class="dlg"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3><p>Prepara la estrategia de la ruta con tu configuración actual y completa los apartados disponibles. Puedes revisar y editar el resultado antes de salir. Si has hecho ajustes manuales, te pregunta antes de sustituirlos.</p><p class="hint">Los datos del mapa y de la previsión son estimaciones, no una garantía de disponibilidad ni seguridad.</p></div>';
+  else if (act === 'view-info' || act === 'tactica-info') {
+    dialog.innerHTML = act === 'view-info' ? viewInfoHtml() : tacticInfoHtml();
     dialog.showModal();
   }
   else if (act === 'smart-all' || act === 'tactica') tacticaStart(b.id === 'tacbtn');

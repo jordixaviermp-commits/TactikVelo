@@ -1220,3 +1220,27 @@ details[data-sec="f-serv"][open] > summary { background:var(--volt); color:var(-
 .brief .qvrow .ic, .leaflet-bar.ertoolbar a svg.ic { width:13px; height:13px; }
 @media(max-width:359px) { .pace-power > span { padding-inline:.25rem; font-size:.68rem; } .pace-power strong{font-size:1rem;} }
 .seg.chips button { font-size:clamp(.65rem,2.7vw,.85rem); }
+
+/* Ayudas y veredicto: la portada no reserva espacio para explicaciones cerradas. */
+.vsel-head { display:flex; align-items:center; gap:.45rem; }
+.vsel-head #vsel-t { margin:0; min-width:0; }
+.vsel-head .info-trigger { flex:none; }
+.brief .verdict-compact, .brief .tp > .verdict-compact, .qv-body > .verdict-compact { display:block; margin:.35rem 0; padding:0 .65rem; border:1px solid var(--line); border-radius:2px; background:var(--surface); }
+.verdict-compact > summary { display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-height:36px; cursor:pointer; list-style:none; }
+.verdict-compact > summary::-webkit-details-marker { display:none; }
+.verdict-compact > summary .vlabel { font-family:var(--font-display); font-size:.88rem; font-stretch:78%; letter-spacing:.035em; }
+.verdict-more { flex:none; color:var(--muted); font:600 .78rem var(--font); }
+.verdict-more::after { content:" +"; font-family:var(--mono); }
+.verdict-compact[open] .verdict-more::after { content:" −"; }
+.verdict-compact .verdict-detail { border-top:1px solid var(--line); padding:.4rem 0; overflow-wrap:anywhere; }
+.verdict-compact .verdict-detail p { margin:0; }
+.verdict-compact .verdict-detail .vchip { display:block; margin-top:.3rem; }
+.dashboard-help dl { margin:.6rem 0; }
+.dashboard-help dt { font:700 .88rem/1.3 var(--font-display); text-transform:uppercase; letter-spacing:.035em; padding-top:.55rem; border-top:1px solid var(--line); }
+.dashboard-help dd { margin:.2rem 0 .55rem; font-size:.88rem; line-height:1.45; }
+
+.er-surface-legend { flex:1 1 100%; margin:0; justify-content:space-between; gap:.2rem .35rem; }
+.er-surface-legend[hidden] { display:none !important; }
+.er-surface-legend span { font-size:clamp(.65rem,2.7vw,.75rem); }
+
+.toptabs .tt-n.bad { display:inline-flex; align-items:center; justify-content:center; flex:none; width:1.5rem; height:1.5rem; min-width:0; padding:0; border:0; border-radius:50%; background:var(--bad); color:#fff; font:700 .72rem/1 var(--mono); }
