@@ -1309,9 +1309,11 @@ button.k-edit:focus-visible { outline:2px solid var(--focus); outline-offset:-2p
 #s1sum { display:flex; flex-wrap:wrap; gap:.1rem .5rem; align-items:center; }
 #s1sum .s1-hours { white-space:nowrap; font-size:.75rem; }
 #s1sum .s1-status { font:700 .72rem/1.2 var(--font-display); text-transform:uppercase; }
-#s1 .s1-weather > summary { min-height:40px; gap:.4rem; }
-#s1 .s1-weather > summary b { width:5.7rem; letter-spacing:.06em; }
-#s1 .s1-value { flex:1; min-width:0; font-size:.82rem; }
+#s1 > .fact > summary { display:grid; grid-template-columns:clamp(6.4rem, 29%, 8rem) minmax(0,1fr) 1rem; align-items:center; gap:.4rem; min-height:44px; padding:.35rem 0; }
+#s1 > .fact > summary > b { width:auto; min-width:0; font:600 .72rem/1.2 var(--font); letter-spacing:.06em; overflow-wrap:anywhere; }
+#s1 > .fact > summary > .s1-value { min-width:0; font:500 .86rem/1.35 var(--font); overflow-wrap:anywhere; }
+#s1 > .fact > summary > .s1-value .num { font-family:var(--mono); font-weight:600; }
+#s1 > .fact > summary::after { margin:0; justify-self:end; }
 #s1 .s1-weather-state { margin:.4rem 0; overflow-wrap:anywhere; }
 .briefing-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--line); margin:0 0 .45rem; }
 .briefing-totals > div { min-width:0; padding:.45rem .5rem; }

@@ -336,3 +336,6 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - La cabecera plegada de Salida conserva horario, nivel de riesgo y número de avisos; los motivos completos siguen en Tiempo. Las filas meteorológicas muestran los valores clave y los detalles al abrirlas, con un único aviso de previsión no disponible.
 - Brífing muestra cantidades del inventario existente y su desglose desplegable, sin recalcular la estrategia. Los sobres de recarga tienen un grupo separado independiente de los bolsillos del maillot; sus identificadores y marcas se mantienen.
 - El veredicto general queda en Ruta y Tiempo, no se duplica en Brífing; los avisos propios del inventario siguen en su lista.
+
+### Alineación de Salida (tv-v19)
+- Todas las filas de 01 comparten tres columnas: etiqueta, valor y expansión. Mismo tamaño de texto, cifras mono y ajuste de valores largos sin variar la alineación.

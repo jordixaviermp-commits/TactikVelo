@@ -248,3 +248,12 @@ test('El veredicto no se repite en Brífing; se conserva en Ruta y Tiempo',()=>{
     assert.equal(html.includes('verdict-compact bad'),tab!=='briefing');
   }
 });
+
+test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si hay previsión o superficie incompleta',()=>{
+  const {S,summary}=dashboard();
+  S.sLoading=true;
+  const html=summary();
+  const rows=[...html.matchAll(/<summary><b>[^<]+<\/b>(.*?)<\/summary>/gs)];
+  assert.ok(rows.length>=7);
+  for(const row of rows) assert.match(row[1],/^<span class="s1-value(?: muted)?">/);
+});

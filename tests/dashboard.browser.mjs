@@ -81,6 +81,25 @@ try {
     const light=sec1.locator('[data-k="luz"]');
     assert.ok((await light.locator('summary').boundingBox()).height<=60);
     assert.ok((await light.locator('summary').textContent()).includes('noche'));
+    // Todas las filas usan la misma columna de valores y tipografía, incluso con datos largos.
+    const alignment = await sec1.locator('#s1').evaluate(el=>{
+      const rows=[...el.querySelectorAll(':scope > details.fact > summary')];
+      return rows.map(row=>{
+        const label=row.querySelector(':scope > b'), value=row.querySelector(':scope > .s1-value');
+        return { label:label.getBoundingClientRect().left, value:value.getBoundingClientRect().left,
+          font:getComputedStyle(value).fontSize, overflow:row.scrollWidth-row.clientWidth,
+          columns:getComputedStyle(row).gridTemplateColumns };
+      });
+    });
+    assert.ok(alignment.length>=6);
+    for(const row of alignment){
+      assert.ok(Math.abs(row.label-alignment[0].label)<=1);
+      assert.ok(Math.abs(row.value-alignment[0].value)<=1);
+      assert.equal(row.font,alignment[0].font);
+      assert.equal(row.columns,alignment[0].columns);
+      assert.ok(row.overflow<=1);
+    }
+
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     await create.click();
