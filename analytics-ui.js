@@ -127,7 +127,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <details class="an-confidence"><summary><b>${pct(r.coverage)} reconocido · ${km(r.distance)} km</b><span>Detalles</span></summary><p class="hint">Referencia ${date(p.start)} · Versión ${p.id.slice(-6).toUpperCase()} · ${km(p.points.at(-1).d)} km · Tiempo total ${clock(p.total)}.</p>${r.warn.map(w=>'<p class="hint">'+esc(w)+'</p>').join('')}</details>
       <nav class="an-tabs" aria-label="Análisis">${tabs.map((t,i)=>`<button data-an="tab" data-i="${i}" aria-pressed="${tab===i}">${t}</button>`).join('')}</nav>
       <div id="an-panel">${[summary,segments,stops,calibrate][tab]()}</div>
-      <details class="an-legacy"><summary>Gestionar informe</summary>${button('delete','Borrar informe','block')}${button('back','Volver a salidas','block')}</details>`);
+      <details class="an-legacy"><summary>Gestionar informe</summary>${button('delete','Borrar informe','block')}</details>`);
   }
   function refreshPosition(){
     const q=n=>dialog.querySelector('#'+n);

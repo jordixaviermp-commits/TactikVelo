@@ -295,6 +295,8 @@ try {
       await page.locator('#dialog .race-display').waitFor();
       await page.locator('#dialog [data-act="close"]').click();
       await top.locator('[data-act="home"]').click();
+    }
+    {
       await welcome.locator('[data-act="hub-analytics"]').click();
       // Las exportaciones anteriores han congelado horarios independientes.
       const analytics=page.locator('#dialog .analytics-dlg');
