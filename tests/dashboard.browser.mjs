@@ -28,6 +28,24 @@ try {
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
     await create.waitFor();
+    await page.locator('#menubtn').click();
+    const menu=page.locator('#menu');
+    assert.ok(await menu.isVisible());
+    assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
+    assert.equal(await menu.locator('.menu-actions .mi').count(),7);
+    assert.ok(await menu.locator('[data-act="fit"]').isVisible());
+    assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
+    assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await menu.locator('[data-act="menu-close"]').click();
+    assert.equal(await menu.isVisible(),false);
+    await page.locator('#menubtn').click();
+    await menu.getByText('Registrar actividad',{exact:true}).click();
+    await page.locator('#sec-compare [data-act="ride-pick"]').waitFor();
+    assert.equal(await menu.isVisible(),false);
+    await page.locator('#menubtn').click();
+    await menu.locator('[data-act="sec-all"][data-v="0"]').click();
+    assert.equal(await page.locator('#sec-compare').getAttribute('open'),null);
+
     assert.equal(await top.locator('#vsel-d').count(),0);
     await top.locator('[data-act="view-info"]').click();
     await page.locator('#dialog').getByText('Completa',{exact:true}).waitFor();

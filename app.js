@@ -114,7 +114,15 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   locate: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   peak: 'M3 19l6.5-12 4 7 2.5-4L21 19z',
   warn: 'M12 4l9 16H3zM12 10v4M12 17v.01',
-  close: 'M6 6l12 12M18 6 6 18' };
+  close: 'M6 6l12 12M18 6 6 18',
+  navmenu: 'M22 2 9 15l-6-3L22 2 12 21l-3-6',
+  eyemenu: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  sharemenu: 'M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
+  downloadmenu: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+  clockmenu: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2',
+  foldmenu: 'M4 12h16M12 2v7m-4-4 4 4 4-4M12 22v-7m-4 4 4-4 4 4',
+  unfoldmenu: 'M4 20 20 4M4 13v7h7M13 4h7v7',
+  chevronright: 'M9 5l7 7-7 7' };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
 /** Icono de línea suelto (hereda el color del texto). */
 const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
@@ -3837,46 +3845,42 @@ function wpDialog(d) {
 
 
 // ---------- Menú del plan (cabecera) ----------
-const MENU_BLOCKS = [['f-hidratos', 'Hidratos por hora'], ['f-despensa', 'Tu despensa'], ['f-hora', 'Mi hora tipo'], ['f-reparto', 'Reparto de las tomas'], ['f-paradas', 'Paradas y avituallamientos'], ['f-bidones', 'Bidones'], ['f-agua','Puntos de agua'], ['f-serv','Servicios'], ['f-totales', 'Totales y sodio'], ['f-tomas', 'Tus tomas, una por una'], ['f-lista', 'Inventario de salida']];
 const MENU_SUBS = { mapcard: 'submapa', profbox: 'subperfil', climbs: 'subclimbs', fountains: 'f-fuentes' };
-/** Sección que se está viendo: la última cuyo borde superior ya ha pasado del 45 % de la pantalla. */
-function currentSec() {
-  let cur = 'sec-resumen';
-  for (const id of ['sec-resumen', 'sec-mapa', 'sec-tiempo', 'sec-avit', 'sec-export', 'sec-compare']) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= innerHeight * 0.45) cur = id; }
-  return cur;
+/** La tarjeta usa solo el historial comparable de esta bici/ritmo, sin valores de ejemplo. */
+function menuCalibrationHtml() {
+  const c=timeCal(), key=R.timeCalibrationKey(S.pace), active=c.n>=3;
+  const unique=new Map();
+  for(const r of timeRows()) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
+  const recent=[...unique.values()].slice(-5);
+  const dates=recent.map(r=>Number(r.id)).filter(t=>Number.isFinite(t)&&t>0&&Number.isFinite(new Date(t).getTime()));
+  const last=dates.length?new Date(Math.max(...dates)).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):'';
+  const factor=new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c.factor);
+  const pct=Math.round((c.factor-1)*100);
+  return `<section class="menu-cal" aria-label="Calibración de tiempo">
+    <div class="menu-cal-head"><h3>Calibración de tiempo</h3><span class="menu-cal-status ${active?'active':''}">${active?'ACTIVA':c.n?'EN CURSO':'PENDIENTE'}</span></div>
+    <div class="menu-cal-factor"><span>Factor <b class="num">${factor}</b></span><b class="num">${pct>0?'+':''}${pct} %</b></div>
+    <p class="menu-cal-note">${c.n} actividad${c.n===1?'':'es'} comparable${c.n===1?'':'s'}${active?(last?' · Última: '+esc(last):''):' · Mínimo 3'}</p>
+    <button type="button" class="mi menu-cal-register" data-act="goto" data-to="sec-compare"><span>Registrar actividad</span>${ic('chevronright')}</button>
+  </section>`;
 }
 function menuHtml() {
-  const cur = currentSec();
-  const sec = (to, n, t) => `<button type="button" class="mi" data-act="goto" data-to="${to}"${cur === to ? ' aria-current="location"' : ''}><span class="mn">${n} //</span><span>${t}</span></button>`;
-  const sub = (to, t) => `<button type="button" class="mi sub" data-act="goto" data-to="${to}"><span>${t}</span></button>`;
-  const act = (a, t, extra = '', cls = '') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}>${t}</button>`;
-  const st = (on) => `<small>${on ? 'SÍ' : 'NO'}</small>`;
-  const hasClimbs = !!document.getElementById('climbs')?.childElementCount;
-  // barra propia arriba: con la página desplazada la cabecera fija no se ve (el cuerpo queda bloqueado), así que el panel lleva su marca
+  const act = (a,t,i,extra='',cls='') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}><span>${t}</span>${ic(i)}</button>`;
   return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button></div>
-    <div class="mh">Acciones</div>
-    ${act('er-open', '<span>En ruta</span>')}
-    ${act('qv-open', '<span>Vista rápida</span>')}
-    ${act('llevar', '<span>Llevar y compartir</span>', '', 'mi-main')}
-    ${act('best', '<span>Mejor hora de salida</span>')}
-    ${act('reverse', '<span>Invertir el sentido</span>')}
-    ${act('change-route', '<span>Cambiar de ruta</span>')}
-    <div class="mh">Ir a</div>
-    ${sec('sec-resumen', '01', 'Salida')}
-    ${sec('sec-mapa', '02', 'Mapa, perfil y subidas')}
-    ${sub('mapcard', 'El mapa')}${sub('profbox', 'El perfil')}${hasClimbs ? sub('climbs', 'Subidas') : ''}${sub('fountains', 'Fuentes de agua')}
-    ${sec('sec-tiempo', '03', 'Tiempo en la ruta')}
-    ${sec('sec-avit', '04', 'Avituallamiento')}
-    ${!S.feeding ? sub('f-agua','Puntos de agua')+sub('f-serv','Servicios') : ''}
-    ${S.feeding ? `<details class="mdet"><summary class="mi sub"><span>Los ${MENU_BLOCKS.length} bloques</span></summary>${MENU_BLOCKS.map(([k, t]) => sub(k, t)).join('')}</details>` : ''}
-    ${sec('sec-export', '05', 'Al ciclocomputador y compartir')}
-    ${sub('f-equipo', 'Equipo para la salida')}
-    ${sec('sec-compare', '06', 'Después de la salida')}
-    <div class="mh">Ajustes</div>
-    ${act('sec-all', '<span>Plegar todas las secciones</span>', 'data-v="0"')}
-    ${act('sec-all', '<span>Abrir todas las secciones</span>', 'data-v="1"')}
-    ${isStandalone() ? '' : act('install', '<span>Instalar la app</span>')}
-    ${PACING_URL ? act('to-pacing', '<span>Vatios y nutrición (Pacing)</span>') : ''}`;
+    <div class="menu-actions"><div class="mh">Acciones</div>
+    ${act('er-open','En ruta','navmenu')}
+    ${act('qv-open','Vista rápida','eyemenu')}
+    ${act('llevar','Llevar y compartir','sharemenu','','mi-main')}
+    ${act('fit','Descargar FIT','downloadmenu')}
+    ${act('best','Mejor hora de salida','clockmenu')}
+    ${act('reverse','Invertir el sentido','reverse')}
+    ${act('change-route','Cambiar de ruta','route')}
+    </div>
+    ${menuCalibrationHtml()}
+    <div class="menu-settings"><div class="mh">Ajustes</div>
+    ${act('sec-all','Plegar todas las secciones','foldmenu','data-v="0"')}
+    ${act('sec-all','Abrir todas las secciones','unfoldmenu','data-v="1"')}
+    ${isStandalone()?'':act('install','Instalar la app','phone')}
+    ${PACING_URL?act('to-pacing','Vatios y nutrición (Pacing)','bolt'):''}</div>`;
 }
 const menuOpen = () => !document.getElementById('menu').hidden;
 function openMenu() {

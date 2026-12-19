@@ -13,8 +13,8 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml})', {
-    R, navigator:{}, AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml})', {
+    R, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -194,4 +194,20 @@ test('Calendario mensual empieza en lunes, selecciona fecha y acepta hora escrit
   const html=api.startPickerHtml({month,day,h:'07',min:'45'});
   assert.match(html,/data-day="\d+" aria-pressed="true"/);
   assert.match(html,/id="start-hour" type="text" inputmode="numeric"/);
+});
+
+test('Menú de acciones y calibración real, sin índice Ir a',()=>{
+  const {S,api}=dashboard(), menu=api.menuHtml();
+  assert.doesNotMatch(menu,/Ir a|Los \d+ bloques/);
+  const acts=[...menu.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(acts,['menu-close','er-open','qv-open','llevar','fit','best','reverse','change-route','goto','sec-all','sec-all']);
+  assert.match(menu,/PENDIENTE/);
+  const key=R.timeCalibrationKey(S.pace);
+  api.store.set('tv-tiempo-cal-v1',[1,2,3].map(i=>({key,id:String(Date.UTC(2026,11,i)),ratio:1.02,at:1})));
+  assert.match(api.menuCalibrationHtml(),/ACTIVA/);
+  assert.match(api.menuCalibrationHtml(),/1,02/);
+  assert.match(api.menuCalibrationHtml(),/\+2 %/);
+  assert.match(api.menuCalibrationHtml(),/3 actividades comparables/);
+  S.pace.ftp+=50;
+  assert.match(api.menuCalibrationHtml(),/PENDIENTE/);
 });

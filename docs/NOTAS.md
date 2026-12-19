@@ -327,3 +327,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - La pestaña Tiempo usa un contador circular rojo para los avisos activos, con etiqueta accesible; se oculta si no hay avisos.
 - Brífing es la tercera pestaña de portada. Comparte las filas y las marcas del inventario de salida conservador, separa material de salida de recogidas en ruta y no crea otra estrategia. La navegación por teclado recorre las tres pestañas.
 - Salida abre un calendario mensual propio (inicio y portada) con hora/minutos escritos mediante teclado numérico; solo aplica al confirmar, sin ruleta nativa.
+
+### Menú de acciones (tv-v17)
+- Sin «Ir a»: siete acciones, descarga FIT directa, compartir en marino e iconos alineados. Ajustes al pie con scroll en pantallas bajas, conservando instalación y acceso opcional a Pacing.
+- Calibración: reutiliza el factor real, las actividades comparables del perfil y la última fecha. Registrar actividad lleva a Después de la salida (abre la vista completa si es necesario), sin alterar la calibración por sí solo.

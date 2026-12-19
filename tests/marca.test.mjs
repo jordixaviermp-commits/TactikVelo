@@ -94,13 +94,11 @@ test('los iconos de línea que usa la interfaz existen y el menú apunta a secci
   const claves = new Set([...bloqueSvg.matchAll(/^\s*(?:const SVG = \{)?\s*(\w+):\s*'/gm)].map((m) => m[1]));
   const usados = new Set([...app.matchAll(/\bic\('(\w+)'\)/g)].map((m) => m[1]));
   for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
-  // el menú de la cabecera: cada entrada «Ir a» apunta a una sección o a un bloque que existe
+  // Las secciones siguen existiendo aunque el menú ya no tenga el bloque «Ir a».
   for (const id of ['sec-resumen', 'sec-mapa', 'sec-tiempo', 'sec-avit', 'sec-export', 'sec-compare']) {
-    assert.match(app, new RegExp(`sec\\('${id}'`), `el menú no tiene la sección ${id}`);
     assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
   for (const k of ['reparto', 'hidratos', 'despensa', 'paradas', 'bidones', 'hora', 'totales', 'tomas', 'lista']) {
-    assert.match(app, new RegExp(`\\['f-${k}',`), `el menú no lista el bloque ${k}`);
     assert.match(app, new RegExp(`FA\\('${k}'`), `no existe el bloque ${k}`);
   }
   for (const [id, key] of [['mapcard', 'submapa'], ['profbox', 'subperfil'], ['climbs', 'subclimbs']]) assert.match(app, new RegExp(`id="${id}" data-sec="${key}"`), `no existe el bloque ${id}`);
