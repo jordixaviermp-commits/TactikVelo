@@ -73,6 +73,14 @@ try {
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
+    const sec1=page.locator('#sec-resumen');
+    if(await sec1.getAttribute('open')!==null) await sec1.locator(':scope > summary').click();
+    assert.ok((await sec1.locator('#s1sum').boundingBox()).height<=38);
+    assert.ok((await sec1.locator('#s1sum').textContent()).includes('NO-GO'));
+    await sec1.locator(':scope > summary').click();
+    const light=sec1.locator('[data-k="luz"]');
+    assert.ok((await light.locator('summary').boundingBox()).height<=60);
+    assert.ok((await light.locator('summary').textContent()).includes('noche'));
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     await create.click();
@@ -83,6 +91,15 @@ try {
     await top.locator('[role="tab"][data-toptab="briefing"]').click();
     const briefing=top.locator('#tp-briefing');
     await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
+    assert.ok(await briefing.locator('.briefing-totals').isVisible());
+    assert.ok(await briefing.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const breakdown=briefing.locator('.briefing-breakdown');
+    if(await breakdown.count()){
+      assert.equal(await breakdown.locator('.briefing-parts').isVisible(),false);
+      await breakdown.locator('summary').click();
+      assert.ok(await breakdown.locator('.briefing-parts').isVisible());
+      await breakdown.locator('summary').click();
+    }
     const item=briefing.locator('input[data-inv]').first();
     await item.check();
     const id=await item.getAttribute('data-inv');

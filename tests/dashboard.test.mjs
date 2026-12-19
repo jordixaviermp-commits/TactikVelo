@@ -13,7 +13,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,secSums,renderSummary,briefingTotalsHtml})', {
     R, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -22,7 +22,7 @@ function dashboard() {
   S.name='Ruta de montaña';
   S.raw=Array.from({length:201},(_,i)=>[41+i*.00045,0,300]);
   api.build();
-  return {S,api,dialog, render(){api.renderTop(); return node.innerHTML}};
+  return {S,api,dialog, render(){api.renderTop(); return node.innerHTML}, summary(){api.renderSummary();return node.innerHTML}, sectionStatus(){api.secSums(S.start+S.tl.total,S.tl.total);return node.innerHTML}};
 }
 
 test('Portada: modo antes del ritmo, potencia explícita y confianza compacta',()=>{
@@ -210,4 +210,31 @@ test('Menú de acciones y calibración real, sin índice Ir a',()=>{
   assert.match(api.menuCalibrationHtml(),/3 actividades comparables/);
   S.pace.ftp+=50;
   assert.match(api.menuCalibrationHtml(),/PENDIENTE/);
+});
+
+test('Salida compacta: conserva el nivel de riesgo aunque haya varios motivos y separa los detalles de meteo',()=>{
+  const {S,summary,sectionStatus}=dashboard();
+  S.start=Date.UTC(2026,11,19,23);
+  S.along=S.alongCentral=S.alongSlow=[{wind:42,gust:63,temp:2,feels:-4,rainProb:85,code:95,d:0,eta:S.start,rel:{kind:'cara'},outsideForecast:false}];
+  const status=sectionStatus();
+  assert.match(status,/NO-GO/);
+  assert.doesNotMatch(status,/Llegada conservadora de noche|Sensación mín|Lluvia 85/);
+  const html=summary();
+  assert.match(html,/42 km\/h.*rachas.*63 km\/h/);
+  assert.match(html,/85 %/);
+  assert.match(html,/Sensación mínima -4 °C/);
+  assert.doesNotMatch(html.match(/data-k="temp"[^>]*><summary>(.*?)<\/summary>/)[1],/Sensación/);
+  S.wxErr='Error de previsión de prueba';
+  assert.equal((summary().match(/Error de previsión de prueba/g)||[]).length,1);
+});
+
+test('Brífing: cantidades existentes y desglose de inventario sin modificar ninguna configuración',()=>{
+  const {api}=dashboard(), inv={totals:{hc:95,na:200,bikeHc:30,pocketHc:65,stopHc:20,objective:150,rest:35}};
+  const before=JSON.stringify(inv), html=api.briefingTotalsHtml(inv);
+  assert.match(html,/95 <small>g/);
+  assert.match(html,/200 <small>mg/);
+  assert.match(html,/En la bici.*30 g/);
+  assert.match(html,/En el maillot.*65 g/);
+  assert.match(html,/En paradas.*20 g/);
+  assert.equal(JSON.stringify(inv),before);
 });

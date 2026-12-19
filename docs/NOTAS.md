@@ -331,3 +331,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Menú de acciones (tv-v17)
 - Sin «Ir a»: siete acciones, descarga FIT directa, compartir en marino e iconos alineados. Ajustes al pie con scroll en pantallas bajas, conservando instalación y acceso opcional a Pacing.
 - Calibración: reutiliza el factor real, las actividades comparables del perfil y la última fecha. Registrar actividad lleva a Después de la salida (abre la vista completa si es necesario), sin alterar la calibración por sí solo.
+
+### Salida y brífing compactos (tv-v18)
+- La cabecera plegada de Salida conserva horario, nivel de riesgo y número de avisos; los motivos completos siguen en Tiempo. Las filas meteorológicas muestran los valores clave y los detalles al abrirlas, con un único aviso de previsión no disponible.
+- Brífing muestra cantidades del inventario existente y su desglose desplegable, sin recalcular la estrategia. Los sobres de recarga tienen un grupo separado independiente de los bolsillos del maillot; sus identificadores y marcas se mantienen.

@@ -358,7 +358,7 @@ function invRows(inv) {
   inv.bike.bottles.forEach((g) => rows.push({ id: g.id, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
   inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>) · ${x.hc ? `<span class="num">${x.hc} g</span> de hidratos` : 'agua sola'}${x.na ? ` · <span class="num">${x.na} mg</span> de sodio` : ''}` }));
   inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
-  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'central', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de polvo para rellenar (<span class="num">${int(inv.bike.sachets.hc)} g</span> de hidratos y <span class="num">${int(inv.bike.sachets.na)} mg</span> de sodio)` });
+  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'recarga', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de polvo para rellenar (<span class="num">${int(inv.bike.sachets.hc)} g</span> de hidratos y <span class="num">${int(inv.bike.sachets.na)} mg</span> de sodio)` });
   return rows;
 }
 /** Agua necesaria entre puntos de abastecimiento en el mismo eje conservador del inventario. */
@@ -403,7 +403,16 @@ function invHtml(inv, compact = false) {
     const d = drinkObj();
     return '<p class="hint">Agua prevista: <span class="num">'+nf1.format(d.need/1000)+' l</span> · escenario conservador.</p>'+(d.runOut !== null ? '<p class="bad">Falta agua desde el km <span class="num">'+km(R.distAtTime(S.track.points,S.tl.t,d.runOut))+'</span>. Confirma puntos de agua o cambia la ruta.</p>' : '')+waterLegsHtml()+failureHtml();
   }) : '';
-  return `${score}${water}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('central', inv.byPocket ? 'Bolsillo central' : 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
+  return `${score}${water}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('recarga', 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
+}
+/** Resumen de los datos ya existentes del inventario, sin modificar la estrategia. */
+function briefingTotalsHtml(inv) {
+  const t=inv.totals, parts=R.inventoryBreakdown(t).parts.filter(p=>p.key!=='falta');
+  return `<div class="briefing-totals" role="group" aria-label="Resumen del inventario">
+    <div><span class="eyebrow">Hidratos del inventario</span><b class="num">${int(t.hc)} <small>g</small></b></div>
+    <div><span class="eyebrow">Sodio del inventario</span><b class="num">${int(t.na)} <small>mg</small></b></div>
+  </div>${parts.length? `<details class="briefing-breakdown" data-sec="briefing-breakdown" ${isOpen('briefing-breakdown',false)?'open':''}><summary><b>Desglose de hidratos</b><span>Detalles</span></summary>
+    <ul class="briefing-parts">${parts.map(p=>`<li><span><i class="ib-${p.key}"></i>${esc(p.label)}</span><b class="num">${int(p.g)} g</b></li>`).join('')}</ul></details>`:''}`;
 }
 /** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
 function briefingHtml() {
@@ -414,9 +423,10 @@ function briefingHtml() {
     return list.length ? `<section class="briefing-group"><h4>${esc(title)}</h4><ul class="gear">${list.map(r=>`<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id]?'checked':''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : '';
   };
   return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
+    ${briefingTotalsHtml(inv)}
     ${group('bici','En la bici')}
     ${inv.pockets.map(pk=>group(pk.key,pk.label)).join('')}
-    ${group('central','Sobres de recarga')}
+    ${group('recarga','Sobres de recarga')}
     ${group('coger','Recogidas en ruta')}
     ${!rows.length?'<p class="hint">El plan no contiene material de avituallamiento.</p>':''}
     ${inv.warn ? `<p class="bad">${esc(inv.warn)}</p>` : ''}
@@ -1212,8 +1222,11 @@ function update() {
 function secSums(end, total) {
   const e1 = document.getElementById('s1sum'), e2 = document.getElementById('s2sum');
   if (e1) {
-    const v = verdictData(), rk = v?.level === 'bad' ? { level:'bad', text:v.line } : riskList()[0], alert = rk ? rk.text : R.rideAlerts({ start: S.start, end: S.start + planTotal(), sun: sunTimes(), along: S.along || [] }).find((a) => !/^(frío|calor)/i.test(a.text || a)) || R.difficulty(S.track).label.toLowerCase();
-    e1.textContent = `${hm(S.start)} → ${hm(end)} · ${dur(total)} · ${alert}`; e1.dataset.lvl = rk ? rk.level : '';
+    const v = verdictData(), risks = riskList(), bad = v?.level === 'bad' || risks.some(r=>r.level==='bad'), warn = !bad && (v?.level === 'warn' || risks.length>0);
+    const status = bad ? 'NO-GO' : warn ? 'Precaución' : v?.level==='go' ? 'GO' : 'Sin confirmar';
+    const count = risks.length ? ` · ${risks.length} aviso${risks.length===1?'':'s'}` : '';
+    e1.innerHTML = `<span class="num s1-hours">${hm(S.start)} → ${hm(end)} · ${dur(total)}</span><span class="s1-status">${status}${count}</span>`;
+    e1.dataset.lvl = bad?'bad':warn?'warn':'';
   }
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
 }
@@ -1482,7 +1495,7 @@ function renderTop() {
   const tabBtn = (id, label, extra, aria) => `<button type="button" role="tab" id="tt-${id}" class="${tab === id ? 'on' : ''}" data-toptab="${id}" aria-selected="${tab === id}" aria-controls="tp-${id}" tabindex="${tab === id ? 0 : -1}"${aria ? ` aria-label="${aria}"` : ''}>${label}${extra}</button>`;
   const bh = bestHourState();
   const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Ese día ya no da tiempo a hacerla con la previsión'], error: ['—', 'Sin previsión'] };
-  const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), bh.why.join(' · ')] : BH_TXT[bh.s];
+  const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), 'Alternativa según previsión'] : BH_TXT[bh.s];
   const besth = `<div class="besth" role="group" aria-label="Mejor hora de salida"><span class="bh-t"><span class="eyebrow">Mejor hora</span><b class="num">${bhMain}</b><small>${esc(bhSub)}</small></span><span class="bh-b"><button type="button" class="rb" data-act="best">Ver horas</button>${bh.s === 'better' ? `<button type="button" class="rb ap" data-act="best-apply" data-st="${bh.st}">Aplicar</button>` : ''}</span></div>`;
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
   const topEl = document.getElementById('top'), ae = document.activeElement;
@@ -1514,39 +1527,44 @@ function hardest() {
 function renderSummary() {
   const t = S.track, total = S.tl.total, end = S.start + total;
   const moving = S.tl.moving;
-  let wind = '<span class="muted">cargando la previsión…</span>', temp = wind, rain = wind, light = wind;
-  if (S.wxErr) wind = temp = rain = light = `<span class="bad">${esc(S.wxErr)}</span>`;
-  else if (S.along) {
-    const a = S.along.filter((w) => w.wind !== undefined);
-    const max = Math.max(...a.map((w) => w.wind)), gust = Math.max(...a.map((w) => w.gust));
+  let wind = '—', temp = '—', rain = '—', light = '—', windDetail='', tempDetail='', rainDetail='', lightDetail='';
+  if (S.wxErr) wind = temp = rain = 'Sin datos';
+  else if (S.along?.length) {
+    const a = S.along.filter(w=>Number.isFinite(w.wind));
+    const max = Math.max(...a.map(w=>w.wind)), gust = a.map(w=>w.gust).filter(Number.isFinite);
+    const g = gust.length ? Math.max(...gust) : null;
     const head = headShare();
     const word = max < 12 ? 'flojo' : max < 25 ? 'moderado' : 'fuerte';
-    wind = `${word}, máx. ${int(max)} km/h (rachas ${int(gust)}), ${head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'}`;
-    const temps = a.map((w) => w.temp), feels = a.map((w) => w.feels).filter((v) => v !== null && v !== undefined);
-    temp = `${int(Math.min(...temps))} a ${int(Math.max(...temps))} °C${feels.length ? `, sensación ${int(Math.min(...feels))} °C` : ''}`;
-    const wet = a.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null);
-    rain = !wet || wet.rainProb < 10 ? 'sin lluvia prevista' : `hasta el ${int(wet.rainProb)} % hacia las ${hm(wet.eta)}`;
-    const sun = sunTimes();
-    if (!sun) light = '—';
-    else if (S.start < sun.rise) light = `<span class="bad">sales de noche</span> (amanece a las ${hm(sun.rise)})`;
-    else if (S.start + planTotal() > sun.set) light = `<span class="bad">llegada conservadora de noche</span> (se pone el sol a las ${hm(sun.set)})`;
-    else light = `con luz de día (se pone el sol a las ${hm(sun.set)})`;
+    wind = a.length ? `<span class="num">${int(max)} km/h</span>${g!==null? ` · rachas <span class="num">${int(g)} km/h</span>`:''}` : 'Sin datos';
+    windDetail = a.length ? `${word} · ${head >= .005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'}.` : '';
+    const temps = S.along.map(w=>w.temp).filter(Number.isFinite), feels = S.along.map(w=>w.feels).filter(Number.isFinite);
+    temp = temps.length ? `<span class="num">${int(Math.min(...temps))}–${int(Math.max(...temps))} °C</span>` : 'Sin datos';
+    tempDetail = feels.length ? `Sensación mínima ${int(Math.min(...feels))} °C.` : '';
+    const wet = S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null);
+    rain = !wet || !Number.isFinite(wet.rainProb) ? 'Sin datos' : wet.rainProb < 10 ? 'Sin lluvia prevista' : `<span class="num">${int(wet.rainProb)} %</span>`;
+    rainDetail = wet && Number.isFinite(wet.rainProb) && wet.rainProb>=10 ? `Máxima probabilidad hacia las ${hm(wet.eta)}.` : '';
+  }
+  const sun = sunTimes();
+  if (Number.isFinite(sun?.rise) && Number.isFinite(sun?.set)) {
+    const darkStart = S.start < sun.rise, darkEnd = S.start + planTotal() > sun.set;
+    light = darkStart || darkEnd ? `<span class="bad">${darkStart && darkEnd ? 'Salida y llegada de noche' : darkStart ? 'Salida de noche' : 'Llegada de noche'}</span>` : 'Con luz de día';
+    lightDetail = `Amanecer ${hm(sun.rise)} · ocaso ${hm(sun.set)}. Se usa la llegada conservadora.`;
   }
   const h = hardest();
   secSums(end, total);
   document.getElementById('s1').innerHTML = `
-    ${S.wxLoading ? '<p class="hint">Cargando la previsión…</p>' : ''}
+    ${S.wxLoading ? '<p class="hint s1-weather-state">Cargando la previsión…</p>' : S.wxErr ? `<p class="bad s1-weather-state">Previsión no disponible: ${esc(S.wxErr)}</p>` : ''}
     ${t.hasEle ? '' : '<p class="warn">Este track no trae altitud: los tiempos son como si fuera llano.</p>'}
     ${(() => { const df = R.difficulty(t); return `<details class="fact" data-k="dureza"><summary><b>Dureza</b> ${df.label}, ${df.points} puntos</summary><p>1 punto por cada 10 m de desnivel, 1 por cada 2 km y 5 más por cada km de rampa por encima del 8 % (aquí ${nf1.format(df.steepKm)} km). Muy suave hasta 40, suave hasta 80, moderada hasta 130, exigente hasta 200, muy exigente hasta 300 y extrema por encima.</p></details>`; })()}
-    <details class="fact" data-k="viento"><summary><b>Viento</b> ${wind}</summary><p>A la hora a la que pasas por cada punto y respecto a tu dirección de marcha. «De cara» es si viene a menos de 45° de tu frente; con menos de 6 km/h cuenta como «poco viento». El porcentaje es de la distancia.</p></details>
-    <details class="fact" data-k="temp"><summary><b>Temperatura</b> ${temp}</summary><p>Temperatura a 2 m en cada punto a tu hora de paso.</p></details>
-    <details class="fact" data-k="lluvia"><summary><b>Lluvia</b> ${rain}</summary><p>La probabilidad más alta de precipitación a lo largo de la ruta.</p></details>
+    <details class="fact s1-weather" data-k="viento" data-sec="s1-viento" ${isOpen('s1-viento',false)?'open':''}><summary><b>Viento</b><span class="s1-value">${wind}</span></summary><p>${windDetail} A la hora a la que pasas por cada punto y respecto a tu dirección de marcha. «De cara» es si viene a menos de 45° de tu frente; con menos de 6 km/h cuenta como «poco viento». El porcentaje es de la distancia.</p></details>
+    <details class="fact s1-weather" data-k="temp" data-sec="s1-temp" ${isOpen('s1-temp',false)?'open':''}><summary><b>Temperatura</b><span class="s1-value">${temp}</span></summary><p>${tempDetail} Temperatura a 2 m en cada punto a tu hora de paso.</p></details>
+    <details class="fact s1-weather" data-k="lluvia" data-sec="s1-lluvia" ${isOpen('s1-lluvia',false)?'open':''}><summary><b>Lluvia</b><span class="s1-value">${rain}</span></summary><p>${rainDetail} La probabilidad más alta de precipitación a lo largo de la ruta.</p></details>
     ${(() => {
       if (!S.surf || (S.sLoading && !S.surf.segs.length)) return S.sLoading ? '<details class="fact" data-k="superficie"><summary><b>Superficie</b> <span class="muted">buscando en OpenStreetMap…</span></summary></details>' : '';
       const sh = R.surfaceShare(surfSegs(), t.distance), parts = ['carretera', 'pista', 'sendero'].filter((k) => sh[k] >= 0.005).map((k) => `${int(sh[k] * 100)} % ${k}`);
       return `<details class="fact" data-k="superficie"><summary><b>Superficie</b> ${parts.join(', ') || 'sin datos'}${S.sLoading ? ' <span class="muted">(aún buscando)</span>' : ''}</summary><p>Según OpenStreetMap: el camino más cercano al track que va en su misma dirección${sh[''] >= 0.01 ? `; sin datos en el ${int(sh[''] * 100)} %` : ''}. Datos del ${new Date(S.surf.at).toLocaleDateString('es-ES')}. <button class="linkbtn" data-act="surf-reload">Volver a buscar</button></p></details>`;
     })()}
-    <details class="fact" data-k="luz"><summary><b>Luz</b> ${light}</summary><p>Con la salida y la puesta de sol del día, en el punto de salida; se usa la llegada conservadora.</p></details>
+    <details class="fact s1-weather" data-k="luz" data-sec="s1-luz" ${isOpen('s1-luz',false)?'open':''}><summary><b>Luz</b><span class="s1-value">${light}</span></summary><p>${lightDetail} Con la salida y la puesta de sol del día, en el punto de salida; se usa la llegada conservadora.</p></details>
     ${(() => {
       if (!S.climbs.length) return '';
       const byCat = {}; for (const c of S.climbs) { const k = catOf(c); byCat[k] = (byCat[k] || 0) + 1; }
@@ -4653,9 +4671,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'refill-del') { drinkToManual(); const r=refillsNow()[+b.dataset.i]; if(r) fuel().refills.splice(r.manualIndex, 1); update(); }
   else if (act === 'pack-copy') {
     const inv = invData(), strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-    const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Que coges', central: 'Bolsillo central' };
+    const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Que coges', central: 'Bolsillo central', recarga: 'Sobres de recarga' };
     const out = [`Inventario de salida · ${S.name}`, `Total del plan: ${inv.totals.hc} g CHO · ${inv.totals.na} mg Na | Objetivo ruta: ${inv.totals.objective} g CHO`];
-    for (const z of ['bici', 'coger', ...inv.pockets.map((pk) => pk.key), 'central']) {
+    for (const z of ['bici', 'coger', ...inv.pockets.map((pk) => pk.key), 'recarga']) {
       const l = rows.filter((r) => r.zone === z); if (!l.length) continue;
       const pk = inv.pockets.find((q) => q.key === z); out.push(`${pk ? pk.label : zn[z]}:`, ...l.map((r) => `- ${strip(r.text)}`));
     }
