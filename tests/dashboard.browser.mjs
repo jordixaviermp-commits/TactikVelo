@@ -25,6 +25,18 @@ try {
     const page=await context.newPage();
     await page.route('**/*',route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     await page.goto(origin);
+    const welcome=page.locator('.welcome');
+    await welcome.locator('#welcome-title').waitFor();
+    assert.equal(await welcome.locator('.welcome-resume').count(),0);
+    assert.ok(await welcome.locator('[data-act="file"]').isVisible());
+    assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
+    const uploadChooser=page.waitForEvent('filechooser');
+    await welcome.locator('[data-act="file"]').click();
+    await (await uploadChooser).setFiles([]);
+    await welcome.locator('[data-act="recent"]').click();
+    await page.locator('#dialog').getByText('Aún no has planificado ninguna ruta en este dispositivo.').waitFor();
+    await page.locator('#dialog [data-act="close"]').click();
+
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
@@ -214,6 +226,20 @@ try {
       assert.equal(await firm.getAttribute('aria-pressed'),'false');
       assert.equal(await er.locator('#er-surface-legend').isVisible(),false);
       await er.locator('[data-act="er-exit"]').click();
+    }
+    await top.locator('[data-act="home"]').click();
+    await welcome.locator('.welcome-resume').waitFor();
+    assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
+    assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
+    await welcome.locator('[data-act="resume"]').click();
+    await top.locator('.dash-tac-btn').waitFor();
+    if (width===320) {
+      await top.locator('[data-act="home"]').click();
+      await welcome.locator('[data-act="forget"]').click();
+      assert.equal(await welcome.locator('.welcome-resume').count(),0);
+      await welcome.locator('[data-act="recent"]').click();
+      assert.ok(await page.locator('#dialog [data-act="open-rec"]').count()>0);
+      await page.locator('#dialog [data-act="close"]').click();
     }
     await context.close();
   }

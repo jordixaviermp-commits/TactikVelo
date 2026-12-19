@@ -351,3 +351,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Cabecera simplificada (tv-v22)
 - Eliminado el botón de rayo duplicado: se conserva Compartir en la cabecera y el control principal de la estrategia en el panel.
 - La primera acción de Llevar y compartir descarga directamente el FIT mediante el exportador existente, con los ajustes actuales. GPX y ajustes de exportación siguen disponibles en 05.
+
+### Bienvenida de TactikVelo (tv-v23)
+- Nueva entrada con ilustración topográfica esquemática, carga GPX/FIT destacada y accesos compactos a recientes y ejemplo.
+- La última ruta aparece solo si existe un plan recuperable; muestra su distancia calculada desde sus puntos guardados, conserva continuar y ocultar, sin borrar rutas ni modificar planes.
+- Se mantienen los flujos de importación, instalación y atribuciones.

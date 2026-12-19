@@ -911,6 +911,40 @@ function dayPick(ev) {
 }
 
 // ---------- Inicio ----------
+/** Distancia guardada, sin cargar la ruta ni consultar servicios externos. */
+function welcomeDistance(route, plan) {
+  try {
+    const points = route.pts.map(([lat, lon, ele]) => ({ lat, lon, ele }));
+    if (plan.reversed) points.reverse();
+    const full = R.buildTrack(points);
+    if (Array.isArray(plan.range)) {
+      const [a, b] = plan.range, part = full.points.filter(p => p.d >= a && p.d <= b);
+      if (part.length > 1) return R.buildTrack(part).distance;
+    }
+    return full.distance;
+  } catch { return null; }
+}
+/** Ilustración de bienvenida, no representa ningún recorrido real. */
+const welcomeMap = () => `<svg class="welcome-map" viewBox="0 0 170 140" aria-hidden="true" focusable="false">
+  <g fill="none" stroke="#CBD5E1" stroke-width=".8" stroke-linecap="round">
+    <path d="M1 22C24 5 38 25 58 13S87 1 101 4"/>
+    <path d="M1 37C27 20 38 38 61 24S95 7 110 12 141 24 168 5"/>
+    <path d="M0 51C27 30 39 47 62 35S95 17 111 22 139 40 170 20"/>
+    <path d="M0 65C25 43 41 59 64 46S91 29 111 32 141 53 170 34"/>
+    <path d="M0 80C26 53 40 72 65 58S93 39 113 43 141 67 170 48"/>
+    <path d="M0 94C26 68 43 86 66 70S96 50 114 54 142 81 170 63"/>
+    <path d="M0 110C29 85 43 100 68 82S96 61 116 65 143 96 170 78"/>
+    <path d="M0 125C28 100 43 112 71 94S101 74 119 79 143 111 169 91"/>
+    <path d="M6 140C30 116 46 126 73 107S103 88 122 93 145 125 170 105"/>
+    <path d="M33 140C52 136 62 127 79 119S103 101 125 108 146 139 170 119"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 116 36 102 37 83 52 73 67 80 82 66 94 67 104 48 118 46 137 52 149 42 150 25 161 17" stroke="var(--navy)" stroke-width="4"/>
+    <path d="M52 73 67 80 82 66 94 67 M118 46 137 52 149 42 150 25" stroke="var(--volt)" stroke-width="4"/>
+  </g>
+  <circle cx="16" cy="116" r="5" fill="var(--surface)" stroke="var(--navy)" stroke-width="2.5"/>
+  <circle cx="161" cy="17" r="5" fill="var(--volt)" stroke="var(--navy)" stroke-width="2.5"/>
+</svg>`;
 function renderHome() {
   windAnimStop();
   planChrome(false);
@@ -919,18 +953,36 @@ function renderHome() {
   const last = store.get(K_LAST, null);
   const rec = store.get(K_REC, []);
   const lastRoute = last && rec.find((r) => r.id === last.id);
+  const distance = lastRoute ? welcomeDistance(lastRoute, last) : null;
   main.innerHTML = `
-    <p class="tagline">Planificador táctico de rutas · Estrategia y logística</p>
-    <p class="intro">Sube el track, di cuándo sales y mira el viento, el tiempo y las subidas a la hora a la que pasas por cada sitio.</p>
-    <div class="step"><b>01</b><h2>Track</h2></div>
-    ${lastRoute ? `<div class="resume">¿Sigues con <b>${esc(lastRoute.name)}</b> donde lo dejaste?
-      <div class="row"><button class="btn" data-act="resume">Seguir</button><button class="linkbtn" data-act="forget">No</button></div></div>` : ''}
-    <button class="pick" data-act="file"><span class="ic">${svg('up')}</span><span><b>Archivo</b><span>Sube el archivo .gpx o .fit de la ruta que quieres planificar.</span></span></button>
-    <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
-    <button class="pick" data-act="recent"><span class="ic">${svg('hist')}</span><span><b>Recientes</b><span>Las rutas que ya has planificado en este móvil u ordenador, para repetirlas.</span></span></button>
-    <p>¿Sin track a mano? <button class="linkbtn" data-act="example">Probar con una ruta de ejemplo</button></p>
-    ${installRow()}
-    ${foot()}`;
+    <div class="welcome">
+      <section class="welcome-hero" aria-labelledby="welcome-title">
+        <p class="tagline">Planificador táctico de rutas · Estrategia y logística</p>
+        <div class="welcome-head">
+          <h2 id="welcome-title">Tu ruta.<br>Tu estrategia.</h2>
+          ${welcomeMap()}
+        </div>
+        <p class="welcome-lead">Convierte tu GPX o FIT en un plan de ruta.</p>
+        <button type="button" class="welcome-upload" data-act="file">${ic('up')}<b>Cargar GPX / FIT</b>${ic('chevronright')}</button>
+        <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
+        <ul class="welcome-features" aria-label="Qué ofrece TactikVelo">
+          <li>${ic('clockmenu')}<span>Ritmo y tiempo</span></li>
+          <li>${ic('partly')}<span>Meteorología</span></li>
+          <li>${ic('bottle')}<span>Logística</span></li>
+        </ul>
+      </section>
+      ${lastRoute ? `<section class="welcome-resume" aria-label="Última ruta">
+        <div class="welcome-resume-head"><span class="eyebrow">Continuar ruta</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
+        <div class="welcome-resume-grid"><div><b class="welcome-route-name">${esc(lastRoute.name)}</b>${distance !== null && Number.isFinite(distance) ? `<span class="welcome-distance">${km(distance)} km</span>` : ''}</div>
+          <button type="button" class="welcome-continue" data-act="resume">Continuar ${ic('chevronright')}</button></div>
+      </section>` : ''}
+      <div class="welcome-links">
+        <button type="button" class="welcome-link" data-act="recent">${ic('hist')}<span><b>Rutas recientes</b><small>Tus rutas guardadas</small></span>${ic('chevronright')}</button>
+        <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
+      </div>
+      ${installRow()}
+      ${foot()}
+    </div>`;
 }
 // ---------- Instalar como app propia ----------
 const APP_URL = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
