@@ -802,11 +802,6 @@ details.sec[open] > summary.sechead { min-height: 52px; padding-block: .35rem; }
 .invnote { margin: .1rem 0 .6rem; }
 .invtoggle { margin: .2rem 0 .6rem; }
 
-/* Crear tu TactikVelo: el único control con relleno volt (tinta y borde marino), fijo en la cabecera del plan */
-.tacbtn { flex: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 .75rem; background: var(--volt); color: var(--navy); border: 1px solid var(--navy); border-radius: var(--r); font: 800 .76rem var(--font-display, var(--font)); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-.tacbtn svg.ic { width: 18px; height: 18px; margin: 0; }
-.tacbtn:active { filter: brightness(.94); }
-@media (max-width: 399px) { .tacbtn { width: 44px; padding: 0; justify-content: center; } .tacbtn span { display: none; } }
 @media (max-width: 339px) { header.top h1 .word { font-size: .92rem; letter-spacing: .03em; } }
 .fuelbar .btn.go small, .dlg .btn small { display: block; margin-top: .15rem; font: 500 .72rem var(--font); opacity: .85; text-transform: none; letter-spacing: 0; }
 .dlg .btn.block { flex-direction: column; gap: .1rem; }

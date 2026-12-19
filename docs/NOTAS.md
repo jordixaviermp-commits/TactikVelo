@@ -347,3 +347,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 ### Compartir y chuleta de tubo (tv-v21)
 - Acciones de exportación en filas compactas, manteniendo las seis opciones existentes.
 - Chuleta móvil con perfil y registros del plan, sin puertos. Tiras PDF de 35 × 150/200 mm, sin perfil ni horas, a 300 ppp. El paginado conserva las filas y las divide si el texto es demasiado largo.
+
+### Cabecera simplificada (tv-v22)
+- Eliminado el botón de rayo duplicado: se conserva Compartir en la cabecera y el control principal de la estrategia en el panel.
+- La primera acción de Llevar y compartir descarga directamente el FIT mediante el exportador existente, con los ajustes actuales. GPX y ajustes de exportación siguen disponibles en 05.

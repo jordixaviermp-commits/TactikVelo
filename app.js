@@ -3938,7 +3938,6 @@ function closeMenu() {
 function planChrome(on) {
   document.getElementById('menubtn').hidden = !on; document.querySelector('.brandstatic').hidden = on;
   const c = document.getElementById('change'); c.hidden = !on; if (!c.firstChild) c.innerHTML = ic('share');
-  const t = document.getElementById('tacbtn'); t.hidden = !on; if (!t.firstChild) t.innerHTML = `${ic('bolt')}<span>Crear</span>`;
   if (!on) closeMenu();
 }
 /** Va a una sección o a uno de sus bloques, abriéndolos antes y sin dejarlos tapados por la cabecera. */
@@ -4457,7 +4456,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'llevar') {
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <div class="sheetgrid share-list">
-        <button class="sheetbtn go" data-act="llevar-go" data-do="export">${ic('watch')}<span class="share-text"><b>Al ciclocomputador</b><small>FIT / GPX con avisos</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Ruta y avisos configurados</small></span>${ic('downloadmenu')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
@@ -4656,7 +4655,7 @@ document.addEventListener('click', async (e) => {
     dialog.innerHTML = act === 'view-info' ? viewInfoHtml() : tacticInfoHtml();
     dialog.showModal();
   }
-  else if (act === 'smart-all' || act === 'tactica') tacticaStart(b.id === 'tacbtn');
+  else if (act === 'smart-all' || act === 'tactica') tacticaStart();
   else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {
     if (!undoOk()) { SMART_UNDO = null; return update(); }
