@@ -92,6 +92,7 @@ try {
     const briefing=top.locator('#tp-briefing');
     await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
     assert.ok(await briefing.locator('.briefing-totals').isVisible());
+    assert.equal(await top.locator('.verdict-compact').count(),0);
     assert.ok(await briefing.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     const breakdown=briefing.locator('.briefing-breakdown');
     if(await breakdown.count()){

@@ -1468,7 +1468,7 @@ function renderTop() {
         ${kcell('Viento máx.', wind, 'km/h', windSub, wcls)}
       </div>`;
   // El nivel de riesgo permanece visible; solo los motivos ocupan espacio al desplegar.
-  const vmini = tab !== 'tiempo' && v && v.level !== 'go' ? compactVerdictHtml(v) : '';
+  const vmini = tab === 'ruta' && v && v.level !== 'go' ? compactVerdictHtml(v) : '';
   const pacePanel = `
       <details class="ritmo dash-pace" data-sec="ritmo3" ${S.open.ritmo3 === true ? 'open' : ''}>
         <summary>

@@ -238,3 +238,13 @@ test('Brífing: cantidades existentes y desglose de inventario sin modificar nin
   assert.match(html,/En paradas.*20 g/);
   assert.equal(JSON.stringify(inv),before);
 });
+
+test('El veredicto no se repite en Brífing; se conserva en Ruta y Tiempo',()=>{
+  const {S,api,render}=dashboard();
+  S.start=Date.UTC(2026,11,19,23);
+  for(const tab of ['ruta','tiempo','briefing']){
+    api.store.set('tv-toptab',tab);
+    const html=render();
+    assert.equal(html.includes('verdict-compact bad'),tab!=='briefing');
+  }
+});
