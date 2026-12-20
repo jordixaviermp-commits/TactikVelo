@@ -4,6 +4,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Position;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class RaceView extends WatchUi.DataField {
@@ -13,6 +14,9 @@ class RaceView extends WatchUi.DataField {
     const WHITE=0xFFFFFF;
     const GRAY=0xEEF1F5;
     var plan as RacePlan?;
+    var replay as RaceReplay?;
+    var finishTime as Number?;
+    var finishDelta as Number?;
     var studio as DisplaySettings = new DisplaySettings();
     var studioInvalid as Boolean = false;
     var heart as Number?;
@@ -32,6 +36,8 @@ class RaceView extends WatchUi.DataField {
     var reference as Array<Number or Float>?;
     var actual as Number?;
     var averageSpeed as Float?;
+    var measuredMeters as Float?;
+    var hasClock as Boolean = false;
     var npSamples as Array<Number> = [];
     var npCursor as Number = 0;
     var npSize as Number = 0;
@@ -54,37 +60,68 @@ class RaceView extends WatchUi.DataField {
     function initialize(){ DataField.initialize(); reload(); }
 
     function reload() as Void {
-        // El cambio de ajustes nunca sustituye un plan durante una actividad.
-        if(started){ changed=true; return; }
-        var code=Application.Properties.getValue("planCode");
-        plan=null;studio=new DisplaySettings();studioInvalid=false;
-        verified=false;
+        // El ajuste durante una salida real se difiere hasta el reinicio.
+        if(started && replay==null){changed=true;return;}
+        loadMode(true);
+    }
+
+    function resetMeasures() as Void {
+        started=false;paused=false;verified=false;changed=false;
+        elapsed=0.0;progress=0.0;lastProgress=null;lastElapsed=0.0;
+        stopIndex=-1;stopEntered=0.0;lastStop=-1;
+        averageSpeed=null;measuredMeters=null;hasClock=false;
+        heart=null;cadence=null;speedNow=null;altitudeNow=null;
+        npFourth=0.0;npWindows=0;npIncomplete=false;npStarted=false;
+        clearPower();clearWindow();finishTime=null;finishDelta=null;
         suppress("CARGA EL PLAN");
+    }
+
+    function loadMode(allowReplay as Boolean) as Void {
+        resetMeasures();
+        plan=null;studio=new DisplaySettings();studioInvalid=false;replay=null;
+        var kind=Application.Properties.getValue("raceMode");
+        var code=Application.Properties.getValue("planCode");
+        var config=Application.Properties.getValue("displayCode");
+        if(allowReplay && kind instanceof Number && (kind==1 || kind==2)){
+            var situation=Application.Properties.getValue("raceScenario");
+            var rate=Application.Properties.getValue("replaySpeed");
+            var sim=new RaceReplay(kind,situation instanceof Number?situation:0,rate instanceof Number?rate:60);
+            replay=sim;
+            if(kind==2){code=sim.demoPlan();config=sim.demoDisplay();}
+        }
         if(code==null || code.equals("")){return;}
         var p=new RacePlan();
-        if(code instanceof String && p.load(code)){plan=p;status="REVISA TRAYECTO";}
-        else{status="CODIGO INVALIDO";}
-        var config=Application.Properties.getValue("displayCode");
-        if(plan!=null && config!=null && !config.equals("")){
-            if(!(config instanceof String) || !studio.load(config, p)){studioInvalid=true;}
+        if(!(code instanceof String) || !p.load(code)){status="CODIGO INVALIDO";return;}
+        plan=p;status="REVISA TRAYECTO";
+        if(config!=null && !config.equals("")){
+            if(!(config instanceof String) || !studio.load(config,p)){studioInvalid=true;}
         }
+        var play=replay;
+        if(play!=null){play.begin(self,p);}
+    }
+
+    function advanceReplay(now as Number) as Void {
+        var sim=replay;
+        if(sim!=null && plan!=null){sim.tick(self,now);}
+    }
+
+    function replayTitle() as String {
+        var sim=replay;
+        if(sim==null){return "";}
+        return (sim.mode==2?"DEMO ":"SIM ")+sim.speed.format("%d")+"X";
     }
 
     function onTimerStart() as Void {
+        // La actividad pertenece al Edge. Un START real invalida todos los
+        // datos ficticios y restaura el TV1 del usuario sin alterar los ajustes.
+        if(replay!=null){loadMode(false);}
         if(!started){verified=false;}
         started=true; paused=false; clearPower();
     }
-    function onTimerPause() as Void {started=true; paused=true; clearPower();}
-    function onTimerStop() as Void {paused=true; clearPower();}
+    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;clearPower();}
+    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;clearPower();}
     function onTimerResume() as Void {onTimerStart();}
-    function onTimerReset() as Void {
-        started=false; paused=false; verified=false; elapsed=0.0; progress=0.0;
-        lastProgress=null; lastElapsed=0.0; stopIndex=-1; stopEntered=0.0; lastStop=-1;
-        clearPower(); changed=false; reload();
-        averageSpeed=null;
-        npFourth=0.0; npWindows=0; npIncomplete=false; npStarted=false;
-        clearWindow();
-    }
+    function onTimerReset() as Void {loadMode(true);}
 
     // Una pausa abre una ventana nueva de potencia 3 s. El tiempo activo
     // se detiene, y la NP conserva las muestras válidas de antes de la pausa.
@@ -156,15 +193,26 @@ class RaceView extends WatchUi.DataField {
     }
 
     function compute(info as Activity.Info) as Void {
+        var timer=info.timerState;
+        var ms=info.elapsedTime;
+        if(timer==Activity.TIMER_STATE_OFF && started && replay==null){onTimerReset();}
+        if(replay!=null){
+            // compute también se ejecuta en segundo plano. La reproducción
+            // avanza al dibujar el campo para no gastar la demo antes de abrirlo.
+            if(timer==Activity.TIMER_STATE_OFF){return;}
+            // Si el estado no está disponible se mantiene la última imagen,
+            // salvo que el reloj indique que la actividad ya está en marcha.
+            if(timer==null && (ms==null || ms<=0)){return;}
+            onTimerStart();
+        }
         heart=info.currentHeartRate;cadence=info.currentCadence;
         speedNow=info.currentSpeed;altitudeNow=info.altitude;
-        var ms=info.elapsedTime;
-        var timer=info.timerState;
-        if(timer==Activity.TIMER_STATE_OFF && started){onTimerReset();}
         if(!started && (timer==Activity.TIMER_STATE_ON || timer==Activity.TIMER_STATE_PAUSED ||
             timer==Activity.TIMER_STATE_STOPPED || (timer==null && ms!=null && ms>0))){onTimerStart();}
         if(timer!=null){paused=timer==Activity.TIMER_STATE_PAUSED || timer==Activity.TIMER_STATE_STOPPED;}
         var recordedDistance=info.elapsedDistance;
+        measuredMeters=(recordedDistance!=null && recordedDistance>=0)?recordedDistance:null;
+        hasClock=ms!=null && ms>=0;
         averageSpeed=started && ms!=null && ms>0 && recordedDistance!=null && recordedDistance>=0
             ? recordedDistance*3600.0/ms : null;
         var route=plan;
@@ -210,14 +258,14 @@ class RaceView extends WatchUi.DataField {
         var speed=info.currentSpeed;
         // Acredita la parada una vez. Al reanudar, conserva la referencia
         // de salida aunque el GPS siga unos metros antes del control.
-        if(stopIndex>=0 && (Math.abs(d-route.rows[stopIndex][0])>25 || (speed!=null && speed>1.5))){
+        if(stopIndex>=0 && (RaceView.absValue(d-route.rows[stopIndex][0])>25 || (speed!=null && speed>1.5))){
             lastStop=stopIndex;stopIndex=-1;
         }
         if(stopIndex<0 && ((speed!=null && speed<1.0) || (speed==null && timer==Activity.TIMER_STATE_PAUSED))){
             var idx=route.index(d);
             for(var k=idx;k<=idx+1 && k<route.rows.size();k++){
                 var r=route.rows[k];
-                if(k>lastStop && r[2]>0 && Math.abs(d-r[0])<=25){stopIndex=k;stopEntered=elapsed;break;}
+                if(k>lastStop && r[2]>0 && RaceView.absValue(d-r[0])<=25){stopIndex=k;stopEntered=elapsed;break;}
             }
         }
         var ref=route.reference(d,stopIndex,elapsed-stopEntered);
@@ -226,10 +274,14 @@ class RaceView extends WatchUi.DataField {
             ref=[prev[1]+prev[2],prev[3],route.rows[lastStop+1][0]];
         }
         reference=ref;
-        var diff=Math.floor(elapsed-ref[0]+0.5).toNumber();
+        updateDelta(ref[0]);
+        nextName=info.nameOfNextPoint;nextDistance=info.distanceToNextPoint;
+    }
+
+    function updateDelta(planned as Float or Number) as Void {
+        var diff=Math.floor(elapsed-planned+0.5).toNumber();
         delta=diff;
         if(diff < -10){status="ADELANTADO";}else if(diff>10){status="RETRASADO";}else{status="EN TIEMPO";}
-        nextName=info.nameOfNextPoint;nextDistance=info.distanceToNextPoint;
     }
 
     function clock(seconds as Number) as String {
@@ -288,6 +340,12 @@ class RaceView extends WatchUi.DataField {
         if(dc.getTextWidthInPixels(text,font)+2>width || dc.getFontHeight(font)>height){return;}
         drawBold(dc,x,y,font,text,color);
     }
+    // Math.min/max/abs son API 6.0.3. El manifiesto admite API 5.0.0:
+    // evitar estos símbolos incluso si el dispositivo declara API 6.0.3.
+    static function maxValue(a as Numeric,b as Numeric) as Numeric {return a>=b?a:b;}
+    static function minValue(a as Numeric,b as Numeric) as Numeric {return a<=b?a:b;}
+    static function absValue(a as Numeric) as Numeric {return a<0?-a:a;}
+
     static function displayTier(w as Numeric,h as Numeric) as Number {
         if(h<290 || w<220){return 0;}
         if(h<380 || w<250){return 1;}
@@ -302,26 +360,27 @@ class RaceView extends WatchUi.DataField {
         if(id==2){return cadence==null?"--":cadence.format("%d");}
         if(id==3){return speedNow==null?"--":(speedNow*3.6).format("%.1f");}
         if(id==4){return altitudeNow==null?"--":altitudeNow.format("%.0f");}
-        if(id==5){return plan==null||reference==null?"--":(Math.max(0,plan.distance-progress)/1000.0).format("%.1f");}
+        if(id==5){return plan==null||reference==null?"--":(RaceView.maxValue(0,plan.distance-progress)/1000.0).format("%.1f");}
         if(id==6){return started?clock(elapsed.toNumber()):"--";}
-        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(Math.max(0,plan.total-reference[0]).toNumber());}
+        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(RaceView.maxValue(0,plan.total-reference[0]).toNumber());}
         return "";
     }
     function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {
-        var labelHeight=Math.max(dc.getFontHeight(Graphics.FONT_XTINY),height*0.37);
+        var labelHeight=RaceView.maxValue(dc.getFontHeight(Graphics.FONT_XTINY),height*0.37);
         var valueHeight=height-labelHeight-2;
         writeSummary(dc,x,y+labelHeight/2.0,label,color,width-8,labelHeight);
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
     }
     function cueDistance(typ as Number) as String {
         if(reference==null||studioInvalid){return "--";}
+        if(replay!=null && replay.cueNow(typ)){return "AQUI";}
         var d=studio.nextCue(typ,progress);
         if(d==null){return "--";}
         return formatDistance(d-progress);
     }
     static function formatDistance(gap as Numeric) as String {
         if(gap<=0){return "0 m";}
-        if(gap<1000){return Math.max(1,Math.floor(gap+0.5)).toNumber().format("%d")+" m";}
+        if(gap<1000){return RaceView.maxValue(1,Math.floor(gap+0.5)).toNumber().format("%d")+" m";}
         return (gap/1000.0).format("%.1f")+" km";
     }
     function rect(dc as Graphics.Dc,x as Numeric,y as Numeric,w as Numeric,h as Numeric,ink as Number) as Void {
@@ -329,6 +388,7 @@ class RaceView extends WatchUi.DataField {
         dc.fillRectangle(x,y,w,h);
     }
     function onUpdate(dc as Graphics.Dc) as Void {
+        advanceReplay(System.getTimer());
         var route=plan, ref=reference;
         var w=dc.getWidth();var h=dc.getHeight();
         var bg=studio.dark?NAVY:WHITE;var ink=studio.dark?WHITE:0x000000;
@@ -339,13 +399,16 @@ class RaceView extends WatchUi.DataField {
         if(tier==0){
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
             var value=delta==null?"SIN REF":difference();
-            writeValue(dc,w/2,h/2,value,NAVY,w-8,h-8);
+            if(replay!=null){
+                writeSummary(dc,w/2,h*0.23,replayTitle(),NAVY,w-6,h*0.4);
+                writeValue(dc,w/2,h*0.69,value,NAVY,w-6,h*0.5);
+            }else{writeValue(dc,w/2,h/2,value,NAVY,w-8,h-8);}
             return;
         }
         // Pantallas completas estrechas: prioridad a desfase, potencia, controles y objetivo.
         // Las opciones adicionales y el perfil gráfico se reservan al formato amplio.
         if(tier==1){
-            write(dc,w/2,h*0.045,Graphics.FONT_XTINY,route==null?"TACTIKVELO":"TV"+route.id+" · ESTIM.",ink,w-12);
+            write(dc,w/2,h*0.045,Graphics.FONT_XTINY,replay!=null?replayTitle():route==null?"TACTIKVELO":"TV"+route.id+" · ESTIM.",ink,w-12);
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.29);
             write(dc,w/2,h*0.125,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
             writeValue(dc,w/2,h*0.23,difference(),NAVY,w-16,h*0.18);
@@ -356,13 +419,13 @@ class RaceView extends WatchUi.DataField {
             pair(dc,w/4,h*0.59,w/2,h*0.18,"PROX. COMIDA",cueDistance(15),ink);
             pair(dc,w*3/4,h*0.59,w/2,h*0.18,"PROX. AGUA",cueDistance(32),ink);
             writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);
-            var compactBottom=studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
+            var compactBottom=finishTime!=null?"META":stopIndex>=0?"PARADA PLANIFICADA":studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
         }
         var border=studio.dark?0xB9C4D0:0x10151B;
         rect(dc,0,0,w,h*0.075,NAVY);
-        writeSummary(dc,w/4,h*0.0375,!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
+        writeSummary(dc,w/4,h*0.0375,replay!=null?replayTitle():!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
         if(route!=null){writeSummary(dc,w*3/4,h*0.0375,"META "+clock(route.total),WHITE,w/2-8,h*0.07);}
         writeSummary(dc,w/2,h*0.102,"DIFERENCIA PLAN · ESTIM.",ink,w-12,h*0.05);
         if(delta==null){
@@ -385,7 +448,7 @@ class RaceView extends WatchUi.DataField {
         pair(dc,w/4,h*0.42,w/2,h*0.118,npIncomplete?"NP PARCIAL W":"NP EST. W",normalizedPower(),ink);
         pair(dc,w*3/4,h*0.42,w/2,h*0.118,"MEDIA km/h",averageSpeed==null?"--":averageSpeed.format("%.1f"),ink);
 
-        var remaining=ref==null?"--":(Math.max(0,route.distance-progress)/1000.0).format("%.1f");
+        var remaining=ref==null?"--":(RaceView.maxValue(0,route.distance-progress)/1000.0).format("%.1f");
         rect(dc,w/3-1,h*0.55,2,h*0.09,border);
         rect(dc,w*2/3-1,h*0.55,2,h*0.09,border);
         pair(dc,w/6,h*0.55,w/3,h*0.105,"REST. km",remaining,ink);
@@ -411,14 +474,14 @@ class RaceView extends WatchUi.DataField {
                 dc.drawLine(x1,y1-1,x2,y2-1);
             }
             if(ref!=null){
-                var mark=12+(w-24)*Math.min(1.0,progress/route.distance);
+                var mark=12+(w-24)*RaceView.minValue(1.0,progress/route.distance);
                 rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),accent);
                 dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
                 for(var i=0;i<studio.summits.size();i++){
                     var summit=studio.summits[i];
                     if(summit>progress){
-                        var sample=Math.min(23.0,23.0*summit/route.distance);
-                        var index=Math.min(22,Math.floor(sample).toNumber()).toNumber();
+                        var sample=RaceView.minValue(23.0,23.0*summit/route.distance);
+                        var index=RaceView.minValue(22,Math.floor(sample).toNumber()).toNumber();
                         var elevation=studio.profile[index]+(sample-index)*(studio.profile[index+1]-studio.profile[index]);
                         var sx=12+(w-24)*summit/route.distance;
                         var sy=h*(profileDown-(profileDown-profileUp)*elevation/35.0);
@@ -440,7 +503,7 @@ class RaceView extends WatchUi.DataField {
         pair(dc,w/4,h*(cueTop+0.006),w/2,h*(0.937-cueTop-0.006),"PROX. COMIDA",cueDistance(15),ink);
         pair(dc,w*3/4,h*(cueTop+0.006),w/2,h*(0.937-cueTop-0.006),"PROX. AGUA",cueDistance(32),ink);
         rect(dc,0,h*0.94,w,h*0.06,NAVY);
-        var bottom=studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?(started?"REVISA NAVEGACION":(route.mode.equals("C")?"CENTRAL":"CONSERVADOR")):progress>=route.distance?"META":"CONTROL "+formatDistance(ref[2]-progress);
+        var bottom=replay!=null && stopIndex>=0?"PARADA PLANIFICADA":studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?(started?"REVISA NAVEGACION":(route.mode.equals("C")?"CENTRAL":"CONSERVADOR")):progress>=route.distance?"META":"CONTROL "+formatDistance(ref[2]-progress);
         if(!studioInvalid && !changed && ref!=null && progress<route.distance && stopIndex<0){
             var control=route.reference(ref[2],-1,0);
             bottom=bottom+" · "+clock(control[0].toNumber());

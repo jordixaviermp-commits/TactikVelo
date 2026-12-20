@@ -483,3 +483,9 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 ## v50 · Cabeceras y paradas
 - Todas las secciones del plan mantienen su cabecera dentro del flujo; solo queda fija la barra superior. Los destinos de navegación reservan su altura y las cabeceras largas pueden ocupar dos líneas sin desplazar el control.
 - Ruta → Paradas reúne el selector de modo oficial y los editores de paradas. Avituallamiento muestra primero objetivo y total, conserva los desplegables individuales y elimina los dos controles generales de plegado. El modo oficial mantiene los cálculos por tramos. Sin cambios en el código de Garmin.
+
+## Race Display v50 · Simulador del campo Garmin
+
+- El campo configurable está en `garmin/race-display`. La guía `CAMBIOS-v50.md` detalla los ajustes, los escenarios y la prueba sin START. El Edge 850 conserva el diseño en color a página completa. No cambia la versión web, el protocolo de transferencia ni la caché de la PWA.
+- `node tools/race-preview/build.cjs` genera una vista previa HTML local con los glifos y el dibujo del campo. Se genera desde las fuentes del repositorio y acepta únicamente códigos de plan y pantalla como entrada del usuario. La prueba de navegador la abre sin conexión. El programa de vista previa es independiente de Planner.
+- La validación en dispositivo, el firmado de la beta y su distribución por Connect IQ siguen pendientes.

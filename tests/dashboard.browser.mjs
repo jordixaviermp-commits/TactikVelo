@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
+import { checkRacePreview } from './race-preview.browser.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -22,6 +23,7 @@ const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const AP
 let browser;
 try {
   browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
+  await checkRacePreview(browser);
   for (const width of [320,390,768]) {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();

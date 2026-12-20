@@ -141,6 +141,31 @@ def embed_display(work, display):
     source.write_text(view.replace(reader, '"' + display + '"'), encoding='utf-8')
 
 
+def embed_replay(work, mode, scenario, speed):
+    """Fijar la prueba solo en la copia USB si el cliente no muestra los ajustes."""
+    xml = work / 'resources/settings/settings.xml'
+    tree = ET.parse(xml)
+    source = work / 'source/RaceView.mc'
+    text = source.read_text(encoding='utf-8')
+    overrides = {'raceMode': {'simulation': 1, 'demo': 2}[mode],
+                 'raceScenario': {'on-time': 0, 'ahead': 1, 'behind': 2}[scenario],
+                 'replaySpeed': speed}
+    settings = tree.find('./settings')
+    for key, value in overrides.items():
+        reader = f'Application.Properties.getValue("{key}")'
+        prop = tree.find(f"./properties/property[@id='{key}']")
+        setting = settings.find(f"./setting[@propertyKey='@Properties.{key}']")
+        if text.count(reader) != 1 or prop is None or setting is None:
+            raise ValueError(f"No se pudo fijar el ajuste de prueba {key}.")
+        text = text.replace(reader, str(value))
+        prop.text = str(value)
+        settings.remove(setting)
+    if not len(settings):
+        tree.getroot().remove(settings)
+    tree.write(xml, encoding='utf-8')
+    source.write_text(text, encoding='utf-8')
+
+
 def build(args, code, display=None):
     root = Path(__file__).resolve().parent
     compiler = shutil.which(args.monkeyc) or shutil.which(str(Path(args.monkeyc).resolve()))
@@ -155,12 +180,14 @@ def build(args, code, display=None):
         work = Path(temp)
         for name in ('manifest.xml', 'monkey.jungle'):
             shutil.copy2(root / name, work / name)
-        for name in ('source', 'resources'):
+        for name in ('source', 'resources', 'classic', 'source850', 'assets850'):
             shutil.copytree(root / name, work / name)
         if code:
             embed_plan(work, code)
         if display:
             embed_display(work, display)
+        if args.mode:
+            embed_replay(work, args.mode, args.scenario or 'on-time', args.speed or 60)
         prg = work / 'RaceDisplay.prg'
         subprocess.run([str(Path(compiler).absolute()), '-f', str(work / 'monkey.jungle'),
                         '-d', args.device, '-y', str(args.key.resolve()), '-o', str(prg),
@@ -176,7 +203,10 @@ def build(args, code, display=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--code", type=Path, help="Archivo del plan TV1 (.txt). Sin él se compila el campo configurable.")
-    parser.add_argument("--display", type=Path, help="Archivo de configuración TD1 del mismo plan (opcional).")
+    parser.add_argument("--display", type=Path, help="Archivo de configuración TD1 o TD2 del mismo plan (opcional).")
+    parser.add_argument("--mode", choices=['simulation', 'demo'], help="Fija el modo de prueba en una copia USB. Omitir para usar los ajustes de Connect IQ.")
+    parser.add_argument("--scenario", choices=['on-time', 'ahead', 'behind'], help="Escenario fijo para --mode.")
+    parser.add_argument("--speed", type=int, choices=[10, 30, 60, 120], help="Velocidad fija para --mode.")
     parser.add_argument("--check-only", action="store_true", help="Comprobar el plan sin SDK ni clave de firma.")
     manifest = ET.parse(Path(__file__).resolve().with_name("manifest.xml"))
     devices = [p.attrib["id"] for p in manifest.findall(".//{http://www.garmin.com/xml/connectiq}product")]
@@ -185,6 +215,14 @@ def main():
     parser.add_argument("--key", type=Path, help="Clave privada DER local del desarrollador")
     parser.add_argument("--out", type=Path, help="Archivo .prg de salida")
     args = parser.parse_args()
+    if not args.mode and (args.scenario or args.speed):
+        parser.error("--scenario y --speed requieren --mode.")
+    if args.mode == 'simulation' and not args.code:
+        parser.error("Para fijar la simulación por USB indica un plan TV1 con --code.")
+    if args.mode == 'demo' and (args.code or args.display):
+        parser.error("La demostración USB usa su plan integrado. Omite --code y --display.")
+    if args.mode and args.check_only:
+        parser.error("--mode solo se utiliza al compilar para USB.")
     if args.check_only and not args.code:
         parser.error("Indica el archivo .txt con --code para comprobar el plan.")
     if not args.check_only and not all((args.device, args.monkeyc, args.key, args.out)):

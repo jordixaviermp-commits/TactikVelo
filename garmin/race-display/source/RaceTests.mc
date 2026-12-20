@@ -222,3 +222,92 @@ function displayStudioTD2(logger as Test.Logger) as Boolean {
     Test.assert(settings.climbsRemaining(0.0)==null);
     return true;
 }
+
+(:test)
+function raceCompatibleMath(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0,RaceView.maxValue(0,-1));
+    Test.assertEqual(21,RaceView.maxValue(21,17.5));
+    Test.assertEqual(26.5,RaceView.maxValue(21,26.5));
+    Test.assertEqual(22,RaceView.minValue(22,23));
+    Test.assertEqual(0.5,RaceView.minValue(1.0,0.5));
+    Test.assertEqual(25.5,RaceView.absValue(-25.5));
+    Test.assertEqual(0,RaceView.absValue(0));
+    return true;
+}
+
+(:test)
+function raceReplayClock(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.resetMeasures();
+    var sim=new RaceReplay(2,0,60);
+    var p=new RacePlan();
+    Test.assert(p.load(sim.demoPlan()));
+    v.plan=p;
+    v.studio=new DisplaySettings();
+    Test.assert(v.studio.load(sim.demoDisplay(),p));
+    v.replay=sim;
+    sim.begin(v,p);
+    Test.assertEqual(2160,sim.duration);
+    Test.assertEqual(3,v.studio.climbsRemaining(v.progress));
+    Test.assertEqual(670,v.studio.ascentRemaining(v.progress,p.distance));
+    sim.tick(v,1000);
+    sim.tick(v,1500);
+    sim.tick(v,1500);
+    Test.assertEqual(30,sim.second);
+    Test.assertEqual(1,v.npWindows);
+    sim.tick(v,9500);
+    Test.assertEqual(30,sim.second);
+    sim.seek(v,599);
+    Test.assertEqual("--",v.normalizedPower());
+    sim.seek(v,600);
+    Test.assert(!v.normalizedPower().equals("--") && !v.npIncomplete);
+    Test.assertEqual(2,v.studio.climbsRemaining(v.progress));
+    sim.seek(v,1094);
+    Test.assert(v.stopIndex>=0 && v.progress==8200 && v.speedNow==0);
+    Test.assertEqual("AQUI",v.cueDistance(15));
+    Test.assertEqual("AQUI",v.cueDistance(32));
+    sim.seek(v,1120);
+    Test.assert(v.delta==0 && v.progress==8200 && v.actual==0);
+    sim.seek(v,1154);
+    Test.assert(v.stopIndex<0 && v.delta==0);
+    sim.seek(v,1155);
+    Test.assert(v.progress>8200);
+    sim.seek(v,1274);
+    Test.assert(!sim.cueNow(15) && !sim.cueNow(32));
+    sim.seek(v,2300);
+    Test.assert(v.finishTime==2160 && v.finishDelta==0 && v.progress==18000);
+    Test.assertEqual(0,v.studio.climbsRemaining(v.progress));
+    sim.seek(v,0);
+    Test.assert(v.npWindows==0 && v.finishTime==null && v.progress==0 && v.actual==null);
+    return true;
+}
+
+(:test)
+function raceReplayScenarios(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    v.plan=p;
+    v.studio=new DisplaySettings();
+    Test.assert(v.studio.load("TD1X7712D10123456789ABCDEFGHIJKLMNF02BCW07PSS95",p));
+    for(var i=1;i<=2;i++){
+        var sim=new RaceReplay(1,i,120);
+        v.replay=sim;
+        sim.begin(v,p);
+        var sign=i==1?-1:1;
+        Test.assertEqual(3660+180*sign,sim.duration);
+        sim.seek(v,2400+120*sign+20);
+        Test.assert(v.progress==10000 && v.delta==120*sign && v.stopIndex==1);
+        Test.assert(sim.cueNow(32));
+        sim.seek(v,sim.duration);
+        Test.assertEqual(180*sign,v.finishDelta);
+        Test.assertEqual(i==1?"ADELANTADO":"RETRASADO",v.status);
+    }
+    v.onTimerStart();
+    Test.assert(v.replay==null && v.started && !v.verified && !v.paused);
+    Test.assert(v.finishTime==null && v.progress==0 && v.delta==null);
+    Test.assert(!v.npStarted && v.npWindows==0 && v.actual==null);
+    v.reload();
+    Test.assert(v.changed && v.replay==null);
+    return true;
+}
