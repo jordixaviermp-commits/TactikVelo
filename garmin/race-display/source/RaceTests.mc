@@ -222,3 +222,15 @@ function displayStudioTD2(logger as Test.Logger) as Boolean {
     Test.assert(settings.climbsRemaining(0.0)==null);
     return true;
 }
+
+(:test)
+function raceCompatibleMath(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0,RaceView.maxValue(0,-1));
+    Test.assertEqual(21,RaceView.maxValue(21,17.5));
+    Test.assertEqual(26.5,RaceView.maxValue(21,26.5));
+    Test.assertEqual(22,RaceView.minValue(22,23));
+    Test.assertEqual(0.5,RaceView.minValue(1.0,0.5));
+    Test.assertEqual(25.5,RaceView.absValue(-25.5));
+    Test.assertEqual(0,RaceView.absValue(0));
+    return true;
+}
