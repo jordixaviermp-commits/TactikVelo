@@ -103,3 +103,12 @@ test('La compilación requiere un modelo explícito incluido en el manifiesto', 
   const help=run([cli,'--help']);
   assert.match(help.stdout,/edge540,edge550,edge840,edge850,edge1040,edge1050,edge1060,edgeexplore2,edgeexplore3,edgeexplore3plus,edgemtb/);
 });
+
+test('Race Display evita símbolos matemáticos de API 6.0.3 incompatibles con el mínimo 5.0.0',()=>{
+  for (const file of ['RaceView.mc','RacePlan.mc','DisplaySettings.mc','RaceApp.mc']){
+    const source=readFileSync(new URL('../garmin/race-display/source/'+file,import.meta.url),'utf8');
+    assert.doesNotMatch(source,/\bMath\s*\.\s*(?:max|min|abs)\s*\(/);
+  }
+  const view=readFileSync(new URL('../garmin/race-display/source/RaceView.mc',import.meta.url),'utf8');
+  assert.match(view,/var labelHeight=RaceView\.maxValue\(/);
+});
