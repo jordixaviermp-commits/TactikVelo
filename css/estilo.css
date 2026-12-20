@@ -1700,3 +1700,7 @@ main:has(>.hub) { max-width: 1080px; }
 .time-target-result { margin-top:.5rem; padding:.6rem; border:1px solid #CBD5E1; display:grid; gap:.35rem; }
 
 .fit-stale,.live-prediction{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #CBD5E1;background:#fff;margin-top:8px;border-radius:0;padding:10px;color:#0B111E}.fit-stale{color:#92520e}.live-prediction{align-items:flex-start;flex-direction:column}.live-prediction .num{font-family:var(--mono)}
+
+/* V46: sincronización en biblioteca, no ocupa espacio en el plan. */
+.cloud-entry{display:flex;align-items:center;justify-content:space-between;margin-top:.7rem;gap:.45rem}.cloud-entry small{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.cloud-pending{margin-top:.7rem}.cloud-dlg{display:grid;gap:.6rem}.cloud-field{display:grid;gap:.3rem;font-size:.86rem;font-weight:600}.cloud-field input{width:100%;min-width:0;min-height:44px;background:white;border:1px solid #CBD5E1;border-radius:2px;padding:.5rem;font:inherit}.cloud-account,.cloud-conflict{display:grid;gap:.4rem;border:1px solid #CBD5E1;padding:.65rem;background:white;overflow-wrap:anywhere}.cloud-conflict{border-color:#a66b08}.cloud-conflict ul{padding-left:1rem;margin:.2rem 0}.cloud-dlg button{min-width:0;white-space:normal}

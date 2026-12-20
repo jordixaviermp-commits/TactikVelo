@@ -4,8 +4,8 @@ const DB='tv-analytics-v2';
 let opening;
 function db(){
   if(!opening)opening=new Promise((resolve,reject)=>{
-    const req=indexedDB.open(DB,2);
-    req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
+    const req=indexedDB.open(DB,3);
+    req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies','syncmeta'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
     req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();opening=null;};resolve(req.result);};
     req.onerror=()=>{opening=null;reject(req.error);};
     req.onblocked=()=>{opening=null;reject(Error('Cierra otras ventanas de TactikVelo y vuelve a intentar.'));};
@@ -36,3 +36,28 @@ export async function restore(rows){
     catch(e){tx.abort();reject(e);}
   });
 }
+
+// Captura consistente de las cuatro tablas. La comparación y el reemplazo
+// se realizan en la misma transacción; si otra pestaña escribió, no se borra nada.
+const syncTables=['routes','strategies','plans','reports'];
+async function syncTransaction(mode,expected=null,next=null){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction(syncTables,mode),values={};let remaining=syncTables.length,reason=null;
+    tx.oncomplete=()=>resolve(values);
+    tx.onerror=tx.onabort=()=>reject(reason||tx.error||Error('No se pudo completar la sincronización local.'));
+    for(const n of syncTables){
+      const req=tx.objectStore(n).getAll();
+      req.onsuccess=()=>{
+        values[n]=req.result;
+        if(--remaining!==0||mode!=='readwrite')return;
+        try{
+          if(syncTables.some(k=>JSON.stringify(values[k])!==JSON.stringify(expected[k])))throw Error('La biblioteca local ha cambiado. Vuelve a sincronizar.');
+          for(const k of syncTables){const s=tx.objectStore(k);s.clear();for(const row of next[k])s.add(row);}
+        }catch(e){reason=e;tx.abort();}
+      };
+    }
+  });
+}
+export const syncRead=()=>syncTransaction('readonly');
+export const syncReplace=(expected,next)=>syncTransaction('readwrite',expected,next);

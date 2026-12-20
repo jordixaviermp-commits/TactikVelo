@@ -840,6 +840,97 @@ try {
   console.log('Biblioteca, horarios objetivo y copia privada comprobados en dos perfiles.');
 
 
+  // Dos dispositivos independientes: la nube es un servidor simulado, no una
+  // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
+  const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[];
+  let cloudRow=null;
+  async function cloudPage(width){
+    const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
+    const p=await ctx.newPage();
+    p.on('pageerror',e=>cloudErrors.push(e.message));
+    p.on('dialog',d=>d.accept(d.type()==='prompt'?(width===390?'Edición móvil':'Edición ordenador'):undefined));
+    await p.route('**/*',async r=>{
+      const req=r.request(),u=new URL(req.url()),method=req.method();
+      if(u.origin===origin)return r.continue();
+      if(u.origin!==cloudOrigin)return r.abort();
+      const headers={'access-control-allow-origin':'*','access-control-allow-headers':'apikey,authorization,content-type,prefer','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'};
+      const reply=(status,data)=>r.fulfill({status,headers,contentType:'application/json',...(data===undefined?{}:{body:JSON.stringify(data)})});
+      if(method==='OPTIONS')return reply(204);
+      cloudCalls.push(method+' '+u.pathname);
+      if(u.pathname==='/auth/v1/otp')return reply(200,{});
+      if(u.pathname==='/auth/v1/verify')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600});
+      if(u.pathname==='/auth/v1/logout')return reply(204);
+      if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
+      if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision'?{revision:cloudRow.revision}:cloudRow]:[]);
+      if(method==='POST'){
+        if(cloudRow)return reply(409,{});
+        cloudRow={...req.postDataJSON(),updated_at:new Date().toISOString()};
+      }else if(method==='PATCH'){
+        if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision)return reply(200,[]);
+        cloudRow={...cloudRow,...req.postDataJSON()};
+      }else return reply(400,{});
+      return reply(200,[{revision:cloudRow.revision}]);
+    });
+    await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture'};"}));
+    await p.goto(origin);
+    return {ctx,p};
+  }
+  async function openCloud(p){
+    await p.locator('[data-act="recent"]').click();
+    await p.locator('#dialog [data-act="cloud-open"]').click();
+  }
+  async function cloudLogin(p){
+    await openCloud(p);
+    await p.locator('#cloud-mail').fill('fixture@example.test');
+    await p.locator('[data-act="cloud-code"]').click();
+    await p.locator('#cloud-otp').fill('123456');
+    await p.locator('[data-act="cloud-verify"]').click();
+    await p.getByText('Sesión iniciada.',{exact:false}).waitFor();
+    assert.ok(await p.getByRole('button',{name:'Activar sincronización'}).isVisible());
+  }
+  async function syncNow(p){
+    await p.locator('[data-act="cloud-sync"]').click();
+    await p.getByRole('status').filter({hasText:'Biblioteca sincronizada.'}).waitFor();
+  }
+  const ca=await cloudPage(390);
+  await ca.p.locator('[data-act="example"]').click();
+  await ca.p.locator('[data-act="go"]').click();
+  await ca.p.locator('#homebtn').click();
+  assert.equal(cloudCalls.length,0);
+  await cloudLogin(ca.p);
+  assert.equal(cloudCalls.filter(x=>x.includes('/rest/')).length,0);
+  await syncNow(ca.p);
+  assert.equal(cloudRow.snapshot.routes.length,1);
+  assert.equal(cloudRow.snapshot.strategies.length,1);
+  const cb=await cloudPage(320);
+  await cloudLogin(cb.p);
+  await syncNow(cb.p);
+  const stored=()=>cb.p.evaluate(async()=>await (await import('./analytics-store.js')).all('routes'));
+  assert.equal((await stored()).length,1);
+  assert.equal((await stored())[0].id,cloudRow.snapshot.routes[0].id);
+  assert.equal(cloudRow.revision,1);
+  async function rename(p){
+    await p.locator('#dialog [data-act="recent"]').click();
+    await p.locator('#dialog .library-tools summary').first().click();
+    await p.locator('#dialog [data-act="lib-rename"]').first().click();
+    await p.locator('#dialog [data-act="cloud-open"]').click();
+  }
+  await rename(ca.p);
+  await rename(cb.p);
+  await syncNow(ca.p);
+  assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
+  await cb.p.locator('[data-act="cloud-sync"]').click();
+  await cb.p.locator('.cloud-conflict').waitFor();
+  assert.equal((await stored())[0].name,'Edición ordenador');
+  assert.equal(cloudRow.snapshot.routes[0].name,'Edición móvil');
+  await cb.p.locator('[data-act="cloud-remote"]').click();
+  await cb.p.getByRole('status').filter({hasText:'Biblioteca sincronizada.'}).waitFor();
+  assert.equal((await stored())[0].name,'Edición móvil');
+  assert.equal(cloudRow.revision,2);
+  assert.deepEqual(cloudErrors,[]);
+  await ca.ctx.close();await cb.ctx.close();
+  console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');
+
 } finally {
   await browser?.close();
   await new Promise(r=>server.close(r));

@@ -2,7 +2,7 @@
 
 Planificador táctico de rutas en bici: subes un .gpx o .fit y te dice a qué hora pasas por cada punto, con qué viento, temperatura y lluvia, qué subidas hay y qué comer y beber.
 
-Es una web estática: sin servidor, sin cuentas y sin claves. Todo se calcula en el navegador.
+Es una web estática y funciona sin cuenta. Todo el cálculo se realiza en el navegador. La sincronización privada entre dispositivos es opcional; está desactivada hasta configurar y validar el servicio. Véase [Sincronización](docs/SINCRONIZACION.md).
 
 ## Probarla en local
 ```
