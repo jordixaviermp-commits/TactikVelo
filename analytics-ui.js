@@ -1,4 +1,4 @@
-import { analyzeRide, calibrationCandidate, clock, delta, planPower, pointAt } from './analytics.js';
+import { analyzeRide, calibrationCandidate, clock, delta, planPower, pointAt, stopScenario } from './analytics.js';
 import * as db from './analytics-store.js';
 import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES } from './logic.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,13 +36,13 @@ function chartHtml(p,r,d){
   const x=q=>42+q.d/p.points.at(-1).d*269,y=v=>10+(high-v)/(high-low)*108;
   const path=key=>{let start=true,out='';for(const q of r.graph){if(q.gap){start=true;continue;}out+=(start?'M':'L')+x(q).toFixed(2)+' '+y(q[key]).toFixed(2)+' ';start=false;}return out;};
   return `<svg viewBox="0 0 320 141" role="img" aria-label="Diferencia acumulada en los tramos reconocidos. Desfase positivo es retraso">
-    ${[low,0,high].map(v=>`<line x1="42" x2="311" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="38" y="${y(v)+3}" text-anchor="end">${Math.round(v/60000)}′</text>`).join('')}
+    ${[low,0,high].map(v=>`<line x1="42" x2="311" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-dasharray="3 3"/>${v===0||Math.abs(y(v)-y(0))>=12?`<text x="38" y="${y(v)+3}" text-anchor="end">${Math.round(v/60000)}′</text>`:''}`).join('')}
     <path d="${path('total')}" stroke="var(--navy)" stroke-width="1.7" fill="none"/><path d="${path('moving')}" stroke="var(--ok)" stroke-width="1.5" fill="none"/>
     <line x1="${x({d})}" x2="${x({d})}" y1="6" y2="120" stroke="var(--line-strong)" stroke-dasharray="3 2"/>
     <text x="42" y="136">0</text><text x="311" y="136" text-anchor="end">${km(p.points.at(-1).d)} km</text></svg>`;
 }
 export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,homeRefresh}){
-  let plan=null,report=null,tab=0,position=0,sim=false,group=false,comparable=false,seq=0;
+  let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let active=false,processing=false,refreshing=false,view='list';
   let noteWrites=Promise.resolve();
   const title=(txt,busy=false)=>`<h3>${txt}<span class="an-head-actions"><button type="button" class="iconbtn" data-an="refresh" aria-label="Actualizar ${view==='report'?'informe':'actividades'}" title="Actualizar" ${busy?'disabled':''}>${refreshIcon}</button>${close}</span></h3>`;
@@ -87,18 +87,18 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   async function selectReport(id,{preserve=false}={}){
     const token=++seq,scroll=dialog.scrollTop;
-    const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-legacy')].map(d=>d.open):[];
+    const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy')].map(d=>d.open):[];
     try{
       await noteWrites;
       const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
       if(token!==seq||!active)return false;
       if(!r||!p)throw Error('No se encuentra la referencia del informe.');
       report=r;plan=p;
-      if(!preserve){tab=0;position=Math.min(p.points.at(-1).d,r.graph.find(q=>!q.gap)?.d||0);sim=false;group=false;comparable=false;}
+      if(!preserve){tab=0;position=Math.min(p.points.at(-1).d,r.graph.find(q=>!q.gap)?.d||0);group=false;comparable=false;}
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
       if(preserve){
-        [...dialog.querySelectorAll('.an-confidence,.an-stop,.an-legacy')].forEach((d,i)=>d.open=!!openDetails[i]);
+        [...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy')].forEach((d,i)=>d.open=!!openDetails[i]);
         message('Informe actualizado.');dialog.scrollTop=scroll;
         dialog.querySelector('[data-an="refresh"]')?.focus({preventScroll:true});
       }
@@ -143,11 +143,10 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   const metrics=(label,value,extra='',cls='')=>`<div><small>${label}</small><strong class="num ${cls}">${value}</strong>${extra?'<small>'+extra+'</small>':''}</div>`;
   function summary(){
-    const r=report,p=plan,prev=r.reference+r.plannedStop,actual=r.moving+(sim?r.plannedStop:r.stopped),diff=actual-prev;
-    return `<div class="an-results">${metrics('Plan común',clock(prev))}${metrics(sim?'Simulación':'Registrado',clock(actual))}${metrics('Diferencia',delta(diff),'',tone(diff))}</div>
-    <div class="an-breakdown"><div><span>En movimiento</span><b class="num">${delta(r.moving-r.reference)}</b></div><div><span>Paradas estimadas</span><b class="num">${delta((sim?r.plannedStop:r.stopped)-r.plannedStop)}</b></div>${r.unknown?'<div><span>Sin clasificar (actividad)</span><b class="num">'+clock(r.unknown)+'</b></div>':''}</div>
-    <label class="an-sim"><input type="checkbox" id="an-sim" ${sim?'checked':''}> Con las paradas previstas</label>
-    <p class="hint">${sim?'Simulación: mantiene el tiempo registrado en movimiento y sustituye las pausas estimadas por las previstas.':'Tiempo del tramo común. Total del archivo '+clock(r.elapsed)+'. Paradas detectadas por GPS; no prueban el motivo.'}</p>
+    const r=report,p=plan,prev=r.reference+r.plannedStop,actual=r.moving+r.stopped,diff=actual-prev;
+    return `<div class="an-results">${metrics('Plan común',clock(prev))}${metrics('Registrado',clock(actual))}${metrics('Diferencia',delta(diff),'',tone(diff))}</div>
+    <div class="an-breakdown"><div><span>Desfase en movimiento</span><b class="num">${delta(r.moving-r.reference)}</b></div><div><span>Desfase en paradas</span><b class="num">${delta(r.stopped-r.plannedStop)}</b></div>${r.unknown?'<div><span>Sin clasificar (actividad)</span><b class="num">'+clock(r.unknown)+'</b></div>':''}</div>
+    <p class="hint">Tiempo del tramo común; excluye los huecos sin clasificar. Total del archivo: <span class="num">${clock(r.elapsed)}</span>.</p>
     <section class="an-chart"><h4>Desfase acumulado</h4><div id="an-chart">${chartHtml(p,r,position)}</div><p class="an-legend"><span>━━ Total registrado</span> <span class="ok">━━ Movimiento</span></p>${locationPicker()}</section>
     <section class="an-chart"><h4>Recorrido</h4><div id="an-map">${mapHtml(p,r,position)}</div><p class="hint">Trazado esquemático · segmentos reconocidos / discontinuos</p></section>`;
   }
@@ -157,12 +156,28 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     return rows.length?`<div class="an-table"><div class="an-tablehead"><span>${label}</span><span>Plan</span><span>Real</span></div>${rows.map(s=>`<button class="an-tr" data-an="position" data-d="${s.start??s.firstD??0}"><span><b>${esc(s.name||s.label)}</b><small>${km(s.distance)} km comunes · ${watts(s.watts)} reales${s.start!==undefined?' · '+watts(planPower(plan,s.start,s.end))+' previstos':''}</small></span><span class="num">${clock(s.plan)}</span><span class="num ${tone(s.real-s.plan)}">${clock(s.real)}<small>${delta(s.real-s.plan)}</small></span></button>`).join('')}</div>`:'<p class="hint">Sin tramos reconocidos de este tipo.</p>';
   }
   function segments(){return `<section class="an-chart"><h4>Perfil y firme</h4><div id="an-profile">${profileHtml(plan,position)}</div>${locationPicker()}<div id="an-map">${mapHtml(plan,report,position)}</div></section><h4>Por superficie</h4>${tableRows(report.surfaceRows,'Firme')}<p class="hint">Desglose de movimiento estimado. El firme procede del plan original.</p><h4>Subidas</h4>${tableRows(report.sections,'Tramo')}<p class="hint">Potencia medida disponible: ${watts(report.watts)} de media en intervalos en marcha con sensor. Sin sensor se muestra —.</p>`;}
+  function scenarioHtml(){
+    const scenario=stopScenario(report);
+    if(!scenario)return '';
+    return `<details class="an-stop-scenario">
+      <summary>Simular paradas</summary>
+      <div class="an-scenario-body">
+        <p class="hint">¿Qué tiempo habría resultado con la duración de las paradas previstas? Mantiene el tiempo real en movimiento y sustituye únicamente las pausas detectadas del tramo común. No altera el informe ni la actividad.</p>
+        <div class="an-results two">
+          ${metrics('Registrado',clock(scenario.recorded))}
+          ${metrics('Simulado',clock(scenario.simulated))}
+        </div>
+        <div class="an-scenario-delta"><span>Desfase simulado frente al plan</span><b class="num ${tone(scenario.difference)}">${delta(scenario.difference)}</b></div>
+      </div>
+    </details>`;
+  }
   function stops(){
     const r=report,notes=r.notes||{};
-    return `<div class="an-results two">${metrics('Previstas',clock(r.plannedStop))}${metrics('Estimadas',clock(r.stopped),'',tone(r.stopped-r.plannedStop))}</div>
-    <p class="hint">Revisa las coincidencias por proximidad. La app no puede saber qué comiste o si rellenaste agua.</p>
+    return `<div class="an-results two">${metrics('Previstas',clock(r.plannedStop))}${metrics('Detectadas (est.)',clock(r.stopped),'',tone(r.stopped-r.plannedStop))}</div>
+    <p class="hint">Previstas: duración del plan en el tramo reconocido. Detectadas: pausas estimadas por GPS, no su motivo.</p>
     ${r.stopRows.length?r.stopRows.map((s,i)=>`<details class="an-stop"><summary><span><b>${esc(s.name)}</b><small>KM ${km(s.d)} · ${!s.covered?'Fuera del tramo reconocido':s.ms===0?'Adicional':s.actual?'Coincidencia estimada':'Sin pausa detectada'}</small></span><b class="num ${tone(s.actual-s.ms)}">${s.covered?delta(s.actual-s.ms):'—'}</b></summary><p class="num">Plan ${clock(s.ms)} · Detectado ${s.covered?clock(s.actual):'—'}</p><label>Motivo / recarga confirmada<textarea class="an-note" data-i="${i}" maxlength="300" rows="2" placeholder="Anotación manual">${esc(notes[i]||'')}</textarea></label>${button('position-'+Math.round(s.d),'Ver punto en el recorrido','small')}</details>`).join(''):'<p class="hint">Sin paradas previstas ni detectadas.</p>'}
-    <p class="hint" role="status" id="an-note-status"></p>`;
+    <p class="hint" role="status" id="an-note-status"></p>
+    ${scenarioHtml()}`;
   }
   function calibrate(){
     const r=report,p=plan,rows=calRows(),sample=calibrationCandidate(r,p,{group,comparable}),saved=rows.some(x=>x.id===String(r.c.t0)&&x.key===keyOf(p.pace));
@@ -193,7 +208,6 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   dialog.addEventListener('input',e=>{if(e.target.id==='an-position'){position=+e.target.value;refreshPosition();}});
   dialog.addEventListener('change',async e=>{
     const t=e.target;if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
-    else if(t.id==='an-sim'){sim=t.checked;dialog.querySelector('#an-panel').innerHTML=summary();dialog.querySelector('#an-sim')?.focus();}
     else if(t.id==='an-comparable'||t.id==='an-group'){if(t.id==='an-comparable')comparable=t.checked;else group=t.checked;dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();}
     else if(t.matches('.an-note')&&report){
       const id=report.id,i=t.dataset.i,value=t.value;

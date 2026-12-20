@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
 import * as R from '../logic.js';
+import { freezePlan, analyzeRide } from '../analytics.js';
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2'};
@@ -443,14 +444,12 @@ try {
       assert.ok(await analytics.locator('.an-confidence').isVisible());
       assert.ok(await analytics.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Analytics sin scroll horizontal');
       const original=await analytics.locator('.an-results').textContent();
-      await analytics.locator('#an-sim').check();
-      assert.match(await analytics.locator('.an-results').textContent(),/Simulación/);
-      const simulation=await analytics.locator('.an-results').textContent();
+      assert.equal(await analytics.locator('#an-sim,.an-stop-scenario').count(),0);
+      assert.match(original,/Registrado/);
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar informe');
       await refresh.click();
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
-      assert.equal(await analytics.locator('#an-sim').isChecked(),true);
-      assert.equal(await analytics.locator('.an-results').textContent(),simulation);
+      assert.equal(await analytics.locator('.an-results').textContent(),original);
       await analytics.locator('[data-an="tab"][data-i="1"]').click();
       await analytics.locator('#an-profile').waitFor();
       const kmInput=analytics.locator('#an-position');
@@ -461,6 +460,20 @@ try {
       assert.equal(await kmInput.inputValue(),kmValue);
       await analytics.locator('[data-an="tab"][data-i="2"]').click();
       await analytics.getByText('Previstas',{exact:true}).waitFor();
+      assert.equal(await analytics.locator('#an-sim').count(),0);
+      const scenario=analytics.locator('.an-stop-scenario');
+      if(await scenario.count()){
+        assert.equal(await scenario.locator('.an-scenario-body').isVisible(),false);
+        await scenario.locator('summary').click();
+        const hypothetical=await scenario.locator('.an-results').textContent();
+        assert.match(hypothetical,/Simulado/);
+        await refresh.click();
+        await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
+        assert.ok(await scenario.locator('.an-scenario-body').isVisible());
+        assert.equal(await scenario.locator('.an-results').textContent(),hypothetical);
+        assert.ok(await scenario.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await scenario.locator('summary').click();
+      }
       const note=analytics.locator('.an-note').first();
       if(await note.count()){
         await analytics.locator('.an-stop summary').first().click();
@@ -472,7 +485,9 @@ try {
       }
       await analytics.locator('[data-an="tab"][data-i="3"]').click();
       await analytics.getByText('Muestra válida',{exact:true}).waitFor();
-      await analytics.locator('#an-comparable').check();
+      const compareCheck=analytics.locator('#an-comparable');
+      assert.deepEqual(await compareCheck.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[22,22]);
+      await compareCheck.check();
       await refresh.click();
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
       assert.equal(await analytics.locator('#an-comparable').isChecked(),true);
@@ -490,6 +505,35 @@ try {
       await analytics.locator('[data-an="back"]').click();
       await analytics.locator('[data-an="report"]').first().waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1,'Sin duplicar la actividad');
+      // Caso positivo independiente del plan real de la prueba: una parada prevista de dos minutos.
+      const mid=points[Math.floor(points.length/2)].d;
+      const pace={profile:'road_endurance',intent:'z2',ftp:250,rider:72,bike:8};
+      const planWithStop=freezePlan({routeId:'test-scenario',name:'Prueba de paradas',start:stamp,mode:'central',points,baseline:tl,timeline:R.timeline(points,{...R.paceTimeline(pace,[],{surfaces:[]}),dwells:[{d:mid,min:2}]}),pace,stops:[{d:mid,name:'Parada prevista'}]});
+      const reportWithStop=analyzeRide(planWithStop,points.map((q,i)=>({...q,t:stamp+86400000+Math.round(tl.t[i]*1.02)})),{name:'Prueba de paradas'});
+      assert.ok(reportWithStop.plannedStop>0);
+      await page.evaluate(async({plan,report})=>{const db=await import('/analytics-store.js');await db.put('plans',plan);await db.put('reports',report);},{plan:planWithStop,report:reportWithStop});
+      await refresh.click();
+      await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
+      await analytics.locator('[data-an="report"][data-id="'+reportWithStop.id+'"]').click();
+      await analytics.locator('.an-results').waitFor();
+      const recorded=await analytics.locator('.an-results').textContent();
+      assert.equal(await analytics.locator('.an-stop-scenario').count(),0);
+      await analytics.locator('[data-an="tab"][data-i="2"]').click();
+      const simDetails=analytics.locator('.an-stop-scenario');
+      assert.equal(await simDetails.locator('.an-scenario-body').isVisible(),false);
+      await simDetails.locator('summary').click();
+      assert.match(await simDetails.locator('.an-results').textContent(),/Simulado/);
+      assert.ok(await simDetails.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await refresh.click();
+      await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
+      assert.ok(await simDetails.locator('.an-scenario-body').isVisible());
+      await analytics.locator('[data-an="tab"][data-i="0"]').click();
+      assert.equal(await analytics.locator('.an-results').textContent(),recorded,'Simular no modifica el resumen real');
+      await analytics.locator('[data-an="back"]').click();
+      await page.evaluate(async({id,planId})=>{const db=await import('/analytics-store.js');await db.remove('reports',id);await db.remove('plans',planId);},{id:reportWithStop.id,planId:planWithStop.id});
+      await refresh.click();
+      await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
+      assert.equal(await analytics.locator('[data-an="report"]').count(),1);
       await analytics.locator('.an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#sec-compare[open]').waitFor();

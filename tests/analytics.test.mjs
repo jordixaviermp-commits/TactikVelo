@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../logic.js';
-import {freezePlan,analyzeRide,calibrationCandidate,clock,delta} from '../analytics.js';
+import {freezePlan,analyzeRide,calibrationCandidate,clock,delta,stopScenario} from '../analytics.js';
 import {buildCourseFit,fitPlanSchedule} from '../fit.js';
 const start=Date.UTC(2026,0,1);
 function fixture(){
@@ -80,4 +80,12 @@ test('registro sintético de 12 h: cobertura completa, sin sensor, gráfica acot
   const r=analyzeRide(plan,data);
   assert.ok(r.coverage>.99); assert.equal(r.moving,duration); assert.equal(r.unknown,0);
   assert.equal(r.stopped,0); assert.equal(r.watts,null); assert.ok(r.graph.length<=401);
+});
+
+test('la simulación de paradas es hipotética, conserva el movimiento y no incluye huecos',()=>{
+  const r={moving:3600000,stopped:180000,reference:3500000,plannedStop:120000,unknown:60000};
+  const before=JSON.stringify(r);
+  assert.deepEqual(stopScenario(r),{recorded:3780000,simulated:3720000,difference:100000});
+  assert.equal(JSON.stringify(r),before);
+  assert.equal(stopScenario({...r,plannedStop:0}),null);
 });

@@ -1556,7 +1556,6 @@ main:has(>.hub) { max-width: 1080px; }
 .an-results.two strong {font-size:1.25rem;}
 .an-breakdown {margin:.3rem 0 .7rem;}
 .an-breakdown div {display:flex;justify-content:space-between;gap:.4rem;padding:.5rem 0;border-bottom:1px solid var(--line);font-size:.82rem;}
-.an-sim {display:flex;gap:.55rem;align-items:center;font-size:.85rem;font-weight:600;padding:.5rem 0;}
 .an-chart {border:1px solid var(--line);border-radius:2px;padding:.55rem .55rem .3rem;margin:.75rem 0;background:var(--surface);}
 .an-chart svg {display:block;width:100%;height:auto;}
 .an-chart svg text {font-family:var(--mono);font-size:9px;fill:var(--muted);}
@@ -1642,3 +1641,17 @@ main:has(>.hub) { max-width: 1080px; }
 .an-head-actions .iconbtn:disabled { opacity:.5; cursor:wait; }
 .an-feedback { margin:.3rem 0 .6rem; padding:.45rem .55rem; background:var(--bg); border-left:2px solid var(--line-strong); color:var(--muted); font-size:.8rem; overflow-wrap:anywhere; }
 .an-feedback.warn { color:var(--warn); background:var(--warn-bg); border-left-color:var(--warn-line); }
+
+/* La simulación es secundaria y pertenece a Paradas, sin casillas sobredimensionadas. */
+.an-stop-scenario { border:1px solid var(--line); margin:.65rem 0; border-radius:2px; background:var(--surface); }
+.an-stop-scenario > summary { display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-height:44px; padding:.55rem .65rem; cursor:pointer; font-size:.83rem; font-weight:650; list-style:none; }
+.an-stop-scenario > summary::-webkit-details-marker { display:none; }
+.an-stop-scenario > summary::after { content:'+'; color:var(--muted); font-family:var(--mono); }
+.an-stop-scenario[open] > summary::after { content:'−'; }
+.an-scenario-body { border-top:1px solid var(--line); padding:.55rem .65rem; }
+.an-scenario-body > p { margin:0 0 .55rem; }
+.an-scenario-body .an-results.two strong { font-size:clamp(.85rem,3.8vw,1.1rem); }
+.an-scenario-delta { display:flex; align-items:center; justify-content:space-between; gap:.45rem; font-size:.78rem; padding:.55rem 0 .15rem; }
+.an-scenario-delta b { flex:none; white-space:nowrap; }
+/* Todas las casillas restantes de Analytics conservan su tamaño táctil sin estirarse. */
+.analytics-dlg label.check input { flex:none; width:22px; height:22px; padding:0; min-height:0; }

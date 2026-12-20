@@ -160,6 +160,12 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     planId:plan.id,name,at:ride[0].t,createdAt:Date.now(),routeName:plan.name,elapsed,coverage,offFrac,distance,unknown,moving,stopped,reference,plannedStop,
     watts:wTime?wSum/wTime:null,graph,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),surfaceRows:surfaceRows.filter(s=>s.distance>0).map(({wSum,wTime,...s})=>({...s,watts:wTime?wSum/wTime:null})),sections,warn,c};
 }
+/** Comparación hipotética de las pausas, siempre dentro del tramo común. */
+export function stopScenario(report){
+  if(!(report.plannedStop>0))return null;
+  const recorded=report.moving+report.stopped,simulated=report.moving+report.plannedStop;
+  return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
+}
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
   if(plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
   return timeCalibrationSample(report.c,plan.pace,{comparable,group});
