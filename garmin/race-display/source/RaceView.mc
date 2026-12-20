@@ -92,7 +92,7 @@ class RaceView extends WatchUi.DataField {
         if(code==null || code.equals("")){return;}
         var p=new RacePlan();
         if(!(code instanceof String) || !p.load(code)){status="CODIGO INVALIDO";return;}
-        plan=p;status="REVISA TRAYECTO";
+        plan=p;status="SIN REFERENCIA";
         if(config!=null && !config.equals("")){
             if(!(config instanceof String) || !studio.load(config,p)){studioInvalid=true;}
         }
@@ -231,8 +231,13 @@ class RaceView extends WatchUi.DataField {
         var deviation=info.offCourseDistance;
         var gps=info.currentLocationAccuracy;
         var location=info.currentLocation;
-        if(left==null || deviation==null || location==null || gps==null || gps<Position.QUALITY_USABLE){
-            suppress("SIN REFERENCIA");return;
+        if(location==null || gps==null || gps<Position.QUALITY_USABLE){
+            suppress(started?"SIN REFERENCIA":"ESPERANDO GPS");return;
+        }
+        if(left==null || deviation==null){
+            // Una referencia parcial no basta para decidir si el curso está activo.
+            var noCourse=left==null && deviation==null && (dest==null || dest.equals(""));
+            suppress(!started && noCourse?"ACTIVA EL TRAYECTO":"SIN REFERENCIA");return;
         }
         var d=route.distance-left;
         if(deviation<0 || deviation>35 || left<0 || d < -150){suppress("FUERA DE RUTA");return;}
@@ -372,11 +377,25 @@ class RaceView extends WatchUi.DataField {
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
     }
     function cueDistance(typ as Number) as String {
-        if(reference==null||studioInvalid){return "--";}
+        if((started && reference==null)||studioInvalid){return "--";}
         if(replay!=null && replay.cueNow(typ)){return "AQUI";}
         var d=studio.nextCue(typ,progress);
         if(d==null){return "--";}
         return formatDistance(d-progress);
+    }
+    function planAverage(route as RacePlan) as Float {
+        // El objetivo total se expresa en segundos e incluye las paradas.
+        return route.distance*3.6/route.total;
+    }
+    function cueStrip(dc as Graphics.Dc,w as Numeric,y as Numeric,h as Numeric,ink as Number) as Void {
+        if(studio.splitWater){
+            pair(dc,w/6,y,w/3,h,"COMIDA",cueDistance(15),ink);
+            pair(dc,w/2,y,w/3,h,"BEBIDA",cueDistance(13),ink);
+            pair(dc,w*5/6,y,w/3,h,"RECARGA",cueDistance(27),ink);
+        }else{
+            pair(dc,w/4,y,w/2,h,"PROX. COMIDA",cueDistance(15),ink);
+            pair(dc,w*3/4,y,w/2,h,"PROX. AGUA",cueDistance(32),ink);
+        }
     }
     static function formatDistance(gap as Numeric) as String {
         if(gap<=0){return "0 m";}
@@ -405,6 +424,32 @@ class RaceView extends WatchUi.DataField {
             }else{writeValue(dc,w/2,h/2,value,NAVY,w-8,h-8);}
             return;
         }
+        if(!started && route!=null){
+            // Página de salida adaptable para Edge con tipografías de sistema.
+            rect(dc,0,0,w,h*0.10,NAVY);
+            writeSummary(dc,w/2,h*0.05,"PLAN CARGADO   TV"+route.id,VOLT,w-8,h*0.09);
+            rect(dc,0,h*0.10,w,h*0.21,VOLT);
+            pair(dc,w*0.30,h*0.11,w*0.60,h*0.19,"OBJETIVO",clock(route.total),NAVY);
+            pair(dc,w*0.80,h*0.11,w*0.40,h*0.19,"MEDIA km/h",planAverage(route).format("%.1f"),NAVY);
+            var up=studio.ascentRemaining(0.0,route.distance);
+            pair(dc,w/4,h*0.325,w/2,h*0.15,"DISTANCIA",(route.distance/1000.0).format("%.1f")+" km",ink);
+            pair(dc,w*3/4,h*0.325,w/2,h*0.15,"DESNIVEL +",up==null?"--":up.format("%d")+" m",ink);
+            if(studio.profile.size()==24){
+                dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
+                for(var j=1;j<24;j++){
+                    dc.drawLine(10+(w-20)*(j-1)/23,h*(0.62-0.125*studio.profile[j-1]/35.0),
+                                10+(w-20)*j/23,h*(0.62-0.125*studio.profile[j]/35.0));
+                }
+            }
+            if(up!=null){
+                writeSummary(dc,w/2,h*0.662,studio.summits.size().format("%d")+" SUBIDAS",ink,w-12,h*0.07);
+            }
+            cueStrip(dc,w,h*0.71,h*0.15,ink);
+            rect(dc,0,h*0.88,w,h*0.12,NAVY);
+            var msg=studioInvalid?"REVISA PANTALLA":status.equals("PLAN LISTO")?"LISTO PARA SALIR":status;
+            writeSummary(dc,w/2,h*0.94,msg,studioInvalid?AMBER:WHITE,w-10,h*0.095);
+            return;
+        }
         // Pantallas completas estrechas: prioridad a desfase, potencia, controles y objetivo.
         // Las opciones adicionales y el perfil gráfico se reservan al formato amplio.
         if(tier==1){
@@ -416,8 +461,7 @@ class RaceView extends WatchUi.DataField {
             if(route==null){write(dc,w/2,h*0.60,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
             pair(dc,w/4,h*0.39,w/2,h*0.18,"POTENCIA 3 s",actual==null?"--":actual.format("%d"),ink);
             pair(dc,w*3/4,h*0.39,w/2,h*0.18,"PLAN TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
-            pair(dc,w/4,h*0.59,w/2,h*0.18,"PROX. COMIDA",cueDistance(15),ink);
-            pair(dc,w*3/4,h*0.59,w/2,h*0.18,"PROX. AGUA",cueDistance(32),ink);
+            cueStrip(dc,w,h*0.59,h*0.18,ink);
             writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);
             var compactBottom=finishTime!=null?"META":stopIndex>=0?"PARADA PLANIFICADA":studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
@@ -499,9 +543,11 @@ class RaceView extends WatchUi.DataField {
         }
         var cueTop=extras?0.846:0.813;
         rect(dc,0,h*cueTop,w,2,border);
-        rect(dc,w/2-1,h*cueTop,2,h*(0.937-cueTop),border);
-        pair(dc,w/4,h*(cueTop+0.006),w/2,h*(0.937-cueTop-0.006),"PROX. COMIDA",cueDistance(15),ink);
-        pair(dc,w*3/4,h*(cueTop+0.006),w/2,h*(0.937-cueTop-0.006),"PROX. AGUA",cueDistance(32),ink);
+        var cells=studio.splitWater?3:2;
+        for(var cut=1;cut<cells;cut++){
+            rect(dc,w*cut/cells-1,h*cueTop,2,h*(0.937-cueTop),border);
+        }
+        cueStrip(dc,w,h*(cueTop+0.006),h*(0.937-cueTop-0.006),ink);
         rect(dc,0,h*0.94,w,h*0.06,NAVY);
         var bottom=replay!=null && stopIndex>=0?"PARADA PLANIFICADA":studioInvalid?"REVISA CONFIG. PANTALLA":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?(started?"REVISA NAVEGACION":(route.mode.equals("C")?"CENTRAL":"CONSERVADOR")):progress>=route.distance?"META":"CONTROL "+formatDistance(ref[2]-progress);
         if(!studioInvalid && !changed && ref!=null && progress<route.distance && stopIndex<0){

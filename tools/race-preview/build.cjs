@@ -39,7 +39,9 @@ function translate(source){
 }
 const classes=['RacePlan','DisplaySettings','RaceReplay','RaceView','DeviceRaceView'].map(id=>translate(read(path.join(root,id==='DeviceRaceView'?'source850':'source',id+'.mc')))).join('\n');
 
-const common='const fontData='+JSON.stringify(bank)+';\n'+asset('canvas.js')+'\n'+classes+
+const demoTD2=read(path.join(root,'ejemplo/pantalla-TD2.txt'));
+if(!/^TD2[A-Z0-9]+$/.test(demoTD2))throw Error('Pantalla de ejemplo TD2 incorrecta');
+const common='const demoTD2='+JSON.stringify(demoTD2)+';\nconst fontData='+JSON.stringify(bank)+';\n'+asset('canvas.js')+'\n'+classes+
   '\nObject.assign(RaceView,new RaceView());\n'+asset('common.js');
 const runtime=`(function(){'use strict';
 function createCanvas(w,h){ const c=document.createElement('canvas'); c.width=w;c.height=h;return c }

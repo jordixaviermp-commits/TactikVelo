@@ -1,10 +1,11 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// TD1 conserva las preferencias; TD2 añade ascenso acumulado y cimas.
+// TD1 y TD2 usan W para agua. TD3 separa bebida (D) y recarga (R).
 class DisplaySettings {
     var fields as Array<Number> = [0,0];
     var dark as Boolean = true;
+    var splitWater as Boolean = false;
     var profile as Array<Number> = [];
     var cues as Array<Array<Number>> = [];
     var ascent as Array<Number> = [];
@@ -12,8 +13,9 @@ class DisplaySettings {
     var summits as Array<Number> = [];
     function load(code as String, route as RacePlan) as Boolean {
         var n=code.length();
-        var terrain=code.find("TD2")==0;
-        if(n<13 || n>837 || (!terrain && code.find("TD1")!=0) ||
+        var td2=code.find("TD2")==0;
+        var td3=code.find("TD3")==0;
+        if(n<13 || n>837 || (!td2 && !td3 && code.find("TD1")!=0) ||
             !(code.substring(3,6) as String).equals(route.id)){return false;}
         var chars=code.toUtf8Array();
         if(chars.size()!=n){return false;}
@@ -31,13 +33,17 @@ class DisplaySettings {
         var end=n-3;
         if(end<start){return false;}
         var cueEnd=start;
-        // A y B son secciones de terreno, nunca avisos F/W.
-        while(cueEnd<end && !(terrain && (chars[cueEnd]==10 || chars[cueEnd]==11))){cueEnd+=5;}
-        if(cueEnd>end || (cueEnd-start)/5>160 || (terrain && cueEnd>=end)){return false;}
+        // TD2 exige terreno A o B. TD3 permite omitirlo y solo admite B.
+        while(cueEnd<end){
+            var tag=chars[cueEnd];
+            if((td2 && tag==10) || ((td2 || td3) && tag==11)){break;}
+            cueEnd+=5;
+        }
+        if(cueEnd>end || (cueEnd-start)/5>160 || (td2 && cueEnd==end)){return false;}
         var asc=[] as Array<Number>;
         var positions=[] as Array<Number>;
         var tops=[] as Array<Number>;
-        if(terrain){
+        if(cueEnd<end){
             // A: 24 puntos equidistantes. B: pares distancia/ascenso adaptativos.
             var adaptive=chars[cueEnd]==11;
             if(cueEnd+3>end){return false;}
@@ -73,14 +79,18 @@ class DisplaySettings {
         var p=[] as Array<Number>;
         for(var j=10;j<start;j++){p.add(chars[j]);}
         var decoded=[] as Array<Array<Number>>;
-        var last=-1;var lastF=-1;var lastW=-1;
+        var last=-1;var lastF=-1;var lastW=-1;var lastD=-1;var lastR=-1;
         for(var k=start;k<cueEnd;k+=5){
             var typ=chars[k];var d=value(chars,k+1,4);
-            if((typ!=15 && typ!=32)||d<last||d>=route.distance||
-                (typ==15 && d==lastF)||(typ==32 && d==lastW)){return false;}
-            if(typ==15){lastF=d;}else{lastW=d;}
+            if(d<last || d>=route.distance){return false;}
+            if(typ==15 && d!=lastF){lastF=d;}
+            else if(!td3 && typ==32 && d!=lastW){lastW=d;}
+            else if(td3 && typ==13 && d!=lastD){lastD=d;}
+            else if(td3 && typ==27 && d!=lastR){lastR=d;}
+            else{return false;}
             decoded.add([typ,d]);last=d;
         }
+        splitWater=td3;
         fields=[chars[6],chars[7]];dark=chars[8]==13;profile=p;cues=decoded;ascent=asc;knots=positions;summits=tops;
         return true;
     }

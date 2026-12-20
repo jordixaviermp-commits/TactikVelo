@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeRacePlan,raceChecksum } from '../race-plan.js';
-import { normalizeDisplay,displayTerrain,displayTerrainAt,encodeTerrainDisplay,displayProfile,displayCues,encodeDisplay,decodeDisplay,nextDisplayCue,DISPLAY_PRESETS } from '../display-studio.js';
+import { plannerDisplayCues,encodeSplitDisplay,normalizeDisplay,displayTerrain,displayTerrainAt,encodeTerrainDisplay,displayProfile,displayCues,encodeDisplay,decodeDisplay,nextDisplayCue,DISPLAY_PRESETS } from '../display-studio.js';
 const code='TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77';
 const plan=decodeRacePlan(code);
 const profile=Array.from({length:24},(_,i)=>i);
@@ -104,4 +104,69 @@ test('TD2 sigue leyendo el formato inicial y valida distancias y ganancias con c
   for(const bad of [body.replace('B04','B03'),body.replace('04S8','04V0'),body.replace('0FFK005K','0FFK0000'),body.replace('C0104V0','C0204V004V0'),body.replace('C0104V0','C01ZZZZ')]){
     assert.throws(()=>decodeDisplay(bad+raceChecksum(bad),plan));
   }
+});
+
+test('TD3 separa bebida, comida y recarga incluso en el mismo metro y respeta los códigos anteriores',()=>{
+  const food={food:{kind:'gel'}},drink={food:{kind:'bebida'}};
+  const feeds=[{items:[food,drink],d:6000},{items:[drink,drink],d:4000},{items:[food,drink],d:3000},{items:[],d:5500}];
+  const {cues,splitCues}=plannerDisplayCues(feeds,[{d:3000.2}],[{d:2999.9},{d:9700},{d:plan.distance}],plan.distance);
+  const t=displayTerrain([{d:0,es:0},{d:6200,es:0},{d:6300,es:200},{d:20000,es:200}],true,[{end:6300}]);
+  const prefs=DISPLAY_PRESETS.race;
+  assert.equal(encodeDisplay(plan,prefs,profile,cues),'TD1X7700D10123456789ABCDEFGHIJKLMNF02BCW02BCW0334F04MOW07HG563');
+  assert.equal(encodeTerrainDisplay(plan,prefs,profile,cues,t),'TD2X7700D10123456789ABCDEFGHIJKLMNF02BCW02BCW0334F04MOW07HGB040000000004S8000004V0005K0FFK005KC0104V08YI');
+  const simple=encodeSplitDisplay(plan,prefs,profile,splitCues);
+  const full=encodeSplitDisplay(plan,prefs,profile,splitCues,t);
+  assert.equal(simple,'TD3X7700D10123456789ABCDEFGHIJKLMND02BCF02BCR02BCD0334D04MOF04MOR07HGLBN');
+  assert.equal(full,'TD3X7700D10123456789ABCDEFGHIJKLMND02BCF02BCR02BCD0334D04MOF04MOR07HGB040000000004S8000004V0005K0FFK005KC0104V0ILD');
+  const decoded=decodeDisplay(full,plan);
+  assert.deepEqual(decodeDisplay(simple,plan),{fields:[0,0],profile,theme:'dark',cues:splitCues});
+  assert.deepEqual(decoded.cues,splitCues);
+  assert.deepEqual(decoded.terrain,t);
+  assert.equal(nextDisplayCue(decoded.cues,'D',3001).d,4000);
+  assert.equal(nextDisplayCue(decoded.cues,'F',3001).d,6000);
+  assert.equal(nextDisplayCue(decoded.cues,'R',3001).d,9700);
+  assert.equal(nextDisplayCue(decoded.cues,'R',9701),null);
+  assert.equal(encodeSplitDisplay(plan,prefs,profile,[...splitCues.reverse(),{type:'F',d:3000}]),simple);
+});
+
+test('TD3 sin marcas y sin altimetría conserva la selección. Los bidones no generan tomas',()=>{
+  const {splitCues}=plannerDisplayCues([],[],[{d:50}],plan.distance);
+  assert.deepEqual(splitCues,[{type:'R',d:50}]);
+  const text=encodeSplitDisplay(plan,{theme:'light',profile:false,fields:[3,2]},profile,[],null);
+  assert.match(text,/^TD3X7732L0/);
+  assert.deepEqual(decodeDisplay(text,plan),{fields:[3,2],theme:'light',profile:[],cues:[]});
+  assert.throws(()=>decodeDisplay(text,{...plan,id:'ABC'}));
+  assert.throws(()=>decodeDisplay(text.slice(0,-1),plan));
+  assert.throws(()=>encodeSplitDisplay(plan,DISPLAY_PRESETS.race,profile,marks));
+});
+
+test('TD3 rechaza avisos cruzados con TD1/TD2 y terreno incompatible incluso con checksum válido',()=>{
+  const header='TD3X7700D0', body=adaptiveTD2.slice(0,-3).replace('TD2','TD3').replace('W02BC','R02BC');
+  const sign=value=>value+raceChecksum(value);
+  assert.deepEqual(decodeDisplay(sign(header+'R0001D0001F0001'),plan).cues.map(c=>c.type),['R','D','F']);
+  for(const bad of [
+    ...['W0001','Q0001','DFFF','D0002F0001','D0001R0001D0001','R0FFK','FZZZZ','B00C00','C00'].map(mark=>header+mark),
+    'TD1X7700D0D0001','TD1X7700D0R0001','TD2X7700D0F0001',body.replace('TD3','TD2'),
+    originalTD2.replace('TD2','TD3'),body.replace('B04','B03'),body.replace('04S8','04V0'),
+    body.replace('0FFK005K','0FFK0000'),body.replace('C0104V0','C0204V004V0'),body+'F0002'
+  ])assert.throws(()=>decodeDisplay(sign(bad),plan),bad);
+});
+
+test('TD3 admite exactamente 160 avisos con perfil y verifica el máximo de 837 caracteres',()=>{
+  const marks=Array.from({length:160},(_,i)=>({type:['D','F','R'][i%3],d:i}));
+  const full=encodeSplitDisplay(plan,DISPLAY_PRESETS.race,profile,marks);
+  assert.equal(full.length,837);
+  assert.deepEqual(decodeDisplay(full,plan).cues,marks);
+  const tooMany=[...marks,{type:'R',d:160}];
+  assert.throws(()=>encodeSplitDisplay(plan,DISPLAY_PRESETS.race,[],tooMany),/160/);
+  const noProfile=encodeSplitDisplay(plan,DISPLAY_PRESETS.race,[],marks);
+  for(const signed of [full,noProfile]){
+    const body=signed.slice(0,-3)+'D004G';
+    assert.throws(()=>decodeDisplay(body+raceChecksum(body),plan));
+  }
+  const t=displayTerrain([{d:0,es:10},{d:20000,es:300}],true,[]);
+  assert.throws(()=>encodeSplitDisplay(plan,DISPLAY_PRESETS.race,profile,marks,t),/longitud/);
+  const withTerrain=encodeSplitDisplay(plan,DISPLAY_PRESETS.race,[],marks,t);
+  assert.equal(withTerrain.length,835);
+  assert.deepEqual(decodeDisplay(withTerrain,plan).terrain,t);
 });

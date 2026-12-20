@@ -24,25 +24,48 @@ export function displayProfile(points, hasEle) {
   return elevations.map(e=>Math.round((e-min)/span*35));
 }
 const enc=(n,w)=>n.toString(36).toUpperCase().padStart(w,'0');
-// Each cue is a position already present in the Planner strategy. No intake is inferred.
-export function displayCues(cues,distance) {
-  return [...new Map(cues.filter(c=>['F','W'].includes(c.type)&&Number.isFinite(c.d))
+const legacyTypes=['F','W'], splitTypes=['F','D','R'];
+export function displayCues(cues,distance,types=legacyTypes) {
+  return [...new Map(cues.filter(c=>types.includes(c.type)&&Number.isFinite(c.d))
     .map(c=>({...c,d:Math.round(c.d)})).filter(c=>c.d>=0&&c.d<distance)
     .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
 }
-export function encodeDisplay(plan,prefs,profile,cues) {
+// Congela las dos versiones juntas. TD1/TD2 clasifican las tomas mixtas como
+// comida. TD3 conserva cada tipo explícito, sin inferir tomas de los bidones.
+export function plannerDisplayCues(feeds,refills,picks,distance) {
+  const legacy=[], split=[];
+  for(const {items,d} of feeds){
+    if(!items.length)continue;
+    const food=items.some(it=>it.food?.kind!=='bebida');
+    legacy.push({type:food?'F':'W',d});
+    if(food)split.push({type:'F',d});
+    if(items.some(it=>it.food?.kind==='bebida'))split.push({type:'D',d});
+  }
+  for(const {d} of [...refills,...picks]){
+    legacy.push({type:'W',d});
+    split.push({type:'R',d});
+  }
+  return {cues:displayCues(legacy,distance),splitCues:displayCues(split,distance,splitTypes)};
+}
+function displayBody(format,plan,prefs,profile,cues) {
   const p=normalizeDisplay(prefs), nums=p.profile&&profile.length===24?profile:[];
-  const ordered=displayCues(cues,plan.distance);
+  const types=format==='TD3'?splitTypes:legacyTypes;
+  if(format==='TD3'&&cues.some(c=>!types.includes(c.type)))throw Error('Tipo de aviso TD3 inválido');
+  const ordered=displayCues(cues,plan.distance,types);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
-  const body='TD1'+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+ordered.map(c=>c.type+enc(c.d,4)).join('');
+  if(ordered.some(c=>c.d>=36**4))throw Error('Distancia de aviso fuera de rango');
+  return format+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+ordered.map(c=>c.type+enc(c.d,4)).join('');
+}
+export function encodeDisplay(plan,prefs,profile,cues) {
+  const body=displayBody('TD1',plan,prefs,profile,cues);
   return body+raceChecksum(body);
 }
-// TD2 B: conserva salida y meta; añade donde más error causa la interpolación.
+// Terreno B de TD2 y TD3. Conserva salida y meta, añade puntos donde más error causa la interpolación.
 // Los umbrales se aplican al ascenso del Planner, no a las 24 alturas del dibujo.
 function ascentKnots(terrain,distance,capacity){
   const limit=Math.min(56,capacity);
-  if(limit<2)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
+  if(limit<2)throw Error('La configuración supera la longitud admitida. Desactiva el terreno o reduce los avisos.');
   const points=[{d:0,gain:0}];
   for(const sample of terrain.samples){
     const d=Math.round(sample.d),gain=Math.round(sample.gain);
@@ -74,51 +97,59 @@ function ascentKnots(terrain,distance,capacity){
   return [points[0],...segments.map(s=>points[s.b])];
 }
 
+function withTerrain(body,plan,terrain){
+  const summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance).sort((a,b)=>a-b);
+  if(summits.length>160)throw Error('Demasiadas cimas. Desactiva el terreno para copiar la configuración.');
+  const peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
+  // Reservar 3 caracteres de cabecera B y 3 de integridad.
+  const knots=ascentKnots(terrain,plan.distance,Math.floor((837-body.length-peaks.length-6)/8));
+  return body+'B'+enc(knots.length,2)+knots.map(p=>enc(p.d,4)+enc(p.gain,4)).join('')+peaks;
+}
 export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain){
   if(!terrain)return encodeDisplay(plan,prefs,profile,cues);
-  const old=encodeDisplay(plan,prefs,profile,cues);
-  const summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance);
-  if(summits.length>160)throw Error('Demasiadas cimas para TD2. Desactiva el terreno para usar TD1.');
-  const peaks='C'+enc(summits.length,2)+summits.map(x=>enc(x,4)).join('');
-  const knots=ascentKnots(terrain,plan.distance,Math.floor((837-old.length-peaks.length-3)/8));
-  const body='TD2'+old.slice(3,-3)+'B'+enc(knots.length,2)+knots.map(p=>enc(p.d,4)+enc(p.gain,4)).join('')+peaks;
+  const body=withTerrain(displayBody('TD2',plan,prefs,profile,cues),plan,terrain);
+  return body+raceChecksum(body);
+}
+export function encodeSplitDisplay(plan,prefs,profile,cues,terrain=null){
+  let body=displayBody('TD3',plan,prefs,profile,cues);
+  if(terrain)body=withTerrain(body,plan,terrain);
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD[123][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>837||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
   const start=code[9]==='1'?34:10, end=code.length-3;
-  let cueEnd=end,terrain;
-  if(code.startsWith('TD2')){
-    let i=start;
-    while(i<end&&['F','W'].includes(code[i]))i+=5;
-    cueEnd=i;
+  const format=code.slice(0,3), types=format==='TD3'?splitTypes:legacyTypes;
+  let cueEnd=start,terrain;
+  while(cueEnd<end&&types.includes(code[cueEnd]))cueEnd+=5;
+  if(cueEnd>end||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
+  if(format==='TD2'||cueEnd<end){
+    let i=cueEnd;
     const samples=[];
-    if(code[i]==='A'&&i+100<=end){
+    if(format==='TD2'&&code[i]==='A'&&i+100<=end){
       // Primeras versiones de TD2 con 24 muestras equidistantes.
       i++;
       for(let j=0;j<24;j++,i+=4)samples.push({d:plan.distance*j/23,gain:parseInt(code.slice(i,i+4),36)});
-    }else if(code[i]==='B'&&i+3<=end){
+    }else if(format!=='TD1'&&code[i]==='B'&&i+3<=end){
       const size=parseInt(code.slice(i+1,i+3),36);
       i+=3;
-      if(size<2||size>56||i+8*size+3>end)throw Error('Longitud del terreno TD2 inválida');
+      if(size<2||size>56||i+8*size+3>end)throw Error('Longitud del terreno inválida');
       for(let j=0;j<size;j++,i+=8)samples.push({d:parseInt(code.slice(i,i+4),36),gain:parseInt(code.slice(i+4,i+8),36)});
-    }else throw Error('Terreno TD2 inválido');
+    }else throw Error('Sección de pantalla inválida');
     if(samples[0].d!==0||samples[0].gain!==0||samples.at(-1).d!==plan.distance||
-      samples.some((p,n)=>n>0&&(p.d<=samples[n-1].d||p.gain<samples[n-1].gain)))throw Error('Muestras TD2 inválidas');
+      samples.some((p,n)=>n>0&&(p.d<=samples[n-1].d||p.gain<samples[n-1].gain)))throw Error('Muestras de desnivel inválidas');
     const count=parseInt(code.slice(i+1,i+3),36);
-    if(code[i]!=='C'||count>160||i+3+4*count!==end)throw Error('Cimas TD2 inválidas');
+    if(code[i]!=='C'||count>160||i+3+4*count!==end)throw Error('Cimas inválidas');
     const summits=Array.from({length:count},(_,n)=>parseInt(code.slice(i+3+n*4,i+7+n*4),36));
-    if(summits.some((v,n)=>v<=0||v>plan.distance||(n>0&&v<=summits[n-1])))throw Error('Cimas TD2 inválidas');
+    if(summits.some((v,n)=>v<=0||v>plan.distance||(n>0&&v<=summits[n-1])))throw Error('Cimas inválidas');
     terrain={samples,gain:samples.at(-1).gain,summits};
   }
-  if(cueEnd<start||(cueEnd-start)%5||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
   const profile=start===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
   const cues=[];
   for(let i=start;i<cueEnd;i+=5){
     const type=code[i],d=parseInt(code.slice(i+1,i+5),36);
-    if(!['F','W'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
+    if(d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
     cues.push({type,d});
   }
   return {fields,theme:code[8]==='D'?'dark':'light',profile,cues,...(terrain?{terrain}:{})};

@@ -16,6 +16,8 @@ class RaceReplay {
     var cueIndex as Number = 0;
     var foodUntil as Number = -1;
     var waterUntil as Number = -1;
+    var drinkUntil as Number = -1;
+    var refillUntil as Number = -1;
 
     function initialize(kind as Number, situation as Number, rate as Number) {
         mode=kind;
@@ -25,7 +27,7 @@ class RaceReplay {
 
     // Los dos textos de demostración se validan igual que los de Planner.
     function demoPlan() as String {return "TV1C0JAG012KW00000000000005G015O004L0006X02S000EL0003B040G00HZ00060058W00N60007806BS00UE01O2X08PW012C000620A14017C0007O0B9K01FO0003X0D4801KY000600DW001O0000001O7";}
-    function demoDisplay() as String {return "TD21O700D1247EKNB79GOSHA59EMWZNE87W01E0F02GWW04H4F06BSW06BSW09KGF0AQ4W0CQCB0A00000000015O001802S00055040G0055058W007306BS00BB08PW00BB0A1400D40B9K00IM0DW000IMC0302S006BS0B9KFC5";}
+    function demoDisplay() as String {return "TD31O700D1247EKNB79GOSHA59EMWZNE87D01E0F02GWD04H4F06BSD06BSR06BSD09KGF0AQ4R0CQCB0A00000000015O001802S00055040G0055058W007306BS00BB08PW00BB0A1400D40B9K00IM0DW000IMC0302S006BS0B9KH16";}
 
     function begin(v as RaceView, route as RacePlan) as Void {
         var stops=0;
@@ -72,6 +74,7 @@ class RaceReplay {
         if(target<0){target=0;}
         if(target<second || target==0){
             segment=0;second=0;cueIndex=0;foodUntil=-1;waterUntil=-1;
+            drinkUntil=-1;refillUntil=-1;
             v.resetMeasures();
         }
         v.started=true;v.verified=true;v.hasClock=true;
@@ -117,13 +120,21 @@ class RaceReplay {
         // reproducción acelerada haya saltado sobre su distancia exacta.
         var cues=v.studio.cues;
         while(cueIndex<cues.size() && cues[cueIndex][1]<=v.progress){
-            if(cues[cueIndex][0]==15){foodUntil=second+3*speed;}
-            else{waterUntil=second+3*speed;}
+            var kind=cues[cueIndex][0];
+            var until=second+3*speed;
+            if(kind==15){foodUntil=until;}
+            else if(kind==13){drinkUntil=until;}
+            else if(kind==27){refillUntil=until;}
+            else if(kind==32){waterUntil=until;}
             cueIndex++;
         }
     }
 
     function cueNow(kind as Number) as Boolean {
-        return second<duration && second<(kind==15?foodUntil:waterUntil);
+        if(second>=duration){return false;}
+        if(kind==15){return second<foodUntil;}
+        if(kind==13){return second<drinkUntil;}
+        if(kind==27){return second<refillUntil;}
+        return kind==32 && second<waterUntil;
     }
 }

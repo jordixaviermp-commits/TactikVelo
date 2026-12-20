@@ -17,6 +17,17 @@ main.wrap{padding-top:clamp(20px,4.2vh,58px);padding-bottom:30px;display:grid;gr
 @media(max-width:780px){.wrap{padding-inline:14px;max-width:530px}main.wrap{display:flex;flex-direction:column;gap:15px;padding-top:16px}.viewer,.panel{width:100%}.case{max-width:min(100%,clamp(275px,52vh,406px));padding:8px;border-radius:16px}.caption{font-size:.83rem;margin-top:8px}.mast{height:55px}.logo{font-size:1.15rem;gap:4px}.logo svg{width:32px;height:32px}.ver{font-size:.8rem;letter-spacing:0}.ver .mono{font-size:.8rem;margin-left:6px;padding-left:7px}.panel h1,.eyebrow{display:none}.controls{display:flex;flex-direction:column}.group.player{order:-1;border-top:0;border-bottom:1px solid var(--line)}.group{padding:14px}.timeline{margin:0 0 8px}.label{margin-bottom:5px}.transport{gap:6px}.details output{font-size:1rem}.help{margin-top:10px}.bottom{gap:10px}.segments button{font-size:.89rem}}
 @media(max-width:405px){.group{padding:13px 12px}.segments button{font-size:.83rem;padding:8px 4px}.wrap{padding-inline:10px}.details{gap:5px}.details output{font-size:.925rem}.details span{font-size:.815rem}.bottom .save{padding:8px}.bottom .save svg{display:none}.details div+div{padding-left:8px}.ver .mono{padding-left:5px;margin-left:4px}.transport .solid{gap:5px;padding-inline:6px}.transport button,.transport select{font-size:.875rem}.segments button[aria-pressed=true]:before{margin-right:5px;width:5px;height:5px}}
 @media(max-width:349px){.ver{font-size:0}.ver .mono{border:0}.segments button[aria-pressed=true]:before{display:none}.details output{font-size:.83rem}.segments button{font-size:.78rem}.bottom{display:block}.bottom .save{margin-top:10px;width:100%}}
+.check{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.885rem;font-weight:570;margin-top:12px}
+.check input{flex-shrink:0;width:19px;height:19px;accent-color:var(--navy);margin:0}
+.start-select{width:100%;margin-top:5px}
+#startBox,#raceBox{margin-top:16px}
+#startBox label{display:block;font-weight:650;font-size:.885rem}
+#startBox p{margin:8px 0 0;font-size:.875rem;line-height:1.45;color:var(--muted)}
+#scenarios[hidden]+.second{margin-top:0}
+@media(max-width:780px){
+  #startBox,#raceBox{margin-top:12px}
+  .group.player legend{margin-bottom:6px}
+}
 </style></head>
 <body>
 <header><div class="wrap row mast"><div class="logo">__MARK__<b>TACTIKVELO</b></div><div class="ver">Race Display<span class="mono">v50</span></div></div></header>
@@ -28,19 +39,38 @@ main.wrap{padding-top:clamp(20px,4.2vh,58px);padding-bottom:30px;display:grid;gr
 <fieldset><legend>Recorrido</legend><div class="segments" id="modes">
 <button type="button" aria-pressed="true" data-mode="2">Demostración</button><button type="button" aria-pressed="false" data-mode="1">Mi plan</button>
 </div></fieldset>
+<label class="check" id="demoOptions"><input type="checkbox" id="demoTd3">Probar avisos de bebida y recarga (TD3)</label>
 <div id="codes" hidden>
 <label class="load-label" for="tv">Plan TV1</label><textarea rows="2" id="tv" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="1300" placeholder="Pega el código TV1 del plan"></textarea>
-<label class="load-label" for="td">Pantalla TD1 o TD2 <span class="inc">· Opcional</span></label><textarea rows="2" id="td" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="1100" placeholder="Pega el código del mismo plan"></textarea>
+<label class="load-label" for="td">Pantalla TD1, TD2 o TD3 <span class="inc">· Opcional</span></label><textarea rows="2" id="td" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="1100" placeholder="Pega el código del mismo plan"></textarea>
 <button type="button" class="solid load" id="load">Cargar y simular</button>
-<p class="message" id="message" role="status">Usa TD2 con perfil y cimas para ver el terreno. Los códigos se procesan solo en este dispositivo.</p></div>
+<p class="message" id="message" role="status">Usa TD2 o TD3 para ver el terreno si el plan incluye perfil y cimas. Los códigos se procesan solo en este dispositivo.</p></div>
 <div class="details"><div><span>Distancia</span><output id="km">—</output></div><div><span>Objetivo</span><output id="goal">—</output></div><div><span>Subidas</span><output id="hills">—</output></div></div>
 </div>
 <div class="group player">
+<fieldset><legend>Vista del campo</legend><div class="segments" id="views">
+<button type="button" data-view="start" aria-pressed="false">Salida</button>
+<button type="button" data-view="race" aria-pressed="true">En carrera</button>
+</div></fieldset>
+<div id="startBox" hidden>
+<label for="startState">Estado simulado en la salida</label>
+<select id="startState" class="start-select" aria-describedby="startInfo">
+<option value="PLAN LISTO">Plan listo</option>
+<option value="ESPERANDO GPS">Buscando señal GPS</option>
+<option value="ACTIVA EL TRAYECTO">Falta activar el trayecto</option>
+<option value="TRAYECTO DISTINTO">Trayecto distinto</option>
+<option value="REVISA TRAYECTO">Revisar el trayecto</option>
+<option value="SIN REFERENCIA">Sin referencia</option>
+</select>
+<p id="startInfo">Estos estados son de prueba. Vuelve a «En carrera» para continuar desde el mismo instante.</p>
+</div>
+<div id="raceBox">
 <div class="focus-time"><label for="timeline" class="label">Tiempo simulado</label><output id="track"></output></div>
 <div class="timeline"><output id="now">0:00:00</output><input type="range" min="0" max="1" value="0" step="1" id="timeline" aria-label="Instante de la simulación"><output id="end">0:00:00</output></div>
-<div class="transport"><button type="button" class="solid" id="play"><span class="mark" aria-hidden="true" id="symbol">▶</span><span id="verb">Reproducir</span></button><button type="button" title="Volver a la salida" aria-label="Volver a la salida" class="reset" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8"/></svg></button><label for="speed" class="sr">Velocidad de reproducción</label><select id="speed" aria-label="Velocidad de reproducción"><option value="10">10×</option><option value="30">30×</option><option value="60" selected>60×</option><option value="120">120×</option></select></div>
+<div class="transport"><button type="button" class="solid" id="play"><span class="mark" aria-hidden="true" id="symbol">▶</span><span id="verb">Reproducir</span></button><button type="button" title="Reiniciar la simulación" aria-label="Reiniciar la simulación" class="reset" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8"/></svg></button><label for="speed" class="sr">Velocidad de reproducción</label><select id="speed" aria-label="Velocidad de reproducción"><option value="10">10×</option><option value="30">30×</option><option value="60" selected>60×</option><option value="120">120×</option></select></div>
 </div>
-<div class="group"><fieldset><legend>Situación de carrera</legend><div class="segments" id="scenes">
+</div>
+<div class="group"><fieldset id="scenarios"><legend>Situación de carrera</legend><div class="segments" id="scenes">
 <button type="button" data-scene="1" aria-pressed="true">Adelantado</button><button type="button" data-scene="0" aria-pressed="false">En tiempo</button><button type="button" data-scene="2" aria-pressed="false">Retrasado</button>
 </div></fieldset><div class="bottom second"><fieldset><legend>Pantalla</legend><div class="segments" id="themes"><button type="button" data-theme="dark" aria-pressed="true">Noche</button><button type="button" data-theme="light" aria-pressed="false">Día</button></div></fieldset><button type="button" class="save" id="save"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Guardar PNG</button></div></div>
 </div>

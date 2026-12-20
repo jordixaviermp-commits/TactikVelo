@@ -1,8 +1,28 @@
-# TactikVelo Race Display v50 · Simulador
+# TactikVelo Race Display v50 · Pantalla de salida y simulador
 
 ## Dónde está
 
 El simulador forma parte del campo de datos **TactikVelo Race Display** para Garmin. Se mantiene la identidad de la beta. Para ver los ajustes nuevos hay que instalar una compilación de la v50. Esta entrega contiene el código y una vista previa independiente para el navegador. La web de Planner sigue generando los códigos del plan y la pantalla.
+
+## Pantalla de salida
+
+En **Real · GPS**, la página completa del Edge 850 muestra el objetivo y la media total prevista con las paradas incluidas. La vista de salida indica el kilómetro de cada aviso. Al comenzar la actividad cambia a la pantalla de carrera, donde las cifras indican cuánto falta. Los iconos del perfil señalan el primer aviso de cada tipo y la escala se adapta a la ruta.
+
+| Mensaje | Qué significa |
+| --- | --- |
+| PLAN CARGADO | El campo ha leído el plan TV1. La comprobación de la navegación es independiente. |
+| ESPERANDO GPS | Aún falta una posición con precisión suficiente. |
+| ACTIVA EL TRAYECTO | Hay posición pero faltan los datos de navegación. Comprueba que has activado el trayecto. |
+| REVISA TRAYECTO Y GPS | La referencia está incompleta. |
+| TRAYECTO DISTINTO | El identificador del trayecto activo difiere del plan. |
+| REVISA TRAYECTO | El campo aún no reconoce la posición de salida prevista. |
+| LISTO PARA SALIR | Garmin aporta la posición y la referencia de salida. Pulsa START solo si vas a iniciar la actividad real. |
+
+### Cómo separar bebida y recarga
+
+En Planner v52 abre **Preparar Race Display → Personalizar pantalla → Separar bebida y recarga (TD3)**. Esta opción es voluntaria. Elige también el terreno si quieres mostrar el desnivel y las subidas. Vuelve a copiar el texto TD3 del mismo plan en **Configuración TD1 / TD2 / TD3** de Race Display v50. Puedes mantener el TV1 si el horario y el identificador de ruta siguen siendo los mismos.
+
+Cada tipo de aviso tiene su propia columna. El icono naranja identifica la comida, la gota azul una toma de bebida programada y la bandera verde una recarga o recogida de bidón. El campo muestra solo los puntos incluidos en el plan. Si tu versión instalada aún carece de TD3, desactiva la separación para seguir usando TD1 o TD2. Esos códigos agrupan los distintos avisos de agua en una única columna.
 
 ## Primera prueba en el Edge 850
 
@@ -21,11 +41,11 @@ En Planner, abre tu ruta y prepara los códigos para Race Display. Pega el texto
 | --- | --- |
 | Modo de uso | Simulación · Mi plan |
 | Código del plan TV1 | El texto que comienza por TV1. Contiene el horario, las distancias, las paradas y los objetivos de potencia por tramo. |
-| Configuración TD1 / TD2 | El texto que comienza por TD1 o TD2 del mismo plan. Para ver todo, activa el perfil y exporta TD2 con desnivel y subidas. |
+| Configuración TD1 / TD2 / TD3 | El texto de pantalla del mismo plan. Para ver todo, activa el perfil, el terreno y la separación de bebida y recarga. |
 | Escenario de prueba | En tiempo, Adelantado o Retrasado |
 | Velocidad de simulación | 10×, 30×, 60× o 120× |
 
-Guarda, sincroniza y abre la página del campo con el cronómetro a cero. La etiqueta **SIM** identifica el recorrido personal. TV1 basta para simular posición, tiempos y vatios. El perfil y los avisos visuales dependen de los datos incluidos en TD1 o TD2. TD2 añade el desnivel positivo y las cimas pendientes si el plan dispone de ellos. Una configuración de pantalla incompatible activa un aviso y se omiten los datos de esa pantalla. Si falta el TV1 o está dañado, el campo solicita corregirlo.
+Guarda, sincroniza y abre la página del campo con el cronómetro a cero. La etiqueta **SIM** identifica el recorrido personal. TV1 basta para simular posición, tiempos y vatios. El perfil y los avisos visuales dependen de los datos incluidos en TD1, TD2 o TD3. El terreno de TD2 y TD3 añade el desnivel positivo y las cimas pendientes si el plan dispone de ellos. Una configuración de pantalla incompatible activa un aviso y se omiten los datos de esa pantalla. Si falta el TV1 o está dañado, el campo solicita corregirlo.
 
 ## Qué simula la v50
 
@@ -36,7 +56,7 @@ Guarda, sincroniza y abre la página del campo con el cronómetro a cero. La eti
 
 ## Recorrido de demostración
 
-La demo incluye 18 km, 670 m positivos, tres subidas, ocho avisos y una parada de un minuto en el km 8,2. Los archivos de ejemplo están en la carpeta `ejemplo`. Se pueden cargar también como plan personal en el simulador del navegador.
+La demo incluye 18 km, 670 m positivos, tres subidas, nueve avisos en TD3 y una parada de un minuto en el km 8,2. En ese punto coinciden comida, bebida y recarga. Los archivos de ejemplo están en la carpeta `ejemplo`. Se pueden cargar también como plan personal en el simulador del navegador.
 
 | Escenario | Duración virtual | Desfase final |
 | --- | --- | --- |
@@ -46,7 +66,9 @@ La demo incluye 18 km, 670 m positivos, tres subidas, ocho avisos y una parada d
 
 ## Vista previa en el navegador
 
-En el ZIP, abre `TactikVelo-v50-Simulador.html` en Chrome o en otro navegador moderno. La vista arranca en un punto intermedio para que ya se vean la NP y el desfase. Pulsa la flecha de reinicio para volver al inicio y después **Reproducir**. Puedes pausar, arrastrar la barra de tiempo, cambiar el escenario o cargar tus propios códigos en **Mi plan**. Los códigos se procesan en el dispositivo. Esta vista no cambia la configuración del Edge. El PNG adjunto reconstruye la pantalla en tres situaciones con las fuentes del proyecto.
+Abre `TactikVelo-v50-Salida.html` en un navegador moderno. El simulador arranca en **Salida** con la demo TD3. Cambia el estado para comprobar los mensajes. Selecciona **En carrera** para ver el desfase, los vatios y la NP en un punto intermedio. Pulsa reiniciar si quieres empezar desde el km 0 y después **Reproducir**. Puedes pausar y mover la barra de tiempo, cambiar el escenario o cargar los códigos de **Mi plan**. Al volver a Salida se pausa el reloj virtual.
+
+Los códigos se procesan en el dispositivo. Esta vista no modifica la configuración del Edge. Las imágenes de TVG20 reproducen los datos visibles en la foto con un perfil aproximado. Las imágenes de demostración se generan con el plan incluido.
 
 ## Compilación y pruebas
 

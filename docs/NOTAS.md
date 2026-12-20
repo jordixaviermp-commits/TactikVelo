@@ -484,8 +484,19 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Todas las secciones del plan mantienen su cabecera dentro del flujo; solo queda fija la barra superior. Los destinos de navegación reservan su altura y las cabeceras largas pueden ocupar dos líneas sin desplazar el control.
 - Ruta → Paradas reúne el selector de modo oficial y los editores de paradas. Avituallamiento muestra primero objetivo y total, conserva los desplegables individuales y elimina los dos controles generales de plegado. El modo oficial mantiene los cálculos por tramos. Sin cambios en el código de Garmin.
 
+## v51 · Transferencia Race Display independiente
+- Llevar y compartir → Trayecto FIT contiene la descarga normal y la vinculada a Race Display (identificador TVxxx), con los pasos de Garmin Connect y compartir cuando el móvil lo admite. El módulo Race Display muestra exclusivamente el plan TV1, configuración TD1/TD2 y los ajustes/previa plegables; los botones TXT desaparecen y se conserva la copia manual si el portapapeles falla.
+- Instantánea compartida por ruta durante la sesión: ambos menús reutilizan el mismo plan y los mismos bytes del FIT vinculado; si se recalcula la ruta, se mantiene y avisa hasta actualizar explícitamente. La descarga normal sigue siendo independiente. La elección TD2 se guarda localmente junto a los perfiles; TD1 continúa como opción de compatibilidad.
+- Imagen de referencia v49 facilitada por el usuario, con color y campos completos, y paleta a color en la simulación web. No se modifican los formatos de intercambio ni el campo Connect IQ instalado; sigue pendiente comprobar la beta instalada (TV1/TD2) y el dispositivo físico.
+
 ## Race Display v50 · Simulador del campo Garmin
 
-- El campo configurable está en `garmin/race-display`. La guía `CAMBIOS-v50.md` detalla los ajustes, los escenarios y la prueba sin START. El Edge 850 conserva el diseño en color a página completa. No cambia la versión web, el protocolo de transferencia ni la caché de la PWA.
+- El campo configurable está en `garmin/race-display`. La guía `CAMBIOS-v50.md` detalla los ajustes, los escenarios y la prueba sin START. El Edge 850 conserva el diseño en color a página completa. La versión web y la del campo se numeran por separado.
 - `node tools/race-preview/build.cjs` genera una vista previa HTML local con los glifos y el dibujo del campo. Se genera desde las fuentes del repositorio y acepta únicamente códigos de plan y pantalla como entrada del usuario. La prueba de navegador la abre sin conexión. El programa de vista previa es independiente de Planner.
 - La validación en dispositivo, el firmado de la beta y su distribución por Connect IQ siguen pendientes.
+
+## v52 de Planner y v50 de Race Display · Salida y avisos
+- El Edge 850 en página completa muestra al inicio el tiempo objetivo, la media total incluidas las paradas, el perfil con escala y los primeros avisos de cada tipo. Se distingue plan cargado, GPS, navegación y salida reconocida. Si la referencia es parcial, se pide revisarla.
+- Personalizar pantalla → Separar bebida y recarga activa TD3. El selector está desactivado por defecto para conservar la compatibilidad con los campos que solo admiten TD1 o TD2. TV1 y el FIT no cambian.
+- TD3 comparte la estructura de cabecera y el límite de 837 caracteres de los códigos anteriores. Los avisos F, D y R indican comida, bebida y recarga o recogida, respectivamente. Hasta 160 avisos entre todos, ordenados por distancia, sin duplicados de tipo en el mismo metro. El terreno B es opcional. Para los avisos W antiguos se mantiene la etiqueta AGUA.
+- La vista previa local incluye Salida, En carrera y los estados de espera. Su demostración usa la misma ruta que el campo. Las pruebas físicas y la distribución de la beta se realizan por separado.

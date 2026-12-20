@@ -10,10 +10,11 @@ const root = new URL('../garmin/race-display/', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8').trim();
 const tv = read('ejemplo/plan-TV1.txt');
 const td = read('ejemplo/pantalla-TD2.txt');
+const td3 = read('ejemplo/pantalla-TD3.txt');
 
 test('Los códigos integrados de la demo son planes válidos de Planner y Display Studio', () => {
   const replay = read('source/RaceReplay.mc');
-  assert.ok(replay.includes('"'+tv+'"') && replay.includes('"'+td+'"'));
+  assert.ok(replay.includes('"'+tv+'"') && replay.includes('"'+td3+'"'));
   const plan = decodeRacePlan(tv);
   const display = decodeDisplay(td,plan);
   assert.equal(plan.distance,18000);
@@ -104,7 +105,13 @@ test('La reproducción portátil mantiene el ritmo, los avisos y la separación 
     const stop=sim.arrivals[5];
     sim.seek(v,stop);
     assert.equal(v.cueDistance(15),'AQUI');
-    assert.equal(v.cueDistance(32),'AQUI');
+    if (raceMode===1) {
+      assert.equal(v.cueDistance(32),'AQUI');
+    } else {
+      assert.equal(v.cueDistance(13),'AQUI');
+      assert.equal(v.cueDistance(27),'AQUI');
+      assert.equal(v.cueDistance(32),'--');
+    }
     const before=v.delta;
     sim.seek(v,stop+30);
     assert.equal(v.actual,0);
@@ -126,4 +133,43 @@ test('La reproducción portátil mantiene el ritmo, los avisos y la separación 
   assert.equal(makeView({raceMode:1,planCode:''}).plan,null);
   assert.equal(makeView({raceMode:1,planCode:'TV1BAD'}).status,'CODIGO INVALIDO');
   assert.ok(makeView({raceMode:1,displayCode:td}).studioInvalid);
+});
+
+test('El campo separa GPS, navegación incompleta, trayecto y salida correcta sin arrancar el reloj', () => {
+  const js=html.match(/<script>([\s\S]+)<\/script>/)[1];
+  const {makeView,Activity}=runInNewContext(js.slice(0,js.indexOf('const el=id=>'))+'return {makeView,Activity};})();');
+  const v=makeView({raceMode:0,planCode:tv,displayCode:td3});
+  const info={timerState:Activity.TIMER_STATE_OFF,elapsedTime:0,elapsedDistance:0};
+  const expect=(extra,message)=>{
+    Object.assign(info,extra);
+    v.compute(info);
+    assert.equal(v.status,message);
+    assert.equal(v.verified,false);
+    assert.equal(v.started,false);
+  };
+  expect({},'ESPERANDO GPS');
+  expect({currentLocation:{toDegrees:()=>[0,0]},currentLocationAccuracy:4},'ACTIVA EL TRAYECTO');
+  expect({nameOfDestination:'TVXYZ Ruta'},'TRAYECTO DISTINTO');
+  expect({nameOfDestination:'TV1O7 Ruta',distanceToDestination:18000},'SIN REFERENCIA');
+  expect({offCourseDistance:0,currentLocation:{toDegrees:()=>[1,2]}},'REVISA TRAYECTO');
+  expect({currentLocation:{toDegrees:()=>[0,0]}},'PLAN LISTO');
+  assert.equal(v.planAverage(v.plan),30);
+  assert.equal(v.planAverage({distance:156600,total:18877}).toFixed(1),'29.9');
+  assert.equal(v.cueDistance(27),'8.2 km');
+  v.compute({...info,timerState:Activity.TIMER_STATE_ON});
+  assert.ok(v.started && v.verified && v.delta===0 && v.replay===null);
+});
+
+test('El mismo TD3 conserva tres avisos simultáneos en Planner, en el campo y en la compilación USB', {skip:!py}, () => {
+  const config=decodeDisplay(td3,decodeRacePlan(tv));
+  assert.deepEqual(config.cues.filter(c=>c.d===8200).map(c=>c.type).sort(),['D','F','R']);
+  const js=html.match(/<script>([\s\S]+)<\/script>/)[1];
+  const {makeView}=runInNewContext(js.slice(0,js.indexOf('const el=id=>'))+'return {makeView};})();');
+  const v=makeView({raceMode:1,raceScenario:0,planCode:tv,displayCode:td3});
+  assert.equal(v.studio.splitWater,true);
+  v.replay.seek(v,1094);
+  for(const kind of [13,15,27])assert.equal(v.cueDistance(kind),'AQUI');
+  assert.equal(v.cueDistance(32),'--');
+  const check=spawnSync(py,[cli,'--check-only','--code',fileURLToPath(new URL('ejemplo/plan-TV1.txt',root)),'--display',fileURLToPath(new URL('ejemplo/pantalla-TD3.txt',root))],{encoding:'utf8'});
+  assert.equal(check.status,0,check.stderr);
 });
