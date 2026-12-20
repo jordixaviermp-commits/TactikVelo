@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as R from '../logic.js';
+import { normalizeDisplay, DISPLAY_PRESETS } from "../display-studio.js";
 
 // Render real de la portada sin arrancar mapa, geolocalización ni peticiones de red.
 function dashboard() {
@@ -14,7 +15,7 @@ function dashboard() {
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml})', {
-    R, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    R, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;

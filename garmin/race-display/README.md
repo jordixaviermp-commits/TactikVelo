@@ -6,6 +6,22 @@ Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, si
 
 Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo al Edge](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
 
+## Display Studio · v33
+
+La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Edge 850 → Display Studio**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
+
+Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
+
+**Transferencia:** conserva el FIT y código TV1 del mismo plan. Además copia o descarga el código TD1 de Display Studio. En la nueva versión del campo, pega TV1 en «Codigo del plan TV1» y TD1 en «Configuracion TD1», guarda y sincroniza antes de empezar. Cambios durante una actividad solo se aplicarán tras reiniciar. Un TD1 inválido o de otra referencia desactiva perfil y puntos y muestra «REVISA CONFIG. TD1»; sin TD1 se usa pantalla básica, sin puntos personalizados.
+
+Para comprobar ambos códigos sin dispositivo:
+
+```sh
+python3 build-plan.py --check-only --code /ruta/plan.txt --display /ruta/configuracion.txt
+```
+
+Para compilar por USB con ambos fijados en la aplicación, añade `--display /ruta/configuracion.txt` al comando de compilación con `--code`. Se debe generar de nuevo el PRG cuando cambien el plan o la configuración. No es una sincronización automática ni se incluye un PRG distribuible.
+
 ## Preparar el campo personalizado
 
 1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Edge 850**.
@@ -42,7 +58,7 @@ La versión con plan fijo oculta el ajuste de texto. Para reemplazar el plan, re
 - El código TV1 contiene modalidad, coordenadas aproximadas del inicio, hasta 73 puntos de control, tiempos acumulados, segundos de parada y potencia media modelada por intervalo. No incluye datos personales de cuenta ni envía datos a servidores. `race-plan.js` reduce los puntos adaptativamente según error temporal y conserva paradas y extremos. No se debe compartir el código si se quiere mantener privada la posición de salida.
 - `RacePlan.mc` valida cada campo y el checksum. `RaceView.mc` recibe `Activity.Info` y utiliza la distancia restante y el desvío de Garmin; se exige curso activo, calidad GPS y comprobación del inicio. Si se pierde la referencia, un salto sospechoso o un trayecto incorrecto impiden mostrar diferencia. No se usa odómetro como sustituto del progreso. Se muestra **ESTIM.** porque la API de Garmin no garantiza que la distancia usada refleje el km exacto del FIT en todos los firmwares, cruces ni recálculos. La identificación por nombre se comprueba manualmente; se rechaza un nombre con prefijo TV distinto cuando la API lo devuelve.
 - El tiempo transcurrido de la actividad incluye el tiempo parado según la API. Una parada planificada se acredita hasta su presupuesto; fuera del radio y al reanudar el movimiento se aplica el horario de salida. Tolerancia espacial del piloto: 25 m. No es un cronometraje oficial. La potencia se muestra como dato de referencia, sin instrucciones de aumentar esfuerzo.
-- La referencia está congelada para la sesión. Se vuelve a leer la propiedad al reiniciar. Se confirma el código, no se hace sincronización automática ni se publica en la Store. Se deja el mapa y los avisos a Garmin. El perfil completo, la proyección independiente del GPS, los circuitos multivuelta y la sincronización en un paso son trabajo futuro.
+- La referencia está congelada para la sesión. Se vuelve a leer la propiedad al reiniciar. Se confirma el código, no se hace sincronización automática ni se publica en la Store. Se deja el mapa y los avisos a Garmin. El perfil de alta resolución, la proyección independiente del GPS, los circuitos multivuelta y la sincronización en un paso son trabajo futuro. TD1 añade el perfil simplificado y los próximos puntos visuales, sin alertas sonoras propias.
 
 ## Verificación en simulador y dispositivo
 

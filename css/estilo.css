@@ -1603,3 +1603,35 @@ main:has(>.hub) { max-width: 1080px; }
 .tactic-state-hints { margin:.35rem 0; padding-left:1.15rem; color:var(--muted); font-size:.82rem; }
 .tactic-state-summary { margin:.4rem 0; color:var(--muted); }
 .tactic-state .btn { margin-top:.5rem; }
+
+/* Display Studio: the preview models the separate Garmin screen, not the web theme. */
+.display-studio { border:1px solid var(--line); padding:12px; margin:12px 0; }
+.display-studio h4 { margin:0 0 8px; font-size:1rem; }
+.studio-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.studio-options label { display:grid; gap:4px; font-size:.78rem; font-weight:600; min-width:0; }
+.studio-options select { width:100%; min-width:0; min-height:44px; font-size:.78rem; }
+.studio-toggle { display:flex; flex-direction:row; align-items:center; gap:8px; min-height:44px; font-size:.84rem; }
+.studio-toggle input { width:20px; height:20px; min-height:0; flex:none; margin:0; padding:0; }
+.studio-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.75rem; }
+.studio-device { border-width:3px; }
+.studio-device .race-delta { padding:8px 4px; }
+.studio-device .race-delta strong { font-size:clamp(2rem,11vw,3.3rem); }
+.studio-device .race-metrics div { padding:6px 3px; }
+.studio-device .race-metrics b { font-size:1.55rem; }
+.studio-device .race-metrics small { font-size:.64rem; }
+.studio-device .studio-extra { grid-template-columns:repeat(auto-fit,minmax(0,1fr)); }
+.studio-device .studio-extra:empty { display:none; }
+.studio-profile { width:100%; height:43px; display:block; margin-top:5px; }
+.studio-dark { background:#0B111E; color:#fff; }
+.studio-dark .race-progress progress { accent-color:#D2FF00; }
+.studio-dark .studio-profile { color:#D2FF00; }
+.studio-dark .race-metrics { border-color:#465266; }
+.studio-dark .race-metrics div+div { border-color:#465266; }
+.studio-objective { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-top:1px solid var(--line); }
+.studio-objective small { font-size:.68rem; font-weight:700; }
+.studio-objective b { font:700 1.15rem var(--font-display); }
+.studio-device .race-next { padding:6px 10px; }
+.studio-device .race-next b { font-size:1.2rem; }
+@media(max-width:360px) {
+  .studio-options { grid-template-columns:1fr; }
+}

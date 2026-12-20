@@ -1,9 +1,9 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE para forzar que se vuelva a bajar todo.
-const CACHE = 'tv-v32';
+const CACHE = 'tv-v33';
 const PRECACHE = [
-  './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-store.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
+  './', 'index.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-store.js', 'lib/track.js', 'card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/base.css', 'css/app.css', 'css/estilo.css',
   'fonts/inter-latin-wght-normal.woff2', 'fonts/saira-latin-wdth-normal.woff2', 'fonts/jetbrains-mono-latin-wght-normal.woff2',
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',

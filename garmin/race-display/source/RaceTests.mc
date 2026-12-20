@@ -98,3 +98,19 @@ function racePower(logger as Test.Logger) as Boolean {
     Test.assertEqual(0,v.powerCount);
     return true;
 }
+
+(:test)
+function displayStudioTD1(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var settings=new DisplaySettings();
+    Test.assert(settings.load("TD1X7712D10123456789ABCDEFGHIJKLMNF02BCW07PSS95",p));
+    Test.assertEqual(1,settings.fields[0]);
+    Test.assertEqual(2,settings.fields[1]);
+    Test.assertEqual(24,settings.profile.size());
+    Test.assertEqual(3000,settings.nextCue(15,1000.0));
+    Test.assert(settings.nextCue(15,3001.0)==null);
+    Test.assertEqual(10000,settings.nextCue(32,1000.0));
+    Test.assert(!settings.load("TD1ABC12D0123",p));
+    return true;
+}

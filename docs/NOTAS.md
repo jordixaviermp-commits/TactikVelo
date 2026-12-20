@@ -406,3 +406,9 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 
 ## v32 · Portada compacta de Planner
 - Estrategia queda inmediatamente encima de Ruta, Tiempo y Brífing, en los tres modos. Los estados de fuentes y previsión, los ajustes manuales, el resumen de Sencilla y Deshacer están disponibles en la información de la estrategia.
+
+## v33 · Display Studio
+- En Preparar Edge 850, se personalizan dos campos (pulso, cadencia, velocidad, altitud, distancia restante, tiempo transcurrido u ocultar), el tema y el perfil simplificado. Race, MTB, Road, Endurance y tres perfiles personales se guardan por separado en `tv-display-studio-v1`; el botón Restablecer afecta al perfil actual.
+- Tiempo objetivo, desfase, potencia medida y media prevista de tramo, comida y próxima agua/recarga están presentes; sin datos de sensores se muestra un guion. Los puntos existentes de Planner se congelan con el plan, sin calcular nuevas recomendaciones, cantidades ni ingestas. Se indica distancia, no instrucciones de esfuerzo ni consumo. La logística sigue el escenario conservador cuando existe.
+- TD1 es independiente de TV1/FIT: identidad del plan, checksum, campos, aspecto, hasta 24 alturas relativas y hasta 160 puntos existentes. Validador web, Monkey C y Python. El código se copia/descarga aparte y se pega en ajustes Connect IQ o se integra al compilar con `--display`. Un código de otro plan falla de forma explícita, y sin GPS fiable no se muestran próximas acciones. Se conservan las comprobaciones y la congelación de sesión del piloto.
+- Cache `tv-v33`. La compilación genérica no valida la compatibilidad con el Edge 850; pendiente probar dispositivo oficial y Store.

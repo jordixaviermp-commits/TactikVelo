@@ -222,6 +222,38 @@ try {
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
     assert.match(await race.locator('.race-delta').textContent(),/00:48/);
     assert.ok(await race.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const studio=race.locator('.display-studio');
+    const {decodeDisplay}=await import('../display-studio.js');
+    const {decodeRacePlan:decodeTV1}=await import('../race-plan.js');
+    const baseCode=await race.locator('#race-code-text').inputValue();
+    const p0=decodeTV1(baseCode);
+    await studio.locator('#studio-slot').selectOption('personal1');
+    await studio.locator('[data-studio-field="0"]').selectOption('3');
+    await studio.locator('[data-studio-field="1"]').selectOption('5');
+    await studio.locator('#studio-theme').selectOption('light');
+    await studio.locator('#studio-profile').uncheck();
+    const td1=decodeDisplay(await race.locator('#studio-code').inputValue(),p0);
+    assert.deepEqual(td1.fields,[3,5]);
+    assert.equal(td1.theme,'light');
+    assert.equal(td1.profile.length,0);
+    assert.equal(await race.locator('.studio-profile').count(),0);
+    assert.ok(await race.locator('.studio-device.studio-light').isVisible());
+    assert.match(await race.locator('.studio-extra').textContent(),/VELOCIDAD/);
+    const tdDownload=page.waitForEvent('download');
+    await race.locator('[data-act="studio-download"]').click();
+    assert.deepEqual(decodeDisplay(await readFile(await (await tdDownload).path(),'utf8'),p0),td1);
+    // Changing visual preferences doesn't alter the paired course/plan.
+    assert.equal(await race.locator('#race-code-text').inputValue(),baseCode);
+    await studio.locator('#studio-slot').selectOption('race');
+    assert.ok(await race.locator('.studio-device.studio-dark').isVisible());
+    await studio.locator('#studio-slot').selectOption('personal1');
+    assert.equal(await studio.locator('[data-studio-field="0"]').inputValue(),'3');
+    await studio.locator('#studio-slot').selectOption('race');
+    assert.ok(await studio.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.STUDIO_SCREENSHOTS){
+      await studio.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/studio-'+width+'.png'});
+      await race.locator('.studio-device').screenshot({path:process.env.STUDIO_SCREENSHOTS+'/device-'+width+'.png'});
+    }
     const codeDownload=page.waitForEvent('download');await race.locator('[data-act="race-code"]').click();
     const raceCode=await readFile(await (await codeDownload).path(),'utf8');
     const {decodeRacePlan}=await import('../race-plan.js');

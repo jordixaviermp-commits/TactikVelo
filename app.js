@@ -2,6 +2,7 @@
 import * as R from './logic.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
+import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, encodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import { buildCard } from './card.js';
@@ -3701,23 +3702,93 @@ function analyticsSavePicker(){
 }
 // Instantánea local de Race Display: el código y el FIT se preparan juntos.
 let raceSnapshot = null;
+const DISPLAY_KEY='tv-display-studio-v1';
+const displayNames={race:'Race',mtb:'MTB',road:'Road',endurance:'Endurance',personal1:'Personal 1',personal2:'Personal 2',personal3:'Personal 3'};
+let displayState=store.get(DISPLAY_KEY,{});
+if(!displayState||typeof displayState!=='object')displayState={};
+let displaySlot=Object.hasOwn(displayNames,displayState.slot)?displayState.slot:'race';
+let displayPrefs=normalizeDisplay(displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);
+function displaySave(){
+  displayState={slot:displaySlot,profiles:{...displayState.profiles,[displaySlot]:displayPrefs}};
+  return store.set(DISPLAY_KEY,displayState);
+}
+const displayFieldLabels=['','PULSO · ppm','CADENCIA · rpm','VELOCIDAD · km/h','ALTITUD · m','RESTANTE · km','TRANSCURRIDO'];
+function displayStudioHtml(){
+  return `<section class="display-studio" aria-label="Display Studio">
+    <h4>Display Studio</h4>
+    <div class="studio-options">
+      <label>Perfil<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label>Aspecto<select id="studio-theme"><option value="dark" ${displayPrefs.theme==='dark'?'selected':''}>Oscuro</option><option value="light" ${displayPrefs.theme==='light'?'selected':''}>Claro</option></select></label>
+      ${displayPrefs.fields.map((id,i)=>`<label>Campo ${i+1}<select data-studio-field="${i}">${DISPLAY_FIELDS.map((f,k)=>`<option value="${k}" ${k===id?'selected':''}>${f}</option>`).join('')}</select></label>`).join('')}
+    </div>
+    <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
+    <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
+    <p class="hint race-info">Tiempo, potencia y próximos puntos de nutrición permanecen juntos. Los otros campos se pueden cambiar u ocultar.</p>
+  </section>`;
+}
 function racePreviewHtml(plan, d, delta) {
   const ref = raceReference(plan, d), v = raceDeltaLabel(delta);
   const next = plan.rows.find(row => row.d > d);
   const gap = next ? next.d - d : 0;
-  const remaining = gap < 1000 ? int(gap) + ' m' : km(gap) + ' km';
-  return `<div class="race-display" aria-label="Simulación del campo Garmin">
+  const distanceText = gap => gap < 1000 ? int(gap) + ' m' : km(gap) + ' km';
+  const display=raceSnapshot?.displayData||{profile:[],cues:[]};
+  const elev=displayPrefs.profile?display.profile:[];
+  const points=elev.map((n,i)=>`${i*100/23},${37-n}`).join(' ');
+  const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta)];
+  const cueText=type=>{const c=nextDisplayCue(display.cues,type,d);return c?distanceText(c.d-d):'—';};
+  return `<div class="race-display studio-device ${displayPrefs.theme==='dark'?'studio-dark':'studio-light'}" aria-label="Simulación del campo Garmin">
     <div class="race-brand"><span>TACTIK<b>VELO</b></span><span>${esc('TV'+plan.id)} · ESTIM.</span></div>
-    <div class="race-delta ${v.tone}"><strong>${v.value}</strong><span>${v.status}</span></div>
-    <div class="race-progress"><span>KM ${km(d)} / ${km(plan.distance)}</span><progress max="${plan.distance}" value="${d}"></progress></div>
-    <div class="race-metrics"><div><small>POTENCIA 3 s</small><b>— W</b></div><div><small>MEDIA TRAMO</small><b>${ref.w<0?'—':ref.w+' W'}</b></div></div>
-    <div class="race-next"><small>${next ? 'PRÓXIMO CONTROL' : 'META'} · PLAN ${raceClock(next?.t ?? plan.total)}</small><b>${next ? remaining : 'FIN DEL TRAYECTO'}</b></div>
+    <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN</span><strong>${v.value}</strong><span>${v.status}</span></div>
+    <div class="race-metrics"><div><small>POTENCIA 3 s · W</small><b>—</b></div><div><small>MEDIA TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
+    <div class="race-progress"><span>KM ${km(d)} / ${km(plan.distance)}</span><progress max="${plan.distance}" value="${d}"></progress>
+      ${elev.length?`<svg class="studio-profile" viewBox="0 0 100 40" preserveAspectRatio="none" aria-label="Perfil de elevación simplificado"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/><line x1="${d/plan.distance*100}" x2="${d/plan.distance*100}" y1="0" y2="40" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>`:''}</div>
+    <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
+    <div class="race-metrics studio-nutrition"><div><small>PRÓX. COMIDA</small><b>${cueText('F')}</b></div><div><small>PRÓX. AGUA / RECARGA</small><b>${cueText('W')}</b></div></div>
+    <div class="studio-objective"><small>OBJETIVO META</small><b>${raceClock(plan.total)}</b></div>
+    <div class="race-next"><small>${next ? 'PRÓXIMO CONTROL' : 'META'} · PLAN ${raceClock(next?.t ?? plan.total)}</small><b>${next ? distanceText(gap) : 'FIN DEL TRAYECTO'}</b></div>
   </div>`;
+}
+function currentDisplayData(plan){
+  const cues=S.feeding?[
+    ...feeding().filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
+    ...usedWaterNow().map(q=>({type:'W',d:q.d})),
+    ...picksNow().map(q=>({type:'W',d:q.d}))
+  ]:[];
+  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance)};
+}
+function studioCode(){
+  const {plan,displayData}=raceSnapshot;
+  return encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues);
+}
+function studioCodeHtml(){
+  try{return `<p class="hint race-info">Copia también este código en «Configuración TD1» de Connect IQ. Es específico de TV${raceSnapshot.plan.id}. No modifica el FIT.</p>
+    <button class="btn block" data-act="studio-copy">${ic('clip')} Copiar configuración TD1</button>
+    <button class="btn block" data-act="studio-download">${ic('downloadmenu')} Guardar configuración (.txt)</button>
+    <p id="studio-code-status" role="status" class="hint" hidden></p>
+    <details><summary>Ver configuración completa</summary><label class="race-guide-code">Código TD1<textarea id="studio-code" rows="3" readonly>${esc(studioCode())}</textarea></label></details>`;}
+  catch(e){return `<p class="warn">${esc(e.message)} El FIT y el código TV1 siguen disponibles.</p>`;}
+}
+function studioRefresh(){
+  const box=dialog.querySelector('.display-studio');
+  // Replace only the form values, not the controls, to preserve keyboard focus.
+  box.querySelector('#studio-slot').value=displaySlot;
+  box.querySelector('#studio-theme').value=displayPrefs.theme;
+  box.querySelector('#studio-profile').checked=displayPrefs.profile;
+  box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
+  box.querySelector('#studio-save-status').textContent=displaySave()?'Cambios guardados en este dispositivo.':'No se pudo guardar; cambios solo para esta sesión.';
+  dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
+  updateRacePreview();
+}
+async function studioCopy(){
+  const input=dialog.querySelector('#studio-code'),status=dialog.querySelector('#studio-code-status');
+  if(!input||!status)return;
+  try{await navigator.clipboard.writeText(input.value);if(status.isConnected){status.hidden=false;status.textContent='Configuración TD1 copiada.';}}
+  catch{if(input.isConnected){input.closest('details').open=true;input.focus();input.select();status.hidden=false;status.textContent='Selecciona y copia el código completo.';}}
 }
 function raceClock(seconds) {
   const n=Math.max(0,Math.round(seconds)); return `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 }
-// La instalación del campo se hace una vez. El FIT y el código cambian con cada plan.
+// La instalación del campo se hace una vez. El FIT y los códigos cambian con cada plan.
 const edgeManual = 'https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/';
 const garminHelp = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
@@ -3738,7 +3809,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula el Edge 850 en <b>Garmin Connect</b>. En la ficha de <b>Connect IQ</b>, elige el Edge, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el Edge entra en <b>Perfiles de actividad</b>, elige tu perfil y abre <b>Pantallas de datos → Añadir pantalla de datos → Pantalla de datos</b>. Usa un solo campo, selecciona <b>Connect IQ → TactikVelo Race Display</b> y guarda.</li>
-          <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Edge 850</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b>, guarda y sincroniza.</li>
+          <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Edge 850</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en <b>Configuracion TD1</b> (requiere la nueva versión del campo), guarda y sincroniza.</li>
         </ol>
         <div class="race-guide-links">${garminHelp(edgeManual+'GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
@@ -3816,9 +3887,9 @@ function refreshRaceStatus() {
   if (!alert || !raceSnapshot) return;
   const {plan, timeline} = raceSnapshot;
   const current = plan.mode === 'slow' ? S.tlSlow : S.tl;
-  if (current === timeline) { alert.hidden=true; return; }
   try {
-    alert.hidden = buildRacePlan(S.track.points,current,plan.mode).code === plan.code;
+    const sameRoute=current===timeline || buildRacePlan(S.track.points,current,plan.mode).code === plan.code;
+    alert.hidden = sameRoute && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData);
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
@@ -3836,7 +3907,8 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
     if(!tl)throw Error('Horario no disponible');
     const plan=buildRacePlan(S.track.points,tl,mode), fit=exportFIT(mode,plan.id);
     let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-    raceSnapshot={plan,fit,timeline:tl,analytics,files:fitForSharing(fit)};
+    const displayData=currentDisplayData(plan);
+    raceSnapshot={plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData};
     const storeUrl=storeListing(GARMIN_STORE_ID);
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
@@ -3844,18 +3916,19 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       ${FIT_VP==='off' ? '<p class="hint race-info">Este FIT incluye el ritmo del plan. La descarga directa mantiene Virtual Partner desactivado.</p>' : ''}
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
-      <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario. Las descargas conservan el plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar FIT y código</button></div>
+      <div class="race-update warn" role="status" hidden>Planner ha recalculado el horario o los puntos de la estrategia. Las descargas conservan el plan anterior.<button type="button" class="btn block" data-act="race-refresh">Actualizar FIT y código</button></div>
       ${fit.cut ? `<p class="warn">El FIT incluye los primeros ${fit.n} avisos. Quedan fuera los últimos ${fit.cut}.</p>` : ''}
       ${exportIdx() ? '<p class="hint race-info">Este FIT conserva el trazado completo para respetar los tiempos de paso.</p>' : ''}
       <button class="btn primary block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
       ${raceSnapshot.files ? `<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>` : ''}
       ${fitInstructions()}
       ${raceInstallGuide(plan,storeUrl)}
+      ${displayStudioHtml()}
       <h4 class="garmin-route-title">Vista previa del plan</h4>
       <div id="race-preview">${racePreviewHtml(plan,position,delta)}</div>
       <label class="race-range">Simular posición <input id="race-pos" type="range" min="0" max="${plan.distance}" value="${position}"></label>
       <label class="race-range">Simular desfase <output id="race-delta-value">${raceDeltaLabel(delta).value}</output><input id="race-delay" type="range" min="-300" max="300" value="${delta}"></label>
-      <p class="hint race-info">Simulación · Error estimado del horario en marcha de hasta ${plan.maxError} s. El GPS y la detección de paradas pueden aumentar la diferencia.</p>
+      <p class="hint race-info">Simulación · Sin sensores conectados. Los próximos puntos vienen de la logística de Planner (conservadora si está disponible). Muestran distancia, no ingesta ni hidratación medida. Error estimado del horario en marcha de hasta ${plan.maxError} s. El GPS y la detección de paradas pueden aumentar la diferencia.</p>
       ${plan.maxError>15?'<p class="warn">Revisa los controles. El horario simplificado tiene un margen de tiempo apreciable.</p>':''}
       <div class="race-code-tools">
         <b>Código ${storeUrl ? 'del plan' : 'del piloto'} · TV${plan.id}</b>
@@ -3865,6 +3938,7 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
         <button class="btn block" data-act="race-code">${ic('downloadmenu')} Guardar código del plan (.txt)</button>
       </div>
+      <div id="studio-transfer" class="race-code-tools"><b>Configuración de pantalla · TD1</b>${studioCodeHtml()}</div>
       ${back}</div>`;
     if (guideOpen) dialog.querySelector('.race-install').open=true;
   }catch(e){dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p class="warn">${esc(e.message)}</p>${back}</div>`;}
@@ -4845,6 +4919,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
   else if (act === 'race-open') openRace();
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);studioRefresh();}
+  else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
+  else if (act === 'studio-download' && raceSnapshot) saveBlob(`TACTIKVELO-TD1-TV${raceSnapshot.plan.id}.txt`,new Blob([studioCode()],{type:'text/plain'}));
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-code' && raceSnapshot) {const snap=raceSnapshot;saveBlob(`TACTIKVELO-TV${snap.plan.id}.txt`,new Blob([snap.plan.code],{type:'text/plain'}));if(snap.analytics)await keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics);}
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
@@ -5267,6 +5344,16 @@ document.addEventListener('change', (e) => {
     document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=rows.filter(r=>st.done[r.id]).length+'/'+rows.length;});
   }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
+  else if (t.id==='studio-slot'&&Object.hasOwn(displayNames,t.value)){
+    displaySlot=t.value;displayPrefs=normalizeDisplay(displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);studioRefresh();
+  }
+  else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}
+  else if(t.id==='studio-profile'){displayPrefs={...displayPrefs,profile:t.checked};studioRefresh();}
+  else if(t.hasAttribute('data-studio-field')){
+    const i=+t.dataset.studioField,fields=[...displayPrefs.fields],old=fields[i],value=+t.value;
+    if(value&&fields[1-i]===value)fields[1-i]=old;
+    fields[i]=value;displayPrefs=normalizeDisplay({...displayPrefs,fields});studioRefresh();
+  }
   else if (t.hasAttribute('data-race-mode')) {
     if (FIT_VP !== 'off') setFitReference(t.value);
     openRace(t.value);

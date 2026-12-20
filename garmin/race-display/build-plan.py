@@ -61,7 +61,52 @@ def embed_plan(work, code):
     source.write_text(view.replace(reader, '"' + code + '"'), encoding='utf-8')
 
 
-def build(args, code):
+def validate_display(display, code):
+    """Validar TD1 y vincularlo con el mismo plan TV1."""
+    if not code or not re.fullmatch(r"TD1[A-Z0-9]{3}[0-6]{2}[DL][01][A-Z0-9]*", display) or not 13 <= len(display) <= 837:
+        raise ValueError("Configuración TD1 inválida; hace falta su plan TV1.")
+    if display[3:6] != code[-3:] or (display[6] != '0' and display[6] == display[7]):
+        raise ValueError("Configuración TD1 de otro plan o campos repetidos.")
+    checksum = 0
+    for char in display[:-3]:
+        checksum = (checksum * 31 + ord(char)) % 46656
+    if checksum != int(display[-3:], 36):
+        raise ValueError("Configuración TD1 dañada.")
+    start, end = (34 if display[9] == '1' else 10), len(display) - 3
+    if end < start or (end-start) % 5 or (end-start)//5 > 160:
+        raise ValueError("Longitud TD1 inválida.")
+    distance = int(code[-ROW-CHECKSUM:-ROW-CHECKSUM+4], 36)
+    last, seen = -1, set()
+    for i in range(start, end, 5):
+        kind, d = display[i], int(display[i+1:i+5], 36)
+        if kind not in ('F','W') or not last <= d < distance or (kind,d) in seen:
+            raise ValueError("Punto TD1 inválido.")
+        seen.add((kind,d))
+        last = d
+    return display
+
+
+def embed_display(work, display):
+    settings_file = work / 'resources/settings/settings.xml'
+    tree = ET.parse(settings_file)
+    prop = tree.find("./properties/property[@id='displayCode']")
+    source = work / 'source/RaceView.mc'
+    view = source.read_text(encoding='utf-8')
+    reader = 'Application.Properties.getValue("displayCode")'
+    if prop is None or view.count(reader) != 1:
+        raise ValueError("No se pudo fijar la configuración TD1.")
+    prop.text = display
+    settings = tree.find('./settings')
+    if settings is not None:
+        for setting in settings.findall("./setting[@propertyKey='@Properties.displayCode']"):
+            settings.remove(setting)
+        if not len(settings):
+            tree.getroot().remove(settings)
+    tree.write(settings_file, encoding='utf-8')
+    source.write_text(view.replace(reader, '"' + display + '"'), encoding='utf-8')
+
+
+def build(args, code, display=None):
     root = Path(__file__).resolve().parent
     compiler = shutil.which(args.monkeyc) or shutil.which(str(Path(args.monkeyc).resolve()))
     if not compiler:
@@ -79,6 +124,8 @@ def build(args, code):
             shutil.copytree(root / name, work / name)
         if code:
             embed_plan(work, code)
+        if display:
+            embed_display(work, display)
         prg = work / 'RaceDisplay.prg'
         subprocess.run([str(Path(compiler).absolute()), '-f', str(work / 'monkey.jungle'),
                         '-d', 'edge850', '-y', str(args.key.resolve()), '-o', str(prg),
@@ -94,6 +141,7 @@ def build(args, code):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--code", type=Path, help="Archivo del plan TV1 (.txt). Sin él se compila el campo configurable.")
+    parser.add_argument("--display", type=Path, help="Archivo de configuración TD1 del mismo plan (opcional).")
     parser.add_argument("--check-only", action="store_true", help="Comprobar el plan sin SDK ni clave de firma.")
     parser.add_argument("--monkeyc", help="Compilador oficial del SDK con Edge 850 instalado")
     parser.add_argument("--key", type=Path, help="Clave privada DER local del desarrollador")
@@ -105,13 +153,14 @@ def main():
         parser.error("Para compilar se necesitan --monkeyc, --key y --out.")
     try:
         code = validate(args.code.read_text(encoding='utf-8-sig').strip()) if args.code else None
+        display = validate_display(args.display.read_text(encoding="utf-8-sig").strip(), code) if args.display else None
         if args.check_only:
             mode = "central" if code[3] == 'C' else "conservador"
             count = (len(code) - HEADER - CHECKSUM) // ROW
             end = code[-ROW-CHECKSUM:-CHECKSUM]
             print(f"TV{code[-CHECKSUM:]} · {mode} · {count} controles · {int(end[4:8], 36)} s")
             return
-        build(args, code)
+        build(args, code, display)
     except UnicodeError:
         parser.error("No se pudo leer el texto. Descarga el archivo .txt del plan.")
     except (OSError, ValueError, ET.ParseError) as error:

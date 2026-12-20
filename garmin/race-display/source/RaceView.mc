@@ -13,6 +13,12 @@ class RaceView extends WatchUi.DataField {
     const WHITE=0xFFFFFF;
     const GRAY=0xEEF1F5;
     var plan as RacePlan?;
+    var studio as DisplaySettings = new DisplaySettings();
+    var studioInvalid as Boolean = false;
+    var heart as Number?;
+    var cadence as Number?;
+    var speedNow as Float?;
+    var altitudeNow as Float?;
     var changed as Boolean = false;
     var verified as Boolean = false;
     var started as Boolean = false;
@@ -41,13 +47,17 @@ class RaceView extends WatchUi.DataField {
         // El cambio de ajustes nunca sustituye un plan durante una actividad.
         if(started){ changed=true; return; }
         var code=Application.Properties.getValue("planCode");
-        plan=null;
+        plan=null;studio=new DisplaySettings();studioInvalid=false;
         verified=false;
         suppress("CARGA EL PLAN");
         if(code==null || code.equals("")){return;}
         var p=new RacePlan();
         if(code instanceof String && p.load(code)){plan=p;status="REVISA TRAYECTO";}
         else{status="CODIGO INVALIDO";}
+        var config=Application.Properties.getValue("displayCode");
+        if(plan!=null && config!=null && !config.equals("")){
+            if(!(config instanceof String) || !studio.load(config, p)){studioInvalid=true;}
+        }
     }
 
     function onTimerStart() as Void {
@@ -89,6 +99,8 @@ class RaceView extends WatchUi.DataField {
     }
 
     function compute(info as Activity.Info) as Void {
+        heart=info.currentHeartRate;cadence=info.currentCadence;
+        speedNow=info.currentSpeed;altitudeNow=info.altitude;
         var ms=info.elapsedTime;
         var timer=info.timerState;
         if(timer==Activity.TIMER_STATE_OFF && started){onTimerReset();}
@@ -180,43 +192,78 @@ class RaceView extends WatchUi.DataField {
         for(var i=0;i<fonts.size();i++){var f=fonts[i];if(dc.getTextWidthInPixels(text,f)<=width && dc.getFontHeight(f)<=height){return f;}}
         return Graphics.FONT_XTINY;
     }
+    function fieldLabel(id as Number) as String {
+        var labels=["","PULSO · ppm","CADENCIA · rpm","VELOCIDAD · km/h","ALTITUD · m","RESTANTE · km","TRANSCURRIDO"];
+        return labels[id];
+    }
+    function fieldValue(id as Number) as String {
+        if(id==1){return heart==null?"--":heart.format("%d");}
+        if(id==2){return cadence==null?"--":cadence.format("%d");}
+        if(id==3){return speedNow==null?"--":(speedNow*3.6).format("%.1f");}
+        if(id==4){return altitudeNow==null?"--":altitudeNow.format("%.0f");}
+        if(id==5){return plan==null||reference==null?"--":(Math.max(0,plan.distance-progress)/1000.0).format("%.1f");}
+        if(id==6){return started?clock(elapsed.toNumber()):"--";}
+        return "";
+    }
+    function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {
+        write(dc,x,y+height*0.20,Graphics.FONT_XTINY,label,color,width-8);
+        write(dc,x,y+height*0.65,numberFont(dc,value,width-8,height*0.54),value,color,width-8);
+    }
+    function cueDistance(typ as Number) as String {
+        if(reference==null||studioInvalid){return "--";}
+        var d=studio.nextCue(typ,progress);
+        if(d==null){return "--";}
+        var gap=Math.max(0,d-progress);
+        return gap<1000?gap.format("%.0f")+" m":(gap/1000.0).format("%.1f")+" km";
+    }
     function onUpdate(dc as Graphics.Dc) as Void {
-        var route=plan, ref=reference, nextD=nextDistance, nextN=nextName;
+        var route=plan, ref=reference;
         var w=dc.getWidth();var h=dc.getHeight();
-        dc.setColor(NAVY,WHITE);dc.clear();
-        // La página completa del 850 mide 420x600; los demás diseños disponen de menos espacio.
-        if(h<260 || w<250){
-            if(h>=70 && w>=280){
-                dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w/2,h);
-                write(dc,w/4,h/2,numberFont(dc,difference(),w/2-8,h-8),difference(),NAVY,w/2-8);
-                write(dc,w*3/4,h/3,Graphics.FONT_XTINY,status,NAVY,w/2-6);
-                write(dc,w*3/4,h*2/3,Graphics.FONT_XTINY,route==null?"TACTIKVELO":"TV"+route.id+" ESTIM.",NAVY,w/2-6);
-            }else{
-                dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
-                write(dc,w/2,h/2,Graphics.FONT_SMALL,delta==null?"SIN REF":difference(),NAVY,w-6);
-            }return;
+        var bg=studio.dark?NAVY:WHITE;var ink=studio.dark?WHITE:NAVY;
+        var accent=studio.dark?VOLT:NAVY;
+        dc.setColor(ink,bg);dc.clear();
+        // La configuración completa se muestra en una pantalla de un único campo.
+        if(h<380 || w<250){
+            dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
+            var value=delta==null?"SIN REF":difference();
+            write(dc,w/2,h/2,numberFont(dc,value,w-8,h-8),value,NAVY,w-8);
+            return;
         }
-        dc.setColor(NAVY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h*0.10);
-        write(dc,w/2,h*0.05,Graphics.FONT_SMALL,route==null?"TACTIKVELO":"TACTIKVELO  TV"+route.id+" ESTIM.",WHITE,w-12);
-        dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.10,w,h*0.35);
-        write(dc,w/2,h*0.25,numberFont(dc,difference(),w-18,h*0.28),difference(),NAVY,w-18);
-        write(dc,w/2,h*0.40,Graphics.FONT_SMALL,status,NAVY,w-12);
-        if(route==null){write(dc,w/2,h*0.58,Graphics.FONT_SMALL,"Ajustes Connect IQ",NAVY,w-12);return;}
-        var current=(started && ref==null)?"--":(progress/1000.0).format("%.1f");
-        var km=current+" / "+(route.distance/1000.0).format("%.1f")+" km";
-        write(dc,w/2,h*0.49,Graphics.FONT_SMALL,km,NAVY,w-12);
-        dc.setColor(GRAY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.53,w-24,8);
-        if(ref!=null){dc.setColor(NAVY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.53,(w-24)*progress/route.distance,8);}
-        write(dc,w/4,h*0.60,Graphics.FONT_XTINY,"POTENCIA 3 s · W",NAVY,w/2-6);
-        write(dc,w*3/4,h*0.60,Graphics.FONT_XTINY,"MEDIA TRAMO · W",NAVY,w/2-6);
-        write(dc,w/4,h*0.70,numberFont(dc,actual==null?"--":actual.format("%d"),w/2-8,h*0.16),actual==null?"--":actual.format("%d"),NAVY,w/2-8);
-        write(dc,w*3/4,h*0.70,numberFont(dc,ref==null||ref[1]<0?"--":ref[1].format("%d"),w/2-8,h*0.16),ref==null||ref[1]<0?"--":ref[1].format("%d"),NAVY,w/2-8);
-        dc.setColor(NAVY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.80,w,h*0.20);
-        if(!started){write(dc,w/2,h*0.85,Graphics.FONT_SMALL,"OBJETIVO "+clock(route.total),WHITE,w-12);write(dc,w/2,h*0.94,Graphics.FONT_XTINY,route.mode.equals("C")?"CENTRAL":"CONSERVADOR",WHITE,w-12);}
-        else if(changed){write(dc,w/2,h*0.90,Graphics.FONT_SMALL,"NUEVO PLAN TRAS RESET",WHITE,w-12);}
-        else if(ref!=null && progress>=route.distance){write(dc,w/2,h*0.90,Graphics.FONT_SMALL,"META",WHITE,w-12);}
-        else if(ref!=null && stopIndex<0 && nextN!=null && nextD!=null && nextD>=0){write(dc,w/2,h*0.85,Graphics.FONT_XTINY,"SIGUIENTE PUNTO",WHITE,w-12);write(dc,w/2,h*0.93,Graphics.FONT_SMALL,nextN+" "+(nextD/1000.0).format("%.1f")+" km",WHITE,w-12);}
-        else if(ref!=null){write(dc,w/2,h*0.86,Graphics.FONT_XTINY,stopIndex>=0?"PARADA PREVISTA":"PROXIMO CONTROL",WHITE,w-12);write(dc,w/2,h*0.94,Graphics.FONT_SMALL,(Math.max(0,ref[2]-progress)/1000.0).format("%.1f")+" km",WHITE,w-12);}
-        else{write(dc,w/2,h*0.90,Graphics.FONT_SMALL,"REVISA NAVEGACION",WHITE,w-12);}
+        write(dc,w/2,h*0.045,Graphics.FONT_SMALL,route==null?"TACTIKVELO":"TACTIKVELO TV"+route.id+" ESTIM.",ink,w-12);
+        dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.22);
+        write(dc,w/2,h*0.12,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
+        write(dc,w/2,h*0.205,numberFont(dc,difference(),w-18,h*0.13),difference(),NAVY,w-18);
+        write(dc,w/2,h*0.285,Graphics.FONT_XTINY,status,NAVY,w-12);
+        if(route==null){write(dc,w/2,h*0.50,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
+        pair(dc,w/4,h*0.31,w/2,h*0.15,"POTENCIA 3 s · W",actual==null?"--":actual.format("%d"),ink);
+        pair(dc,w*3/4,h*0.31,w/2,h*0.15,"MEDIA TRAMO · W",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
+        var current=ref==null?"--":(progress/1000.0).format("%.1f");
+        write(dc,w/2,h*0.48,Graphics.FONT_XTINY,current+" / "+(route.distance/1000.0).format("%.1f")+" km",ink,w-12);
+        dc.setColor(GRAY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.505,w-24,4);
+        if(ref!=null){dc.setColor(accent,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.505,(w-24)*Math.min(1.0,progress/route.distance),4);}
+        var lower=0.53;
+        if(studio.profile.size()==24 && !studioInvalid){
+            dc.setColor(accent,Graphics.COLOR_TRANSPARENT);
+            for(var i=1;i<24;i++){
+                dc.drawLine(12+(w-24)*(i-1)/23,h*(0.62-0.08*studio.profile[i-1]/35.0),12+(w-24)*i/23,h*(0.62-0.08*studio.profile[i]/35.0));
+            }
+            if(ref!=null){var mark=12+(w-24)*Math.min(1.0,progress/route.distance);dc.drawLine(mark,h*0.53,mark,h*0.63);}
+            lower=0.64;
+        }
+        var a=studio.fields[0];var b=studio.fields[1];
+        var extraHeight=(a==0 && b==0)?0.0:0.11;
+        if(a!=0){pair(dc,b==0?w/2:w/4,h*lower,b==0?w:w/2,h*extraHeight,fieldLabel(a),fieldValue(a),ink);}
+        if(b!=0){pair(dc,a==0?w/2:w*3/4,h*lower,a==0?w:w/2,h*extraHeight,fieldLabel(b),fieldValue(b),ink);}
+        lower+=extraHeight;
+        pair(dc,w/4,h*lower,w/2,h*0.125,"PROX. COMIDA",cueDistance(15),ink);
+        pair(dc,w*3/4,h*lower,w/2,h*0.125,"PROX. AGUA",cueDistance(32),ink);
+        // Keep the objective present on all user profiles.
+        write(dc,w/2,h*0.90,Graphics.FONT_XTINY,"OBJETIVO "+clock(route.total),ink,w-12);
+        var bottom=studioInvalid?"REVISA CONFIG. TD1":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?(started?"REVISA NAVEGACION":(route.mode.equals("C")?"CENTRAL":"CONSERVADOR")):progress>=route.distance?"META":"CONTROL "+(Math.max(0,ref[2]-progress)/1000.0).format("%.1f")+" km";
+        if(!studioInvalid && !changed && ref!=null && progress<route.distance && stopIndex<0){
+            var control=route.reference(ref[2],-1,0);
+            bottom=bottom+" · "+clock(control[0].toNumber());
+        }
+        write(dc,w/2,h*0.966,Graphics.FONT_XTINY,bottom,studioInvalid?AMBER:ink,w-12);
     }
 }
