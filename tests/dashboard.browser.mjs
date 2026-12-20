@@ -306,7 +306,12 @@ try {
     await top.locator('[data-toptab="briefing"]').click();
     assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
     await top.locator('[role="tab"][data-toptab="ruta"]').click();
-    assert.ok(await top.locator('.dash-tac-summary').isVisible());
+    assert.equal(await top.locator('.dash-tac-summary,.dash-tac-status,[data-act="smart-undo"]').count(),0);
+    for(const mode of ['sencilla','rapida','completa']) {
+      await top.locator('#view [data-view="'+mode+'"]').click();
+      assert.equal(await top.locator('.dash-tactic').evaluate(el=>el.children.length===1&&el.firstElementChild.matches('.dash-tac-bar')&&el.nextElementSibling.matches('.toptabs')),true);
+    }
+    await top.locator('#view [data-view="sencilla"]').click();
     assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
     const sizes=await top.evaluate(el=>{
       const bounding = selector=>el.querySelector(selector).getBoundingClientRect();
@@ -317,7 +322,11 @@ try {
     });
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.pace && sizes.paceEnd<=sizes.create && sizes.createEnd<=sizes.tabs,`orden/solapamiento a ${width}px`);
-    await top.locator('[data-act="smart-undo"]').click();
+    await top.locator('[data-act="tactica-info"]').click();
+    const tacticHelp=page.locator('#dialog .tactic-help');
+    assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
+    await tacticHelp.locator('[data-act="smart-undo"]').click();
+    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
     await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
     if(width===390) {
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');

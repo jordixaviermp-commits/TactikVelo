@@ -85,9 +85,16 @@ test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',()
   assert.equal(S.view,'sencilla');
   const html=render();
   assert.match(html,/Estrategia creada/);
-  assert.match(html,/data-act="smart-undo"/);
-  assert.match(html,/class="dash-tac-summary"/);
-  assert.match(html,/Fuentes pendientes/);
+  assert.doesNotMatch(html,/data-act="smart-undo"|dash-tac-summary|dash-tac-status|Fuentes pendientes/);
+  const info=api.tacticInfoHtml();
+  assert.match(info,/data-act="smart-undo"/);
+  assert.match(info,/class="tactic-state-summary"/);
+  assert.match(info,/Fuentes pendientes/);
+  for (const mode of ['sencilla','rapida','completa']) {
+    S.view=mode;
+    const bar=render().match(/<div class="dash-tactic">([\s\S]*?)<div class="toptabs"/)[1];
+    assert.doesNotMatch(bar,/smart-undo|tactic-state|Fuentes pendientes|Avituallamiento|dash-tac-status/);
+  }
 });
 
 test('Una estrategia restaurada muestra el estado activo; los ajustes manuales requieren confirmación',()=>{
@@ -96,7 +103,7 @@ test('Una estrategia restaurada muestra el estado activo; los ajustes manuales r
   const F=api.fuel();
   F.bottlesMode='manual';
   const before=JSON.stringify(F);
-  assert.match(render(),/Ajustes manuales activos/);
+  assert.match(api.tacticInfoHtml(),/Ajustes manuales activos/);
   api.tacticaStart();
   assert.equal(JSON.stringify(F),before);
   assert.match(dialog.innerHTML,/Tienes puesto a mano/);

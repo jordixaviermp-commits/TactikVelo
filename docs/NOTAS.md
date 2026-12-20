@@ -403,3 +403,6 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - El FIT se puede descargar desde la cabecera del plan y, si el navegador lo admite, compartir con el selector del móvil. Se muestran el nombre del archivo y los pasos para Garmin Connect. La web no puede confirmar la recepción en el Edge.
 - Compartir conserva los mismos bytes, nombre e instantánea de Analytics que Descargar FIT. Si el usuario cancela o el sistema rechaza compartir, se mantiene la descarga manual y se evita guardar la referencia.
 - Caché `tv-v31` con `garmin-transfer.js`. Sin publicación en la tienda ni verificación física del Edge 850.
+
+## v32 · Portada compacta de Planner
+- Estrategia queda inmediatamente encima de Ruta, Tiempo y Brífing, en los tres modos. Los estados de fuentes y previsión, los ajustes manuales, el resumen de Sencilla y Deshacer están disponibles en la información de la estrategia.

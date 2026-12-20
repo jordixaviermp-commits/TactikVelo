@@ -1155,9 +1155,7 @@ label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .brief .dash-tac-btn { background: var(--navy); color: #fff; border: 1px solid var(--navy); border-radius: 2px; min-height: 48px; margin: 0; padding: .65rem .5rem; gap: .45rem; font-size: clamp(.85rem, 3.8vw, 1rem); }
 .dash-tac-btn svg { color: var(--volt); flex: none; }
 .dash-tac-btn small { font-size: .72rem; color: var(--volt); font-weight: 600; }
-.dash-tac-status { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: .2rem .55rem; margin-top: .2rem; color: var(--muted); font: 500 .75rem/1.35 var(--font); text-align: center; }
-.dash-tac-status .linkbtn { font-size: .75rem; }
-.dash-tac-summary { margin: .3rem 0 0; border-top: 1px solid var(--line); padding-top: .3rem; font-size: .78rem; color: var(--muted); }
+
 
 /* Acceso al inicio y resumen de firme junto al ritmo. */
 .dash-nav { display:flex; align-items:center; justify-content:flex-end; gap:.3rem; }
@@ -1196,7 +1194,7 @@ details[data-sec="f-serv"][open] > summary { background:var(--volt); color:var(-
 .pace-power > span:last-child { padding-right:0; }
 .dash-pace .dash-trail { grid-column:1/-1; display:flex; gap:.3rem; align-items:center; margin:0; padding:.3rem 0 0; border:0; border-top:1px solid var(--line); border-radius:0; font-size:.75rem; background:transparent; }
 .dash-trail b { font-size:.8rem; }
-.brief .dash-tactic { margin:.4rem 0 .65rem; }
+.brief .dash-tactic { margin:.4rem 0 .45rem; }
 .dash-tac-bar { display:flex; overflow:hidden; background:var(--navy); border:1px solid var(--navy); border-radius:2px; }
 .brief .dash-tac-bar .dash-tac-btn { flex:1; min-width:0; min-height:44px; margin:0; border:0; border-radius:0; }
 .dash-tac-info { flex:0 0 44px; background:var(--navy); color:#fff; font:italic 700 .9rem var(--mono); border:0; border-left:1px solid #ffffff3b; cursor:pointer; }
@@ -1598,3 +1596,10 @@ main:has(>.hub) { max-width: 1080px; }
 .recent-list .recent-info small { line-height:1.25; }
 .recent-list .recent-open { width:100%; min-width:0; padding:.35rem .25rem; white-space:nowrap; }
 .recent-list .recent-remove { border-color:transparent; }
+
+/* Estado de estrategia dentro de su diálogo de información, no en la portada. */
+.tactic-state { border:1px solid var(--line); padding:.65rem; margin:.4rem 0 .75rem; background:var(--bg); }
+.tactic-state > strong { display:block; font-size:.9rem; }
+.tactic-state-hints { margin:.35rem 0; padding-left:1.15rem; color:var(--muted); font-size:.82rem; }
+.tactic-state-summary { margin:.4rem 0; color:var(--muted); }
+.tactic-state .btn { margin-top:.5rem; }

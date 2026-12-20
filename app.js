@@ -1528,36 +1528,43 @@ function confidenceHtml() {
 function dashboardTacticHtml() {
   const active = S.feeding, manual = active && tacticaOwn().length > 0;
   const label = !active ? 'Crear tu TactikVelo' : manual ? 'Actualizar estrategia' : 'Estrategia creada';
-  const hints = [];
-  if (active) {
-    if (!pantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
-    if (!S.along?.length || S.wxErr || S.wxStale) hints.push('Previsión pendiente de confirmar');
-    if (!S.fountains) hints.push(S.fErr ? 'Fuentes sin consultar' : 'Fuentes pendientes');
-  }
-  const status = manual ? 'Ajustes manuales activos' : '';
-  const summary = active && S.view === 'sencilla' ? withPlan(() => {
-    const n = fuel().bottles.filter(b => !b.pick).length, refills = refillsNow().length + stationRefills().length;
-    return `<p class="dash-tac-summary"><b>Avituallamiento</b> · <span class="num">${n}</span> bidones de salida · <span class="num">${refills}</span> recargas previstas</p>`;
-  }) : '';
   return `<div class="dash-tactic">
     <div class="dash-tac-bar"><button type="button" class="btn go block dash-tac-btn" data-act="tactica" aria-label="${active ? 'Actualizar estrategia TactikVelo' : label}">
       ${active && !manual ? svg('check') : svg('bolt')}<span>${label}</span>${active && !manual ? '<small>Actualizar</small>' : ''}
-    </button><button type="button" class="dash-tac-info" data-act="tactica-info" aria-label="Qué hace Crear tu TactikVelo">i</button></div>
-    ${active && (status || hints.length || undoOk()) ? `<div class="dash-tac-status"><span role="status">${[status,...hints].filter(Boolean).join(' · ')}</span>${undoOk() ? '<button type="button" class="linkbtn" data-act="smart-undo">Deshacer</button>' : ''}</div>` : ''}
-    ${summary}
+    </button><button type="button" class="dash-tac-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
   </div>`;
 }
 
 /** Las ayudas se abren a demanda; no ocupan una línea en la portada. */
 function viewInfoHtml() {
   return `<div class="dlg dashboard-help"><h3>¿Qué TactikVelo quieres? <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
-    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, fuentes y servicios. Si ya hay estrategia, muestra su resumen.</dd>
+    <dl><dt>Sencilla</dt><dd>Para consultar el recorrido de un vistazo: distancia, desnivel, horario, ritmo, previsión resumida, mapa, perfil, fuentes y servicios. Si ya hay estrategia, puedes consultar su resumen en Brífing y en la información de estrategia.</dd>
     <dt>Rápida</dt><dd>Para preparar la salida habitual con la información esencial, avituallamiento resumido, bidones, puntos de agua, servicios, inventario y exportación. Oculta gráficas y ajustes detallados para reducir el desplazamiento.</dd>
     <dt>Completa</dt><dd>Para revisar la planificación a fondo: meteorología y gráficas, despensa y tomas, paradas, agua, servicios, totales, inventario, exportación y comparación de rutas.</dd></dl>
     <p class="hint">Cambiar de modo solo cambia lo que se muestra. No borra la ruta, los ajustes ni la estrategia.</p></div>`;
 }
+/** Estado y opciones bajo demanda: nunca intercalan contenido entre estrategia y pestañas. */
+function tacticStateHtml() {
+  if (!S.feeding) return '';
+  const manual = tacticaOwn().length > 0;
+  const hints = [];
+  if (!pantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
+  if (!S.along?.length || S.wxErr || S.wxStale) hints.push('Previsión pendiente de confirmar');
+  if (!S.fountains) hints.push(S.fErr ? 'Fuentes sin consultar' : 'Fuentes pendientes');
+  const summary = S.view === 'sencilla' ? withPlan(() => {
+    const n = fuel().bottles.filter(b => !b.pick).length, refills = refillsNow().length + stationRefills().length;
+    return `<p class="tactic-state-summary"><b>Avituallamiento</b> · <span class="num">${n}</span> bidones de salida · <span class="num">${refills}</span> recargas previstas</p>`;
+  }) : '';
+  return `<section class="tactic-state" aria-label="Estado de la estrategia">
+    <strong>${manual ? 'Ajustes manuales activos' : 'Estrategia creada'}</strong>
+    ${hints.length ? `<ul class="tactic-state-hints">${hints.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+    ${summary}
+    ${undoOk() ? '<button type="button" class="btn block" data-act="smart-undo">Deshacer</button>' : ''}
+  </section>`;
+}
 function tacticInfoHtml() {
-  return `<div class="dlg dashboard-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+  return `<div class="dlg dashboard-help tactic-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+    ${tacticStateHtml()}
     <p>Genera o actualiza el plan de avituallamiento a partir de la ruta, el tiempo conservador y tus ajustes.</p>
     <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
     <dt>Bidones y agua</dt><dd>Recalcula el plan de bidones y propone recargas en puntos de agua conocidos, junto con las estimaciones de bebida y sodio cuando hay previsión de temperatura.</dd>
@@ -5052,6 +5059,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'smart-all' || act === 'tactica') tacticaStart();
   else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {
+    if (dialog.open && dialog.querySelector('.tactic-help')) dialog.close();
     if (!undoOk()) { SMART_UNDO = null; return update(); }
     SMART_SHOWN = null;
     S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas;
