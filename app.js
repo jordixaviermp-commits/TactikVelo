@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v46';
+const APP_VERSION = 'v47';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1274,12 +1274,12 @@ function cloudConsent(on,account=null){
 }
 function cloudLibraryEntry(){
   return cloudConfigured()?'<button class="btn block cloud-entry" data-act="cloud-open"><span>Sincronizar dispositivos</span><small>'+esc(SYNC.auto?'ACTIVA':SYNC.last?'EN PAUSA':'CLOUD')+'</small></button>':
-    '<p class="hint cloud-pending">Sincronización entre dispositivos · pendiente de activar en el servidor.</p>';
+    '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'servidor preparado; acceso por correo pendiente':'pendiente de activar')+'.</p>';
 }
 function showCloud(){
   const user=cloudClient().who(),disabled=SYNC.busy?'disabled':'';
   dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
-    <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios.</p>
+    <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
     ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
     ${SYNC.sent?`<label class="cloud-field">Código de seis dígitos<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
     `<div class="cloud-account"><span class="eyebrow">Cuenta privada</span><b>${esc(user.email||'Sesión activa')}</b><small>${SYNC.auto?'Automática cuando estás en Inicio':'Pausada. La biblioteca local sigue disponible.'}</small></div>
@@ -1327,6 +1327,10 @@ async function cloudCycle({prefer=null,manual=false}={}){
   SYNC.busy=true;SYNC.error=false;cloudRefresh();
   try{
     const previous=await routeDB.get('syncmeta',user.id),before=await cloudCapture();
+    // Antes de cualquier lectura o escritura remota, impedir que otra cuenta
+    // pueda recibir la biblioteca local de un usuario anterior.
+    if(c.who()?.id!==user.id)throw Error('La cuenta ha cambiado. Identifícate de nuevo.');
+    await routeDB.bindCloudLibrary(user.id);
     const available=await c.peek();
     if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict){
       SYNC.last=previous.at;SYNC.message='Biblioteca al día.';cloudConsent(true);return;
@@ -1351,17 +1355,17 @@ async function cloudCycle({prefer=null,manual=false}={}){
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
     await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,at:Date.now()});
     SYNC.conflict=null;SYNC.remote=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.';cloudConsent(true);
-  }catch(e){SYNC.error=true;SYNC.message=e.message;if(!c.who())cloudConsent(false,user.id);}
+  }catch(e){SYNC.error=true;SYNC.message=e.message;if(!c.who()||e.name==='CloudLibraryOwner'){cloudConsent(false,user.id);SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;}}
   finally{SYNC.busy=false;cloudRefresh();}
 }
 async function cloudAction(act){
   if(!cloudConfigured()||SYNC.busy)return;
   const c=cloudClient();SYNC.error=false;
-  if(act==='cloud-open'){SYNC.message='';return showCloud();}
+  if(act==='cloud-open'){if(!SYNC.error&&!SYNC.conflict)SYNC.message='';return showCloud();}
   if(act==='cloud-pause'){cloudConsent(false);SYNC.message='Sincronización pausada.';return showCloud();}
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
   if(act==='cloud-sync'){
-    if(!SYNC.auto&&!confirm('¿Sincronizar las rutas, estrategias e informes locales con esta cuenta privada? Se transferirán las ubicaciones de las rutas. Puedes pausar o eliminar la copia de nube.'))return;
+    if(!SYNC.auto&&!confirm('¿Sincronizar las rutas, estrategias e informes locales con esta cuenta privada? Se transferirán ubicaciones de rutas. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa un perfil distinto del navegador. Puedes pausar o eliminar la copia de nube.'))return;
     // Si la nube se borró desde otro equipo, el usuario debe confirmar que
     // desea crear una nueva copia; no interpretar la ausencia como borrado local.
     const user=c.who();
@@ -1377,7 +1381,7 @@ async function cloudAction(act){
   SYNC.busy=true;cloudRefresh();
   try{
     if(act==='cloud-code'){SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
-    else if(act==='cloud-verify'){await c.verifyCode(email,otp);cloudConsent(false);SYNC.sent=false;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
+    else if(act==='cloud-verify'){await c.verifyCode(email,otp);cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.sent=false;SYNC.message='Sesión iniciada. Activa la sincronización si quieres transferir la biblioteca local.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.mail='';SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
       if(!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;

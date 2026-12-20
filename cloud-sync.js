@@ -5,7 +5,7 @@ import { readProjectBackup } from './logic.js';
 const TABLE='tactikvelo_sync_v1';
 export const CLOUD_MAX_BYTES=6*1024*1024; // margen para la serialización JSONB del servidor
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const cloudReady=c=>typeof c?.url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.url)&&typeof c.publishableKey==='string'&&/^sb_publishable_[A-Za-z0-9_.-]+$/.test(c.publishableKey);
+export const cloudReady=c=>c?.enabled!==false&&typeof c?.url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.url)&&typeof c.publishableKey==='string'&&/^sb_publishable_[A-Za-z0-9_.-]+$/.test(c.publishableKey);
 export const emptyBackup=()=>({format:'tactikvelo-backup',version:1,created:Date.now(),routes:[],strategies:[],plans:[],reports:[],calibration:[]});
 export function checkedBackup(snapshot){
   const text=JSON.stringify(snapshot);

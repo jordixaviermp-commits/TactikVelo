@@ -858,7 +858,7 @@ try {
       if(method==='OPTIONS')return reply(204);
       cloudCalls.push(method+' '+u.pathname);
       if(u.pathname==='/auth/v1/otp')return reply(200,{});
-      if(u.pathname==='/auth/v1/verify')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600});
+      if(u.pathname==='/auth/v1/verify'){const email=req.postDataJSON().email;return reply(200,{user:{id:email==='other@example.test'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email},access_token:'access',refresh_token:'refresh',expires_in:3600});}
       if(u.pathname==='/auth/v1/logout')return reply(204);
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
       if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
@@ -927,6 +927,31 @@ try {
   await cb.p.getByRole('status').filter({hasText:'Biblioteca sincronizada.'}).waitFor();
   assert.equal((await stored())[0].name,'Edición móvil');
   assert.equal(cloudRow.revision,2);
+  // Cerrar sesión y entrar con otra cuenta en el mismo perfil no debe
+  // transmitir los recorridos de la cuenta anterior.
+  await cb.p.locator('[data-act="cloud-logout"]').click();
+  await cb.p.getByText('Sesión cerrada.',{exact:false}).waitFor();
+  await cb.p.locator('#cloud-mail').fill('other@example.test');
+  await cb.p.locator('[data-act="cloud-code"]').click();
+  await cb.p.locator('#cloud-otp').fill('123456');
+  await cb.p.locator('[data-act="cloud-verify"]').click();
+  await cb.p.getByText('Sesión iniciada.',{exact:false}).waitFor();
+  const beforeOther=cloudCalls.filter(x=>x.includes('/rest/')).length;
+  await cb.p.locator('[data-act="cloud-sync"]').click();
+  await cb.p.getByRole('status').filter({hasText:'asociada a otra cuenta'}).waitFor();
+  assert.equal(cloudCalls.filter(x=>x.includes('/rest/')).length,beforeOther);
+  assert.equal((await stored())[0].name,'Edición móvil');
+  assert.equal(cloudRow.revision,2);
+  // Volver a la cuenta original mantiene el vínculo y permite continuar.
+  await cb.p.locator('[data-act="cloud-logout"]').click();
+  await cb.p.getByText('Sesión cerrada.',{exact:false}).waitFor();
+  await cb.p.locator('#cloud-mail').fill('fixture@example.test');
+  await cb.p.locator('[data-act="cloud-code"]').click();
+  await cb.p.locator('#cloud-otp').fill('123456');
+  await cb.p.locator('[data-act="cloud-verify"]').click();
+  await cb.p.getByText('Sesión iniciada.',{exact:false}).waitFor();
+  await cb.p.locator('[data-act="cloud-sync"]').click();
+  await cb.p.getByRole('status').filter({hasText:'Biblioteca al día.'}).waitFor();
   assert.deepEqual(cloudErrors,[]);
   await ca.ctx.close();await cb.ctx.close();
   console.log('Sincronización: consentimiento, transferencia y conflicto comprobados con servidor simulado.');

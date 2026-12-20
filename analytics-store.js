@@ -61,3 +61,25 @@ async function syncTransaction(mode,expected=null,next=null){
 }
 export const syncRead=()=>syncTransaction('readonly');
 export const syncReplace=(expected,next)=>syncTransaction('readwrite',expected,next);
+
+
+// Asociación local de la biblioteca con una identidad de nube. Una transacción
+// readwrite serializa también los intentos simultáneos de otras pestañas.
+// No se elimina al cerrar sesión ni al borrar la copia remota.
+export async function bindCloudLibrary(owner){
+  if(typeof owner!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner))throw Error('Cuenta de nube no válida.');
+  const d=await db(),id='__local_cloud_owner__';
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('syncmeta','readwrite'),s=tx.objectStore('syncmeta');let reason;
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=tx.onabort=()=>reject(reason||tx.error||Error('No se pudo asociar la biblioteca local.'));
+    const req=s.get(id);
+    req.onsuccess=()=>{
+      if(req.result && req.result.owner!==owner){
+        reason=Error('Esta biblioteca local está asociada a otra cuenta. No se ha transferido ningún dato. Usa otro perfil de navegador para una cuenta diferente.');
+        reason.name='CloudLibraryOwner';tx.abort();return;
+      }
+      if(!req.result)s.add({id,owner});
+    };
+  });
+}

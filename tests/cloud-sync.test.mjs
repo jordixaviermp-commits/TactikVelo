@@ -6,6 +6,7 @@ const snap=(routes=[],strategies=[])=>({...emptyBackup(),routes,strategies});
 const strategy=id=>({id,stage:'plan',start:1,pace:{profile:'road_endurance'},wps:[]});
 test('Nube optativa: no admite claves secretas ni dominios arbitrarios',()=>{
  assert.equal(cloudReady(null),false);
+ assert.equal(cloudReady({url:'https://demo.supabase.co',publishableKey:'sb_publishable_x',enabled:false}),false);
  assert.equal(cloudReady({url:'https://demo.supabase.co',publishableKey:'sb_secret_x'}),false);
  assert.equal(cloudReady({url:'https://demo.supabase.co.evil.example',publishableKey:'sb_publishable_x'}),false);
  assert.equal(cloudReady({url:'https://demo.supabase.co',publishableKey:'sb_publishable_x'}),true);
@@ -79,4 +80,11 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
  await client.logout();assert.equal(client.who(),null);assert.equal(mem.size,0);
  const sent=requests.filter(r=>r[0].startsWith('/rest')).map(r=>r[3]).filter(Boolean);
  assert.ok(sent.every(b=>!JSON.stringify(b).includes('refresh')));
+});
+
+test('La configuración de producción apunta exclusivamente al proyecto independiente y sigue desactivada',async()=>{
+ const {SUPABASE_SYNC}=await import('../config.js');
+ assert.equal(SUPABASE_SYNC.url,'https://tmubzjoozqrkszrailbc.supabase.co');
+ assert.match(SUPABASE_SYNC.publishableKey,/^sb_publishable_/);
+ assert.equal(cloudReady(SUPABASE_SYNC),false);
 });
