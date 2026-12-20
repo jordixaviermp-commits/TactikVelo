@@ -1014,7 +1014,7 @@ function renderHome() {
       <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h3>De la ruta al resultado.</h3><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
-      ${hubModule('Durante','Race Display','Edge 850 · En ruta','hub-race','watch')}
+      ${hubModule('Durante','Race Display','Garmin · En ruta','hub-race','watch')}
       ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
     </nav>
     <input type="file" id="file" accept=".gpx,.fit,application/gpx+xml,application/octet-stream" hidden>
@@ -1039,12 +1039,11 @@ function hubChoose(module) {
   const list = store.get(K_REC, []), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
   dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    ${module === 'race' ? `${raceInstallGuide()}
-      <h4 class="garmin-route-title">Trayecto FIT</h4>
-      <p class="garmin-subtitle">${list.length ? 'Elige tu ruta, descarga el FIT y envíalo al Edge desde Garmin Connect.' : 'Puedes enviar tu ruta al Edge desde Garmin Connect sin instalar la pantalla.'}</p>`
+    ${module === 'race' ? `<h4 class="garmin-route-title">Trayecto FIT</h4>
+      <p class="garmin-subtitle">${list.length ? 'Elige tu ruta y envía el FIT a tu Garmin compatible con trayectos.' : 'Envía el FIT a tu Garmin compatible con trayectos, sin instalar la pantalla.'}</p>`
       : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
     ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
-    ${module === 'race' ? fitInstructions() : ''}</div>`;
+    ${module === 'race' ? fitInstructions()+raceInstallGuide() : ''}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -1060,7 +1059,7 @@ function hubOpen(id, module) {
 }
 function showRaceActions() {
   dialog.innerHTML = `<div class="dlg sheet race-actions"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
-    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar para Garmin</b><small>Plan de ritmo y pantalla TactikVelo</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
+    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar para Garmin</b><small>Trayecto FIT y pantalla opcional</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
     ${fitInstructions()}${raceInstallGuide()}</div>`;
   if (!dialog.open) dialog.showModal();
@@ -3789,7 +3788,9 @@ function raceClock(seconds) {
   const n=Math.max(0,Math.round(seconds)); return `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 }
 // La instalación del campo se hace una vez. El FIT y los códigos cambian con cada plan.
-const edgeManual = 'https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/';
+const garminSupport = 'https://support.garmin.com/es-ES/';
+const garminCourses = garminSupport+'?faq=tWx3JQyjlU474jqa91EJs8';
+const garminCourseDevices = garminSupport+'?faq=ZY8vOwxq106cRyPSpiVbQ7';
 const garminHelp = (url, label) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
 function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID)) {
@@ -3797,21 +3798,28 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
   return `<section class="garmin-field" aria-label="Pantalla TactikVelo">
     <div class="garmin-heading">
       <div class="garmin-device" aria-hidden="true"><span>TV</span><strong>−0:42</strong><i></i></div>
-      <div><small>EDGE 850 · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4>
-        <p class="race-guide-state">${storeUrl ? 'Instálala una vez para ver tu desfase y el próximo control.' : '<b>En pruebas.</b> Aún no está disponible en la tienda de Garmin.'}</p>
+      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4>
+        <p class="race-guide-state">${storeUrl ? 'Instálala en un dispositivo compatible para consultar el desfase y los controles.' : '<b>En pruebas.</b> Aún no está disponible en la tienda de Garmin.'}</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
     <details class="race-install">
-      <summary><b>${storeUrl ? 'Configurar la pantalla en el Edge' : 'Cómo se instalará la pantalla'}</b>${ic('chevronright')}</summary>
+      <summary><b>Compatibilidad Garmin</b>${ic('chevronright')}</summary>
+      <div class="race-guide-body">
+        <p><b>Trayecto FIT:</b> disponible sin campo de datos en Garmin compatibles con trayectos. ${garminHelp(garminCourseDevices,'Consultar modelos')}</p>
+        ${storeUrl ? `<p><b>Pantalla Connect IQ:</b> ${garminHelp(storeUrl,'Ver modelos compatibles en la tienda')}.</p>` : '<p><b>Pantalla Connect IQ:</b> en desarrollo para Edge 540/550, 840/850, 1040/1050/1060, Explore 2/3/3 Plus y MTB (incluidas las variantes Solar correspondientes). Compatibilidad de la pantalla pendiente de validación por modelo. En pantallas pequeñas se mostrará una versión compacta.</p><p>Otros Garmin pueden utilizar el FIT si admiten trayectos.</p>'}
+      </div>
+    </details>
+    <details class="race-install race-install-help">
+      <summary><b>${storeUrl ? 'Configurar la pantalla en tu Garmin' : 'Cómo se instalará la pantalla'}</b>${ic('chevronright')}</summary>
       <div class="race-guide-body">
         ${storeUrl ? '' : '<p>Cuando se publique, podrás abrir la ficha desde aquí. Mientras tanto puedes usar el trayecto FIT con las funciones de Garmin.</p>'}
         <ol class="race-guide-steps">
-          <li>Vincula el Edge 850 en <b>Garmin Connect</b>. En la ficha de <b>Connect IQ</b>, elige el Edge, pulsa <b>Instalar</b> y sincroniza.</li>
-          <li>En el Edge entra en <b>Perfiles de actividad</b>, elige tu perfil y abre <b>Pantallas de datos → Añadir pantalla de datos → Pantalla de datos</b>. Usa un solo campo, selecciona <b>Connect IQ → TactikVelo Race Display</b> y guarda.</li>
+          <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
+          <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
           <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar para Garmin</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en <b>Configuracion TD1</b> (requiere la nueva versión del campo), guarda y sincroniza.</li>
         </ol>
-        <div class="race-guide-links">${garminHelp(edgeManual+'GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')}</div>
+        <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
           <ul class="race-guide-checks">
             <li>Antes de salir, comprueba el identificador <b>${id}</b> del campo y del trayecto, el sentido, la distancia y el tiempo objetivo.</li>
@@ -3821,7 +3829,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
           </ul>
         </details>
         ${storeUrl ? '' : `<details class="race-guide-part"><summary>Pruebas técnicas por USB</summary>
-          <p>Solo para desarrollo. Se necesita un PRG compilado para el Edge 850 con el plan integrado. Por USB no se pueden usar los ajustes móviles. Cada cambio requiere compilar de nuevo.</p>
+          <p>Solo para desarrollo. Se necesita un PRG específico del modelo con el plan integrado; no hay un archivo universal. Por USB no se pueden usar los ajustes móviles. Cada cambio requiere compilar de nuevo.</p>
           <div class="race-guide-links">${garminHelp('https://github.com/jordixaviermp-commits/TactikVelo/tree/main/garmin/race-display','Guía técnica de compilación')}</div>
         </details>`}
       </div>
@@ -3835,11 +3843,11 @@ function fitInstructions() {
     <div class="race-guide-body">
       <ol class="race-guide-steps">
         <li>Si descargaste el <b>.fit</b>, ábrelo desde Descargas. En Android elige <b>Abrir con → Connect</b>. En iPhone, <b>Compartir → Connect</b>.</li>
-        <li>Elige ciclismo, guarda el trayecto y pulsa <b>Enviar al dispositivo</b>. Selecciona tu Edge 850 y sincroniza.</li>
-        <li>En el Edge abre <b>Navegación → Trayectos</b>. Comprueba el nombre, el sentido y la duración antes de pulsar <b>Ir</b>.</li>
+        <li>Elige ciclismo, guarda el trayecto y pulsa <b>Enviar al dispositivo</b>. Selecciona tu Garmin compatible y sincroniza.</li>
+        <li>En tu Garmin abre la lista de <b>Trayectos</b> (el menú varía según modelo). Comprueba el nombre, el sentido y la duración.</li>
       </ol>
-      <p>El FIT sirve para navegar. La pantalla TactikVelo se instala por separado.</p>
-      <div class="race-guide-links">${garminHelp('https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5','Importar FIT en Garmin Connect')} ${garminHelp(edgeManual+'GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html','Enviar trayecto al Edge')}</div>
+      <p>El FIT funciona sin la pantalla TactikVelo en los dispositivos compatibles con trayectos. Los avisos y Virtual Partner dependen de las funciones del modelo.</p>
+      <div class="race-guide-links">${garminHelp('https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5','Importar FIT en Garmin Connect')} ${garminHelp(garminCourses,'Enviar trayecto al Garmin')} ${garminHelp(garminCourseDevices,'Dispositivos compatibles con trayectos')}</div>
     </div>
   </details>`;
 }
@@ -3900,7 +3908,8 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
-  const guideOpen = old?.querySelector('.race-install')?.open;
+  const guideOpen = old?.querySelector('.race-install-help')?.open;
+  const compatibilityOpen = old?.querySelector('.race-install:not(.race-install-help)')?.open;
   raceSnapshot=null;
   try {
     const tl=mode==='slow'?S.tlSlow:S.tl;
@@ -3940,7 +3949,8 @@ function openRace(mode = FIT_VP === 'slow' && S.tlSlow ? 'slow' : 'central') {
       </div>
       <div id="studio-transfer" class="race-code-tools"><b>Configuración de pantalla · TD1</b>${studioCodeHtml()}</div>
       ${back}</div>`;
-    if (guideOpen) dialog.querySelector('.race-install').open=true;
+    if (guideOpen) dialog.querySelector('.race-install-help').open=true;
+    if (compatibilityOpen) dialog.querySelector('.race-install:not(.race-install-help)').open=true;
   }catch(e){dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p class="warn">${esc(e.message)}</p>${back}</div>`;}
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
@@ -3971,13 +3981,13 @@ function updateRacePreview() {
 /** Texto bajo «Descargar .FIT»: cuántos avisos lleva el archivo, por tipo, con lo mismo que `exportFIT`. */
 function fitNote() {
   let wps;
-  try { wps = exportData().wps; } catch { return 'Incluye iconos nativos y avisos sonoros para Próximos puntos (Up Ahead).'; }
+  try { wps = exportData().wps; } catch { return 'Incluye puntos de trayecto para avisos en los modelos compatibles.'; }
   if (!wps.length) return 'Sin avisos: marca arriba qué quieres que te avise el ciclocomputador.';
   const by = { comida: 0, agua: 0, subidas: 0, muros: 0, 'tuyos': 0 };
   for (const w of wps) by[w.ty === 'food' ? 'comida' : w.ty === 'water' ? 'agua' : w.ty === 'danger' ? 'muros' : w.ty === 'generic' ? 'tuyos' : 'subidas']++;
   const n = Math.min(250, wps.length), cut = wps.length - n;
   const det = Object.entries(by).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ');
-  return `Lleva ${n} aviso${n === 1 ? '' : 's'} con icono nativo y aviso sonoro en Próximos puntos: ${det}.${cut ? ` El Garmin admite 250: quedan fuera ${cut}, los últimos.` : ''}`;
+  return `Lleva ${n} aviso${n === 1 ? '' : 's'} para Próximos puntos en modelos compatibles: ${det}.${cut ? ` El FIT incluye hasta 250: quedan fuera ${cut}, los últimos.` : ''}`;
 }
 /** Fuentes en las que rellenas según el plan: las que caen a ≤300 m de un relleno o de la recogida de un bidón. [{ f, ms }] */
 function usedFountains() {
@@ -5184,7 +5194,7 @@ document.addEventListener('click', async (e) => {
       const { blob, file, n, cut } = exportFIT(), mode = FIT_VP;
       saveBlob(file, blob);
       if (dialog.open && dialog.contains(b)) fitNextStep(file);
-      toast(cut ? `Curso .fit con ${n} avisos (el Garmin admite 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
+      toast(cut ? `Curso .fit con ${n} avisos (el FIT incluye hasta 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
       if (mode !== 'off') await keepAnalyticsPlan(mode,'fit');
     } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); }
   }

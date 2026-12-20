@@ -1,14 +1,31 @@
-# TACTIKVELO Race Display · Edge 850
+# TACTIKVELO Race Display · Garmin
 
-Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, sin grabador ni navegador propio. **Pendiente de compilación con el perfil oficial del Edge 850 y de ensayo físico.** La compilación genérica de Monkey C es una comprobación de código, no garantiza compatibilidad con el dispositivo. Este repositorio no incluye una aplicación publicada en Connect IQ Store.
+Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, sin grabador ni navegador propio. **Pendiente de compilación y prueba con el perfil oficial de cada modelo y de ensayo físico.** La compilación genérica de Monkey C es una comprobación de código, no garantiza compatibilidad con ningún dispositivo. Este repositorio no incluye una aplicación publicada en Connect IQ Store.
 
 ## Usar el trayecto
 
-Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo al Edge](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-3E9F932E-22BF-4454-8520-1EFCA047EF87.html). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
+Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo a tu Garmin compatible](https://support.garmin.com/es-ES/?faq=tWx3JQyjlU474jqa91EJs8). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
+
+## Compatibilidad por función
+
+- **FIT:** dispositivos que admiten trayectos desde Garmin Connect, sin instalación del campo. Consulta la [lista oficial de Garmin](https://support.garmin.com/es-ES/?faq=ZY8vOwxq106cRyPSpiVbQ7). Avisos y Virtual Partner dependen del dispositivo y firmware.
+- **Campo personalizado Connect IQ:** objetivos de desarrollo del manifiesto, todavía sin compatibilidad validada. Mantiene el mínimo de API 5.0.0. El [catálogo oficial de dispositivos](https://developer.garmin.com/connect-iq/compatible-devices/) permite consultar los requisitos del SDK.
+
+| Familia de destino | ID del SDK | Resolución de pantalla | Diseño previsto |
+| --- | --- | --- | --- |
+| Edge 540 / 840 (incl. Solar) | edge540 / edge840 | 246 × 322 | Compacto |
+| Edge MTB | edgemtb | 240 × 320 | Compacto |
+| Edge Explore 2 | edgeexplore2 | 240 × 400 | Compacto |
+| Edge 550 / 850 | edge550 / edge850 | 420 × 600 | Completo |
+| Edge 1040 (incl. Solar) | edge1040 | 282 × 470 | Completo |
+| Edge Explore 3 / 3 Plus | edgeexplore3 / edgeexplore3plus | 360 × 640 | Completo |
+| Edge 1050 / 1060 | edge1050 / edge1060 | 480 × 800 | Completo |
+
+El formato compacto de página completa prioriza el desfase, la potencia, los controles de ruta y el tiempo objetivo; el formato completo añade los campos opcionales y el perfil gráfico. Las celdas pequeñas muestran solo el desfase. No se declaran compatibles los Edge anteriores con API inferior a 5.0 ni los relojes para el campo Connect IQ; pueden usar el FIT si admiten trayectos. Antes de publicar el campo, verifica cada modelo y excluye del paquete de tienda los que no superen las pruebas.
 
 ## Display Studio · v33
 
-La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Edge 850 → Display Studio**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
+La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar para Garmin → Display Studio**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
 Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
 
@@ -24,7 +41,7 @@ Para compilar por USB con ambos fijados en la aplicación, añade `--display /ru
 
 ## Preparar el campo personalizado
 
-1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Edge 850**.
+1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar para Garmin**.
 2. Elige la referencia central o conservadora. La previsualización simula la posición y el desfase. El margen indicado corresponde al horario en marcha. Los errores de GPS, navegación y detección de paradas pueden aumentar la diferencia.
 3. Descarga el FIT de esta pantalla y el código del mismo plan, por ejemplo `ruta-TVxxx.fit` y `TACTIKVELO-TVxxx.txt`. El piloto conserva el trazado completo aunque se haya elegido simplificar la descarga directa.
 4. Si aparece el aviso de recálculo y quieres usar el nuevo horario, pulsa **Actualizar FIT y código** y vuelve a descargar ambos. Hasta entonces se conserva el par anterior. El prefijo TV con tres caracteres identifica el horario de forma abreviada. Verifica también el nombre, el sentido y la distancia del recorrido.
@@ -37,19 +54,19 @@ python3 build-plan.py --check-only --code /ruta/a/TACTIKVELO-TVxxx.txt
 
 ## Construir e instalar el piloto
 
-Instala el [SDK oficial](https://developer.garmin.com/connect-iq/sdk/) e instala el dispositivo **Edge 850** desde SDK Manager. Necesitarás una clave local de firma de desarrollador (DER, se conserva en privado). La extensión oficial Monkey C de VS Code permite generarla y seleccionar el SDK.
+Instala el [SDK oficial](https://developer.garmin.com/connect-iq/sdk/) e instala los perfiles de los dispositivos de destino desde SDK Manager. Necesitarás una clave local de firma de desarrollador (DER, se conserva en privado). La extensión oficial Monkey C de VS Code permite generarla y seleccionar el SDK.
 
 Para una primera prueba por USB, la variante más fiable a nivel de configuración es compilar el código preparado directamente en la aplicación. Así no se depende de que Garmin Connect reconozca los ajustes de una aplicación instalada manualmente.
 
 ```sh
-python3 build-plan.py --monkeyc /ruta/al/sdk/bin/monkeyc --key /ruta/a/clave.der --code /ruta/a/TACTIKVELO-TVxxx.txt --out /ruta/salida/RaceDisplay.prg
+python3 build-plan.py --device edge540 --monkeyc /ruta/al/sdk/bin/monkeyc --key /ruta/a/clave.der --code /ruta/a/TACTIKVELO-TVxxx.txt --out /ruta/salida/RaceDisplay.prg
 ```
 
-La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
+El argumento `--device` es obligatorio al compilar: no hay un PRG común a todos los modelos. La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
 
-Conecta el 850 por USB y copia el `.prg` compatible a `GARMIN/APPS`. El procedimiento de prueba usa `GARMIN/NewFiles` para el FIT original si está accesible. También puedes importarlo en Garmin Connect. Desconecta el Edge de forma segura.
+Conecta el modelo para el que has compilado por USB y copia el `.prg` compatible a `GARMIN/APPS`. El procedimiento de prueba usa `GARMIN/NewFiles` para el FIT original si está accesible. También puedes importarlo en Garmin Connect. Desconecta el Garmin de forma segura.
 
-En el perfil de ciclismo, [añade una pantalla de un único campo](https://www8.garmin.com/manuals/webhelp/GUID-5BA20A50-BFFF-4418-AE4E-CA719C39EB05/ES-XM/GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html) y selecciona TactikVelo Race Display. Arranca la navegación con el trayecto correcto. Revisa que el prefijo TV, el tiempo y el escenario coincidan antes de iniciar la actividad. El campo comprueba la posición al inicio y vuelve a verificarla al pulsar START. El calentamiento se graba aparte.
+En el perfil de ciclismo, añade una pantalla de un único campo (consulta el [manual de tu modelo](https://support.garmin.com/es-ES/)) y selecciona TactikVelo Race Display. Arranca la navegación con el trayecto correcto. Revisa que el prefijo TV, el tiempo y el escenario coincidan antes de iniciar la actividad. El campo comprueba la posición al inicio y vuelve a verificarla al pulsar START. El calentamiento se graba aparte.
 
 La versión con plan fijo oculta el ajuste de texto. Para reemplazar el plan, recompila el PRG con el nuevo código y la misma clave, y sustituye la instalación de prueba tras finalizar cualquier actividad. El PRG de plan fijo contiene la posición aproximada de salida y debe mantenerse privado.
 
@@ -62,17 +79,17 @@ La versión con plan fijo oculta el ajuste de texto. Para reemplazar el plan, re
 
 ## Verificación en simulador y dispositivo
 
-Con el perfil del Edge 850 instalado y el simulador iniciado, ejecuta las pruebas de Monkey C del proyecto configurable. Comprueban lectura de TV1, cambios de sesión, posición, pérdida de GPS, parada y potencia tras pausas.
+Repite para cada modelo del manifiesto. Con el perfil elegido instalado y el simulador iniciado, ejecuta las pruebas de Monkey C del proyecto configurable. Comprueban lectura de TV1, cambios de sesión, posición, pérdida de GPS, parada y potencia tras pausas.
 
 ```sh
-monkeyc -f monkey.jungle -d edge850 -y /ruta/a/clave.der -o RaceDisplayTest.prg -l 3 -t -w
-monkeydo RaceDisplayTest.prg edge850 -t
+monkeyc -f monkey.jungle -d edge540 -y /ruta/a/clave.der -o RaceDisplayTest.prg -l 3 -t -w
+monkeydo RaceDisplayTest.prg edge540 -t
 ```
 
 ## Prueba de aceptación
 
 - Ruta de control de 20 km, 40 min para los primeros 10 km y 20 min para los siguientes. A los 39:18 en el km 10, obtener -00:42. Una parada de 90 s no prevista debe devolver +00:48. Con parada de 60 s prevista, -00:12 al salir. Repetir con Auto Pause, sin sensor y sin móvil.
-- Comparar el campo con Virtual Partner usando el FIT generado. Reiniciar el Edge y comprobar TVxxx, kilometraje y objetivo sin red. Probar ruta explícitamente equivocada, cruce compartido, desviación y recuperación; si la API da una distancia no fiable en estas condiciones, mantener el piloto como estimación y no utilizarlo como referencia de carrera.
-- Probar página completa de 420 × 600 y campo compacto en luminosidad exterior, siempre en parado al configurar. Ensayar una ruta larga de 60 km y comprobar memoria, signos, tiempo de llegada y legibilidad.
+- Comparar el campo con Virtual Partner usando el FIT generado. Reiniciar el Garmin y comprobar TVxxx, kilometraje y objetivo sin red. Probar ruta explícitamente equivocada, cruce compartido, desviación y recuperación; si la API da una distancia no fiable en estas condiciones, mantener el piloto como estimación y no utilizarlo como referencia de carrera.
+- Probar página completa para cada resolución de la tabla y los campos pequeños en luminosidad exterior, siempre en parado al configurar. Ensayar una ruta larga de 60 km y comprobar memoria, signos, tiempo de llegada y legibilidad.
 
-Referencias oficiales: [DataField](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataField.html), [Activity.Info](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity/Info.html), [Edge 850](https://developer.garmin.com/connect-iq/device-reference/edge850/), [ajustes](https://developer.garmin.com/connect-iq/articles/core-topics/Persisting_Data.html).
+Referencias oficiales: [DataField](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataField.html), [Activity.Info](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity/Info.html), [Referencia por dispositivo](https://developer.garmin.com/connect-iq/device-reference/), [ajustes](https://developer.garmin.com/connect-iq/articles/core-topics/Persisting_Data.html).

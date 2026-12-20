@@ -54,7 +54,7 @@ import sys, subprocess, runpy, xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 def inspect(command, cwd, check):
-    assert check and command[command.index('-d')+1] == 'edge850'
+    assert check and command[command.index('-d')+1] == sys.argv[sys.argv.index('--device')+1]
     assert cwd != Path(sys.argv[0]).parent
     assert (cwd/'manifest.xml').is_file() and (cwd/'monkey.jungle').is_file()
     view = (cwd/'source/RaceView.mc').read_text(encoding='utf-8')
@@ -75,10 +75,10 @@ with patch('subprocess.run', side_effect=inspect):
 `;
 
 test('El piloto prepara el campo con plan fijo o editable, sin sobrescribir una salida anterior', needsPython, t => {
-  for (const fixed of [true, false]) {
+  for (const [device, fixed] of [['edge540',true],['edge850',false],['edge1050',true],['edgeexplore2',false]]) {
     const { txt, out } = fixture(t);
     writeFileSync(txt, plan(73, 'slow').code);
-    const args = ['-c', inspectBuild, cli, '--out', out, ...(fixed ? ['--code', txt] : [])];
+    const args = ['-c', inspectBuild, cli, '--device', device, '--out', out, ...(fixed ? ['--code', txt] : [])];
     assert.ok(!existsSync(out));
     const r = run(args);
     assert.equal(r.status, 0, r.stderr);
@@ -89,4 +89,17 @@ test('El piloto prepara el campo con plan fijo o editable, sin sobrescribir una 
     assert.match(repeated.stderr, /ya existe/);
     assert.equal(readFileSync(out, 'utf8'), 'anterior');
   }
+});
+
+test('La compilación requiere un modelo explícito incluido en el manifiesto', needsPython, t => {
+  const { out }=fixture(t);
+  const missing=run([cli,'--monkeyc',python,'--key',cli,'--out',out]);
+  assert.equal(missing.status,2);
+  assert.match(missing.stderr,/--device/);
+  const unsupported=run([cli,'--device','edge530','--monkeyc',python,'--key',cli,'--out',out]);
+  assert.equal(unsupported.status,2);
+  assert.match(unsupported.stderr,/invalid choice/);
+  assert.ok(!existsSync(out));
+  const help=run([cli,'--help']);
+  assert.match(help.stdout,/edge540,edge550,edge840,edge850,edge1040,edge1050,edge1060,edgeexplore2,edgeexplore3,edgeexplore3plus,edgemtb/);
 });

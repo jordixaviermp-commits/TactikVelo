@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validar un plan TV1 o compilar el campo de datos para Edge 850 en local."""
+"""Validar un plan TV1 o compilar el campo de datos para un Garmin seleccionado en local."""
 import argparse
 from pathlib import Path
 import re
@@ -128,7 +128,7 @@ def build(args, code, display=None):
             embed_display(work, display)
         prg = work / 'RaceDisplay.prg'
         subprocess.run([str(Path(compiler).absolute()), '-f', str(work / 'monkey.jungle'),
-                        '-d', 'edge850', '-y', str(args.key.resolve()), '-o', str(prg),
+                        '-d', args.device, '-y', str(args.key.resolve()), '-o', str(prg),
                         '-r', '-w'], cwd=work, check=True)
         if not prg.is_file() or not prg.stat().st_size:
             raise ValueError("El compilador no generó un PRG válido.")
@@ -143,14 +143,17 @@ def main():
     parser.add_argument("--code", type=Path, help="Archivo del plan TV1 (.txt). Sin él se compila el campo configurable.")
     parser.add_argument("--display", type=Path, help="Archivo de configuración TD1 del mismo plan (opcional).")
     parser.add_argument("--check-only", action="store_true", help="Comprobar el plan sin SDK ni clave de firma.")
-    parser.add_argument("--monkeyc", help="Compilador oficial del SDK con Edge 850 instalado")
+    manifest = ET.parse(Path(__file__).resolve().with_name("manifest.xml"))
+    devices = [p.attrib["id"] for p in manifest.findall(".//{http://www.garmin.com/xml/connectiq}product")]
+    parser.add_argument("--device", choices=devices, help="Modelo Garmin de destino (obligatorio para compilar).")
+    parser.add_argument("--monkeyc", help="Compilador oficial del SDK con el modelo seleccionado instalado")
     parser.add_argument("--key", type=Path, help="Clave privada DER local del desarrollador")
     parser.add_argument("--out", type=Path, help="Archivo .prg de salida")
     args = parser.parse_args()
     if args.check_only and not args.code:
         parser.error("Indica el archivo .txt con --code para comprobar el plan.")
-    if not args.check_only and not all((args.monkeyc, args.key, args.out)):
-        parser.error("Para compilar se necesitan --monkeyc, --key y --out.")
+    if not args.check_only and not all((args.device, args.monkeyc, args.key, args.out)):
+        parser.error("Para compilar se necesitan --device, --monkeyc, --key y --out.")
     try:
         code = validate(args.code.read_text(encoding='utf-8-sig').strip()) if args.code else None
         display = validate_display(args.display.read_text(encoding="utf-8-sig").strip(), code) if args.display else None
@@ -167,7 +170,7 @@ def main():
         parser.error(str(error))
     except subprocess.CalledProcessError as error:
         parser.error(f"Compilación fallida (código {error.returncode}). Revisa los mensajes del SDK "
-                     "y comprueba que Edge 850 está instalado en SDK Manager.")
+                     f"y comprueba que {args.device} está instalado en SDK Manager.")
 
 
 if __name__ == '__main__':

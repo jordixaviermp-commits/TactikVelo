@@ -223,10 +223,28 @@ class RaceView extends WatchUi.DataField {
         var accent=studio.dark?VOLT:NAVY;
         dc.setColor(ink,bg);dc.clear();
         // La configuración completa se muestra en una pantalla de un único campo.
-        if(h<380 || w<250){
+        if(h<290 || w<220){
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
             var value=delta==null?"SIN REF":difference();
             write(dc,w/2,h/2,numberFont(dc,value,w-8,h-8),value,NAVY,w-8);
+            return;
+        }
+        // Pantallas completas estrechas: prioridad a desfase, potencia, controles y objetivo.
+        // Las opciones adicionales y el perfil gráfico se reservan al formato amplio.
+        if(h<380 || w<250){
+            write(dc,w/2,h*0.045,Graphics.FONT_XTINY,route==null?"TACTIKVELO":"TACTIKVELO TV"+route.id+" ESTIM.",ink,w-12);
+            dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.29);
+            write(dc,w/2,h*0.125,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
+            write(dc,w/2,h*0.23,numberFont(dc,difference(),w-16,h*0.18),difference(),NAVY,w-16);
+            write(dc,w/2,h*0.34,Graphics.FONT_XTINY,status,NAVY,w-12);
+            if(route==null){write(dc,w/2,h*0.60,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
+            pair(dc,w/4,h*0.39,w/2,h*0.18,"POTENCIA 3 s",actual==null?"--":actual.format("%d"),ink);
+            pair(dc,w*3/4,h*0.39,w/2,h*0.18,"MEDIA TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
+            pair(dc,w/4,h*0.59,w/2,h*0.18,"PROX. COMIDA",cueDistance(15),ink);
+            pair(dc,w*3/4,h*0.59,w/2,h*0.18,"PROX. AGUA",cueDistance(32),ink);
+            write(dc,w/2,h*0.83,Graphics.FONT_XTINY,"OBJETIVO "+clock(route.total),ink,w-12);
+            var compactBottom=studioInvalid?"REVISA CONFIG. TD1":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
+            write(dc,w/2,h*0.95,Graphics.FONT_XTINY,compactBottom,studioInvalid?AMBER:ink,w-12);
             return;
         }
         write(dc,w/2,h*0.045,Graphics.FONT_SMALL,route==null?"TACTIKVELO":"TACTIKVELO TV"+route.id+" ESTIM.",ink,w-12);

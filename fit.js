@@ -123,7 +123,7 @@ function validateSchedule(times, n) {
  *  name: nombre de la ruta (se recorta a 15 caracteres).
  *  points: [{ lat, lon, d (m acumulados), ele | es }].
  *  cps: [{ d (m sobre el track), name, type (clave de COURSE_POINT), lat?, lon? }]: los puntos de curso, en su coordenada y distancia
- *       (si no traen lat/lon se toman del track en `d`). Como mucho `maxCps` (250: el límite del Edge), por orden de distancia.
+ *       (si no traen lat/lon se toman del track en `d`). Como mucho `maxCps` (250 por defecto en TactikVelo), por orden de distancia.
  *  tSec: segundos desde la salida de cada punto (mismo orden que `points`): el ritmo previsto. Sin él, 25 km/h constantes.
  *  withTime: true si el ritmo previsto es real (activa la capacidad «tiempo»: compañero virtual).
  *  baseUnixMs: instante de la salida en milisegundos Unix (una fecha pasada: Garmin rechaza las futuras).

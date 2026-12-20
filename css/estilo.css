@@ -1490,6 +1490,7 @@ main:has(>.hub) { max-width: 1080px; }
 .garmin-field .btn.garmin-store { flex-direction:row; min-height:46px; gap:.35rem; background:var(--volt); color:var(--navy); text-decoration:none; margin:0; border-radius:0; }
 .dlg .garmin-next { padding:.65rem; background:var(--card-2); overflow-wrap:anywhere; border-left:3px solid var(--volt); }
 .garmin-steps,.race-install { font-size:.84rem; }
+.race-install + .race-install { border-top:1px solid var(--line); }
 .garmin-steps { margin:.55rem 0; border:1px solid var(--line); }
 .garmin-steps > summary,.race-install > summary { display:flex; justify-content:space-between; align-items:center; gap:.5rem; min-height:46px; padding:.6rem .75rem; cursor:pointer; list-style:none; color:var(--navy); font-weight:700; }
 .garmin-steps > summary::-webkit-details-marker,.race-install > summary::-webkit-details-marker { display:none; }

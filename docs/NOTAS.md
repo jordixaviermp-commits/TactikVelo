@@ -419,4 +419,4 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - La simulación de paradas queda en Paradas como detalle opcional si la referencia tiene duración de paradas prevista. Resumen y gráfica siempre muestran la actividad reconocida. Se distinguen los desfases de la duración de las pausas y se evitan etiquetas solapadas en la gráfica.
 
 ## v35 · Preparar para Garmin
-- Race Display, Llevar y compartir y su guía llaman a la acción «Preparar para Garmin». La compatibilidad del campo piloto sigue indicada para Edge 850.
+- Race Display, Llevar y compartir y su guía llaman a la acción «Preparar para Garmin». La portada y la guía de envío FIT son independientes del modelo. El campo Connect IQ sigue en desarrollo, con 11 perfiles Edge modernos como destinos de compilación; aún no se ha validado ni publicado. El compilador requiere seleccionar el modelo y la pantalla dispone de un modo compacto para resoluciones pequeñas. El FIT no requiere instalar el campo.
