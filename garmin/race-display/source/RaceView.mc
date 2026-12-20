@@ -210,14 +210,14 @@ class RaceView extends WatchUi.DataField {
         var speed=info.currentSpeed;
         // Acredita la parada una vez. Al reanudar, conserva la referencia
         // de salida aunque el GPS siga unos metros antes del control.
-        if(stopIndex>=0 && (Math.abs(d-route.rows[stopIndex][0])>25 || (speed!=null && speed>1.5))){
+        if(stopIndex>=0 && (RaceView.absValue(d-route.rows[stopIndex][0])>25 || (speed!=null && speed>1.5))){
             lastStop=stopIndex;stopIndex=-1;
         }
         if(stopIndex<0 && ((speed!=null && speed<1.0) || (speed==null && timer==Activity.TIMER_STATE_PAUSED))){
             var idx=route.index(d);
             for(var k=idx;k<=idx+1 && k<route.rows.size();k++){
                 var r=route.rows[k];
-                if(k>lastStop && r[2]>0 && Math.abs(d-r[0])<=25){stopIndex=k;stopEntered=elapsed;break;}
+                if(k>lastStop && r[2]>0 && RaceView.absValue(d-r[0])<=25){stopIndex=k;stopEntered=elapsed;break;}
             }
         }
         var ref=route.reference(d,stopIndex,elapsed-stopEntered);
@@ -288,6 +288,12 @@ class RaceView extends WatchUi.DataField {
         if(dc.getTextWidthInPixels(text,font)+2>width || dc.getFontHeight(font)>height){return;}
         drawBold(dc,x,y,font,text,color);
     }
+    // Math.min/max/abs son API 6.0.3. El manifiesto admite API 5.0.0:
+    // evitar estos símbolos incluso si el dispositivo declara API 6.0.3.
+    static function maxValue(a as Numeric,b as Numeric) as Numeric {return a>=b?a:b;}
+    static function minValue(a as Numeric,b as Numeric) as Numeric {return a<=b?a:b;}
+    static function absValue(a as Numeric) as Numeric {return a<0?-a:a;}
+
     static function displayTier(w as Numeric,h as Numeric) as Number {
         if(h<290 || w<220){return 0;}
         if(h<380 || w<250){return 1;}
@@ -302,13 +308,13 @@ class RaceView extends WatchUi.DataField {
         if(id==2){return cadence==null?"--":cadence.format("%d");}
         if(id==3){return speedNow==null?"--":(speedNow*3.6).format("%.1f");}
         if(id==4){return altitudeNow==null?"--":altitudeNow.format("%.0f");}
-        if(id==5){return plan==null||reference==null?"--":(Math.max(0,plan.distance-progress)/1000.0).format("%.1f");}
+        if(id==5){return plan==null||reference==null?"--":(RaceView.maxValue(0,plan.distance-progress)/1000.0).format("%.1f");}
         if(id==6){return started?clock(elapsed.toNumber()):"--";}
-        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(Math.max(0,plan.total-reference[0]).toNumber());}
+        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(RaceView.maxValue(0,plan.total-reference[0]).toNumber());}
         return "";
     }
     function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {
-        var labelHeight=Math.max(dc.getFontHeight(Graphics.FONT_XTINY),height*0.37);
+        var labelHeight=RaceView.maxValue(dc.getFontHeight(Graphics.FONT_XTINY),height*0.37);
         var valueHeight=height-labelHeight-2;
         writeSummary(dc,x,y+labelHeight/2.0,label,color,width-8,labelHeight);
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
@@ -321,7 +327,7 @@ class RaceView extends WatchUi.DataField {
     }
     static function formatDistance(gap as Numeric) as String {
         if(gap<=0){return "0 m";}
-        if(gap<1000){return Math.max(1,Math.floor(gap+0.5)).toNumber().format("%d")+" m";}
+        if(gap<1000){return RaceView.maxValue(1,Math.floor(gap+0.5)).toNumber().format("%d")+" m";}
         return (gap/1000.0).format("%.1f")+" km";
     }
     function rect(dc as Graphics.Dc,x as Numeric,y as Numeric,w as Numeric,h as Numeric,ink as Number) as Void {
@@ -385,7 +391,7 @@ class RaceView extends WatchUi.DataField {
         pair(dc,w/4,h*0.42,w/2,h*0.118,npIncomplete?"NP PARCIAL W":"NP EST. W",normalizedPower(),ink);
         pair(dc,w*3/4,h*0.42,w/2,h*0.118,"MEDIA km/h",averageSpeed==null?"--":averageSpeed.format("%.1f"),ink);
 
-        var remaining=ref==null?"--":(Math.max(0,route.distance-progress)/1000.0).format("%.1f");
+        var remaining=ref==null?"--":(RaceView.maxValue(0,route.distance-progress)/1000.0).format("%.1f");
         rect(dc,w/3-1,h*0.55,2,h*0.09,border);
         rect(dc,w*2/3-1,h*0.55,2,h*0.09,border);
         pair(dc,w/6,h*0.55,w/3,h*0.105,"REST. km",remaining,ink);
@@ -411,14 +417,14 @@ class RaceView extends WatchUi.DataField {
                 dc.drawLine(x1,y1-1,x2,y2-1);
             }
             if(ref!=null){
-                var mark=12+(w-24)*Math.min(1.0,progress/route.distance);
+                var mark=12+(w-24)*RaceView.minValue(1.0,progress/route.distance);
                 rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),accent);
                 dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
                 for(var i=0;i<studio.summits.size();i++){
                     var summit=studio.summits[i];
                     if(summit>progress){
-                        var sample=Math.min(23.0,23.0*summit/route.distance);
-                        var index=Math.min(22,Math.floor(sample).toNumber()).toNumber();
+                        var sample=RaceView.minValue(23.0,23.0*summit/route.distance);
+                        var index=RaceView.minValue(22,Math.floor(sample).toNumber()).toNumber();
                         var elevation=studio.profile[index]+(sample-index)*(studio.profile[index+1]-studio.profile[index]);
                         var sx=12+(w-24)*summit/route.distance;
                         var sy=h*(profileDown-(profileDown-profileUp)*elevation/35.0);
