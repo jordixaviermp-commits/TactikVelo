@@ -1635,3 +1635,10 @@ main:has(>.hub) { max-width: 1080px; }
 @media(max-width:360px) {
   .studio-options { grid-template-columns:1fr; }
 }
+
+/* Analytics: actualización local y feedback visible incluso con el diálogo abierto. */
+.an-head-actions { display:inline-flex; flex:none; align-items:center; gap:.3rem; }
+.an-head-actions .iconbtn { border-color:var(--line); }
+.an-head-actions .iconbtn:disabled { opacity:.5; cursor:wait; }
+.an-feedback { margin:.3rem 0 .6rem; padding:.45rem .55rem; background:var(--bg); border-left:2px solid var(--line-strong); color:var(--muted); font-size:.8rem; overflow-wrap:anywhere; }
+.an-feedback.warn { color:var(--warn); background:var(--warn-bg); border-left-color:var(--warn-line); }

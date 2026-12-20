@@ -12,6 +12,7 @@ const tone=n=>n>0?'bad':n<0?'ok':'';
 const button=(act,txt,cls='')=>`<button type="button" class="btn ${cls}" data-an="${act}">${txt}</button>`;
 const tabs=['Resumen','Tramos','Paradas','Calibrar'];
 const close='<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar Analytics">×</button>';
+const refreshIcon='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>';
 function line(points,x,y){return points.map(p=>x(p).toFixed(2)+','+y(p).toFixed(2)).join(' ');}
 function bounds(rows,key){let min=Infinity,max=-Infinity;for(const p of rows){min=Math.min(min,p[key]);max=Math.max(max,p[key]);}return [min,max];}
 function mapHtml(p,r,d){
@@ -42,39 +43,88 @@ function chartHtml(p,r,d){
 }
 export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,homeRefresh}){
   let plan=null,report=null,tab=0,position=0,sim=false,group=false,comparable=false,seq=0;
-  let active=false,processing=false;
-  const title=txt=>`<h3>${txt} ${close}</h3>`;
+  let active=false,processing=false,refreshing=false,view='list';
+  let noteWrites=Promise.resolve();
+  const title=(txt,busy=false)=>`<h3>${txt}<span class="an-head-actions"><button type="button" class="iconbtn" data-an="refresh" aria-label="Actualizar ${view==='report'?'informe':'actividades'}" title="Actualizar" ${busy?'disabled':''}>${refreshIcon}</button>${close}</span></h3>`;
   function show(html){active=true;dialog.innerHTML='<div class="dlg analytics-dlg">'+html+'</div>';if(!dialog.open)dialog.showModal();}
+  const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p>';
+  function message(msg,err=false,id='an-feedback'){
+    const el=dialog.querySelector('#'+id);
+    if(el){el.textContent=msg;el.hidden=!msg;el.classList.toggle('warn',err);}
+    else if(msg)toast(msg,err);
+  }
   function notify(msg,err=false){toast(msg,err);}
-  dialog.addEventListener('close',()=>{active=false;seq++;});
+  function controlsBusy(busy){
+    const root=dialog.querySelector('.analytics-dlg');
+    if(!root)return;
+    for(const b of root.querySelectorAll('[data-an="refresh"],[data-an="import"]'))b.disabled=busy;
+  }
+  dialog.addEventListener('close',()=>{if(dialog.open&&dialog.querySelector('.analytics-dlg'))return;active=false;seq++;});
   async function savePlan(p){try{if(!await db.get('plans',p.id))await db.put('plans',p);return true;}catch{notify('No se pudo guardar la referencia de Analytics. El archivo sigue disponible.',true);return false;}}
   async function history(){
     try{return (await db.all('reports')).sort((a,b)=>b.at-a.at);}catch{return [];}
   }
-  async function open(preselect=null){
-    const token=++seq;show(title('Analytics')+'<p class="hint">Cargando salidas…</p>');
+  async function open(preselect=null,{refresh=false}={}){
+    view='list';
+    const token=++seq;
+    const previousOpen=refresh&&dialog.querySelector('.an-legacy')?.open;
+    const scroll=refresh?dialog.scrollTop:0;
+    show(title('Analytics',true)+'<p class="hint" role="status">Cargando salidas…</p>');
     try{
       const [plans,reports]=await Promise.all([db.all('plans'),db.all('reports')]);if(token!==seq||!active)return;
       const list=plans.sort((a,b)=>b.createdAt-a.createdAt);
-      show(title('Analytics')+`<p class="an-intro">Compara la actividad grabada con su estrategia original.</p>
+      show(title('Analytics')+feedback+`<p class="an-intro">Compara la actividad grabada con su estrategia original.</p>
         <section class="an-section"><h4>Salidas analizadas</h4>${reports.length?reports.sort((a,b)=>b.at-a.at).map(r=>`<button class="an-list" data-an="report" data-id="${esc(r.id)}"><span><b>${esc(r.routeName)}</b><small>${date(r.at)} · ${pct(r.coverage)} reconocido</small></span><strong class="num ${tone(r.moving+r.stopped-r.reference-r.plannedStop)}">${delta(r.moving+r.stopped-r.reference-r.plannedStop)}</strong><span>›</span></button>`).join(''):'<p class="hint">Aún no hay informes guardados.</p>'}</section>
         <section class="an-section"><h4>Importar actividad</h4>${list.length?`<label class="an-select">Referencia<select id="an-reference">${list.map(p=>`<option value="${esc(p.id)}" ${p.id===preselect?'selected':''}>${esc(p.name)} · ${date(p.start)} · ${mode(p)} · ${esc(origin(p))} · ${clock(p.total)}</option>`).join('')}</select></label><p class="hint">Confirma la fecha, sentido y versión del plan antes de elegir el FIT grabado o GPX con horas.</p>${button('import','Importar actividad FIT / GPX','primary block')}`:'<p class="hint">Guarda una referencia en Planner o exporta un FIT con horario. Así conservarás el plan para comparar después.</p>'}
-        <input type="file" id="an-file" accept=".fit,.gpx" hidden></section>
+        <input type="file" id="an-file" accept=".fit,.gpx" hidden><p id="an-import-status" class="an-feedback" role="status" hidden></p></section>
         <details class="an-legacy"><summary>Rutas antiguas · sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales. Esta comparación no se empleará para calibrar.</p>${recentRoutes().map(r=>`<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>Abrir en Planner</small></span><span>›</span></button>`).join('')||'<p class="hint">No hay rutas recientes.</p>'}</details>`);
-    }catch(e){if(token===seq)show(title('Analytics')+`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
+      if(previousOpen)dialog.querySelector('.an-legacy').open=true;
+      if(refresh){message('Actividades actualizadas.');dialog.scrollTop=scroll;dialog.querySelector('[data-an="refresh"]')?.focus({preventScroll:true});}
+    }catch(e){if(token===seq&&active)show(title('Analytics')+feedback+`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
   }
   async function legacy(p){
     if(await savePlan(p))open(p.id);
   }
-  async function selectReport(id){
-    const token=++seq;
-    try{const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);if(token!==seq||!active)return;if(!r||!p)throw Error('No se encuentra la referencia del informe.');
-      report=r;plan=p;tab=0;position=Math.min(p.points.at(-1).d,r.graph.find(q=>!q.gap)?.d||0);sim=false;group=false;comparable=false;render();
-    }catch(e){notify(e.message,true);}
+  async function selectReport(id,{preserve=false}={}){
+    const token=++seq,scroll=dialog.scrollTop;
+    const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-legacy')].map(d=>d.open):[];
+    try{
+      await noteWrites;
+      const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
+      if(token!==seq||!active)return false;
+      if(!r||!p)throw Error('No se encuentra la referencia del informe.');
+      report=r;plan=p;
+      if(!preserve){tab=0;position=Math.min(p.points.at(-1).d,r.graph.find(q=>!q.gap)?.d||0);sim=false;group=false;comparable=false;}
+      else position=Math.max(0,Math.min(position,p.points.at(-1).d));
+      render();
+      if(preserve){
+        [...dialog.querySelectorAll('.an-confidence,.an-stop,.an-legacy')].forEach((d,i)=>d.open=!!openDetails[i]);
+        message('Informe actualizado.');dialog.scrollTop=scroll;
+        dialog.querySelector('[data-an="refresh"]')?.focus({preventScroll:true});
+      }
+      return true;
+    }catch(e){
+      if(token===seq&&active){
+        if(!dialog.open){await open();message(e.message,true);}
+        else message(e.message,true);
+      }
+      return false;
+    }
+  }
+  async function refresh(){
+    if(processing||refreshing)return;
+    refreshing=true;controlsBusy(true);
+    try{
+      if(view==='report'&&report)await selectReport(report.id,{preserve:true});
+      else await open(dialog.querySelector('#an-reference')?.value||null,{refresh:true});
+      homeRefresh();
+    }finally{refreshing=false;controlsBusy(false);}
   }
   async function importFile(file,id){
-    if(processing)return;processing=true;
+    if(processing||refreshing)return;
+    processing=true;controlsBusy(true);
     const token=seq;
+    message('Analizando actividad…',false,'an-import-status');
     try{
       if(file.size>64*1024*1024)throw Error('El archivo supera 64 MB.');
       const p=await db.get('plans',id);if(!p)throw Error('Selecciona primero la referencia.');
@@ -83,11 +133,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       const result=analyzeRide(p,data,{name:file.name.replace(/\.(fit|gpx)$/i,'')});
       const old=await db.get('reports',result.id);
       if(token!==seq||!active)return;
-      if(old){notify('Esta actividad ya estaba en Analytics. Se abre su informe original.');return selectReport(old.id);}
-      await db.put('reports',result);
-      if(token!==seq||!active)return;homeRefresh();await selectReport(result.id);
-    }catch(e){notify('No se ha podido analizar: '+e.message,true);}
-    finally{processing=false;}
+      if(!old)await db.put('reports',result);
+      if(token!==seq||!active)return;
+      homeRefresh();
+      if(await selectReport((old||result).id))message(old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
+    }catch(e){
+      if(token===seq&&active)message('No se ha podido analizar: '+e.message,true,'an-import-status');
+    }finally{processing=false;controlsBusy(false);}
   }
   const metrics=(label,value,extra='',cls='')=>`<div><small>${label}</small><strong class="num ${cls}">${value}</strong>${extra?'<small>'+extra+'</small>':''}</div>`;
   function summary(){
@@ -122,8 +174,9 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${saved?button('undo','Retirar esta salida de la calibración','block'):sample?button('cal-save','Confirmar registro para calibrar','primary block'):''}`;
   }
   function render(){
+    view='report';
     const r=report,p=plan;
-    show(title('Analytics')+`<button class="linkbtn an-back" data-an="back">‹ Salidas</button><h2 class="an-title">${esc(p.name)}</h2><p class="an-meta">${date(r.at)} · ${esc(BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile)} · ${mode(p)} · ${esc(origin(p))}</p>
+    show(title('Analytics')+feedback+`<button class="linkbtn an-back" data-an="back">‹ Salidas</button><h2 class="an-title">${esc(p.name)}</h2><p class="an-meta">${date(r.at)} · ${esc(BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile)} · ${mode(p)} · ${esc(origin(p))}</p>
       <details class="an-confidence"><summary><b>${pct(r.coverage)} reconocido · ${km(r.distance)} km</b><span>Detalles</span></summary><p class="hint">Referencia ${date(p.start)} · Versión ${p.id.slice(-6).toUpperCase()} · ${km(p.points.at(-1).d)} km · Tiempo total ${clock(p.total)}.</p>${r.warn.map(w=>'<p class="hint">'+esc(w)+'</p>').join('')}</details>
       <nav class="an-tabs" aria-label="Análisis">${tabs.map((t,i)=>`<button data-an="tab" data-i="${i}" aria-pressed="${tab===i}">${t}</button>`).join('')}</nav>
       <div id="an-panel">${[summary,segments,stops,calibrate][tab]()}</div>
@@ -142,14 +195,28 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const t=e.target;if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
     else if(t.id==='an-sim'){sim=t.checked;dialog.querySelector('#an-panel').innerHTML=summary();dialog.querySelector('#an-sim')?.focus();}
     else if(t.id==='an-comparable'||t.id==='an-group'){if(t.id==='an-comparable')comparable=t.checked;else group=t.checked;dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();}
-    else if(t.matches('.an-note')&&report){const r={...report,notes:{...report.notes,[t.dataset.i]:t.value}};try{await db.put('reports',r);if(report?.id===r.id)report=r;const status=dialog.querySelector('#an-note-status');if(status)status.textContent='Anotación guardada.';}catch{notify('No se pudo guardar la anotación.',true);}}
+    else if(t.matches('.an-note')&&report){
+      const id=report.id,i=t.dataset.i,value=t.value;
+      noteWrites=noteWrites.then(async()=>{
+        const saved=await db.get('reports',id);
+        if(!saved)throw Error('Informe no disponible');
+        const r={...saved,notes:{...saved.notes,[i]:value}};
+        await db.put('reports',r);
+        if(report?.id===id){
+          report=r;
+          const status=dialog.querySelector('#an-note-status');if(status)status.textContent='Anotación guardada.';
+        }
+      }).catch(()=>{if(report?.id===id)message('No se pudo guardar la anotación.',true);});
+    }
   });
   dialog.addEventListener('click',async e=>{
     const b=e.target.closest('[data-an]');if(!b)return;
     const act=b.dataset.an;
+    if(processing||refreshing)return;
+    if(act==='refresh')return refresh();
     if(act==='import'){dialog.querySelector('#an-file')?.click();return;}
     if(act==='report')return selectReport(b.dataset.id);
-    if(act==='back')return open();
+    if(act==='back')return open(plan?.id||null);
     if(act==='tab'){tab=+b.dataset.i;render();dialog.querySelector('[data-an="tab"][data-i="'+tab+'"]')?.focus();return;}
     if(act==='position'||act.startsWith('position-')){position=Number(b.dataset.d??act.slice(9));tab=1;render();return;}
     if(act==='cal-save'){
@@ -164,7 +231,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       onCal();notify('Salida retirada de la calibración.');render();
     }
     if(act==='delete'&&confirm('¿Borrar este informe? Las referencias y calibraciones ya aplicadas se conservan.')){
-      try{await db.remove('reports',report.id);homeRefresh();await open();}catch(e){notify(e.message,true);}
+      try{await noteWrites;await db.remove('reports',report.id);homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}
     }
   });
   return {open,history,savePlan,legacy,openReport:async id=>{active=true;await selectReport(id);}};
