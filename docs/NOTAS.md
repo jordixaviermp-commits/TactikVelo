@@ -417,3 +417,6 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - El botón de actualizar del diálogo vuelve a leer las actividades y referencias guardadas sin recargar la web. En un informe conserva pestaña, posición, detalles abiertos y criterios seleccionados.
 - La importación muestra progreso y errores dentro de Analytics, permite repetir el archivo y evita controles simultáneos durante el análisis. No cambia la referencia histórica ni duplica los informes.
 - La simulación de paradas queda en Paradas como detalle opcional si la referencia tiene duración de paradas prevista. Resumen y gráfica siempre muestran la actividad reconocida. Se distinguen los desfases de la duración de las pausas y se evitan etiquetas solapadas en la gráfica.
+
+## v35 · Preparar para Garmin
+- Race Display, Llevar y compartir y su guía llaman a la acción «Preparar para Garmin». La compatibilidad del campo piloto sigue indicada para Edge 850.

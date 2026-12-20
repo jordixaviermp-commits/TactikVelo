@@ -213,6 +213,7 @@ try {
     assert.notDeepEqual(await readFile(await (await offDownload).path()),slowBytes);
     await vp.selectOption('central');
     assert.ok(await share.isVisible());
+    assert.equal(await share.locator('[data-act="race-open"] b').textContent(),'Preparar para Garmin');
     await share.locator('[data-act="race-open"]').click();
     const race=page.locator('dialog[open] .race-dlg');
     await race.locator('.race-display').waitFor();
@@ -409,6 +410,7 @@ try {
       await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#dialog [data-fit-vp]').waitFor();
       assert.ok(await page.locator('#dialog [data-act="fit"]').isVisible());
+      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar para Garmin');
       await page.locator('#dialog [data-act="race-open"]').click();
       await page.locator('#dialog .race-display').waitFor();
       await page.locator('#dialog [data-race-mode]').selectOption('slow');

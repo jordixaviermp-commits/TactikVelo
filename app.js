@@ -1060,7 +1060,7 @@ function hubOpen(id, module) {
 }
 function showRaceActions() {
   dialog.innerHTML = `<div class="dlg sheet race-actions"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><b>${esc(S.name)}</b>
-    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Plan de ritmo y pantalla TactikVelo</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
+    ${fitVpHtml()}<div class="sheetgrid share-list"><button class="sheetbtn go" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar para Garmin</b><small>Plan de ritmo y pantalla TactikVelo</small></span>${ic('chevronright')}</button><button class="sheetbtn" data-act="fit">${ic('downloadmenu')}<span class="share-text"><b>Descargar FIT</b><small>Virtual Partner y avisos</small></span>${ic('downloadmenu')}</button>
       <button class="sheetbtn" data-act="hub-enruta">${ic('navmenu')}<span class="share-text"><b>En ruta</b><small>Mapa y seguimiento en el móvil</small></span>${ic('chevronright')}</button></div>
     ${fitInstructions()}${raceInstallGuide()}</div>`;
   if (!dialog.open) dialog.showModal();
@@ -3809,7 +3809,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula el Edge 850 en <b>Garmin Connect</b>. En la ficha de <b>Connect IQ</b>, elige el Edge, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el Edge entra en <b>Perfiles de actividad</b>, elige tu perfil y abre <b>Pantallas de datos → Añadir pantalla de datos → Pantalla de datos</b>. Usa un solo campo, selecciona <b>Connect IQ → TactikVelo Race Display</b> y guarda.</li>
-          <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Edge 850</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en <b>Configuracion TD1</b> (requiere la nueva versión del campo), guarda y sincroniza.</li>
+          <li>Para cada ruta, ${plan ? `descarga el FIT y copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar para Garmin</b>, descarga el FIT y copia el código del mismo plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en <b>Configuracion TD1</b> (requiere la nueva versión del campo), guarda y sincroniza.</li>
         </ol>
         <div class="race-guide-links">${garminHelp(edgeManual+'GUID-58CCEE56-34BF-44F4-ACCF-B81F6D716CA9.html','Añadir pantalla de datos (manual Edge 850)')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
@@ -4933,7 +4933,7 @@ document.addEventListener('click', async (e) => {
       ${fitVpHtml()}
       <div class="sheetgrid share-list">
         <button class="sheetbtn go" data-act="fit">${ic('watch')}<span class="share-text"><b>Descargar FIT</b><small>Ruta y avisos configurados</small></span>${ic('downloadmenu')}</button>
-        <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Edge 850</b><small>Race Display · plan de ritmo</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar para Garmin</b><small>Race Display · plan de ritmo</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
