@@ -114,3 +114,24 @@ function displayStudioTD1(logger as Test.Logger) as Boolean {
     Test.assert(!settings.load("TD1ABC12D0123",p));
     return true;
 }
+
+// Verifica la selección con resoluciones de los perfiles del manifiesto.
+// La métrica real de fuentes y el dibujo se deben verificar en el simulador oficial.
+(:test)
+function raceDisplayTiers(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0,RaceView.displayTier(100,80));
+    Test.assertEqual(0,RaceView.displayTier(239,158));
+    Test.assertEqual(0,RaceView.displayTier(246,161));
+    Test.assertEqual(1,RaceView.displayTier(240,320));
+    Test.assertEqual(1,RaceView.displayTier(246,322));
+    Test.assertEqual(1,RaceView.displayTier(240,400));
+    Test.assertEqual(2,RaceView.displayTier(282,470));
+    Test.assertEqual(2,RaceView.displayTier(360,640));
+    Test.assertEqual(2,RaceView.displayTier(420,600));
+    Test.assertEqual(2,RaceView.displayTier(480,800));
+    Test.assertEqual(0,RaceView.displayTier(220,289));
+    Test.assertEqual(1,RaceView.displayTier(220,290));
+    Test.assertEqual(1,RaceView.displayTier(250,379));
+    Test.assertEqual(2,RaceView.displayTier(250,380));
+    return true;
+}

@@ -192,6 +192,28 @@ class RaceView extends WatchUi.DataField {
         for(var i=0;i<fonts.size();i++){var f=fonts[i];if(dc.getTextWidthInPixels(text,f)<=width && dc.getFontHeight(f)<=height){return f;}}
         return Graphics.FONT_XTINY;
     }
+    // No recortar cifras o sus unidades: una duración truncada puede significar otra cosa.
+    // Si ni la fuente mínima cabe se muestra un guion, no un número parcial.
+    function writeValue(dc as Graphics.Dc,x as Numeric,y as Numeric,text as String,color as Number,width as Numeric,height as Numeric) as Void {
+        var font=numberFont(dc,text,width,height);
+        if(dc.getTextWidthInPixels(text,font)>width || dc.getFontHeight(font)>height){
+            text="--";font=Graphics.FONT_XTINY;
+        }
+        if(dc.getTextWidthInPixels(text,font)>width || dc.getFontHeight(font)>height){return;}
+        dc.setColor(color,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x,y,font,text,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+    function writeSummary(dc as Graphics.Dc,x as Numeric,y as Numeric,text as String,color as Number,width as Numeric,height as Numeric) as Void {
+        var font=Graphics.FONT_XTINY;
+        if(dc.getTextWidthInPixels(text,font)>width || dc.getFontHeight(font)>height){return;}
+        dc.setColor(color,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x,y,font,text,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+    static function displayTier(w as Numeric,h as Numeric) as Number {
+        if(h<290 || w<220){return 0;}
+        if(h<380 || w<250){return 1;}
+        return 2;
+    }
     function fieldLabel(id as Number) as String {
         var labels=["","PULSO · ppm","CADENCIA · rpm","VELOCIDAD · km/h","ALTITUD · m","RESTANTE · km","TRANSCURRIDO"];
         return labels[id];
@@ -207,7 +229,7 @@ class RaceView extends WatchUi.DataField {
     }
     function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {
         write(dc,x,y+height*0.20,Graphics.FONT_XTINY,label,color,width-8);
-        write(dc,x,y+height*0.65,numberFont(dc,value,width-8,height*0.54),value,color,width-8);
+        writeValue(dc,x,y+height*0.65,value,color,width-8,height*0.54);
     }
     function cueDistance(typ as Number) as String {
         if(reference==null||studioInvalid){return "--";}
@@ -223,40 +245,41 @@ class RaceView extends WatchUi.DataField {
         var accent=studio.dark?VOLT:NAVY;
         dc.setColor(ink,bg);dc.clear();
         // La configuración completa se muestra en una pantalla de un único campo.
-        if(h<290 || w<220){
+        var tier=displayTier(w,h);
+        if(tier==0){
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
             var value=delta==null?"SIN REF":difference();
-            write(dc,w/2,h/2,numberFont(dc,value,w-8,h-8),value,NAVY,w-8);
+            writeValue(dc,w/2,h/2,value,NAVY,w-8,h-8);
             return;
         }
         // Pantallas completas estrechas: prioridad a desfase, potencia, controles y objetivo.
         // Las opciones adicionales y el perfil gráfico se reservan al formato amplio.
-        if(h<380 || w<250){
+        if(tier==1){
             write(dc,w/2,h*0.045,Graphics.FONT_XTINY,route==null?"TACTIKVELO":"TACTIKVELO TV"+route.id+" ESTIM.",ink,w-12);
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.29);
             write(dc,w/2,h*0.125,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
-            write(dc,w/2,h*0.23,numberFont(dc,difference(),w-16,h*0.18),difference(),NAVY,w-16);
+            writeValue(dc,w/2,h*0.23,difference(),NAVY,w-16,h*0.18);
             write(dc,w/2,h*0.34,Graphics.FONT_XTINY,status,NAVY,w-12);
             if(route==null){write(dc,w/2,h*0.60,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
             pair(dc,w/4,h*0.39,w/2,h*0.18,"POTENCIA 3 s",actual==null?"--":actual.format("%d"),ink);
             pair(dc,w*3/4,h*0.39,w/2,h*0.18,"MEDIA TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
             pair(dc,w/4,h*0.59,w/2,h*0.18,"PROX. COMIDA",cueDistance(15),ink);
             pair(dc,w*3/4,h*0.59,w/2,h*0.18,"PROX. AGUA",cueDistance(32),ink);
-            write(dc,w/2,h*0.83,Graphics.FONT_XTINY,"OBJETIVO "+clock(route.total),ink,w-12);
+            writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);
             var compactBottom=studioInvalid?"REVISA CONFIG. TD1":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
-            write(dc,w/2,h*0.95,Graphics.FONT_XTINY,compactBottom,studioInvalid?AMBER:ink,w-12);
+            writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?AMBER:ink,w-12,h*0.09);
             return;
         }
         write(dc,w/2,h*0.045,Graphics.FONT_SMALL,route==null?"TACTIKVELO":"TACTIKVELO TV"+route.id+" ESTIM.",ink,w-12);
         dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.22);
         write(dc,w/2,h*0.12,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
-        write(dc,w/2,h*0.205,numberFont(dc,difference(),w-18,h*0.13),difference(),NAVY,w-18);
+        writeValue(dc,w/2,h*0.205,difference(),NAVY,w-18,h*0.13);
         write(dc,w/2,h*0.285,Graphics.FONT_XTINY,status,NAVY,w-12);
         if(route==null){write(dc,w/2,h*0.50,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
         pair(dc,w/4,h*0.31,w/2,h*0.15,"POTENCIA 3 s · W",actual==null?"--":actual.format("%d"),ink);
         pair(dc,w*3/4,h*0.31,w/2,h*0.15,"MEDIA TRAMO · W",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
         var current=ref==null?"--":(progress/1000.0).format("%.1f");
-        write(dc,w/2,h*0.48,Graphics.FONT_XTINY,current+" / "+(route.distance/1000.0).format("%.1f")+" km",ink,w-12);
+        writeSummary(dc,w/2,h*0.48,current+" / "+(route.distance/1000.0).format("%.1f")+" km",ink,w-12,h*0.045);
         dc.setColor(GRAY,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.505,w-24,4);
         if(ref!=null){dc.setColor(accent,Graphics.COLOR_TRANSPARENT);dc.fillRectangle(12,h*0.505,(w-24)*Math.min(1.0,progress/route.distance),4);}
         var lower=0.53;
@@ -276,12 +299,12 @@ class RaceView extends WatchUi.DataField {
         pair(dc,w/4,h*lower,w/2,h*0.125,"PROX. COMIDA",cueDistance(15),ink);
         pair(dc,w*3/4,h*lower,w/2,h*0.125,"PROX. AGUA",cueDistance(32),ink);
         // Keep the objective present on all user profiles.
-        write(dc,w/2,h*0.90,Graphics.FONT_XTINY,"OBJETIVO "+clock(route.total),ink,w-12);
+        writeSummary(dc,w/2,h*0.90,"OBJETIVO "+clock(route.total),ink,w-12,h*0.065);
         var bottom=studioInvalid?"REVISA CONFIG. TD1":changed?"NUEVOS AJUSTES TRAS RESET":ref==null?(started?"REVISA NAVEGACION":(route.mode.equals("C")?"CENTRAL":"CONSERVADOR")):progress>=route.distance?"META":"CONTROL "+(Math.max(0,ref[2]-progress)/1000.0).format("%.1f")+" km";
         if(!studioInvalid && !changed && ref!=null && progress<route.distance && stopIndex<0){
             var control=route.reference(ref[2],-1,0);
             bottom=bottom+" · "+clock(control[0].toNumber());
         }
-        write(dc,w/2,h*0.966,Graphics.FONT_XTINY,bottom,studioInvalid?AMBER:ink,w-12);
+        writeSummary(dc,w/2,h*0.966,bottom,studioInvalid?AMBER:ink,w-12,h*0.065);
     }
 }

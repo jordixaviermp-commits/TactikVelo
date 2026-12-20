@@ -420,3 +420,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 
 ## v35 · Preparar para Garmin
 - Race Display, Llevar y compartir y su guía llaman a la acción «Preparar para Garmin». La portada y la guía de envío FIT son independientes del modelo. El campo Connect IQ sigue en desarrollo, con 11 perfiles Edge modernos como destinos de compilación; aún no se ha validado ni publicado. El compilador requiere seleccionar el modelo y la pantalla dispone de un modo compacto para resoluciones pequeñas. El FIT no requiere instalar el campo.
+
+
+## Race Display · Refuerzo de validación local
+- Elige diseño mínimo, compacto o completo a partir del tamaño real del campo. Se añaden casos de prueba de las resoluciones y los umbrales de selección. Para cifras y tiempos, intenta encajar el valor entero; si no cabe muestra un guion o no lo dibuja. No se altera el cálculo de ritmo, los datos FIT ni la interfaz web.
+- SDK oficial 9.3.1: compilación genérica de desarrollo y pruebas realizada. Los perfiles de los 11 dispositivos no están instalados en el entorno: el compilador devuelve «Invalid device id specified» para cada uno. La simulación y las pruebas físicas siguen pendientes; la compilación genérica no demuestra compatibilidad por modelo.
