@@ -3,6 +3,7 @@
 begin;
 create table public.tactikvelo_sync_v1 (
   owner uuid primary key references auth.users(id) on delete cascade,
+  generation uuid not null default gen_random_uuid(),
   revision integer not null check (revision between 1 and 2147483647),
   snapshot jsonb not null check (
     jsonb_typeof(snapshot) = 'object'

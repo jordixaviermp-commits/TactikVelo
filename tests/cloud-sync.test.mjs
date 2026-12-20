@@ -47,6 +47,7 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
  const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture'};
  const mem=new Map(),storage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)};
  let row=null,at=1000,requests=[];
+ const version=r=>({revision:r.revision,generation:r.generation});
  const client=createCloudClient(config,{storage,now:()=>at,fetcher:async(url,opts)=>{
    const u=new URL(url),body=opts.body?JSON.parse(opts.body):null;requests.push([u.pathname,opts.method,opts.headers,body]);
    assert.equal(opts.headers.apikey,config.publishableKey);assert.equal(opts.redirect,'error');
@@ -57,22 +58,24 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
    if(u.pathname.endsWith('/logout'))return res(null,204);
    assert.match(opts.headers.Authorization,/^Bearer access/);
    if(opts.method==='GET')return res(row?[row]:[]);
-   if(opts.method==='POST'){if(row)return res({},409);row=body;return res([{revision:row.revision}],201);}
-   if(opts.method==='PATCH'){if(!row||u.searchParams.get('revision')!=='eq.'+row.revision)return res([]);row={...row,...body};return res([{revision:row.revision}]);}
-   if(opts.method==='DELETE'){if(!row||u.searchParams.get('revision')!=='eq.'+row.revision)return res([]);const rev=row.revision;row=null;return res([{revision:rev}]);}
+   if(opts.method==='POST'){if(row)return res({},409);row={...body,generation:crypto.randomUUID()};return res([version(row)],201);}
+   if(opts.method==='PATCH'){if(!row||(u.searchParams.get('revision')!=='eq.'+row.revision||u.searchParams.get('generation')!=='eq.'+row.generation))return res([]);row={...row,...body};return res([version(row)]);}
+   if(opts.method==='DELETE'){if(!row||(u.searchParams.get('revision')!=='eq.'+row.revision||u.searchParams.get('generation')!=='eq.'+row.generation))return res([]);const rev=version(row);row=null;return res([rev]);}
    throw Error('unexpected');
  }});
  assert.equal(client.who(),null);
  await client.sendCode('a@example.test');assert.equal(requests[0][2].Authorization,undefined);
  await client.verifyCode('a@example.test','123456');
  assert.equal(client.who().id,id);assert.equal(await client.peek(),null);
- const data=snap([route('a')]);assert.equal(await client.write(0,data),1);
+ const data=snap([route('a')]), first=await client.write(null,data);assert.equal(first.revision,1);
  assert.equal((await client.read()).snapshot.routes.length,1);
- await assert.rejects(client.write(0,data),CloudChanged);
- assert.equal(await client.write(1,data),2);
- await assert.rejects(client.write(1,data),CloudChanged);
- at+=100000;assert.equal(await client.peek(),2);assert.ok(requests.some(r=>r[0].endsWith('/token')));
- await client.erase(2);assert.equal(await client.read(),null);
+ await assert.rejects(client.write(null,data),CloudChanged);
+ const second=await client.write(first,data);assert.equal(second.revision,2);
+ await assert.rejects(client.write(first,data),CloudChanged);
+ at+=100000;assert.deepEqual(await client.peek(),second);assert.ok(requests.some(r=>r[0].endsWith('/token')));
+ await client.erase(second);assert.equal(await client.read(),null);
+ const recreated=await client.write(null,data);assert.equal(recreated.revision,first.revision);assert.notEqual(recreated.generation,first.generation);
+ await assert.rejects(client.write(first,data),CloudChanged);await assert.rejects(client.erase(first),CloudChanged);await client.erase(recreated);
  await client.logout();assert.equal(client.who(),null);assert.equal(mem.size,0);
  const sent=requests.filter(r=>r[0].startsWith('/rest')).map(r=>r[3]).filter(Boolean);
  assert.ok(sent.every(b=>!JSON.stringify(b).includes('refresh')));

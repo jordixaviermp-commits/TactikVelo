@@ -861,15 +861,15 @@ try {
       if(u.pathname==='/auth/v1/verify')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
-      if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision'?{revision:cloudRow.revision}:cloudRow]:[]);
+      if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
       if(method==='POST'){
         if(cloudRow)return reply(409,{});
-        cloudRow={...req.postDataJSON(),updated_at:new Date().toISOString()};
+        cloudRow={...req.postDataJSON(),generation:'11111111-2222-4333-8444-555555555555',updated_at:new Date().toISOString()};
       }else if(method==='PATCH'){
-        if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision)return reply(200,[]);
+        if(!cloudRow||(u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation))return reply(200,[]);
         cloudRow={...cloudRow,...req.postDataJSON()};
       }else return reply(400,{});
-      return reply(200,[{revision:cloudRow.revision}]);
+      return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
     });
     await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture'};"}));
     await p.goto(origin);

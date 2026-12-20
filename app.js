@@ -1295,6 +1295,7 @@ function cloudRefresh(){if(dialog.open&&dialog.querySelector('.cloud-dlg'))showC
 async function cloudCapture(){
   if(!LIB_READY||LIB_UNSAVED)throw Error('No se ha podido confirmar toda la biblioteca local. Exporta una copia privada antes de sincronizar.');
   while(LIB_PENDING.size)await Promise.all([...LIB_PENDING]);
+  if(LIB_UNSAVED)throw Error('No se pudo guardar toda la biblioteca local. Exporta una copia privada antes de sincronizar.');
   const tables=await routeDB.syncRead();
   const snapshot=checkedBackup({...emptyBackup(),...tables,calibration:timeRows()});
   return {tables,snapshot,manifest:await makeManifest(snapshot)};
@@ -1327,12 +1328,12 @@ async function cloudCycle({prefer=null,manual=false}={}){
   try{
     const previous=await routeDB.get('syncmeta',user.id),before=await cloudCapture();
     const available=await c.peek();
-    if(previous&&available===previous.revision&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict){
+    if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict){
       SYNC.last=previous.at;SYNC.message='Biblioteca al día.';cloudConsent(true);return;
     }
     const remote=available===null?null:await c.read();
-    if(!remote&&previous?.revision){cloudConsent(false);throw Error('La copia de nube fue eliminada. Se conservan tus rutas locales. Pulsa Activar de nuevo para crear una nueva copia.');}
-    const cloud=remote?.snapshot||emptyBackup(),rev=remote?.revision||0;
+    if(previous?.revision&&(!remote||remote.generation!==previous.generation)){cloudConsent(false);throw Error('La copia de nube fue eliminada o recreada. Se conservan tus rutas locales. Pulsa Activar de nuevo para combinar las bibliotecas desde cero.');}
+    const cloud=remote?.snapshot||emptyBackup(),rev=remote?{revision:remote.revision,generation:remote.generation}:null;
     const merged=await mergeCloud(previous?.manifest||{},before.snapshot,cloud);
     let result=merged;
     if(merged.conflicts.length){
@@ -1344,11 +1345,11 @@ async function cloudCycle({prefer=null,manual=false}={}){
     }
     // Al volver de la petición, no aplicar si alguien ha abierto otra pantalla o hecho cambios.
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca cambió durante la sincronización. Vuelve a intentarlo.');
-    let revision=rev;
-    if(!manifestEqual(result.manifest,result.remoteManifest))revision=await c.write(rev,result.snapshot);
+    let version=rev;
+    if(!manifestEqual(result.manifest,result.remoteManifest))version=await c.write(rev,result.snapshot);
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca local cambió. Se conserva; vuelve a sincronizar.');
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
-    await routeDB.put('syncmeta',{id:user.id,revision,manifest:result.manifest,at:Date.now()});
+    await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,at:Date.now()});
     SYNC.conflict=null;SYNC.remote=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.';cloudConsent(true);
   }catch(e){SYNC.error=true;SYNC.message=e.message;if(!c.who())cloudConsent(false,user.id);}
   finally{SYNC.busy=false;cloudRefresh();}
@@ -1364,7 +1365,7 @@ async function cloudAction(act){
     // Si la nube se borró desde otro equipo, el usuario debe confirmar que
     // desea crear una nueva copia; no interpretar la ausencia como borrado local.
     const user=c.who();
-    if(user&&SYNC.message.startsWith('La copia de nube fue eliminada.'))await routeDB.remove('syncmeta',user.id);
+    if(user&&SYNC.message.startsWith('La copia de nube fue eliminada o recreada.'))await routeDB.remove('syncmeta',user.id);
     return cloudCycle({manual:true});
   }
   if(act==='cloud-local'||act==='cloud-remote'){
@@ -1380,7 +1381,7 @@ async function cloudAction(act){
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.mail='';SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
       if(!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
-      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row.revision);if(user)await routeDB.remove('syncmeta',user.id);
+      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user)await routeDB.remove('syncmeta',user.id);
       SYNC.conflict=null;SYNC.remote=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca local conservada.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}

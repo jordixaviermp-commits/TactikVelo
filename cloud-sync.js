@@ -125,6 +125,9 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
   }
   const who=()=>session?{id:session.id,email:session.email}:null;
   const path=()=>'/rest/v1/'+TABLE+'?owner=eq.'+encodeURIComponent(session.id);
+  const validVersion=v=>Number.isSafeInteger(v?.revision)&&v.revision>=1&&uid.test(v.generation||'');
+  const version=v=>({revision:v.revision,generation:v.generation});
+  const condition=v=>'&revision=eq.'+v.revision+'&generation=eq.'+encodeURIComponent(v.generation);
   return {
     who,
     async sendCode(email){
@@ -142,29 +145,30 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       if(previous)try{await request('/auth/v1/logout?scope=local',{method:'POST',bearer:previous.access});}catch{/* siempre cerrar en este dispositivo */}
     },
     async peek(){
-      const bearer=await token(),{data}=await request(path()+'&select=revision',{bearer});
+      const bearer=await token(),{data}=await request(path()+'&select=revision,generation',{bearer});
       if(!Array.isArray(data)||data.length>1)throw Error('Respuesta de nube no válida.');
       if(!data.length)return null;
-      if(!Number.isSafeInteger(data[0].revision)||data[0].revision<1)throw Error('Revisión de nube no válida.');
-      return data[0].revision;
+      if(!validVersion(data[0]))throw Error('Revisión de nube no válida.');
+      return version(data[0]);
     },
     async read(){
-      const bearer=await token(),{data}=await request(path()+'&select=revision,snapshot,updated_at',{bearer});
+      const bearer=await token(),{data}=await request(path()+'&select=revision,generation,snapshot,updated_at',{bearer});
       if(!Array.isArray(data)||data.length>1)throw Error('Respuesta de nube no válida.');
       if(!data.length)return null;
-      const row=data[0];if(!Number.isSafeInteger(row.revision)||row.revision<1)throw Error('Revisión de nube no válida.');
+      const row=data[0];if(!validVersion(row))throw Error('Revisión de nube no válida.');
       return {...row,snapshot:checkedBackup(row.snapshot)};
     },
     async write(expected,snapshot){
-      const body=checkedBackup(snapshot),bearer=await token(),revision=expected+1;
-      if(!Number.isSafeInteger(expected)||expected<0||revision>2147483647)throw Error('Revisión de nube no válida.');
-      const result=expected===0?await request('/rest/v1/'+TABLE+'?select=revision',{method:'POST',body:{owner:session.id,revision,snapshot:body},bearer,prefer:'return=representation',accepted:[409]}):
-        await request(path()+'&revision=eq.'+expected+'&select=revision',{method:'PATCH',body:{revision,snapshot:body,updated_at:new Date(now()).toISOString()},bearer,prefer:'return=representation'});
-      if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision)throw new CloudChanged();
-      return revision;
+      const body=checkedBackup(snapshot),bearer=await token(),revision=(expected?.revision||0)+1;
+      if((expected!==null&&!validVersion(expected))||revision>2147483647)throw Error('Revisión de nube no válida.');
+      const result=expected===null?await request('/rest/v1/'+TABLE+'?select=revision,generation',{method:'POST',body:{owner:session.id,revision,snapshot:body},bearer,prefer:'return=representation',accepted:[409]}):
+        await request(path()+condition(expected)+'&select=revision,generation',{method:'PATCH',body:{revision,snapshot:body,updated_at:new Date(now()).toISOString()},bearer,prefer:'return=representation'});
+      if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision||!validVersion(result.data[0])||(expected&&result.data[0].generation!==expected.generation))throw new CloudChanged();
+      return version(result.data[0]);
     },
     async erase(expected){
-      const bearer=await token(),{data}=await request(path()+'&revision=eq.'+expected+'&select=revision',{method:'DELETE',bearer,prefer:'return=representation'});
+      if(!validVersion(expected))throw new CloudChanged();
+      const bearer=await token(),{data}=await request(path()+condition(expected)+'&select=revision,generation',{method:'DELETE',bearer,prefer:'return=representation'});
       if(!Array.isArray(data)||data.length!==1)throw new CloudChanged();
     }
   };

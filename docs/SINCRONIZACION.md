@@ -37,7 +37,7 @@ está desactivado (`SUPABASE_SYNC=null`) hasta comprobar el proyecto y sus polí
   frente a edición se muestra como conflicto. Exportar las copias antes
   de priorizar una versión; la elección se aplica a los registros conflictivos,
   no a toda la biblioteca.
-- Las escrituras remotas verifican la revisión anterior. El reemplazo local de
+- Las escrituras remotas verifican la revisión y generación anteriores (también si una copia se elimina y se crea de nuevo). El reemplazo local de
   las cuatro tablas IndexedDB es transaccional; la calibración local tiene su
   comprobación y escritura separadas. Un error debe mantenerse visible.
 - Límite de copia JSON: 6 MiB (sin compresión). Las bibliotecas mayores pueden
