@@ -97,3 +97,7 @@ monkeydo RaceDisplayTest.prg edge540 -t
 - Probar página completa para cada resolución de la tabla y los campos pequeños en luminosidad exterior, siempre en parado al configurar. Ensayar una ruta larga de 60 km y comprobar memoria, signos, tiempo de llegada y legibilidad.
 
 Referencias oficiales: [DataField](https://developer.garmin.com/connect-iq/api-docs/Toybox/WatchUi/DataField.html), [Activity.Info](https://developer.garmin.com/connect-iq/api-docs/Toybox/Activity/Info.html), [Referencia por dispositivo](https://developer.garmin.com/connect-iq/device-reference/), [ajustes](https://developer.garmin.com/connect-iq/articles/core-topics/Persisting_Data.html).
+
+## Corrección v48.1
+
+El registro del Edge 850 (firmware 33.22, API 6.0.3) señala la llamada a Math.max en la fila de potencia. Se reemplazan las llamadas a Math.max, Math.min y Math.abs por comparaciones locales compatibles con API 5.0.0. Se conservan TV1, TD1, TD2 y la presentación. Pendiente comprobar la corrección compilada en el dispositivo.
