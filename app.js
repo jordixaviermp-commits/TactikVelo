@@ -2556,7 +2556,7 @@ function verdictData() {
     central: S.alongCentral, slow: S.alongSlow, dry: water.state==='deficit',
     climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: hm
   });
-  if(water.state==='pending'||water.state==='incomplete'){
+  if(water.state==='pending'){
     const reasons=[...(v?.reasons||[]),{level:'warn',text:waterStatusText(water)}];
     const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
   }
