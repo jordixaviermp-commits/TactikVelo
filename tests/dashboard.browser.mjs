@@ -496,20 +496,53 @@ try {
     assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
+      // La biblioteca distingue borradores de estrategias y los códigos se abren en un toque.
       await welcome.locator('[data-act="hub-race"]').click();
-      await page.locator('#dialog [data-act="hub-open"]').first().click();
-      await page.locator('#dialog [data-act="race-open"]').waitFor();
-      assert.equal(await page.locator('#dialog [data-act="fit"],#dialog [data-fit-vp]').count(),0);
-      assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar Race Display');
-      await page.locator('#dialog [data-act="race-open"]').click();
-      await page.locator('#dialog .race-preview-panel > summary').click();
-      await page.locator('#dialog .race-display').waitFor();
-      await page.locator('#dialog [data-race-mode]').selectOption('slow');
-      await page.locator('#dialog [data-act="race-back"]').click();
-      assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
-      assert.equal(await page.locator('#dialog [data-fit-vp]').count(),0);
+      const planId=await page.locator('#dialog [data-act="hub-open"]').first().getAttribute('data-id');
       await page.locator('#dialog [data-act="close"]').click();
-      await page.locator('#homebtn').click();
+      await welcome.locator('[data-act="example"]').click();
+      await page.locator('main [data-act="home"]').first().click();
+      await welcome.locator('[data-act="hub-race"]').click();
+      const hub=page.locator('#dialog .race-hub-list');
+      const draft=hub.getByRole('button',{name:'Preparar ruta'}).first();
+      await draft.click();
+      assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
+      await page.locator('main [data-act="go"]').waitFor();
+      await page.locator('main [data-act="home"]').first().click();
+      await welcome.locator('[data-act="hub-race"]').click();
+      const ready=hub.locator('[data-id="'+planId+'"]');
+      assert.equal(await ready.textContent(),'Códigos Garmin');
+      assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await ready.click();
+      const direct=page.locator('#dialog .race-dlg[data-origin="hub-list"]');
+      await direct.locator('[data-act="race-copy"]').waitFor();
+      assert.equal(await direct.locator('[data-act="fit"],[data-fit-vp],.race-actions').count(),0);
+      assert.match(await direct.locator('#race-code-text').inputValue(),/^TV1/);
+      // Se respeta la selección TD1 hecha antes; cambiar a TD2 es posible sin abrir personalización.
+      assert.match(await direct.locator('#studio-code').inputValue(),/^TD1/);
+      await direct.locator('#studio-terrain-format').check();
+      assert.match(await direct.locator('#studio-code').inputValue(),/^TD2/);
+      const directCode=await direct.locator('#race-code-text').inputValue();
+      await direct.locator('[data-act="race-copy"]').click();
+      await direct.locator('#race-copy-status').waitFor();
+      assert.equal(await page.evaluate(()=>window.tvCopied),directCode);
+      await direct.locator('.race-preview-panel > summary').click();
+      await direct.locator('.race-display').waitFor();
+      await direct.locator('[data-race-mode]').selectOption('slow');
+      assert.ok(await direct.isVisible());
+      await direct.locator('[data-act="race-back"]').click();
+      await hub.waitFor();
+      assert.ok(await welcome.isVisible());
+      await ready.click();
+      await direct.locator('[data-act="close"]').click();
+      await welcome.waitFor();
+      assert.equal(await home.isVisible(),false);
+      await welcome.locator('[data-act="hub-race"]').click();
+      await ready.click();
+      await direct.locator('[data-act="hub-race-options"]').click();
+      assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
+      await page.locator('#dialog [data-act="close"]').click();
+      await home.click();
     }
     {
       await welcome.locator('[data-act="hub-analytics"]').click();
