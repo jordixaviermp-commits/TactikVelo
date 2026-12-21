@@ -500,3 +500,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Personalizar pantalla → Separar bebida y recarga activa TD3. El selector está desactivado por defecto para conservar la compatibilidad con los campos que solo admiten TD1 o TD2. TV1 y el FIT no cambian.
 - TD3 comparte la estructura de cabecera y el límite de 837 caracteres de los códigos anteriores. Los avisos F, D y R indican comida, bebida y recarga o recogida, respectivamente. Hasta 160 avisos entre todos, ordenados por distancia, sin duplicados de tipo en el mismo metro. El terreno B es opcional. Para los avisos W antiguos se mantiene la etiqueta AGUA.
 - La vista previa local incluye Salida, En carrera y los estados de espera. Su demostración usa la misma ruta que el campo. Las pruebas físicas y la distribución de la beta se realizan por separado.
+
+## v53 · Analytics: potencia comparable
+- El resumen compara las medias de potencia en los mismos intervalos reconocidos con muestras válidas y referencia de vatios; requiere ambos extremos del intervalo con potencia y un máximo de 10 s entre muestras. Excluye pausas, huecos y segmentos sin referencia; indica tiempo comparable y cobertura del tiempo de marcha reconocido. La potencia cero es válida.
+- Las subidas muestran las medias comparables solo si están disponibles, sin extender el objetivo al tramo no grabado. Los informes anteriores conservan sus datos y señalan que no disponen de la nueva comparación.
+- Sin cambios en la estrategia histórica, Garmin v50, códigos TV1/TD3 ni sincronización. Caché y versión de web pasan a v53.

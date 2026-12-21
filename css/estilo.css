@@ -1770,3 +1770,10 @@ details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bott
 .studio-device .studio-split b { font-size:clamp(.95rem,4.6vw,1.22rem); overflow-wrap:normal; }
 .studio-dark .studio-split > div:last-child { background:#0d281e; }
 .studio-dark .studio-split > div:last-child small { color:#82e6b0; }
+
+/* Comparación de vatios: los mismos componentes de resumen y escala móvil. */
+.an-power-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--navy);background:var(--surface);}
+.an-power-values > div {padding:.6rem .35rem;border-right:1px solid var(--line);min-width:0;}
+.an-power-values > div:last-child {border:0;}
+.an-power-values small {display:block;color:var(--muted);font-size:.64rem;letter-spacing:.025em;text-transform:uppercase;font-weight:600;}
+.an-power-values strong {display:block;font-family:var(--mono);font-size:clamp(.9rem,3.55vw,1.35rem);margin:.3rem 0 0;white-space:nowrap;letter-spacing:-.04em;}

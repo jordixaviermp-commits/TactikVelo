@@ -63,6 +63,38 @@ function stationary(ride){
 function movingDistance(plan,d0,d1){
   return Math.max(0,at(plan.points,plan.moving,d1)-at(plan.points,plan.moving,d0));
 }
+// Integra la potencia prevista solo en la parte reconocida de la ruta.
+function plannedPowerSpan(plan,a,b){
+  const pts=plan.points;
+  if(!(b>a))return null;
+  let lo=1,hi=pts.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(pts[mid].d<=a)lo=mid+1;else hi=mid;}
+  let sum=0,ms=0;
+  for(let i=lo;i<pts.length&&pts[i-1].d<b;i++){
+    const x=pts[i-1],y=pts[i],len=Math.min(b,y.d)-Math.max(a,x.d);
+    if(!(len>0))continue;
+    const w=plan.watts[i-1],dt=(plan.moving[i]-plan.moving[i-1])*len/(y.d-x.d);
+    if(!finite(w)||w<0||!finite(dt)||dt<0)return null;
+    sum+=w*dt;ms+=dt;
+  }
+  return ms>0?{sum,ms}:null;
+}
+function powerTotals(){return {recorded:0,planned:0,recordedMs:0,plannedMs:0};}
+function addPower(t,plan,a,b,realMs,w){
+  if(!(b>a&&realMs>0&&finite(w)))return;
+  const span=plannedPowerSpan(plan,a,b);
+  if(!span)return;
+  t.recorded+=w*realMs;t.recordedMs+=realMs;
+  t.planned+=span.sum;t.plannedMs+=span.ms;
+}
+function finishPower(t,moving){
+  return {
+    measured:t.recordedMs?t.recorded/t.recordedMs:null,
+    planned:t.plannedMs?t.planned/t.plannedMs:null,
+    coverage:moving>0?Math.min(1,t.recordedMs/moving):0,
+    matchedMs:t.recordedMs,
+  };
+}
 const labels={carretera:'Carretera',pista:'Pista',sendero:'Sendero','':'Sin firme confirmado'};
 export function analyzeRide(plan,input,{name='Actividad'}={}){
   const ride=validateRide(input), p=plan.points, total=p.at(-1).d, elapsed=ride.at(-1).t-ride[0].t;
@@ -71,7 +103,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   // matchRide proyecta ya sobre el segmento, con continuidad de recorrido.
   const projected=m.pts;
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
-  const intervals=[],pauses=[],ranges=[],series=[],plannedStops=new Set();
+  const intervals=[],pauses=[],ranges=[],series=[],plannedStops=new Set(),power=powerTotals();
   const offFrac=m.off/m.n;
   // De cada intervalo solo se atribuye tiempo al recorrido si los dos puntos
   // son consecutivos en el registro, el salto es verosímil y no hay hueco GPS.
@@ -91,7 +123,9 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     let ps=0;
     plan.stops.forEach((s,j)=>{if(!plannedStops.has(j)&&a.d<=s.d&&b.d>s.d){plannedStops.add(j);ps+=s.ms;}});
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,ms:realMove,plan:plannedMove,base:baseMove,w:b.w,stop:realStop});
+    const comparablePower=dt<=10000&&finite(a.w)&&finite(b.w)?b.w:null;
+    addPower(power,plan,a.d,b.d,realMove,comparablePower);
+    intervals.push({a:a.d,b:b.d,ms:realMove,plan:plannedMove,base:baseMove,w:b.w,comparablePower,stop:realStop});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
@@ -127,13 +161,14 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   // Tramos por subida (sin atribuir huecos). Potencia planificada ponderada
   // por tiempo de marcha, medida solo donde hay muestras válidas.
   const sections=plan.climbs.map(c=>{
-    let real=0,prev=0,length=0,sum=0,wt=0;
+    let real=0,prev=0,length=0,sum=0,wt=0;const sectionPower=powerTotals();
     for(const it of intervals){
       const dd=it.b-it.a,over=Math.max(0,Math.min(c.end,it.b)-Math.max(c.start,it.a));
       if(!dd||!over)continue;const f=over/dd;length+=over;real+=it.ms*f;prev+=it.plan*f;
       if(finite(it.w)){sum+=it.w*it.ms*f;wt+=it.ms*f;}
+      addPower(sectionPower,plan,Math.max(c.start,it.a),Math.min(c.end,it.b),it.ms*f,it.comparablePower);
     }
-    return {...c,distance:length,plan:prev,real,watts:wt?sum/wt:null};
+    return {...c,distance:length,plan:prev,real,watts:wt?sum/wt:null,powerComparison:finishPower(sectionPower,real)};
   }).filter(c=>c.distance>0);
   // Limitar puntos de dibujo sin perder los cortes de señal.
   const step=Math.max(1,Math.ceil(series.length/400));
@@ -146,7 +181,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   const c={coverage,offFrac,planMoving:base,realMoving:moving,t0:ride[0].t,warn:warn.slice()};
   return {version:1,id:fingerprint([ride[0].t,ride.at(-1).t,ride.length,ride.filter((_,i)=>i%Math.max(1,Math.floor(ride.length/50))===0).map(q=>[q.lat,q.lon,q.t])]),
     planId:plan.id,name,at:ride[0].t,createdAt:Date.now(),routeName:plan.name,elapsed,coverage,offFrac,distance,unknown,moving,stopped,reference,plannedStop,
-    watts:wTime?wSum/wTime:null,graph,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),surfaceRows:surfaceRows.filter(s=>s.distance>0).map(({wSum,wTime,...s})=>({...s,watts:wTime?wSum/wTime:null})),sections,warn,c};
+    watts:wTime?wSum/wTime:null,powerComparison:finishPower(power,moving),graph,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),surfaceRows:surfaceRows.filter(s=>s.distance>0).map(({wSum,wTime,...s})=>({...s,watts:wTime?wSum/wTime:null})),sections,warn,c};
 }
 /** Comparación hipotética de las pausas, siempre dentro del tramo común. */
 export function stopScenario(report){
