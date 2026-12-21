@@ -1,0 +1,97 @@
+# TactikVelo · Guía de interfaz web
+
+**Referencia de diseño 1.0** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+
+El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
+
+## Probar la referencia
+
+Abre `docs/estilo/index.html` desde la copia del proyecto o ejecuta `node tools/demo-estilo.mjs` en la raíz y abre `TactikVelo-Demo-Estilo.html`. El archivo portátil incorpora los estilos, las licencias y las fuentes. Se regenera a partir del proyecto. Conserva los cambios en los archivos fuente.
+
+En Inicio pulsa «Continuar estrategia» y luego «Revisar bidones». Compara A y B, añade la parada del km 26 y vuelve al Planner. Abre Race Display y pulsa «Simular en la web». El control de posición permite cruzar el avituallamiento. Analytics usa una salida anterior de ejemplo. En «Guía visual» se pueden consultar los colores, la escala y los controles en uso.
+
+## Cómo aplicar esta guía
+
+1. Empieza por la decisión que debe tomar el ciclista. Muestra el dato que la justifica y deja el desglose a un toque.
+2. Usa la paleta de `css/tokens.css` y carga `css/identidad.css` después. Aplica `.tv-ui` al contenedor del módulo. Si un diálogo se monta fuera de ese contenedor, incluye el ámbito también en el diálogo.
+3. Usa primero los componentes compartidos. El CSS del módulo organiza la distribución, el mapa o el gráfico. Si falta un patrón reutilizable, añádelo a la hoja común y actualiza aquí su uso, la demo y las pruebas en el mismo cambio.
+
+### Cambios en pantallas existentes
+
+Para cada pestaña y subpestaña que se toque, revisa también su cabecera, filtros, selector de pestaña, estados de carga y error, diálogos y vuelta a la pantalla de origen. Aplica la misma jerarquía al bloque entero. Conserva los datos y las acciones propias de cada módulo. En Bidones el mapa permite elegir una parada. En Analytics los gráficos permiten comprobar dónde cambia el tiempo.
+
+La guía 1.0 define el aspecto de las vistas que adopten `.tv-ui`. Las notas históricas de un módulo siguen explicando su funcionamiento. La demo y la hoja común no cambian por sí solas las vistas antiguas. Si se modifica un criterio compartido, actualiza en el mismo cambio la versión de esta guía, los componentes, los ejemplos y sus pruebas.
+
+### Jerarquía y tipografía
+
+Las tres familias se sirven desde el proyecto. Las medidas de la tabla son referencias con la fuente raíz a 16 px. En el código usa las variables para que los cambios de escala lleguen a todos los módulos.
+
+| Función | Familia | Variable | Referencia |
+|---|---|---|---|
+| Título de pantalla o nombre de ruta | Saira, `--font-display` | `--tv-title` | 26 px |
+| Título de sección | Saira, `--font-display` | `--tv-section` | 19 px |
+| Texto principal y acción destacada | Inter, `--font` | `--tv-body` | 16 px |
+| Etiqueta, control o pestaña | Inter | `--tv-label` | 14 px |
+| Información secundaria | Inter | `--tv-meta` | 13 px |
+| Magnitud del resumen | JetBrains Mono, `--mono` | `--tv-value` | 22 px |
+| Dato prioritario en marcha | JetBrains Mono | `--tv-ride` | 64 a 84 px |
+
+- Aplica el ancho condensado `--tv-condensed` (82 %) a los títulos. Reserva las mayúsculas para secciones breves. Conserva «Serra del Vent», «Font del Molí» y las mayúsculas propias de cada unidad.
+- Usa cifras tabulares. Separa visualmente la unidad del número y mantenlos juntos al ajustar una línea. En español se leen «54,0 km», «1.120 m+» y «3:30 h». Una medida desconocida se representa con «—». Un cero implica una medida conocida.
+- Si una fila se queda sin espacio, permite que crezca o coloca el estado en la línea siguiente. Mantén visibles el valor decisivo y su unidad.
+
+### Color con significado
+
+| Uso | Variable y color de referencia | Regla |
+|---|---|---|
+| Fondo y superficie | `--bg` #F4F6F8, `--surface` #FFFFFF | El fondo separa grupos. Dentro de un grupo bastan divisores. |
+| Tinta y selección | `--navy` #0B111E | Títulos, pestaña activa y acciones de alto contraste. |
+| Texto secundario y filete | `--muted` #4B5870, `--line` #CBD5E1 | La ayuda sigue siendo legible. Usa un borde más fuerte para controles que lo necesiten. |
+| Acción principal | `--volt` #D2FF00 | Como máximo un botón lima visible por vista, con tinta y borde marino. En marcha se puede destacar la distancia sobre marino. |
+| Meteorología y referencias | `--cyan` #00E5FF, `--meteo` #006B82 | Cian sobre oscuro o como relleno. Sobre blanco, usa la variante oscura para textos y trazos. |
+| Confirmación | `--tv-ok` #115C42 sobre `--tv-ok-bg` #DEF6E9 | Indica qué está confirmado. «Guardado» solo significa que se ha guardado. |
+| Revisión | `--tv-warn` #774100, `--warn-bg` #FFF6DB | Explica la causa y ofrece la acción. |
+| Error o conflicto | `--bad` #B42318 sobre `--tv-error-bg` #FFE8E5 | Indica el problema en texto. El contador de la campana pertenece al conjunto de avisos. |
+
+Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y los usos de dato existentes del lima. No uses lima, cian o ámbar puros como texto fino sobre blanco. Acompaña el color con una palabra, un símbolo o una trama. Comprueba contraste de al menos 4,5:1 para texto normal y 3:1 para elementos gráficos esenciales y controles.
+
+### Geometría y componentes
+
+- Usa `--tv-step` (4 px) como base, `--tv-gap` (12 px) entre bloques y `--tv-pad` (16 px) como margen de referencia. Los paneles tienen un borde de 1 px, radio `--tv-radius` (2 px) y fondo plano. Evita sombras y degradados decorativos.
+- Usa iconos de línea de la aplicación. Mantén una zona táctil de al menos `--tv-hit` (44 px) aunque el símbolo sea pequeño. Añade nombre accesible a botones sin texto y conserva un foco de teclado visible.
+- En la propuesta móvil, Inicio, Planner, Race Display y Analytics comparten navegación inferior. Bidones pertenece al Planner. La barra deja espacio para la última acción y el área segura. Los avisos generales van en la cabecera. La ayuda «i» acompaña solo al campo que explica.
+
+| Componente | Aplicación |
+|---|---|
+| `.tv-title`, `.tv-section` | Jerarquía de encabezados. Usa títulos semánticos en orden. |
+| `.tv-label`, `.tv-meta`, `.tv-value` | Identifica el dato, explica el contexto y destaca su valor. |
+| `.tv-panel`, `.tv-row` | Agrupa elementos relacionados. Si la fila abre un detalle, toda la fila es un botón o enlace. |
+| `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
+| `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. |
+| `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
+
+## Las seis vistas de referencia
+
+| Vista | Qué debe entenderse de un vistazo |
+|---|---|
+| Inicio | Qué salida se retoma. Si falta una ruta, la prioridad pasa a importar GPX o FIT. |
+| Planner | Qué queda por resolver. «Agua hasta el km 32» conduce al detalle de Bidones. |
+| Bidones y fuentes | Dónde está cada opción respecto al tramo afectado. Usa la misma referencia en mapa y lista, distingue la distancia en línea recta del desvío por camino e indica si el punto está verificado. |
+| Race Display | Qué copiar en cada campo. TV1 corresponde al plan. Muestra una única configuración de pantalla compatible con la ruta y el dispositivo. La demo ejemplifica TD2. |
+| En ruta | Qué viene a continuación y cuánto falta. La acción y la distancia ganan tamaño. Se retira la navegación general y se mantienen accesibles los controles de marcha. |
+| Analytics | Dónde cambió el tiempo frente al plan. Alinea perfil y desfase por kilómetro y explica el tramo seleccionado. |
+
+El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin en las vistas previas y el simulador, los códigos de transferencia y la lógica de los cálculos. Las cifras de ejemplo pertenecen a la demo.
+
+## Comprobación antes de entregar
+
+Desde la raíz, ejecuta las pruebas de identidad y marca, y después la prueba de navegador con Playwright.
+
+```sh
+node --test tests/identidad.test.mjs tests/coherencia-css.test.mjs tests/marca.test.mjs
+node tests/identidad.browser.mjs
+```
+
+Las pruebas comprueban familias, medidas, contraste y navegación. También detectan si aumentan las excepciones de color o tipografía en las hojas de `css/`. Las excepciones corresponden a estilos previos a esta guía. Al eliminarlas, reduce su límite en la prueba. Para incorporar un color con un significado nuevo, defínelo en la paleta compartida.
+
+Revisa también el módulo modificado junto a su pantalla de origen en 320, 390, 768 y 1280 px. Comprueba el recorrido de ida y vuelta, un nombre largo, un dato ausente, un aviso activo, el teclado y el aumento del tamaño del texto. Confirma que las barras fijas dejan accesible el último botón y que la vista no obliga a desplazar toda la página en horizontal.
