@@ -929,17 +929,22 @@ try {
       if(u.pathname==='/auth/v1/token')return reply(200,{user:{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',email:'fixture@example.test'},access_token:'access',refresh_token:'refresh2',expires_in:3600});
       if(u.pathname==='/auth/v1/logout')return reply(204);
       if(u.pathname==='/rest/v1/tactikvelo_beta_members')return reply(200,allowed?[{owner:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}]:[]);
-      if(u.pathname!=='/rest/v1/tactikvelo_sync_v1'||req.headers().authorization!=='Bearer access')return reply(401,{});
+      if(req.headers().authorization!=='Bearer access')return reply(401,{});
+      if(u.pathname==='/rest/v1/rpc/tactikvelo_sync_write_v2'&&method==='POST'){
+        const body=req.postDataJSON();
+        if(body.expected_revision===null&&body.expected_generation===null){
+          if(cloudRow)return reply(200,[]);
+          cloudRow={owner:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',revision:1,generation:'11111111-2222-4333-8444-555555555555',snapshot:body.new_snapshot,updated_at:new Date().toISOString()};
+        }else{
+          if(!cloudRow||cloudRow.revision!==body.expected_revision||cloudRow.generation!==body.expected_generation)return reply(200,[]);
+          cloudRow={...cloudRow,revision:cloudRow.revision+1,snapshot:body.new_snapshot,updated_at:new Date().toISOString()};
+        }
+        return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
+      }
+      if(u.pathname!=='/rest/v1/tactikvelo_sync_v1')return reply(401,{});
       if(method==='GET')return reply(200,cloudRow?[u.searchParams.get('select')==='revision,generation'?{revision:cloudRow.revision,generation:cloudRow.generation}:cloudRow]:[]);
-      if(method==='POST'){
-        if(cloudRow)return reply(409,{});
-        cloudRow={...req.postDataJSON(),generation:'11111111-2222-4333-8444-555555555555',updated_at:new Date().toISOString()};
-      }else if(method==='PATCH'){
-        if(!cloudRow||(u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation))return reply(200,[]);
-        cloudRow={...cloudRow,...req.postDataJSON()};
-      }else if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
-      else return reply(400,{});
-      return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
+      if(method==='DELETE'){if(!cloudRow||u.searchParams.get('revision')!=='eq.'+cloudRow.revision||u.searchParams.get('generation')!=='eq.'+cloudRow.generation)return reply(200,[]);const removed=cloudRow;cloudRow=null;return reply(200,[{revision:removed.revision,generation:removed.generation}]);}
+      return reply(400,{});
     });
     await p.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:"export const PACING_URL=null,GARMIN_STORE_ID=null,SUPABASE_SYNC={url:'https://tvtest.supabase.co',publishableKey:'sb_publishable_fixture',"+(beta?'beta:true':'pilot:true')+"};"}));
     await p.goto(origin);
