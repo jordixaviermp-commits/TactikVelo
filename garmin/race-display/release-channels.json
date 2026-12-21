@@ -1,0 +1,11 @@
+{
+  "beta": {
+    "id": "695a242852eb4ed2b639cc1770ce47ac",
+    "suffix": "BETA"
+  },
+  "publica": {
+    "id": "cabd7dafb68046b9846413fcc0d7c790",
+    "suffix": "PUBLICA"
+  },
+  "signingPublicKeySha256": "5CC404D7B06FA0D2F58B1BCF3688F8D59D899B9B44A311DE5AE48FD52982225E"
+}
