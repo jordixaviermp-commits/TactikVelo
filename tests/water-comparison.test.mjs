@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fluidRange,waterCoverage,drinkPlan} from '../logic.js';
-import {WATER_SWEAT,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice} from '../water-comparison.js';
+import {fluidRange,waterCoverage,drinkPlan,smartRefills} from '../logic.js';
+import {WATER_SWEAT,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
 
 const h=3600000, bottle=(ml0,pickMs=null)=>({ml0,hc:0,na:0,pickMs});
 const options={mlh:500,bottles:[bottle(500),bottle(500)],holders:2};
@@ -118,4 +118,48 @@ test('última hora parcial y recogidas mantienen tiempos y confirmaciones',()=>{
   const r=weatherWaterScenario(input);
   assert.equal(r.confirmed.ms,1.5*h);assert.equal(r.planned,null);assert.equal(r.state,'pending');
   assert.equal(r.rows.at(-1).need,250);assert.equal(r.rows.at(-1).to,2.5*h);
+});
+
+test('v87 · el motor de estrategia selecciona una recarga anterior por clima',()=>{
+  const profile=weatherDemandProfile({total:3*h,start:0,along:forecast([[0,35],[1,35],[2,15],[3,15]])});
+  const candidates=[{ms:0.75*h,d:3000,name:'Temprana'},{ms:1.75*h,d:8750,name:'Tardía'},{ms:2.5*h,d:20000,name:'Final'}];
+  const params={mlh:500,bottles:[bottle(500),bottle(500)],holders:2,spots:candidates,allowVirtual:false};
+  const fixed=smartRefills(3*h,params);
+  assert.equal(fixed.refills[0].name,'Tardía');
+  const dynamic=smartRefills(3*h,{...params,climateCheck:(opts,stops)=>climateStockRunOut(delayWeatherProfile(profile,stops,0),opts)});
+  assert.equal(dynamic.refills[0].name,'Temprana');
+  assert.equal(dynamic.refills[0].d,3000);
+  assert.ok(dynamic.refills.length>0);
+});
+test('v87 · una previsión más favorable no elimina un déficit de referencia',()=>{
+  const profile=weatherDemandProfile({total:3*h,start:0,along:forecast([[0,5],[3,5]])});
+  const input={mlh:1000,bottles:[bottle(1000)],allowVirtual:false};
+  const r=smartRefills(3*h,{...input,climateCheck:opts=>climateStockRunOut(profile,opts)});
+  assert.equal(r.plan.runOut,h);assert.ok(r.warnings.length);
+});
+test('v87 · el tiempo de recarga se contabiliza sin desplazar o perder recambios',()=>{
+  const profile=weatherDemandProfile({total:3*h,start:0,along:forecast([[0,15],[3,15]])});
+  const shifted=delayWeatherProfile(profile,[h,2*h],600000);
+  assert.equal(shifted.total,3*h+1200000);
+  assert.ok(Math.abs(shifted.need-500*shifted.total/h)<1e-8);
+  const bottles=[bottle(600),bottle(1000,1.5*h+600000)];
+  const opts={mlh:500,bottles,holders:1,refills:[h,2*h+600000]};
+  assert.equal(climateStockRunOut(shifted,opts),drinkPlan(shifted.total,opts).runOut);
+});
+test('v87 · combina el peor corte y conserva la diferencia entre déficit y punto pendiente',()=>{
+  const baseline={state:'covered',runOut:null,confirmedRunOut:null,over:0,pending:[]};
+  const climate={state:'pending',planned:null,confirmed:{ms:h,d:5000},over:0};
+  assert.equal(mergeClimateCoverage(baseline,climate).state,'pending');
+  assert.equal(mergeClimateCoverage(baseline,climate).confirmedRunOut,h);
+  const deficit={...climate,state:'deficit',planned:{ms:2*h,d:10000}};
+  assert.equal(mergeClimateCoverage(baseline,deficit).state,'deficit');
+  assert.equal(mergeClimateCoverage(baseline,deficit).runOut,2*h);
+  const baseDeficit={...baseline,state:'deficit',runOut:h/2,confirmedRunOut:h/2};
+  assert.equal(mergeClimateCoverage(baseDeficit,deficit).runOut,h/2);
+});
+test('v87 · la interfaz distingue el plan de referencia y el clima integrado',()=>{
+  const data=waterScenarios({...climateBase,climate:weatherWaterScenario(climateBase)});
+  assert.match(waterPanel(data,{climateIntegrated:true}),/estrategia automática/);
+  assert.match(waterPanel(data,{climateIntegrated:true}),/Plan de referencia/);
+  assert.match(waterPanel(data),/No modifica tu plan/);
 });
