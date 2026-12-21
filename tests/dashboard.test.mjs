@@ -53,7 +53,9 @@ function routePower(html){
   }
   assert.match(route,/data-pv="pace"/);
   assert.match(cards[1],/data-pv="tiempo"/);
-  assert.match(cards[2],/data-pv="f-agua"/);
+  assert.match(cards[2],/data-pv="f-bidones"/);
+  assert.match(cards[2],/Bidones y fuentes/);
+  assert.doesNotMatch(cards[2],/data-pv="f-agua"/);
   assert.match(cards[2],/data-pv="f-serv"/);
   const power=route.slice(route.indexOf('pv-power')).replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ');
   for(const k of ['llano','subida','bajada'])assert.match(power,new RegExp('\\b'+k+'\\b','i'));
@@ -582,7 +584,7 @@ test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',
   assert.equal(api.waterComparison().data.range,null);
 });
 
-test('v88 · Crear estrategia integra el clima en automático y conserva el modo manual/oficial',()=>{
+test('v89 · Crear estrategia integra el clima en automático y conserva el modo manual/oficial',()=>{
   const {S,api}=dashboard();
   forecastFixture(api,Date.UTC(2030,0,1));
   assert.ok(api.waterComparison().data.climate);

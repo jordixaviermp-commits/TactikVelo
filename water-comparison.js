@@ -81,6 +81,18 @@ export function climateStockRunOut(profile,options){
   return unwarp(drinkPlan(warp(profile.total),warpOptions(options,warp)).runOut);
 }
 
+// Intervalos sin existencias de la misma simulación climática, en tiempo real.
+export function climateStockGaps(profile,options){
+  if(!profile)return [];
+  const {warp,unwarp}=weatherAxis(profile),total=warp(profile.total);
+  const drink=drinkPlan(total,warpOptions(options,warp));
+  const gaps=[];let end=0;
+  const add=stop=>{if(stop-end>1e-3)gaps.push([unwarp(end),unwarp(stop)]);};
+  for(const leg of drink.legs){add(leg.ms0);end=Math.max(end,leg.ms1);}
+  add(total);
+  return gaps;
+}
+
 export function weatherWaterScenario({total,options,refills=[],picks=[],points,times,along=[],start,sweat='normal',stale=false}){
   if(!points?.length||times?.length!==points.length||!Number.isFinite(options?.mlh)||options.mlh<=0)return null;
   const profile=weatherDemandProfile({total,along,start,sweat,stale});

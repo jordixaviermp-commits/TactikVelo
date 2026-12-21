@@ -1,6 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
 import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
+import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
 import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
@@ -27,7 +28,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v88';
+const APP_VERSION = 'v89';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1137,6 +1138,7 @@ function hubModule(period, name, task, action, icon, active = false) {
   return `<button type="button" class="hub-module${active ? ' active' : ''}" data-act="${action}"><span><small>${period}</small><b>${name}</b><span>${task}</span></span><i>${ic(icon)}</i>${ic('chevronright')}</button>`;
 }
 function renderHome() {
+  closeWaterMap(true);
   windAnimStop();
   planChrome(false);
   if (S.enruta) enrutaExit({ silent: true });
@@ -2370,6 +2372,7 @@ function useGarageBike(id){
 }
 
 function renderSetup(){
+  closeWaterMap(true);
   windAnimStop();
   planChrome(false);
   if(S.enruta)enrutaExit({silent:true});
@@ -2415,6 +2418,7 @@ function renderPlan() {
   plannerScroll = 0;
   plannerFocus = '';
   fitted = false;
+  closeWaterMap(true);
   pvChecked = S.feeding ? pvTiming() : null;
   planChrome(true);
   windAnimStop();
@@ -2727,6 +2731,7 @@ function noticeButton(rows){
   return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
 }
 function noticeOpen(){
+  const settingsOpen=dialog.open&&dialog.querySelector('.notice-settings')?.open;
   const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
   const row=r=>{
     const [target,action]=noticeDestination(r);
@@ -2741,7 +2746,7 @@ function noticeOpen(){
     <div class="notice-summary"><b>${critical} ${critical===1?'crítico':'críticos'}</b><span>${unread} sin leer · ${L.length} ${L.length===1?'vigente':'vigentes'}</span></div>
     <p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>
     ${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}
-    <details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
+    <details class="notice-settings"${settingsOpen?' open':''}><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
   if(!dialog.open)dialog.showModal();
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
@@ -3234,7 +3239,7 @@ function plannerSupply(supply) {
   const water=makeHead('f-paradas','water','Avituallamientos',stops);
   const nav = items=>'<div class="pv-links">'+items.map(([id,n])=>jump(id,n)).join('')+'</div>';
   if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-paradas','Editar paradas'],['mapcard','Consultar mapa']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-paradas','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-paradas','Objetivos'],['sec-avit','Ver tramos']])+'</section>';
-  const waterLinks=nav([['f-bidones','Bidones'],['f-paradas','Paradas'],['f-agua','Fuentes'],['f-serv','Servicios']]);
+  const waterLinks=nav([['f-bidones','Bidones y fuentes'],['f-paradas','Paradas'],['f-serv','Servicios']]);
   const c=workConfig(), mode=!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ';
   const actions=nav([['!work-settings','Nutrición'],['f-tomas','Tomas'],['!pantry-edit','Despensa'],['f-lista','Inventario']]);
   if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Nutrición'],['!pantry-edit','Despensa'],['sec-avit','Ajustar plan']])+'</section>';
@@ -3314,7 +3319,7 @@ const plannerIndex = [
   ['Plan', [['!notices','Avisos del plan','Ruta, tiempo, bidones y comida']]],
   ['Salida y ruta', [['!start-calendar','Fecha y hora de salida','Calendario'],['ruta','Llegada y rango de duración','Precisión, estimación y confianza'],['pace','Bicicleta y ritmo','FTP, potencia, zonas e intensidad'],['!deadlines','Horarios objetivo','Límites de paso y llegada'],['mapcard','Mapa y capas','Firme, servicios y puntos de agua'],['profbox','Perfil de altitud','Seleccionar un tramo'],['climbs','Puertos y repechos','Subidas y pendientes']]],
   ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
-  ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-agua','Fuentes','Puntos de agua'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones','Capacidad, mezcla y rellenos']]],
+  ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones y fuentes','Capacidad, autonomía, mezcla y mapa de agua']]],
   ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['!pantry-edit','Despensa','Productos y cantidades'],['f-despensa','Existencias','Unidades disponibles y selección'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales y sodio','Hidratos, cafeína y sales'],['f-lista','Inventario de salida','Qué llevar']]],
   ['Roadbook y salida', [['roadbook','Mi roadbook','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, FIT y chuleta'],['sec-export','Al ciclocomputador','Avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['f-pasa','Grupeta','Compartir una ficha'],['f-enlace','Enlace del plan','Compartir la ruta'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
 ];
@@ -3383,7 +3388,7 @@ function pvHeading(id) {
   const items={
     mapa:[['mapcard','Mapa'],['profbox','Perfil'],['climbs','Subidas']],
     tiempo:[['tiempo','Previsión'],['wx-chart','Gráficas'],['wx-table','Por km'],['wx-kit','Ropa']],
-    agua:officialOnly()?[]:[['f-bidones','Bidones'],['f-paradas','Paradas'],['f-agua','Fuentes'],['f-serv','Servicios']],
+    agua:officialOnly()?[]:[['f-bidones','Bidones y fuentes'],['f-paradas','Paradas'],['f-serv','Servicios']],
     comida:officialOnly()||!S.feeding?[]:[['sec-avit','Plan'],['f-hidratos','Objetivo'],['f-tomas','Tomas'],['f-totales','Totales']],
     export:[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]
   }[group];
@@ -4408,6 +4413,122 @@ function savedPoiRows(kind) {
 }
 
 /** «Puntos de agua» dentro de Bidones y agua: estado de la búsqueda, y cada fuente con «Rellenar aquí» (o «Quitar relleno» si ya hay uno). */
+// Bidones y fuentes comparten una vista. El mapa sólo lee los cálculos del plan.
+let WATER_UI=null, WATER_VIEW={route:null,key:null,view:'risk',camera:null,full:false};
+function closeWaterMap(reset=false){
+  if(WATER_UI){
+    const c=WATER_UI.controller?.map;
+    if(c&&c._loaded)WATER_VIEW.camera={center:c.getCenter(),zoom:c.getZoom()};
+    WATER_UI.controller?.destroy(); WATER_UI=null;
+  }
+  if(reset){WATER_VIEW={route:null,key:null,view:'risk',camera:null,full:false};}
+}
+function waterWorkspaceData(){
+  return withPlan(()=>{
+    const P=S.track.points, active=S.feeding, checks=sourceChecks(), localTowns=towns();
+    const assessment=active?waterAssessment():null, climateProfile=assessment?.integrated?waterProfileNow():null;
+    const coverage=active?waterMapCoverage({...waterInputs(),points:P,times:S.tl.t,assessment,climateProfile}):null;
+    const planned=active?refillsNow():[], st=active?stationRefills():[], picks=active?picksNow():[];
+    const rowsById=new Map(fountains().map(f=>[String(f.id),f]));
+    for(const w of S.wps.filter(w=>w.poi?.category==='water')){
+      const f=poiData('water',w.poi.id);
+      if(f)rowsById.set(String(f.id),f);
+    }
+    const rows=[...rowsById.values()].filter(f=>Number.isFinite(f.d)&&f.d>=0&&f.d<=S.track.distance).map(f=>{
+      const check=R.waterVerification(checks[f.id]), matched=planned.findIndex(r=>Math.abs(r.d-f.d)<50);
+      const station=st.some(r=>Math.abs(r.d-f.d)<50)||picks.some(r=>Math.abs(r.d-f.d)<50);
+      return waterMapSource(P,{key:'source:'+String(f.id),id:String(f.id),kind:f.kind,name:f.name||f.kind||'Fuente',
+        d:f.d,lat:f.lat,lon:f.lon,check,unsure:f.unsure,dry:drySourceAt(f.d),verified:waterPointInfo(f.d).confirmed,
+        avoid:avoided(f.d),planned:matched>=0||station,refIndex:matched,station,source:true});
+    });
+    // Los rellenos manuales, puestos oficiales y recambios también aparecen en su km.
+    for(const [kind,list] of [['refill',planned],['station',st],['pickup',picks]]){
+      for(const [i,p] of list.entries()){
+        if(!Number.isFinite(p.d)||p.d<0||p.d>S.track.distance||rows.some(r=>r.planned&&Math.abs(r.d-p.d)<50))continue;
+        const info=waterPointInfo(p.d);
+        rows.push(waterMapSource(P,{key:kind+':'+Math.round(p.d)+':'+i,name:p.name||p.font||(kind==='pickup'?'Recogida de bidón':'Relleno previsto'),
+          kind:kind==='pickup'?'Recogida de bidón':kind==='station'?'Avituallamiento':'Relleno previsto',d:p.d,
+          dry:info.unavailable,verified:info.confirmed,planned:true,refIndex:kind==='refill'?i:-1,station:kind!=='refill'}));
+      }
+    }
+    rows.sort((a,b)=>a.d-b.d||a.key.localeCompare(b.key));
+    for(const [i,r] of rows.entries()){
+      r.number=i+1;r.late=coverage?.cut!=null&&r.d>=coverage.cut-0.01;
+      r.time=S.start+R.timeAt(P,S.tl.t,r.d);
+      r.place=localTowns.filter(t=>Math.abs(t.d-r.d)<=1000).sort((a,b)=>Math.abs(a.d-r.d)-Math.abs(b.d-r.d))[0]?.name||'';
+    }
+    const F=fuel(), starts=F.bottles.filter(b=>!b.pick), ml=starts.reduce((n,b)=>n+b.ml,0), rate=active?mlPerHour():null;
+    const same=starts.length&&starts.every(b=>b.ml===starts[0].ml);
+    return {P,rows,coverage,active,rate,ml,load:starts.length?(same?starts.length+' × '+starts[0].ml+' ml':nf1.format(ml/1000)+' L'):'0 bidones',
+      count:starts.length,aut:rate?durShort(ml/rate*3600000):'—',need:rate?nf1.format(Math.max(rate*S.tl.total/3600000,climateProfile?.need||0)/1000)+' L':'—',climate:!!climateProfile};
+  });
+}
+function waterRowStatus(r){
+  return r.dry?'Sin agua':(!r.planned&&r.avoid)?'No usar':r.planned?(r.verified?'En el plan':'Relleno provisional'):r.late?'Después del déficit':r.verified?'Con agua (registro)':r.check?.status==='expired'?'Registro antiguo':'Sin verificar';
+}
+function waterWorkspace(el,settings){
+  const m=waterWorkspaceData(),c=m.coverage,rows=m.rows;
+  if(WATER_VIEW.route!==S.id)WATER_VIEW={route:S.id,key:null,view:'risk',camera:null,full:false};
+  const row=rows.find(r=>r.key===WATER_VIEW.key)||rows.filter(r=>!r.dry&&!r.avoid&&!r.late&&r.verified).at(-1)||rows.filter(r=>!r.dry&&!r.avoid&&!r.late).at(-1)||rows[0];
+  WATER_VIEW.key=row?.key||null;
+  const level=!c||c.state==='pending'?'warn':c.state==='deficit'?'bad':'';
+  const notice=!c?'Activa el plan de agua para calcular la autonomía':c.over?'Capacidad insuficiente en la bici':c.cut!=null?(c.state==='pending'?'Sin confirmar: falta agua desde el km ':'Falta agua desde el km ')+km(c.cut):'Cobertura de agua calculada';
+  const desc=!c?'Puedes consultar la ubicación de las fuentes igualmente.':c.over?'Revisa los bidones que salen contigo.':c.cut!=null?'Paso conservador '+hm(S.start+c.ms)+' · '+(c.state==='pending'?'El plan depende de suministros sin verificar.':'Revisa alternativas antes de ese punto.'):'Revisa los rellenos y deja margen para cambios de tiempo o disponibilidad.';
+  const metric=(label,value,extra='')=>'<div><small>'+label+'</small><b>'+esc(value)+'</b>'+(extra?'<span>'+esc(extra)+'</span>':'')+'</div>';
+  const op=m.active?metric('Salgo con',m.load,m.count+' bidones de salida')+metric('Consumo',int(m.rate)+' ml/h',fuel().mlh?'Personalizado':m.climate?'Referencia del plan':'Del plan')+metric('Sin rellenar',c?.over?'—':m.aut,m.climate?'Referencia fija':'')+metric('Total previsto',m.need,m.climate?'Con clima por tramos':''):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
+  const status='<div class="wm-alert '+level+'" role="status"><div><strong>'+esc(notice)+'</strong><p>'+esc(desc)+'</p></div>'+(c&&c.cut!=null?'<button type="button" class="btn small" data-wm="risk">Ver km '+km(c.cut)+'</button>':'')+'</div>';
+  const legend='<div class="wm-legend"><span><i></i>Track</span>'+(c?.cut!=null?'<span class="wm-gap '+(c.state==='pending'?'pending':'')+'"><i></i>'+(c.state==='pending'?'Sin agua confirmada':'Sin agua prevista')+'</span>':'')+'<span class="wm-off"><i></i>En línea recta</span></div>';
+  const list=rows.map(r=>'<button type="button" data-wm-source="'+esc(r.key)+'" aria-pressed="'+(r.key===WATER_VIEW.key)+'"><span class="wm-pin '+(r.dry?'dry':r.planned?(r.verified?'used':'pending'):r.late?'late':'')+(r.key===WATER_VIEW.key?' chosen':'')+'">'+r.number+'</span><span><b>'+esc(r.name)+'</b><small>'+esc([r.place,r.off<=5?'Sobre el track':int(r.off)+' m en línea recta'].filter(Boolean).join(' · '))+'</small></span><span class="wm-distance"><b>km '+km(r.d)+'</b><small>'+esc(waterRowStatus(r))+'</small></span></button>').join('');
+  const percent=d=>Math.max(0,Math.min(100,d/S.track.distance*100)).toFixed(3);
+  const profile=c?'<section class="wm-route"><h3>Agua a lo largo de la ruta</h3><div class="wm-prof">'+(S.track.hasEle?plannerPlot(S.track):'')+c.gaps.map(([a,b])=>'<i class="wm-dry '+(c.state==='pending'?'pending':'')+'" style="left:'+percent(a)+'%;width:'+(Number(percent(b))-Number(percent(a))).toFixed(3)+'%"></i>').join('')+rows.filter(r=>r.planned).map(r=>'<i class="wm-dot '+(r.verified?'used':'')+'" style="left:'+percent(r.d)+'%"></i>').join('')+'</div><div class="wm-axis"><span>Salida</span><span>Meta · '+km(S.track.distance)+' km</span></div></section>':'';
+  el.innerHTML='<section id="sec-avit" class="pv-sheet wm-page"><div class="wm-metrics'+(m.active?' editable':'')+'">'+op+(m.active?'<div class="wm-adjust"><button type="button" class="btn small" data-wm="settings">Ajustar</button></div>':'')+'</div>'+status+
+    '<div class="wm-layout"><section class="wm-map-card"><div class="wm-head"><h3>Fuentes en el recorrido</h3><div class="wm-tools"><button type="button" class="btn small" data-wm="full">Ruta completa</button><button type="button" class="btn small" data-wm="expand" aria-label="Ampliar mapa">'+ic('expand')+'</button></div></div><div class="wm-map" aria-label="Mapa de fuentes y cobertura de agua"></div><p class="wm-tile-error" hidden>Mapa base no disponible. El track y los puntos guardados siguen visibles; comprueba el acceso cuando tengas conexión.</p>'+legend+'</section>'+
+    '<section class="wm-sources"><div class="wm-head"><h3>Fuentes y rellenos</h3><button type="button" class="btn small" data-act="fuentes-reload" '+(S.fLoading?'disabled':'')+'>'+(S.fLoading?'Buscando…':S.fountains?'Actualizar':'Buscar')+'</button></div><div class="wm-list">'+(list||'<p class="wm-empty">'+(S.fLoading?'Buscando fuentes…':S.fErr?'No se han podido consultar las fuentes. Reintenta.':'No hay fuentes guardadas cerca del track.')+'</p>')+'</div><div class="wm-detail" aria-live="polite"></div><p class="wm-source-note">'+(S.fountains?rows.length+' puntos · OpenStreetMap y paradas del plan. ':'')+'Comprueba el acceso, la disponibilidad y la potabilidad. Los desvíos no se incluyen en el cálculo.</p></section></div>'+profile+
+    '<div class="wm-controls">'+(m.active?'<details class="wm-settings" data-sec="wm-settings" '+(S.open['wm-settings']?'open':'')+'><summary>Ajustar bidones y comparar autonomía</summary><div>'+settings+'</div></details>':'<button class="btn go block" data-act="feed-on" data-to="f-bidones">Activar el plan y ajustar bidones</button>')+
+    '<button class="btn block" data-act="goto" data-to="f-paradas">Paradas y avituallamientos</button><button class="btn block" data-act="goto" data-to="f-serv">Buscar otros servicios</button></div></section>';
+  const root=el.querySelector('.wm-page'),layout=root.querySelector('.wm-layout'),detail=root.querySelector('.wm-detail'),mapEl=root.querySelector('.wm-map');
+  let chosen=row, controller=null;
+  const showDetail=()=>{
+    if(!chosen){detail.innerHTML='<p class="wm-empty">Selecciona una fuente cuando haya resultados. Puedes añadir una parada manual desde Paradas.</p>';return;}
+    const r=chosen,late=r.late&&!r.planned;
+    const coord=r.off<=5?'Sobre el track.':int(r.off)+' m en línea recta desde el track. Desvío real por camino sin verificar.';
+    const add=!m.active?'':r.refIndex>=0?'<button type="button" class="btn block" data-act="refill-del" data-i="'+r.refIndex+'">Quitar relleno</button>':r.station?'<button type="button" class="btn block" data-act="goto" data-to="f-paradas">Editar parada o recogida</button>':r.dry||r.avoid?'<button class="btn block" disabled>Fuente no disponible</button>':late?'<button class="btn block" disabled>Hace falta agua antes de este punto</button>':r.source&&r.d>0&&r.d<S.track.distance?'<button type="button" class="btn go block" data-act="refill-add" data-d="'+r.d+'" data-name="'+esc(r.name)+'">'+(r.verified?'Rellenar aquí':'Añadir relleno provisional')+'</button>':'';
+    const checks=r.source?'<div class="row"><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="working">Con agua hoy</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="dry">Sin agua</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="unknown">Sin comprobar</button></div><div class="row"><button class="linkbtn" data-act="poi-edit" data-kind="water" data-id="'+esc(r.id)+'">'+(savedPoi('water',r.id)?'Editar en ruta':'Guardar como punto')+'</button>'+(r.planned?'':'<button class="linkbtn" data-act="fuente-avoid" data-d="'+r.d+'">'+(r.avoid?'Volver a usar':'No usar')+'</button>')+'</div>':'';
+    detail.innerHTML='<div class="wm-head" style="padding:0;border:0;min-height:0"><h3>'+esc(r.name)+'</h3><button type="button" class="btn small" data-wm="focus">Ver acceso</button></div><p><b>km '+km(r.d)+'</b> · '+hm(r.time)+(r.place?' · '+esc(r.place):'')+'</p><p>'+esc(coord)+'</p><p class="wm-state">'+esc(waterRowStatus(r))+(r.check?.at?' · '+new Date(r.check.at).toLocaleDateString('es-ES'):'')+(r.unsure?' · Acceso o disponibilidad inciertos':'')+'</p>'+add+checks;
+  };
+  function choose(key,zoom){
+    const r=rows.find(x=>x.key===key);if(!r)return;
+    chosen=r;WATER_VIEW.key=r.key;
+    for(const b of root.querySelectorAll('[data-wm-source]')){const on=b.dataset.wmSource===key;b.setAttribute('aria-pressed',String(on));b.querySelector('.wm-pin')?.classList.toggle('chosen',on);if(on){const list=b.parentElement;list.scrollTop=Math.max(0,b.offsetTop-list.offsetTop-list.clientHeight/2);}}
+    showDetail();controller?.select(r);
+    if(zoom){WATER_VIEW.view='focus';controller?.focus(r);if(innerWidth<=720&&!WATER_VIEW.full)root.querySelector('.wm-map-card').scrollIntoView({block:'start'});}
+  }
+  function full(v){
+    WATER_VIEW.full=v;layout.classList.toggle('wm-full',v);
+    const b=root.querySelector('[data-wm="expand"]');b.setAttribute('aria-label',v?'Cerrar mapa ampliado':'Ampliar mapa');b.innerHTML=v?'Cerrar':ic('expand');
+    controller?.resize();
+  }
+  if(typeof L!=='undefined'){
+    controller=createWaterMap(L,mapEl,{points:m.P,rows,coverage:c,onSelect:choose,onTileError:()=>{root.querySelector('.wm-tile-error').hidden=false;}});
+    controller.select(chosen);
+    if(WATER_VIEW.camera){controller.map.setView(WATER_VIEW.camera.center,WATER_VIEW.camera.zoom,{animate:false});}
+    else if(WATER_VIEW.view==='focus'&&chosen)controller.focus(chosen);
+    else if(WATER_VIEW.view==='risk')controller.risk();
+  }else root.querySelector('.wm-tile-error').hidden=false;
+  WATER_UI={controller,collapse:()=>full(false)};
+  full(WATER_VIEW.full);showDetail();
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('[data-wm],[data-wm-source]');if(!b)return;
+    if(b.dataset.wmSource){choose(b.dataset.wmSource,true);return;}
+    const act=b.dataset.wm;
+    if(act==='settings'){const d=root.querySelector('.wm-settings');if(d){d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary')?.focus({preventScroll:true});}}
+    if(act==='expand')full(!WATER_VIEW.full);
+    if(act==='risk'){WATER_VIEW.view='risk';controller?.risk();mapEl.scrollIntoView({block:'nearest'});}
+    if(act==='full'){WATER_VIEW.view='all';controller?.full();}
+    if(act==='focus'&&chosen){WATER_VIEW.view='focus';controller?.focus(chosen);mapEl.scrollIntoView({block:'nearest'});}
+  });
+}
+
 function fountainsPickerHtml() {
   const list = S.fountains ? fountains() : [];
   const when = S.fountains ? new Date(S.fountains.at).toLocaleDateString('es-ES') : '';
@@ -5508,7 +5629,7 @@ function fuelHtmlPlan(tomas) {
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
     ${FZ}`;
   const bottles = `${FA('bidones', 'Bidones', false, true, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l`)}
-    ${plannerPage==='f-bidones'?waterComparisonHtml():''}
+    ${['f-bidones','f-agua'].includes(plannerPage)?waterComparisonHtml():''}
     ${waterStatusHtml(true)}
     ${(() => {
       const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null;
@@ -5644,6 +5765,8 @@ function renderRest0() {
   const el=document.getElementById('rest'), page=plannerPage, group=pvGroup(page);
   const keepList=document.getElementById('fpick')?.scrollTop;
   const sq=document.activeElement?.id==='servq'?{a:document.activeElement.selectionStart,b:document.activeElement.selectionEnd}:null;
+  closeWaterMap();
+  if(!['f-bidones','f-agua'].includes(page))WATER_VIEW.full=false;
   el.replaceChildren();
   el.hidden=!['tiempo','agua','comida','export','sec-compare'].includes(group);
   if(el.hidden)return;
@@ -5673,6 +5796,10 @@ function renderRest0() {
 
   el.innerHTML=`<section class="pv-sheet" id="sec-avit" data-sec="avit">${avit}</section>`;
   const host=el.firstElementChild;
+  if(!officialOnly()&&['f-bidones','f-agua'].includes(page)){
+    const settings=host.querySelector('[data-sec="f-bidones"] .subbody')?.innerHTML||'';
+    waterWorkspace(el,settings);return;
+  }
   const selected=host.querySelector(`[data-sec="${page}"]`);
   if(!selected || selected===host){
     host.querySelector('[data-sec="group-route"]')?.remove();
@@ -7218,7 +7345,7 @@ function planChrome(on) {
 function goTo(id) {
   if (S.enruta) enrutaExit();
   closeMenu();
-  const alias={top:'','sec-resumen':'ruta','sec-mapa':'mapcard','sec-tiempo':'tiempo',fountains:'f-agua',ritmo3:'pace'};
+  const alias={top:'','sec-resumen':'ruta','sec-mapa':'mapcard','sec-tiempo':'tiempo',fountains:'f-bidones','f-agua':'f-bidones',ritmo3:'pace'};
   let target=Object.hasOwn(alias,id)?alias[id]:id;
   if(officialOnly() && target.startsWith('f-') && !pvExport.includes(target) && target!=='f-paradas'){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
@@ -7636,6 +7763,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
 document.getElementById('menuscrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => {
+  if(e.key==='Escape' && WATER_VIEW.full && !dialog.open){e.preventDefault(); WATER_UI?.collapse(); return;}
   if (e.key === 'Escape' && S.enruta && !menuOpen() && !document.querySelector('dialog[open]')) erLeave();
   else if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
   else if (e.key === 'Escape' && document.getElementById('layerpanel') && !document.getElementById('layerpanel').hidden) closeLayers(true);
@@ -7804,7 +7932,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'serv-reload') fetchServices(true);
   else if (act === 'serv-kind') { S.svKind = b.dataset.k; renderRest(); }
-  else if (act === 'fuente-go') { goTo('profbox'); focusAt(+b.dataset.d); }
+  else if (act === 'fuente-go') { if(b.closest('.fuentes'))goTo('f-bidones');else {goTo('profbox'); focusAt(+b.dataset.d);} }
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
@@ -8100,7 +8228,7 @@ document.addEventListener('click', async (e) => {
     if(drySourceAt(+b.dataset.d)) return toast('Punto marcado sin agua',true);
     const undo = manualTry();
     if (!addRefillAt(+b.dataset.d, b.dataset.name || '')) { undo(); return toast('Ahí ya tienes un relleno o un bidón', true); }
-    update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
+    update(); toast(waterPointInfo(+b.dataset.d).confirmed?'Relleno añadido al plan.':'Relleno provisional. Comprueba disponibilidad y potabilidad antes de salir.');
   }
   else if (act === 'bring-add' || act === 'bring-del') {
     const w = S.wps[+b.dataset.w]; if (!w || !keepOwn()) return;

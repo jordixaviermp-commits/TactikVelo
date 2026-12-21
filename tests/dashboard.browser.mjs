@@ -170,7 +170,7 @@ try {
     assert.equal(await page.locator('#stkm').count(),0);
     await board.locator('.pv-links [data-pv="f-paradas"]').click();
     assert.deepEqual(await top.locator('.pv-local button').evaluateAll(els=>els.map(e=>e.dataset.pv)),
-      ['f-bidones','f-paradas','f-agua','f-serv']);
+      ['f-bidones','f-paradas','f-serv']);
     assert.ok(await stopCard.isVisible(),'Paradas accesibles sin estrategia en '+mode);
     assert.equal(await stopCard.evaluate(el=>el.open),true);
     assert.equal(await page.locator('#stkm').count(),1);
@@ -311,6 +311,9 @@ try {
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#tacbtn').count(),0);
     await board.locator('.pv-links [data-pv="f-bidones"]').click();
+    assert.ok(await page.locator('#sec-avit .wm-map.leaflet-container').isVisible());
+    const waterSettings=page.locator('#sec-avit .wm-settings');
+    if(!await waterSettings.evaluate(el=>el.open))await page.locator('#sec-avit [data-wm="settings"]').click();
     const waterPanel=page.locator('#sec-avit .wa-panel');
     await waterPanel.waitFor();
     assert.ok(await waterPanel.evaluate(p=>p.scrollWidth<=p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth+1),'Autonomía sin desbordar a '+width);
@@ -884,7 +887,7 @@ try {
   assert.equal(firstOptions.tomas,true);
   await back();
   const waterTabs=await board.locator('section:has(.pv-head[data-pv="f-paradas"]) .pv-links button').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
-  assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-agua','f-serv']);
+  assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-serv']);
   await board.locator('.pv-head[data-pv="tiempo"]').click();
   await page.locator('#sec-tiempo [data-act="retry"]').waitFor();
   assert.equal(await page.locator('#s1 .final-wind').count(),0);
@@ -953,11 +956,14 @@ try {
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
   await board.locator('.pv-links [data-pv="f-bidones"]').click();
-  const bottles=avit.locator(':scope > [data-sec="f-bidones"]');
+  const bottles=avit;
+  assert.ok(await bottles.locator('.wm-map.leaflet-container').isVisible());
   await bottles.locator('[data-act="feed-on"]').waitFor();
   assert.equal((await readPlan()).feeding,false);
   await bottles.locator('[data-act="feed-on"]').click();
   assert.equal((await readPlan()).feeding,true);
+  const settings=bottles.locator('.wm-settings');
+  if(!await settings.evaluate(el=>el.open))await bottles.locator('[data-wm="settings"]').click();
   assert.ok(await bottles.locator('[data-fuel="mlh"]').isVisible());
   await bottles.locator('[data-water-sweat]').selectOption('mediumHigh');
   assert.equal(await bottles.locator('[data-water-sweat]').inputValue(),'mediumHigh');
