@@ -4,7 +4,7 @@ Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, si
 
 ## Usar el trayecto
 
-Para navegar con las funciones de Garmin, abre una ruta de Planner desde **Inicio → Race Display**, elige una referencia para Virtual Partner y descarga el FIT. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo a tu Garmin compatible](https://support.garmin.com/es-ES/?faq=tWx3JQyjlU474jqa91EJs8). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
+Para navegar con las funciones de Garmin, abre una ruta de Planner y entra en **Llevar y compartir → Trayecto FIT**. Descarga el trayecto vinculado si utilizarás Race Display y comprueba su identificador TVxxx. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo a tu Garmin compatible](https://support.garmin.com/es-ES/?faq=tWx3JQyjlU474jqa91EJs8). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
 
 ## Compatibilidad por función
 
@@ -25,7 +25,7 @@ El formato compacto de página completa prioriza el desfase, la potencia, los co
 
 ## Display Studio · v48
 
-La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar para Garmin → Display Studio**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
+La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
 Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
 
@@ -45,12 +45,12 @@ Para compilar por USB con ambos fijados en la aplicación, añade `--display /ru
 
 ## Preparar el campo personalizado
 
-1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar para Garmin**.
+1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Race Display**.
 2. Elige la referencia central o conservadora. La previsualización simula la posición y el desfase. El margen indicado corresponde al horario en marcha. Los errores de GPS, navegación y detección de paradas pueden aumentar la diferencia.
-3. Descarga el FIT de esta pantalla y el código del mismo plan, por ejemplo `ruta-TVxxx.fit` y `TACTIKVELO-TVxxx.txt`. El piloto conserva el trazado completo aunque se haya elegido simplificar la descarga directa.
-4. Si aparece el aviso de recálculo y quieres usar el nuevo horario, pulsa **Actualizar FIT y código** y vuelve a descargar ambos. Hasta entonces se conserva el par anterior. El prefijo TV con tres caracteres identifica el horario de forma abreviada. Verifica también el nombre, el sentido y la distancia del recorrido.
+3. Copia los códigos TV1 y TD1/TD2 directamente en los ajustes de Connect IQ. Para el trayecto, vuelve a **Llevar y compartir → Trayecto FIT** y descarga el archivo vinculado `ruta-TVxxx.fit`. El campo conserva el trazado completo aunque se haya elegido simplificar la descarga directa. No es necesario guardar archivos de texto; si necesitas uno para una comprobación técnica, copia el texto completo manualmente.
+4. Si aparece el aviso de recálculo y quieres usar el nuevo horario, pulsa **Actualizar plan y códigos** y vuelve a copiar los dos códigos y a descargar el FIT vinculado. Hasta entonces se conserva el par anterior. El prefijo TV con tres caracteres identifica el horario de forma abreviada. Verifica también el nombre, el sentido y la distancia del recorrido.
 
-Puedes comprobar el fichero de texto con Python 3 desde la carpeta de este proyecto, sin SDK ni clave de firma. La comprobación muestra el identificador, escenario, número de controles y duración. No prueba la compatibilidad con el dispositivo.
+Si guardas manualmente el código en un fichero de texto para una prueba técnica, puedes comprobarlo con Python 3 desde la carpeta de este proyecto, sin SDK ni clave de firma. La comprobación muestra el identificador, escenario, número de controles y duración. No prueba la compatibilidad con el dispositivo.
 
 ```sh
 python3 build-plan.py --check-only --code /ruta/a/TACTIKVELO-TVxxx.txt

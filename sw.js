@@ -9,7 +9,7 @@ const PRECACHE = [
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',
   'vendor/leaflet-1.9.4/images/layers.png', 'vendor/leaflet-1.9.4/images/layers-2x.png',
   'vendor/leaflet-1.9.4/images/marker-icon.png', 'vendor/leaflet-1.9.4/images/marker-icon-2x.png', 'vendor/leaflet-1.9.4/images/marker-shadow.png',
-  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch.png', 'icons/mark.svg', 'icons/mark-mono.svg', 'icons/home-relief.webp',
+  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch.png', 'icons/mark.svg', 'icons/mark-mono.svg', 'icons/home-relief.webp', 'icons/race-display-v49.png',
   'manifest.webmanifest', 'ejemplo.gpx',
 ];
 
