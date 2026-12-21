@@ -37,7 +37,14 @@ async function checkLayout(page, width, screen) {
         problems.push((el.id || 'document') + ' desborda ' + (el.scrollWidth - el.clientWidth) + ' px');
       }
     }
-    if (!app || !nav || !nav.getClientRects().length) return problems;
+    if (!app) return ['Falta la pantalla'];
+    if (Array.from(app.querySelectorAll('.tv-action.is-primary')).filter(el => el.checkVisibility()).length > 1) {
+      problems.push('Hay más de una acción principal visible');
+    }
+    for (const value of app.querySelectorAll('.stats .tv-value')) {
+      if (value.clientWidth && value.scrollWidth > value.clientWidth + 1) problems.push('Cifra sin espacio ' + value.textContent);
+    }
+    if (!nav || !nav.getClientRects().length) return problems;
 
     // El desplazamiento puede pertenecer al documento o al interior del marco móvil.
     const scrollables = new Set([document.scrollingElement]);
@@ -79,17 +86,30 @@ try {
     await page.goto(demo);
     await checkLayout(page, width, 'home');
     await checkType(page, width);
+    if (width === 320) {
+      const enlarged = await page.addStyleTag({ content: 'html { font-size: 125% }' });
+      await checkLayout(page, width, 'home');
+      await enlarged.evaluate(el => el.remove());
+    }
     await goto('planner', 'planner', '#app ');
     await goto('water', 'water', '#app ');
     const warning = page.locator('#bell [data-count]');
     await warning.first().waitFor({ state: 'visible' });
+    await goto('select-B', 'water', '.tv-row');
+    assert.equal(await page.locator('[data-go="add-stop"]').count(), 0, 'La fuente B no está verificada');
+    await goto('select-A', 'water', '.tv-row');
     await goto('add-stop', 'water');
     await warning.first().waitFor({ state: 'detached' });
     await goto('race');
     await goto('live');
+    assert.match(await page.locator('.next .tv-value').textContent(), /2,4/);
+    await page.locator('#scrub').press('End');
+    assert.match(await page.locator('#next').textContent(), /Fin de la simulación/);
     await goto('exit-live', 'race');
     await goto('analytics');
     await goto('guide');
+    await goto('g-1', 'guide');
+    await goto('g-2', 'guide');
     assert.deepEqual(errors, [], width + ' px · errores de la demo');
     await page.close();
     console.log('Identidad visual y recorrido de la demo comprobados a ' + width + ' px.');

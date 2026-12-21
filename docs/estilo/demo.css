@@ -53,7 +53,7 @@ svg, img { display: block; flex-shrink: 0 }
 .tv-notice .desc > span { margin-top: 1px }
 .front .desktop > .line, .front .stack > .line { margin-block: 8px 0 }
 .front .desktop > .line { margin-bottom: var(--tv-gap) }
-.stats { display: grid; grid-auto-columns: minmax(0,1fr); grid-auto-flow: column; padding: var(--tv-pad) 0 }
+.stats { display: grid; grid-auto-columns: minmax(min-content,1fr); grid-auto-flow: column; padding: var(--tv-pad) 0 }
 .stats > div { padding-inline: 8px; text-align: center }
 .stats > div + div { border-left: 1px solid var(--line) }
 .stats .tv-value { margin-top: 4px; white-space: nowrap }
