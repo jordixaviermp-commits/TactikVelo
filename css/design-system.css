@@ -1,0 +1,119 @@
+/* Sistema visual común · referencia: Planner.
+   Solo presentación web. No modifica mapas, lienzos Edge, gráficos SVG ni estados.
+   No asignar una fuente a todo el árbol: títulos, texto y números son roles distintos. */
+@media screen {
+  main, dialog, #menu { font-family: var(--font); }
+
+  /* Título de pantalla: la misma voz que .pv-pagehead h2. */
+  :is(.setup-title, .an-heading, .sim-header, .rm-top) h2,
+  #dialog .rd-head h4,
+  #dialog .dlg:not(.analytics-dlg) > h3,
+  .setup-dialog h3 {
+    font-family: var(--font-display);
+    font-size: var(--ui-title);
+    font-weight: 800;
+    font-stretch: var(--ui-condensed);
+    line-height: 1.15;
+    letter-spacing: -.015em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  /* Encabezados de tarjetas y secciones; el color sigue indicando su estado. */
+  .setup-head h2, .sechead .sect b, .subhead h3,
+  details.fsub > summary h3, .briefing-head h3, .qv-head h3,
+  .analytics-dlg .an-card h3, .analytics-dlg .an-head h3,
+  .rd-wizard-panel h4, .rm-grid h3, .official-panel h4,
+  .garmin-heading h4, .library-share-dlg h4, .hub-module b, .rd-tile b,
+  .welcome-hero .hub-copy h3 {
+    font-family: var(--font-display);
+    font-size: var(--ui-section);
+    font-weight: 800;
+    font-stretch: var(--ui-condensed);
+    line-height: 1.18;
+    letter-spacing: -.01em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  /* Inter para acciones y explicaciones; los códigos y cifras conservan el mono. */
+  .btn, .pv-btn, .sheetbtn, .chipbtn, .linkbtn,
+  .toptabs button, .an-tabs button, .rd-switch button,
+  .setup-page .btn, .setup-dialog .btn,
+  .library-share-dlg .btn, #race-simulator button,
+  .rm-select .btn {
+    font-family: var(--font);
+    font-weight: 650;
+    line-height: 1.25;
+  }
+  .toptabs button, .an-tabs button, .rd-switch button {
+    font-size: var(--ui-label);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .hint, .setup-page .hint, .setup-dialog .hint,
+  .cloud-dlg .hint, .an-card .hint, .rd-guide-panel p,
+  .wk-form p, .work-controls p, .library-route-state {
+    font-family: var(--font);
+    font-size: var(--ui-body);
+    line-height: 1.45;
+  }
+  .library-route-state { font-size: var(--ui-caption); }
+  .setup-field, .setup-page .lbl, .wk-form label,
+  .an-kicker, .an-results > div > small:first-child,
+  .an-sensors small, .an-focus small, .rd-stats dt,
+  .hub-stats dt {
+    font-family: var(--font);
+    font-size: var(--ui-caption);
+    font-weight: 600;
+    font-stretch: normal;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Las magnitudes tienen el mismo ancho de cifra; no se toca el canvas Garmin. */
+  .hub-stats dd,
+  .an-results .num, .an-highlight .num, .rm-read,
+  .setup-stats b, .facts .num, .pv-stat strong {
+    font-family: var(--mono);
+    font-stretch: normal;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -.04em;
+  }
+  /* Las métricas conservan sus tamaños específicos en rejillas estrechas. */
+
+  /* Superficies equivalentes: mismo filete y esquina que las tarjetas del Planner. */
+  .panel, .chosen, .resume, .facts, .card2,
+  details.fact, details.more, details.fsub, .daycard,
+  .hub-hero, .hub-module, .setup-card, .an-card, .an-explorer,
+  .an-results, .an-highlight, .rd-summary, .rd-review, .rd-tile, .rd-row,
+  .rd-wizard-panel, .rd-guide-panel, .race-studio-panel, .race-preview-panel,
+  .library-garmin, .water-v83, .invcard {
+    border-radius: var(--ui-radius);
+    box-shadow: none;
+  }
+  .btn, .icon-btn, .sheetbtn, .chipbtn,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select, textarea {
+    border-radius: var(--ui-radius);
+  }
+  .panel, .setup-card, .an-card, .library-garmin,
+  .race-preview-panel, .water-v83, .hub-hero {
+    border-color: var(--line);
+  }
+
+  /* Tamaño mínimo de interacción sin cambiar filas, iconos ni el orden de los controles. */
+  .toptabs button, .an-tabs button, .rd-switch button {
+    min-height: 44px;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  @media (max-width: 380px) {
+    .setup-head h2, .subhead h3, details.fsub > summary h3,
+    .analytics-dlg .an-card h3, .analytics-dlg .an-head h3,
+    .rd-wizard-panel h4, .rm-grid h3 { font-size: 16px; }
+    .toptabs button, .an-tabs button, .rd-switch button { font-size: .75rem; }
+  }
+}

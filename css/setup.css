@@ -42,7 +42,7 @@ main:has(.setup-page){max-width:1080px;}
 .setup-page #arrive .muted{margin:8px 0 0;font-size:.77rem;}
 .setup-ready{border-top:3px solid var(--navy);}
 .setup-home-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;}
-.setup-dialog h3{font:750 1.13rem/1.2 var(--font)!important;text-transform:none!important;letter-spacing:0!important;}
+.setup-dialog h3{margin:0 0 .5rem;}
 .setup-garage-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);padding:10px;min-width:0;}
 .setup-garage-item>div:first-child{min-width:0;overflow-wrap:anywhere;}
 .setup-garage-actions{display:flex;gap:4px;flex-wrap:wrap;}

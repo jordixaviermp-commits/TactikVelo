@@ -8,6 +8,17 @@
   --r-sm: var(--r-s); --r-md: var(--r); --radius: var(--r); --rs-r: var(--r);
   --tabs-h: 0px;
 
+  /* Jerarquía común del Planner: úsala en cualquier módulo nuevo. */
+  --ui-title: clamp(18px, 4vw, 24px);
+  --ui-section: clamp(16px, 3.8vw, 19px);
+  --ui-body: .875rem;
+  --ui-label: .8125rem;
+  --ui-caption: .75rem;
+  --ui-metric: clamp(17px, 4vw, 22px);
+  --ui-condensed: 78%;
+  --ui-radius: 2px;
+  --ui-gap: 8px;
+
   /* marca */
   --navy: #0B111E; --volt: #D2FF00; --cyan: #00E5FF; --slate: #233044;
   --amber: #FF9900;
