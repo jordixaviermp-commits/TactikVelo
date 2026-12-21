@@ -26,7 +26,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v83';
+const APP_VERSION = 'v84';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1188,8 +1188,17 @@ function eventWork(tl) {
 function eventRoute(snap) {
   const track=S.track;
   const climbs=S.climbs.map(c=>({end:c.end,name:climbName(c)||'Subida '+climbNo(c)}));
-  const water=[...usedWaterNow(),...(S.feeding?picksNow():[])];
-  const stops=courseStops(track.distance,climbs,S.wps,water,snap.plan.rows);
+  const water=[...usedWaterNow(),...(S.feeding?picksNow():[])].map(q=>({...q,...waterPointInfo(q.d)}));
+  const waypoints=S.wps.map(w=>{
+    if(!(w.water||w.type==='fuente'||w.poi?.category==='water'))return w;
+    const info=waterPointInfo(w.d);
+    return info.confirmed?{...w,water:true}:{...w,water:false,type:'generic',name:info.unavailable?'Agua no disponible':'Agua por verificar'};
+  });
+  const stops=courseStops(track.distance,climbs,waypoints,water.filter(q=>q.confirmed&&!q.unavailable),snap.plan.rows);
+  for(const q of water.filter(q=>!q.confirmed||q.unavailable)){
+    if(q.d>0&&q.d<track.distance&&!stops.some(s=>s.kind==='stop'&&Math.abs(s.d-q.d)<1&&s.name.startsWith('Agua ')))stops.push({d:q.d,kind:'stop',name:q.unavailable?'Agua no disponible':'Agua por verificar'});
+  }
+  stops.sort((a,b)=>a.d-b.d);
   return { ...eventWork(snap.timeline),id:S.id,name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
     points:track.points,hasEle:track.hasEle,gain:track.gain,distance:track.distance,
     minEle:track.minEle,maxEle:track.maxEle,stops,surface:surfSegs(),reversed:S.reversed };
@@ -1435,7 +1444,7 @@ function showEventFit(){
   eventPanel(`<div class="dlg rd-detail fit-dlg">${raceHeading('Trayecto FIT')}
     <b>${esc(route.name)} · TV${plan.id}</b>${eventStats(route,plan)}
     <p>Este archivo lleva el recorrido al GPS. Abre el FIT con Garmin Connect y envía el trayecto al Edge.</p>
-    ${workTransferHtml(raceSnapshot)}
+    ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
     ${courseNotice(fit)}
     ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos. Quedan fuera ${fit.cut}.</p>`:''}
     <button class="btn primary block" data-act="race-fit">Descargar FIT · TV${plan.id}</button>
@@ -2459,8 +2468,10 @@ function update() {
   if(S.fuel?.waterAck){const w=waterAssessment();if(w.state==='covered'||w.state==='incomplete'||S.fuel.waterAck!==waterAckKey(w))delete S.fuel.waterAck;}
   if(!S.feeding)pvChecked=null;
   else if(!pvChecked||pvChecked.id!==S.id||pvChecked.official!==officialOnly())pvChecked=pvTiming();
+  pruneNoticeReads();
   saveLast();
   if (BEST.open && dialog.open) renderBest();
+  else if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
   refreshRaceStatus();
   if (qvLive()) renderQuick();
   if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
@@ -2544,8 +2555,7 @@ function riskListPlan() {
   const w=waterAssessment();
   if(w.state==='deficit'&&!dry.length)all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
   if(w.state==='pending')all.unshift({id:'agua-pendiente',level:'warn',ref:'agua',d:0,text:waterStatusText(w),hint:'Confirma los rellenos previstos antes de salir.'});
-  const off = S.riskOff || {};
-  return all.filter(r=>r.ref==='agua'||r.level==='bad'||!(off[r.id]&&r.level==='warn'));
+  return all;
 }
 // ---------- Veredicto de la salida y riesgo de barro ----------
 function verdictData() {
@@ -2623,13 +2633,44 @@ function ensureMud() {
 }
 window.addEventListener('online', () => { if (S.mudErr) { S.mudErr = null; if (S.track) update(); } });
 const RISK_GO = { ropa: ['wx-kit', 'Qué ponerse'], agua: ['f-bidones', 'Bidones'], sodio: ['f-totales', 'Sodio'] };
+const NOTICE_PREF='tv-notice-prefs-v1';
+const NOTICE_CATEGORIES={agua:'Agua',clima:'Meteorología',horarios:'Horarios y luz',avituallamiento:'Avituallamientos',plan:'Planificación'};
+const NOTICE_GO={agua:['f-agua','Revisar agua'],clima:['tiempo','Ver previsión'],horarios:['ruta','Ver horarios'],avituallamiento:['f-totales','Revisar avituallamientos'],plan:['ruta','Revisar ruta']};
+function noticeEntries(){
+  if(!S.track||!S.tl)return [];
+  const risks=riskList().map(r=>({...r,category:R.noticeCategory(r)}));
+  const verdict=verdictData();
+  for(const [i,r] of (verdict?.reasons||[]).entries()){
+    if(risks.some(x=>x.text===r.text))continue;
+    const category=R.noticeCategory(r);
+    if(category==='agua'&&risks.some(x=>x.category==='agua'&&x.level===r.level))continue;
+    risks.push({...r,id:'verdict-'+category+'-'+i,category});
+  }
+  if(S.wxStale||(S.wxErr&&!risks.some(r=>r.category==='clima'&&/previsi[oó]n/i.test(r.text))))risks.push({id:'forecast',category:'clima',level:'warn',text:S.wxErr?'Previsión no disponible':'Previsión guardada, sin actualizar'});
+  const w=waterAssessment();
+  if(w.state==='incomplete')risks.push({id:'water-incomplete',category:'agua',level:'info',text:'Agua sin calcular',hint:'Prepara las provisiones y comprueba los puntos disponibles.'});
+  return R.noticeRows(risks,S.riskOff||{},store.get(NOTICE_PREF,{}));
+}
+function pruneNoticeReads(){
+  if(!Object.keys(S.riskOff||{}).some(k=>k.startsWith('n84:')))return;
+  const active=new Set(noticeEntries().map(r=>r.key));
+  for(const k of Object.keys(S.riskOff))if(k.startsWith('n84:')&&!active.has(k))delete S.riskOff[k];
+}
+function noticeButton(L=noticeEntries()){
+  const n=L.filter(r=>r.badge).length,bad=L.some(r=>r.level==='bad');
+  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Centro de avisos: ${n} pendientes" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b>'+n+'</b>':''}<span>Avisos</span></button>`;
+}
+function noticeOpen(){
+  const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
+  const row=r=>{const dest=RISK_GO[r.ref]||NOTICE_GO[r.category]||NOTICE_GO.plan;
+    return `<li class="notice-item ${r.level}"><div class="notice-line"><b>${esc(NOTICE_CATEGORIES[r.category]||'Planificación')} · ${r.level==='bad'?'Crítico':r.level==='warn'?'Aviso':'Información'}</b><small>${r.read?'Leído · vigente':'Pendiente de leer'}</small></div><p>${esc(r.text)}</p>${r.hint?'<small>'+esc(r.hint)+'</small>':''}<div class="row"><button class="btn small" data-act="notice-go" data-to="${dest[0]}">${dest[1]}</button><button class="btn small" data-act="notice-read" data-key="${esc(r.key)}" ${r.read?'disabled':''}>${r.read?'Leído':'Marcar leído'}</button></div></li>`;};
+  const critical=L.filter(r=>r.level==='bad').length,unread=L.filter(r=>!r.read).length;
+  dialog.innerHTML=`<div class="dlg notice-center"><h3>Centro de avisos <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3><div class="notice-summary"><b>${critical} críticos</b><span>${unread} sin leer · ${L.length} vigentes</span></div><p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}<details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
+  if(!dialog.open)dialog.showModal();
+}
 function riskHtml() {
-  const L = riskList();
-  if (!L.length) return '';
-  const li = (r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}<span class="ra">${RISK_GO[r.ref] ? `<button type="button" class="linkbtn small" data-act="goto" data-to="${RISK_GO[r.ref][0]}">${RISK_GO[r.ref][1]}</button>` : ''}${r.ref==='agua'?'<button type="button" class="linkbtn small" data-act="water-ack">'+(fuel().waterAck===waterAckKey(waterAssessment())?'Leído':'Marcar leído')+'</button>':r.level==='bad'?'':`<button type="button" class="linkbtn small" data-act="risk-off" data-id="${esc(r.id)}" data-l="${r.level}">Ocultar</button>`}</span></li>`;
-  const bad = L.filter((r) => r.level === 'bad').length, warn = L.length - bad;
-  const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
-  return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span>${detailTab}</summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
+  const L=noticeEntries(),bad=L.filter(r=>r.level==='bad').length;
+  return `<div class="notice-strip">${noticeButton(L)}<span>${bad?bad+' riesgo'+(bad===1?'':'s')+' crítico'+(bad===1?'':'s'):L.length?L.length+' avisos vigentes':'Sin avisos vigentes'}</span>${bad?'<strong class="notice-critical">'+esc(L.find(r=>r.level==='bad').text)+'</strong>':''}</div>`;
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
 const infoOpen = new Set();
@@ -3170,7 +3211,7 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,badN,bhMa
   const wxValues=data?'<div class="pv-values pv-weather">'+pvStat('tiempo','Cielo',skyMain)+pvStat('tiempo','Lluvia',rainMain)+pvStat('tiempo','Temperatura',temp,temp==='—'?'':'°C')+pvStat('tiempo','Viento máx.',wind,wind==='—'?'':'km/h')+'</div>':'';
   const alert=weather.tip&&weather!==flow.next&&weather.state!=='none'?jump('tiempo',esc(weather.tip),weather.state==='bad'?'pv-danger':'pv-caution'):'';
   const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
-  const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
+  const wx='<section class="pv-sky"><div class="notice-weather-head">'+wxHead+noticeButton()+'</div>'+wxValues+alert+extras+'</section>';
   const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
   return '<div class="pv-board">'+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
 }
@@ -5671,15 +5712,16 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=fal
       const p=pt(q.d);
       wps.push({lat:p.lat,lon:p.lon,d:q.d,ty:'water',name:q.portion===1?'Beber 1/4':'Beber 1/2',desc:q.label+' (previsto)',sym:'Drinking Water'});
     }
-    for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', name: 'Coger bidón', desc: hm(exportAt(x.d)), sym: 'Drinking Water' }); }
+    for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', supply:true, name: 'Coger bidón', desc: hm(exportAt(x.d)), sym: 'Drinking Water' }); }
     // un relleno en una fuente ya sale como esa fuente (más abajo): un solo aviso por sitio
     const usedD = S.exp.fuentes ? usedF.map((u) => u.f.d) : [];
-    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
-    for (const r of stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    for (const r of stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
   }
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
-  if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
+  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  for(const w of wps){if(w.supply && !waterPointInfo(w.d).confirmed){const unavailable=waterPointInfo(w.d).unavailable;w.ty='generic';w.sym='Waypoint';w.name=unavailable?'Agua no disp.':'Agua verificar';w.desc=unavailable?'No disponible':'Punto no verificado';}delete w.supply;}
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
 }
@@ -5958,6 +6000,16 @@ function racePreviewHtml(plan, d, delta) {
     ${cues.length && turn ? strip : `<div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>`}
   </div>`;
 }
+function raceWaterSummary(){
+  const w=waterAssessment();
+  return {state:w.state,text:waterStatusText(w),points:(w.points||[]).map(p=>({d:p.d,status:p.unavailable?'unavailable':p.confirmed?'confirmed':'pending'}))};
+}
+function raceWaterHtml(snap){
+  const w=snap.displayData?.waterSummary;
+  if(!w)return '<p class="notice-transfer warn">Preparación anterior a v84: regenera desde Planner para comprobar los puntos de agua.</p>';
+  const pending=w.points.filter(p=>p.status!=='confirmed'),confirmed=w.points.length-pending.length;
+  return `<div class="notice-transfer ${w.state==='deficit'?'bad':w.state==='pending'||pending.length?'warn':''}"><b>Agua · ${esc(w.text)}</b><p>${confirmed} puntos confirmados · ${pending.length} sin confirmar o no disponibles.</p>${pending.length?'<p>Sin aviso de relleno en TD1/TD2 para estos puntos: '+pending.map(p=>'km '+km(p.d)+' ('+(p.status==='unavailable'?'no disponible':'por verificar')+')').join(' · ')+'.</p>':''}<small>Las tomas de bebida mantienen sus avisos. Comprueba el agua antes de salir; la confirmación no garantiza la disponibilidad.</small></div>`;
+}
 function currentDisplayData(plan){
   const tl=requireTimeline(raceMode(plan)), config=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
@@ -5971,10 +6023,9 @@ function currentDisplayData(plan){
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
     ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
-    ...usedWaterNow().map(q=>({type:'W',d:q.d})),
-    ...picksNow().map(q=>({type:'W',d:q.d}))
+    ...R.confirmedWaterCues([...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})))
   ]:[];
-  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
   const newView=prefs.layout==='kj'||prefs.autoClimb;
@@ -6193,7 +6244,7 @@ function openSharedRace(open) {
   });
 }
 function prepareRacePair(mode, regenerate=false) {
-  if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode)return pairedSnapshot;
+  if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode && (S.raceView||JSON.stringify(pairedSnapshot.displayData?.waterSummary)===JSON.stringify(raceWaterSummary())))return pairedSnapshot;
   pairedSnapshot=buildRacePair(mode);
   return pairedSnapshot;
 }
@@ -6250,7 +6301,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     const {plan,fit,files}=raceSnapshot;
     linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
       <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${referenceLabel(raceMode(plan))} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
-      ${workTransferHtml(raceSnapshot)}
+      ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
       ${courseNotice(fit)}
       ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos; quedan fuera ${fit.cut}.</p>`:''}
       <div class="race-update warn" role="status" hidden>Ha cambiado la ruta o algún aviso. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="rd-compare">Actualizar trayecto vinculado</button></div>
@@ -6390,7 +6441,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
         <div><b class="race-route-name">${esc(raceSnapshot.route?.name||S.name)}</b><p class="race-summary">${esc('TV'+plan.id)} · ${raceClock(plan.total)} · ${km(plan.distance)} km</p></div>
         <select data-race-mode aria-label="Plan Race Display">${referenceOptions(mode,true)}</select>
       </div>
-      ${workTransferHtml(raceSnapshot)}
+      ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
       ${plan.maxError>15?`<p class="warn race-info">El horario simplificado puede variar hasta ${plan.maxError} s en marcha.</p>`:''}
       <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se conservan los códigos y el FIT anteriores.<button type="button" class="btn block" data-act="rd-compare">Comparar cambios</button></div>
       <p class="warn race-info" role="status" data-rd-storage hidden></p>
@@ -7647,8 +7698,18 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
+  else if (act === 'notice-open') noticeOpen();
+  else if (act === 'notice-go') { dialog.close();goTo(b.dataset.to); }
+  else if (act === 'notice-read') {
+    const row=noticeEntries().find(r=>r.key===b.dataset.key);
+    if(row){(S.riskOff ||= {})[row.key]=true;if(row.category==='agua'&&row.id?.startsWith('agua-'))fuel().waterAck=waterAckKey(waterAssessment());saveLast();renderTop();noticeOpen();}
+  }
+  else if (act === 'notice-toggle') {
+    const k=b.dataset.category;if(k==='agua'||!Object.hasOwn(NOTICE_CATEGORIES,k))return;
+    const prefs=store.get(NOTICE_PREF,{})||{};prefs[k]=!!b.checked;store.set(NOTICE_PREF,prefs);renderTop();
+  }
   else if (act === 'risk-off') { const risk=riskList().find(r=>r.id===b.dataset.id);if(risk&&risk.level!=='bad'&&risk.ref!=='agua'){(S.riskOff ||= {})[risk.id]=risk.level;update();} }
-  else if (act === 'water-ack') { fuel().waterAck=waterAckKey(waterAssessment()); S.open.risk=false;update(); }
+  else if (act === 'water-ack') { fuel().waterAck=waterAckKey(waterAssessment());for(const r of noticeEntries().filter(r=>r.category==='agua'&&r.id?.startsWith('agua-')))(S.riskOff ||= {})[r.key]=true; S.open.risk=false;update(); }
   else if (act === 'water-pending') { fuel().waterPending=!!b.checked;update(); }
   else if (act === 'water-verify') {
     const d=+b.dataset.d,key=waterKey(d);if(!key||!waterAssessment().points.some(p=>p.key===key)||drySourceAt(d))return toast('Punto no disponible para confirmar',true);
