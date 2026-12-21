@@ -23,7 +23,7 @@
   background:var(--bg); overscroll-behavior:contain;
 }
 body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
-.analytics-dlg { --loss:#b32921; --gain:#006f59; --gap:14px; min-height:100%; font-size:14px; }
+.analytics-dlg { --loss:var(--bad); --gain:var(--tv-ok); --gap:var(--tv-gap); min-height:100%; font-size:14px; }
 .analytics-dlg .bad { color:var(--loss) }
 .analytics-dlg .ok { color:var(--gain) }
 .analytics-dlg button { cursor:pointer; font-family:inherit }
@@ -60,7 +60,7 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
 .an-confidence[open] { background:white; padding:6px 12px 12px; border:1px solid var(--line) }
 .an-confidence summary:has(.ic:first-child) { white-space:nowrap; }
 .an-tabs { display:flex; gap:4px; border-bottom:1px solid #abbacc; margin-bottom:var(--gap) }
-.an-tabs button { font:660 15px var(--font-display); display:flex; align-items:center; justify-content:center; gap:8px; border:0; border-bottom:3px solid transparent; background:transparent; min-height:44px; padding:0 19px; color:var(--muted) }
+.an-tabs button { font:660 var(--tv-label) var(--font); display:flex; align-items:center; justify-content:center; gap:8px; border:0; border-bottom:3px solid transparent; background:transparent; min-height:44px; padding:0 19px; color:var(--muted) }
 .an-tabs button[aria-pressed=true] { border-color:var(--navy); color:var(--navy) }
 .an-tabs button:hover,.an-list:hover,.an-tr:hover:not(.an-th) { background:#edf2f7 }
 .an-pair,.an-highlights { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap); align-items:start }
@@ -74,7 +74,7 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
 .an-list strong { font-size:17px }
 .an-list>span:nth-child(2) { text-align:right }
 .an-list small,.an-tr small,.an-stop small { display:block; font-size:12px; font-weight:470; line-height:1.4; margin-top:3px }
-.an-kicker,.an-results>div>small:first-child,.an-sensors small,.an-focus small { font:700 12px/1.25 var(--font-display); text-transform:uppercase; letter-spacing:.08em }
+.an-kicker,.an-results>div>small:first-child,.an-sensors small,.an-focus small { font:700 var(--tv-meta)/1.25 var(--font); text-transform:uppercase; letter-spacing:.08em }
 .an-kicker { color:var(--gain); display:block; margin-bottom:4px }
 .an-select { margin:.75rem 0 }
 .an-select select { width:100%; max-width:100%; text-overflow:ellipsis }

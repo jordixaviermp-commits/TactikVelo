@@ -72,6 +72,10 @@ try {
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
     assert.ok(await page.locator('#accountbtn').isHidden(), 'Sin servicio de nube el acceso de cuenta no ocupa espacio');
+    const family = async locator => locator.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim());
+    const heading = welcome.locator('#welcome-title');
+    assert.equal(await family(heading),'Saira','Inicio usa la misma familia de títulos del Planner');
+    assert.equal(await heading.evaluate(el=>getComputedStyle(el).fontStretch),'78%');
     const homeVersion=page.locator('header.top .app-version');
     assert.ok(await homeVersion.isVisible());
     assert.equal(await homeVersion.textContent(),appVersion);
@@ -147,6 +151,9 @@ try {
       })));
     };
     await assertBoard();
+    assert.equal(await family(top.locator('.pv-intro h2')),'Saira');
+    assert.equal(await family(board.locator('.pv-stat strong').first()),'JetBrains Mono');
+    assert.equal(await family(board.locator('.pv-btn').first()),'Inter');
 
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');
@@ -391,6 +398,8 @@ try {
     assert.equal(await share.locator('[data-act="race-open"] b').textContent(),'Preparar Race Display');
     await share.locator('[data-act="race-open"]').click();
     const race=page.locator('dialog[open] .race-dlg');
+    assert.equal(await family(race.locator(':scope > h3')),'Saira');
+    assert.equal(await race.locator(':scope > h3').evaluate(el=>getComputedStyle(el).fontStretch),'78%');
     assert.equal(await race.locator('.race-preview-panel').evaluate(el=>el.open),false);
     const replay=race.locator('.race-replay');
     assert.equal(await replay.evaluate(el=>el.open),false);
@@ -720,6 +729,7 @@ try {
       // Las exportaciones anteriores han congelado horarios independientes.
       const analytics=page.locator('#dialog .analytics-dlg');
       await analytics.locator('#an-reference').waitFor();
+      assert.equal(await analytics.locator('.an-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
       assert.ok(await analytics.locator('#an-reference option').count()>=2);
       const reference=await analytics.locator('#an-reference').inputValue();
       const lastRef=await analytics.locator('#an-reference option').last().getAttribute('value');
@@ -1506,4 +1516,4 @@ await import('./work-analytics.browser.mjs');
 await import('./race-layout.browser.mjs');
 await import('./precision.browser.mjs');
 await import('./library-codes.browser.mjs');
-
+await import('./identidad.browser.mjs');

@@ -1,6 +1,6 @@
-# Crear estrategia · primera integración del motor central (v91)
+# Crear estrategia · primera integración del motor central (v92)
 
-Base: v90. El cambio usa la identidad del Planner publicado; la guía visual 1.0 aún está en revisión en PR #76.
+Base: v91. El motor usa los roles, la paleta y las tipografías de la guía de interfaz visual 1.1 publicada.
 
 ## Comportamiento
 - Los tres modos de visualización llaman a una misma revisión de estrategia. La revisión prepara una copia de la ruta para calcular sin guardar ni modificar sus ajustes originales. Usa los escenarios central y conservador, las paradas oficiales/manuales, el modelo de firme y clima existente, y la evaluación de agua del Planner.

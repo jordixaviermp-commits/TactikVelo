@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v91';
+const APP_VERSION = 'v92';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4839,7 +4839,7 @@ function strategyRender(d){
   const pct=n=>Number.isFinite(n)?nf1.format(100*n)+' %':'—';
   const calibration=evidence.global;
   const validation=calibration.checks>=3?'Error mediano de las predicciones anteriores '+pct(calibration.before)+' · con el ajuste '+pct(calibration.after)+'. '+(calibration.validated?'Mejora observada en pruebas cronológicas.':'No se demuestra mejora suficiente.'):'Hay '+calibration.n+' salidas comparables y '+calibration.checks+' comprobaciones posteriores. Faltan datos para validar el ajuste.';
-  dialog.innerHTML='<div class="dlg strategy-dlg"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
+  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
     '<p class="strategy-meta">'+esc(S.name)+' · '+km(S.track.distance)+' km · '+esc(PRIORITIES[S.priority]||'Ruta')+'</p>'+
     '<div class="strategy-panel"><div class="strategy-status '+state+'"><b>'+label+'</b><br>'+esc(note)+'</div><h4 class="strategy-heading">'+esc(title)+'</h4>'+
     (changed?'<p>Salida inicial '+strategyClock(current.start)+' → '+strategyClock(selected.start)+'. Se conservan el ritmo y las paradas fijadas.</p>':'<p class="strategy-meta">Se conservan el ritmo y las decisiones manuales.</p>')+
@@ -4860,7 +4860,7 @@ async function strategyOpen(locked=!!S.strategyLock){
   if(!S.track||!S.tl)return;
   const job=++strategyJob, route=S.id, stamp=strategyStamp();
   strategyDraft=null;
-  dialog.innerHTML='<div class="dlg strategy-dlg"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Comprobando recorrido, horarios y paradas…</p></div>';
+  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Comprobando recorrido, horarios y paradas…</p></div>';
   if(!dialog.open)dialog.showModal();
   const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
   const fresh=()=>job===strategyJob && dialog.open && S.id===route && dialog.querySelector('.strategy-dlg');
@@ -4878,7 +4878,7 @@ async function strategyOpen(locked=!!S.strategyLock){
     if(strategyStamp()!==stamp)return strategyOpen(locked);
     const result=selectScenario(current,candidates,{locked});
     strategyDraft={route,stamp,current,candidates,locked,...result};strategyRender(strategyDraft);
-  }catch(e){if(fresh()){dialog.innerHTML='<div class="dlg strategy-dlg"><h3>Crear estrategia <button class="linkbtn" data-act="close">×</button></h3><p class="warn">No se pudo calcular la propuesta. Se conserva tu ruta. '+esc(e.message)+'</p><button class="btn block" data-act="close">Volver</button></div>';}}
+  }catch(e){if(fresh()){dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button class="linkbtn" data-act="close">×</button></h3><p class="warn">No se pudo calcular la propuesta. Se conserva tu ruta. '+esc(e.message)+'</p><button class="btn block" data-act="close">Volver</button></div>';}}
 }
 function strategyApply(){
   const d=strategyDraft;

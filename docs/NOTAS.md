@@ -7,10 +7,12 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Paleta de marca (`css/tokens.css`): Peloton Navy `#0B111E`, Tactical Volt `#D2FF00`, Aero Cyan `#00E5FF`, Topo Slate `#233044`. **El color es siempre un dato; los controles van en blanco o neutros.** El volt marca el track, los avituallamientos críticos y el objetivo de comida; el cian, la meteorología; el rojo, el error. El viento, la temperatura, la lluvia y las subidas conservan sus colores (`--k-*`, `--w-*`, y las categorías en `R.CAT_COLOR`), y las flechas del mapa usan el mismo color que la leyenda. Como texto sobre blanco se usan `--tick` y `--meteo`, porque el volt y el cian puros no se leen; el volt, el cian y el ámbar van de relleno con tinta marino.
 - **Un solo aspecto: blanco técnico** (no hay variante oscura ni «Modo sol»; la clave antigua `tv-theme` se borra al arrancar). Fondo `#F4F6F8`, celdas blancas, tinta y botones primarios marino `#0B111E`, líneas rectas de 1 px (`#CBD5E1`; marino para jerarquía), radios de 2–4 px, cero degradados, cero sombras con desenfoque y cero cristal (`backdrop-filter`); lo vigilan los tests de `tests/marca.test.mjs`. El volt, el cian y el ámbar `#FF9900` solo van como **relleno con tinta y filete marino** (en blanco no llegan a 3:1): el texto y las líneas finas de dato usan `--tick` (oliva), `--meteo` y `--warn`. El track del mapa es volt con carcasa marino. La cabecera es blanca con una línea marino de 1 px.
 - **Dónde estás:** la sección abierta lleva la cabecera en marino, se queda pegada bajo la cabecera mientras la recorres y oculta su descripción; el bloque abierto de dentro lleva una regla marino a la izquierda. Cerrado es blanco con «+».
-- Tipografía local, sin servicios externos: Inter (texto) y Saira (logotipo y cifras grandes), en `fonts/` con sus licencias.
+- Tipografía local, sin servicios externos: Inter (texto y controles), Saira condensada (títulos y logotipo) y JetBrains Mono (cifras), en `fonts/` con sus licencias.
 - Mapa: teselas normales de OpenStreetMap, sin filtro (también en la ficha para compartir).
 - La ficha para compartir (`card.js`) y la chuleta son claras. Ninguna pantalla pinta emojis (ver «Ficha y despensa sin emojis»).
 - Las claves de `localStorage` son `tv-*`. La primera vez se copian las antiguas `ruta-*` sin borrarlas.
+
+La [guía de interfaz web](SISTEMA-VISUAL.md) define los roles actuales compartidos. La adaptación de v91 conserva la estructura de las vistas.
 
 ## Lo que falta (ideas ya pensadas)
 **Vista rápida** (`openQuick`/`renderQuick`, un `<dialog>` propio con id `qv`): consulta de solo lectura con salida y llegada, alertas, la hoja de ruta sin repechos (con «siguiente» si la salida está en marcha, según el plan y no por GPS), comida y agua, y el tiempo hora a hora. Las funciones puras son `rideAlerts`, `hourlyRows` y `quickView` (`logic.js`). Mantener la pantalla encendida usa Wake Lock y se guarda en `tv-wake`. No guarda una copia sin conexión: si se recarga sin red, no hay previsión. Al reabrir una ruta con la salida de hace menos de 8 h, no se mueve a mañana. Menú desplegable en la cabecera (la marca abre acciones, secciones, bloques y ajustes; «Llevar y compartir» va a la derecha; `goTo()` abre y lleva a cada entrada), iconos de línea en vez de emojis en pantalla, avituallamiento como línea de tiempo, tarjetas de subida con minigráfico y brújula de viento. Sin tocar la lógica.
@@ -630,6 +632,6 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - Las versiones antiguas que todavía no incluyen el aviso deben cerrarse completamente y abrirse una vez con conexión. La actualización pendiente también puede activarse al cerrar todas las pestañas controladas.
 
 
-## v91 · Revisión central de estrategia
+## v92 · Revisión central de estrategia
 
 La acción Crear estrategia compara horarios y revisa conjuntamente ruta, meteorología, paradas y cobertura de agua mediante los cálculos existentes. Guarda una propuesta explícitamente, conserva los ajustes manuales, permite fijar la salida, y presenta las dudas antes de exportar. Véase [motor central](ESTRATEGIA-CENTRAL.md). No cambia el protocolo Garmin ni el cálculo de esfuerzo personal.
