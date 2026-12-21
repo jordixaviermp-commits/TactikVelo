@@ -243,6 +243,21 @@ try {
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
+    // v84: leer un riesgo crítico no lo elimina ni desactiva su indicador.
+    await top.locator('[data-act="notice-open"]').click();
+    const notices=page.locator('#dialog .notice-center');
+    await notices.waitFor();
+    const critical=notices.locator('.notice-item.bad').first();
+    await critical.locator('[data-act="notice-read"]').click();
+    await critical.getByText('Leído · vigente',{exact:true}).waitFor();
+    await notices.locator('.notice-settings summary').click();
+    assert.ok(await notices.locator('[data-category="agua"]').isDisabled());
+    await notices.locator('[data-category="clima"]').uncheck();
+    assert.ok(await critical.isVisible());
+    await notices.locator('[data-act="close"]').click();
+    await top.locator('[data-act="notice-open"]').click();
+    await notices.locator('.notice-item.bad').first().getByText('Leído · vigente',{exact:true}).waitFor();
+    await notices.locator('[data-act="close"]').click();
     const sec1=page.locator('#sec-resumen');
     assert.equal(await sec1.locator('[data-k="dureza"]').count(),0);
     assert.equal(await top.locator('.pv-board').count(),0);

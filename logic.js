@@ -3234,3 +3234,25 @@ export function waterCoverage(total, options, planned=[], pickups=[]){
   return {state:assumed.over>0||assumed.runOut!==null?'deficit':confirmed.runOut!==null?'pending':'covered',
     runOut:assumed.runOut,confirmedRunOut:confirmed.runOut,over:assumed.over,pending};
 }
+
+// v84: los avisos vigentes nunca se eliminan por preferencias ni por lectura.
+export function noticeCategory(r){
+  if(r.category)return r.category;
+  const s=[r.ref,r.id,r.text].join(' ').toLowerCase();
+  if(/agua|fuente|bid[oó]n|seco|relleno/.test(s))return 'agua';
+  if(/sodio|avituallamiento|comida/.test(s))return 'avituallamiento';
+  if(/horario|luz|anochec|amanec|ocaso|noche|oscur|l[ií]mite.*hora/.test(s))return 'horarios';
+  if(/viento|racha|lluvia|tormenta|temperatura|calor|fr[ií]o|nieve|previsi[oó]n|ropa|helad|barro/.test(s))return 'clima';
+  return 'plan';
+}
+export function noticeRows(risks,read={},prefs={}){
+  const rows=new Map();
+  for(const r of risks||[]){
+    const category=noticeCategory(r), key='n84:'+JSON.stringify([r.id,r.level,category,r.text,r.hint||'',Number.isFinite(r.d)?Math.round(r.d/100):null]);
+    const seen=read?.[key]===true;
+    rows.set(key,{...r,category,key,read:seen,badge:r.level==='bad'||(!seen&&(category==='agua'||prefs?.[category]!==false))});
+  }
+  const rank={bad:0,warn:1,info:2};
+  return [...rows.values()].sort((a,b)=>(rank[a.level]??3)-(rank[b.level]??3)||Number(a.read)-Number(b.read));
+}
+export function confirmedWaterCues(points){return (points||[]).filter(p=>p.confirmed&&!p.unavailable&&Number.isFinite(p.d)).map(p=>({type:'W',d:p.d}));}
