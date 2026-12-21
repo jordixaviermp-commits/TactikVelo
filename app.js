@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v99';
+const APP_VERSION = 'v100';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2916,22 +2916,20 @@ function confidenceHtml() {
 }
 /** La portada usa el mismo plan de avituallamiento que el resto de la app. */
 function dashboardTacticHtml() {
-  const active = S.feeding, saved=pacingRevisionCurrent(), reviewed=active&&strategyRevisionCurrent();
-  const manual = !reviewed || S.strategyRevision.state!=='ready';
-  const label = !active ? 'Crear estrategia' : saved ? 'Actualizar estrategia' : 'Crear estrategia';
-  const data=strategyDataNotices().filter(r=>r.required);
+  const active=S.feeding, saved=pacingRevisionCurrent();
+  const label=active&&saved?'Actualizar estrategia':'Crear estrategia';
+  const data=strategyDataNotices();
   const recent=strategyLastCheck;
   const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
-  const waiting=data.filter(r=>r.loading);
-  const reason=waiting.length?waiting.map(r=>r.text.split(' · ')[0]).join(' · ') :
-    valid&&recent.status.level==='conflict'?'Aviso crítico: '+(recent.status.issues[0]||'revisa los motivos') :
-    data[0]?.text||(saved?'Pacing guardado':'');
-  const status=waiting.length?'loading':valid&&recent.status.level==='conflict'?'conflict':'review';
-  const detail=reason?'<small class="dash-tac-data '+status+'">'+esc(waiting.length?'Datos cargando · puedes calcular: '+reason:reason)+'</small>':'';
+  // El proveedor y los motivos completos viven en la campana. El estado
+  // nunca forma parte del botón: ni las cargas ni los riesgos alteran su tamaño.
+  const loading=data.some(r=>r.loading);
+  const critical=valid&&recent.status.level==='conflict';
+  const pending=data.some(r=>!r.loading&&r.required);
+  const status=critical?'Avisos críticos · consulta la campana':loading?'Actualizando datos de la ruta…':pending?'Datos pendientes · consulta la campana':'';
   return `<div class="dash-tactic">
-    <div class="dash-tac-bar"><button type="button" class="btn go block dash-tac-btn" data-act="tactica" aria-label="${active ? 'Actualizar estrategia TactikVelo' : label}">
-      ${active && !manual ? svg('check') : svg('bolt')}<span class="dash-tac-copy"><span>${label}</span>${detail}</span>${active && !manual && !detail ? '<small>Actualizar</small>' : ''}
-    </button><button type="button" class="dash-tac-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
+    <div class="tv-ui tv-strategy-bar"><button type="button" class="tv-action is-navy dash-tac-btn" data-act="tactica" aria-label="${label}">${ic('bolt')}<span>${label}</span></button><button type="button" class="tv-action is-navy tv-strategy-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
+    ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}
   </div>`;
 }
 

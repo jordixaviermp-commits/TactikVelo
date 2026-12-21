@@ -4,7 +4,7 @@ const app=document.querySelector('#app'), topbar=document.querySelector('#top');
 const sheet=document.querySelector('#sheet'), toast=document.querySelector('#toast');
 const mark='../../icons/mark.svg';
 const screens={home:'Inicio',planner:'Planner',water:'Bidones y fuentes',race:'Race Display',live:'En ruta',analytics:'Analytics',guide:'Guía visual'};
-const initial=()=>({stop:false,selected:'A',km:23.6,tab:'Resumen',raceTab:'Garmin',focus:26,paused:true,start:'08:00',guide:'Identidad',format:'TD2'});
+const initial=()=>({pacing:false,stop:false,selected:'A',km:23.6,tab:'Resumen',raceTab:'Garmin',focus:26,paused:true,start:'08:00',guide:'Identidad',format:'TD2'});
 let state=initial(),page='home',previous='home',playing,toastTimer;
 const icon=(key,name,id,extra='')=>`<button class="icon" data-go="${id}" aria-label="${name}" title="${name}">${I(key,21)}${extra}</button>`;
 const btn=(label,action,ico,kind='')=>`<button class="tv-action ${kind}" data-go="${action}">${ico?I(ico):''}${label}</button>`;
@@ -56,6 +56,8 @@ function planner(){
  row('food','Comida','Tomas distribuidas en el recorrido','food')+
  row('list','Mi roadbook','Paradas, avisos y horarios','book');
  return heading(routeName,label(),`<div class="actions">${icon('edit','Cambiar hora de salida','edit')}${planBell()}</div>`)+
+
+ `<div><div class="tv-ui tv-strategy-bar"><button class="tv-action is-navy" data-go="strategy">${I('bolt')}<span>${state.pacing?'Actualizar estrategia':'Crear estrategia'}</span></button><button class="tv-action is-navy tv-strategy-info" data-go="strategy-info" aria-label="Información de la estrategia">i</button></div>${state.pacing?'':`<p class="tv-strategy-status" role="status">${I('reset',16)}<span>Actualizando datos de la ruta…</span></p>`}</div>`+
  columns(panel(`<div class="desktop">${mapBox()}</div>${routeStats}${profile(state.stop?'analysis':'alert',70,26)}${waterNotice()}`),
  panel(rows)+ (state.stop?btn('Preparar Race Display','race','edge','is-primary'):btn('Revisar bidones','water','water','is-primary')));
 }
@@ -193,6 +195,8 @@ async function copyText(t){
 }
 function showDetail(key){
  const details={
+  strategy:()=>modal('Estrategia de pacing',routeStats+`<p>Datos de ejemplo. Los avisos se consultan por separado.</p>${btn('Guardar estrategia','save-pacing','check','is-navy')}`),
+  'strategy-info':()=>modal('Crear estrategia',`<p>Calcula el pacing con los datos disponibles. La campana muestra los avisos pendientes; guardar no resuelve los riesgos.</p>`),
   alerts:()=>modal('Avisos',state.stop?notice('Sin avisos pendientes','El plan incluye la parada del km 26.','is-ok'):waterNotice()),
   share:()=>modal('Compartir ejemplo',`<p>${shareText()}</p>${btn('Copiar resumen','copy-summary','copy','is-navy')}`),
   library:()=>modal('Mis rutas',panel(row('map','Serra del Vent',label(),'planner')+row('chart','Serra del Vent','Actividad del domingo pasado','analytics'))),
@@ -213,6 +217,7 @@ function showDetail(key){
 function act(key){
  if(Object.hasOwn(screens,key)){draw(key);return}
  if(key==='close'){sheet.close();return}
+ if(key==='save-pacing'){state.pacing=true;draw('planner',true);flash('Pacing guardado en la demo');return;}
  if(key==='exit-live'){draw('race');return}
  if(key==='toggle'){toggle();return}
  if(key==='apply'){

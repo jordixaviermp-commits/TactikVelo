@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.4** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.5** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -69,6 +69,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
 | `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. Una consulta en curso se muestra como información, una consulta fallida como aviso y un conflicto comprobado como crítico. La campana identifica el origen y permite consultar la sección correspondiente. |
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
+| `.tv-strategy-bar` | Acción Crear/Actualizar estrategia y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Los motivos de los avisos se consultan en la campana. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
 ## Las seis vistas de referencia

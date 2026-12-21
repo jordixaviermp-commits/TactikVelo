@@ -84,6 +84,65 @@
 .tv-action-pair .tv-action > span { min-width:0; overflow-wrap:anywhere; }
 .tv-action-pair .tv-action-copy { display:grid; justify-items:start; text-align:left; }
 .tv-action-copy small { font-size:var(--tv-meta); font-weight:500; line-height:1.2; }
+/* Acción de estrategia: un control estable, independiente del estado. */
+.tv-strategy-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--tv-hit) + var(--tv-step));
+  border: 1px solid var(--navy);
+  border-radius: var(--tv-radius);
+  background: var(--navy);
+  min-width: 0;
+}
+.tv-ui.tv-strategy-bar .tv-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--tv-hit) + var(--tv-step));
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--tv-step) calc(var(--tv-step) * 2);
+  gap: calc(var(--tv-step) * 2);
+  font: 700 var(--tv-body)/1.2 var(--font);
+}
+.tv-strategy-bar .tv-action > svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  color: var(--volt);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.tv-strategy-bar .tv-action > span { min-width: 0; overflow-wrap: anywhere; }
+.tv-ui.tv-strategy-bar .tv-strategy-info {
+  border-inline-start: 1px solid var(--muted);
+  font: italic 700 var(--tv-label)/1 var(--mono);
+  padding: 0;
+}
+.tv-strategy-status {
+  display: flex;
+  align-items: center;
+  gap: var(--tv-step);
+  margin: 0;
+  padding: var(--tv-step) 0 0;
+  font: 500 var(--tv-meta)/1.3 var(--font);
+  color: var(--muted);
+  min-width: 0;
+}
+.tv-strategy-status > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.tv-strategy-status.is-error { color: var(--bad); }
+.tv-strategy-status.is-warn { color: var(--tv-warn); }
 .tv-ui .tv-action.is-primary { background: var(--volt); border-color: var(--navy); color: var(--navy); }
 .tv-ui .tv-action.is-navy { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .tv-ui .tv-row { padding: var(--tv-gap) var(--tv-pad); width: 100%; text-align: left; border: 0; }

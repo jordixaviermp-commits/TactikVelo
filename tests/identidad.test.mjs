@@ -107,3 +107,17 @@ test('La aplicación carga la identidad compartida en todas las vistas y sin con
   assert.ok(html.indexOf('css/identidad.css') > html.indexOf('css/app-update.css'));
   assert.match(read('sw.js'), /['"]css\/identidad\.css['"]/);
 });
+
+test('Crear estrategia tiene fila estable y un tamaño de icono explícito, compartidos con la demo',()=>{
+ const bar=rule(identity,'.tv-strategy-bar');
+ assert.equal(bar.display,'grid');
+ assert.match(bar['grid-template-columns'],/minmax\(0, 1fr\)/);
+ const action=rule(identity,'.tv-ui.tv-strategy-bar .tv-action');
+ assert.equal(action['min-height'],'calc(var(--tv-hit) + var(--tv-step))');
+ assert.equal(action['flex-direction'],'row');
+ assert.equal(action['align-items'],'center');
+ const svg=rule(identity,'.tv-strategy-bar .tv-action > svg');
+ assert.equal(svg.width,'20px');assert.equal(svg.height,'20px');
+ assert.match(read('docs/estilo/demo.js'),/class="tv-ui tv-strategy-bar"/);
+ assert.doesNotMatch(css('css/estilo.css'),/\.dash-tac-copy|\.dash-tac-btn small/);
+});

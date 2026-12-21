@@ -651,3 +651,6 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 - La hora elegida queda fija por defecto. Si el usuario decide permitir otra hora, solo se comparan alternativas cuando un límite de paso configurado tiene margen insuficiente. La disponibilidad de agua no cambia la selección de horario ni el ritmo por sí sola. Se conservan las paradas y ajustes manuales.
 - La propuesta muestra tiempos, potencia media y NP previstas, velocidad en marcha y trabajo mecánico estimado. Los datos no disponibles se muestran como —. Al guardar se vuelve a calcular con los datos disponibles más recientes sin exigir repetir la revisión por cambios de consultas externas.
 - El estado de pacing guardado se distingue de la revisión de riesgos. Race Display conserva el formato y muestra el estado de avisos; no requiere cambios de firmware.
+
+## v100 · Acción de estrategia compacta
+- Crear/Actualizar estrategia utiliza el componente compartido tv-strategy-bar, con icono de tamaño explícito y ayuda alineada. Los textos largos de proveedores y conflictos ya no viven dentro del botón; solo se muestra un estado corto debajo y los motivos completos continúan en la campana. El cálculo y la lógica de v99 se mantienen.
