@@ -59,6 +59,10 @@ try {
     assert.match(await ui.locator('.tactic-work').innerText(),/Trabajo de la ruta.*kJ previstos/s);
     assert.ok(await ui.locator('[data-act="tactica-work-settings"]').isVisible());
     await act('tactica-create-configured',ui);
+    await ui.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await act('strategy-apply',ui);
+    await ui.waitFor({state:'hidden'});
     assert.equal(await ui.count(),0);
     const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
     const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();
