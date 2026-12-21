@@ -22,6 +22,47 @@ const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const AP
 let browser;
 try {
   browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
+  // v82: profile + garage persist in a separate context, independent of old route snapshots.
+  {
+    const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+    const page=await context.newPage();
+    await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+    await page.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'export const PACING_URL=null, GARMIN_STORE_ID=null;'}));
+    await page.goto(origin);
+    await page.locator('[data-act="rider-edit"]').click();
+    await page.locator('#rider-profile-form [name="ftp"]').fill('245');
+    await page.locator('#rider-profile-form [name="mass"]').fill('68.5');
+    await page.locator('#rider-profile-form button[type="submit"]').click();
+    await page.locator('[data-act="garage-open"]').click();
+    for(const [name,profile,mass] of [['Road test','road_aero','8.1'],['MTB test','mtb','11.2']]){
+      await page.locator('#dialog [data-act="garage-add"]').click();
+      await page.locator('#garage-bike-form [name="name"]').fill(name);
+      await page.locator('#garage-bike-form [name="profile"]').selectOption(profile);
+      await page.locator('#garage-bike-form [name="mass"]').fill(mass);
+      await page.locator('#garage-bike-form button[type="submit"]').click();
+    }
+    await page.locator('#dialog [data-act="close"]').click();
+    await page.reload();
+    await page.locator('[data-act="example"]').click();
+    const setup=page.locator('.setup-page');
+    await setup.waitFor();
+    assert.equal(await setup.locator('[data-act="shift"]').count(),0);
+    assert.ok(await setup.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Setup without horizontal overflow');
+    assert.match(await setup.locator('[data-garage-select] option:checked').textContent(),/Road test/);
+    const mtbValue=await setup.locator('[data-garage-select] option').filter({hasText:'MTB test'}).getAttribute('value');
+    await setup.locator('[data-garage-select]').selectOption(mtbValue);
+    await setup.locator('[data-setup-outing]').selectOption('social');
+    assert.equal(await setup.locator('[data-setup-priority]').inputValue(),'group');
+    await setup.locator('[data-setup-priority]').selectOption('finish');
+    await setup.locator('[data-act="go"]').click();
+    await page.locator('.pv-board').waitFor();
+    const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
+    assert.equal(current.pace.terrain,'mtb');assert.equal(current.pace.bike,11.2);assert.equal(current.outing,'social');assert.equal(current.priority,'finish');assert.equal(current.bikeChoice.name,'MTB test');
+    assert.equal(current.pace.ftp,245);
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-rider-garage-v1')));
+    assert.equal(saved.bikes.length,2);
+    await context.close();
+  }
   for (const width of [320,390,768]) {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();

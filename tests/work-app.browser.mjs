@@ -242,7 +242,10 @@ try {
       await act('close',ui);
       await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
       const profile=async key=>{
-        await page.locator('[data-profile="'+key+'"]').first().click();
+        const advanced=page.locator('.setup-page [data-sec="setup-advanced"]');
+        await advanced.waitFor();
+        if(!(await advanced.evaluate(el=>el.open)))await advanced.locator('summary').first().click();
+        await advanced.locator('[data-profile="'+key+'"]').click();
         return page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).fuel?.strategy);
       };
       assert.equal(await profile('mtb'),undefined);

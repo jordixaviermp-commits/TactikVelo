@@ -1,0 +1,38 @@
+// Persistent rider/garage settings are independent of route snapshots.
+export const RIDER_KEY='tv-rider-garage-v1';
+export const BIKE_TYPES={
+  road_aero:{label:'Carretera · Aero',mode:'Carretera'},
+  road_endurance:{label:'Carretera · Escaladora / endurance',mode:'Carretera'},
+  gravel:{label:'Gravel',mode:'Gravel'},
+  mtb:{label:'MTB',mode:'MTB'}
+};
+export const BIKE_SUBTYPES={road_aero:['Aero','Competición','Contrarreloj','Otra'],road_endurance:['Escaladora','Endurance','Competición','Otra'],gravel:['Competición','Polivalente','Aventura','Otra'],mtb:['XC / XCO','XCM / Maratón','Downcountry','Trail','Otra']};
+export const OUTINGS={easy:'Paseo / recuperación',social:'Salida en grupo',endurance:'Fondo / resistencia',training:'Entrenamiento específico',explore:'Exploración',event:'Marcha cicloturista',race:'Competición',tour:'Viaje por etapas / bikepacking',custom:'Personalizada'};
+export const PRIORITIES={finish:'Completar el recorrido',steady:'Mantener un ritmo regular',group:'Ir con el grupo',time:'Planificar tiempo de llegada',discover:'Disfrutar y explorar',custom:'Definir en Planner'};
+export const PREFERRED_PRIORITY={easy:'discover',social:'group',endurance:'steady',training:'steady',explore:'discover',event:'finish',race:'time',tour:'finish',custom:'custom'};
+const own=(o,k)=>Object.hasOwn(o,k);
+const number=(v,min,max)=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+const clean=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').trim().slice(0,n):'';
+export function normalizeGarage(raw){
+  const r=raw&&typeof raw==='object'?raw:{}, seen=new Set(), bikes=[];
+  for(const b of Array.isArray(r.bikes)?r.bikes.slice(0,100):[]){
+    if(!b||typeof b.id!=='string'||!/^b-[a-zA-Z0-9-]{1,70}$/.test(b.id)||seen.has(b.id)||!own(BIKE_TYPES,b.profile))continue;
+    const name=clean(b.name,80);if(!name)continue;seen.add(b.id);
+    bikes.push({id:b.id,name,profile:b.profile,subtype:BIKE_SUBTYPES[b.profile].includes(b.subtype)?b.subtype:BIKE_SUBTYPES[b.profile][0],mass:number(b.mass,5,30),ftp:number(b.ftp,80,600),tires:clean(b.tires,100)});
+  }
+  return {rider:{ftp:number(r.rider?.ftp,80,600),mass:number(r.rider?.mass,30,150)},bikes,defaultId:bikes.some(b=>b.id===r.defaultId)?r.defaultId:(bikes[0]?.id||'')};
+}
+export function snapshotBike(b){return b?{id:b.id,name:b.name,profile:b.profile,subtype:b.subtype,mass:b.mass,ftp:b.ftp,desc:b.tires}:null}
+export function routeProfile(pace,garage,bike=null){
+  const g=normalizeGarage(garage),p={...pace,ok:{...pace.ok}},b=bike&&g.bikes.find(x=>x.id===bike.id);
+  if(g.rider.mass!=null){p.rider=g.rider.mass;p.ok.rider=true;}
+  const ftp=b?.ftp??g.rider.ftp;
+  if(ftp!=null){p.ftp=ftp;p.ok.ftp=true;delete p.migrated;}
+  if(b){p.profile=b.profile;p.terrain=b.profile==='mtb'?'mtb':b.profile==='gravel'?'gravel':'road';p.ok.profile=true;if(b.mass!=null){p.bike=b.mass;p.ok.bike=true;}else p.ok.bike=false;}
+  return p;
+}
+export function outingConfig(outing,priority,paceIntent){
+  const fallback=paceIntent==='race'?'race':paceIntent==='z2'?'endurance':'custom';
+  const type=own(OUTINGS,outing)?outing:fallback;
+  return {type,priority:own(PRIORITIES,priority)?priority:PREFERRED_PRIORITY[type]};
+}
