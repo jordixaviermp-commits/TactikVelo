@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v92';
+const APP_VERSION = 'v93';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -6917,16 +6917,21 @@ async function copyRaceField(inputId,statusId,label) {
     field.focus(); field.select();
   }
 }
+let raceShareRequest=0;
 async function shareRaceCodes(){
   const box=dialog.querySelector('#rd-share-manual'), snap=raceSnapshot;
   if(!box||!snap?.transfer?.code)return;
+  const field=box.querySelector('textarea');
+  const request=++raceShareRequest;
   const {plan,transfer}=snap;
+  const active=()=>dialog.open&&box.isConnected&&raceSnapshot===snap&&snap.transfer===transfer&&request===raceShareRequest;
   const title='TactikVelo · '+(snap.route?.name||S.name)+' · TV'+plan.id;
   const text=[title,'Connect IQ → TactikVelo Race Display → Configuración',
     '1. Código del plan TV1',plan.code,
     '2. Configuración TD1 / TD2 / TD3',transfer.code,
     'Pega cada código en su casilla, guarda y sincroniza.'].join('\n\n');
   box.hidden=true;
+  field.value='';
   if(typeof navigator.share==='function'){
     try{
       await navigator.share({title,text});
@@ -6937,8 +6942,7 @@ async function shareRaceCodes(){
     }
   }
   // Sin compartir nativo, deja el mensaje listo sin sustituir el portapapeles.
-  if(!dialog.open||!box.isConnected||raceSnapshot?.transfer!==transfer)return;
-  const field=box.querySelector('textarea');
+  if(!active())return;
   field.value=text;box.hidden=false;field.focus();field.select();
 }
 function updateRacePreview() {

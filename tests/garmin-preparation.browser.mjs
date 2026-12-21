@@ -23,6 +23,7 @@ try{
     await page.addInitScript(()=>{
       window.shared=[];
       Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{
+        if(window.deferShare)await new Promise((resolve,reject)=>{window.rejectShare=reject;});
         if(window.failShare)throw new DOMException('Prueba',window.failShare);
         window.shared.push(data);
       }});
@@ -126,16 +127,31 @@ try{
     assert.equal(await manual.isVisible(),false);
     await page.evaluate(()=>window.failShare='NotAllowedError');
     await codes.click();
+    await manual.waitFor({state:'visible'});
     assert.ok((await manual.inputValue()).includes(legacy));
     assert.ok(!(await manual.inputValue()).includes(first));
+    // Una solicitud antigua puede finalizar después de que se cambie el formato.
+    await page.evaluate(()=>{window.deferShare=true;});
+    await codes.click();
+    await page.waitForFunction(()=>typeof window.rejectShare==='function');
+    assert.equal(await manual.inputValue(),'');
     await step(2);
     await panel.locator('#studio-terrain-format').check();
     await step(3);
     assert.equal(await manual.isVisible(),false);
     assert.equal(await manual.inputValue(),'');
-    await page.evaluate(()=>delete navigator.share);
+    // Borrar la propiedad revelaría Navigator.prototype.share en Chrome.
+    // Sustituimos explícitamente la API para simular un navegador sin Web Share.
+    await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}));
+    assert.equal(await page.evaluate(()=>typeof navigator.share),'undefined');
     await codes.click();
-    assert.ok((await manual.inputValue()).includes(first));
+    await manual.waitFor({state:'visible'});
+    const sharedText=await manual.inputValue();
+    assert.ok(sharedText.includes(first));
+    assert.ok(!sharedText.includes(legacy));
+    assert.ok(sharedText.includes(planCode));
+    await page.evaluate(()=>window.rejectShare(new DOMException('Prueba','NotAllowedError')));
+    assert.equal(await manual.inputValue(),sharedText);
     await panel.locator('[data-act="studio-copy"]').click();
     assert.ok(await field.evaluate(el=>el.selectionStart===0&&el.selectionEnd===el.value.length));
     assert.ok(await panel.locator('#studio-code-status').isVisible());
