@@ -20,13 +20,14 @@ test('consulta la versión del worker sin usar almacenamiento', async () => {
   assert.equal(await readWorkerVersion(worker), 'v90');
   assert.equal(await readWorkerVersion({ postMessage() { throw new Error('offline'); } }), null);
 });
-function workerContext(version = 'v90') {
+const currentVersion = read('app.js').match(/const APP_VERSION = '(v\d+)'/)[1];
+function workerContext(version = currentVersion) {
   const listeners = new Map(), messages = [], requested = [];
   let claims = 0, skips = 0;
   const scope = 'https://test.github.io/TactikVelo/';
   const cache = { addAll: async (reqs) => requested.push(...reqs), match: async (key) => key.endsWith('app.js') ? { text:async()=> "const APP_VERSION = '" + version + "';" } : { body: 'cached' } };
   const ctx = vm.createContext({ URL, Request: class { constructor(url,options){ this.url=url; this.options=options; } },
-    caches: { open: async()=>cache, keys:async()=>['tv-v80','tv-v90','other-app'], delete:async k=>messages.push(k) },
+    caches: { open: async()=>cache, keys:async()=>['tv-v80','tv-'+currentVersion,'other-app'], delete:async k=>messages.push(k) },
     fetch: async()=>({body:'network'}), self: { registration:{scope}, location:{origin:'https://test.github.io'}, addEventListener:(type,fn)=>listeners.set(type,fn), clients:{claim:async()=>claims++},skipWaiting:async()=>skips++ }});
   vm.runInContext(read('sw.js'),ctx);
   const event = async (type,extra={}) => {let promise;listeners.get(type)({...extra,waitUntil:p=>{promise=p;},respondWith:p=>{promise=p;}});return promise;};

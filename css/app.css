@@ -169,7 +169,7 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .climbsvg text.pc { fill: var(--text); font-size: 12px; font-weight: 700; }
 /* Kilómetros y sentido sobre el recorrido */
 .kmmark { min-width: 26px; height: 20px; padding: 0 4px; border-radius: var(--r); background: #fff; color: #111; border: 2px solid #17181b;
-  font: 800 11px/16px system-ui, sans-serif; text-align: center; box-shadow: none; cursor: pointer; }
+  font: 800 11px/16px var(--font); text-align: center; box-shadow: none; cursor: pointer; }
 .kmdir { width: 16px; height: 16px; font-size: 11px; line-height: 16px; text-align: center; color: #17181b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 /* Avituallamiento: despensa, plan por toma, totales y lista */
 .pantry { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .45rem; margin: .4rem 0 .6rem; }
