@@ -1,0 +1,5 @@
+/* v83 · Water planning status and verification */
+.water-v83{border:1px solid var(--line);background:var(--card);border-radius:2px;padding:12px;display:grid;gap:8px;min-width:0;margin:8px 0;color:var(--text)}
+.water-v83.bad{border-left:3px solid var(--danger)}.water-v83.warn{border-left:3px solid var(--warn);background:var(--card)}
+.water-v83 p{margin:0;overflow-wrap:anywhere}.water-v83-head,.water-v83-point{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.water-v83-head>b{font:750 .9rem var(--font);flex:1;min-width:100px}.water-v83-point{border-top:1px solid var(--line);padding:10px 0}.water-v83-point>div{flex:1;min-width:120px}.water-v83 .btn{white-space:normal;min-height:44px}.water-v83-point b{overflow-wrap:anywhere}.water-v83 .row{flex-wrap:wrap}

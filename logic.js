@@ -3220,3 +3220,17 @@ export function readProjectBackup(text){
   if(!x.calibration.every(r=>object(r)&&typeof r.key==='string'&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8))throw Error('Calibración no válida.');
   return x;
 }
+
+// v83: compare the planned simulation with only water deliveries whose availability has been verified.
+// A provisional refill can never cover a confirmed-only deficit.
+export function waterCoverage(total, options, planned=[], pickups=[]){
+  const valid=rows=>rows.filter(r=>Number.isFinite(r.ms)&&r.ms>0&&r.ms<total);
+  const refills=valid(planned).filter(r=>!r.unavailable), picks=valid(pickups);
+  const opts={...options,refills:refills.map(r=>r.ms),bottles:(options.bottles||[]).filter(b=>!(b.pickMs>0)||!picks.some(p=>p.unavailable&&p.ms===b.pickMs))};
+  const assumed=drinkPlan(total,opts);
+  const confirmed=drinkPlan(total,{...opts,refills:refills.filter(r=>r.confirmed).map(r=>r.ms),
+    bottles:opts.bottles.filter(b=>!(b.pickMs>0)||picks.some(p=>p.confirmed&&!p.unavailable&&p.ms===b.pickMs))});
+  const pending=[...refills,...picks].filter(r=>!r.confirmed);
+  return {state:assumed.over>0||assumed.runOut!==null?'deficit':confirmed.runOut!==null?'pending':'covered',
+    runOut:assumed.runOut,confirmedRunOut:confirmed.runOut,over:assumed.over,pending};
+}
