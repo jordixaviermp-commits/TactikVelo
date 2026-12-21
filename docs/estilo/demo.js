@@ -195,8 +195,8 @@ async function copyText(t){
 }
 function showDetail(key){
  const details={
-  strategy:()=>modal('Estrategia de pacing',routeStats+`<p>Datos de ejemplo. Los avisos se consultan por separado.</p>${btn('Guardar estrategia','save-pacing','check','is-navy')}`),
-  'strategy-info':()=>modal('Crear estrategia',`<p>Calcula el pacing con los datos disponibles. La campana muestra los avisos pendientes; guardar no resuelve los riesgos.</p>`),
+  'strategy-details':()=>modal('Detalles de estrategia',routeStats+`<p>Datos de ejemplo. Los avisos se consultan por separado.</p>`),
+  'strategy-info':()=>modal('Crear estrategia',`<p>Calcula y guarda el pacing en un toque. La campana muestra los avisos pendientes; guardar no resuelve los riesgos.</p>${btn('Detalles de estrategia','strategy-details','list')}`),
   alerts:()=>modal('Avisos',state.stop?notice('Sin avisos pendientes','El plan incluye la parada del km 26.','is-ok'):waterNotice()),
   share:()=>modal('Compartir ejemplo',`<p>${shareText()}</p>${btn('Copiar resumen','copy-summary','copy','is-navy')}`),
   library:()=>modal('Mis rutas',panel(row('map','Serra del Vent',label(),'planner')+row('chart','Serra del Vent','Actividad del domingo pasado','analytics'))),
@@ -217,7 +217,7 @@ function showDetail(key){
 function act(key){
  if(Object.hasOwn(screens,key)){draw(key);return}
  if(key==='close'){sheet.close();return}
- if(key==='save-pacing'){state.pacing=true;draw('planner',true);flash('Pacing guardado en la demo');return;}
+ if(key==='strategy'){state.pacing=true;draw('planner',true);flash('Pacing guardado en la demo');return;}
  if(key==='exit-live'){draw('race');return}
  if(key==='toggle'){toggle();return}
  if(key==='apply'){
