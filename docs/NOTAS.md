@@ -635,3 +635,8 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 ## v92 · Revisión central de estrategia
 
 La acción Crear estrategia compara horarios y revisa conjuntamente ruta, meteorología, paradas y cobertura de agua mediante los cálculos existentes. Guarda una propuesta explícitamente, conserva los ajustes manuales, permite fijar la salida, y presenta las dudas antes de exportar. Véase [motor central](ESTRATEGIA-CENTRAL.md). No cambia el protocolo Garmin ni el cálculo de esfuerzo personal.
+
+
+## v94 · Continuidad de Race Display
+
+La portada y preparación web presentan el estado de revisión asociado al plan guardado. La revisión se conserva en las preparaciones locales, sin modificar TV1/TD ni FIT. Si cambia, se compara antes de sustituir la preparación. La guía usa una vista generada por el simulador, real para el plan seleccionado o de ejemplo sin ruta, y enlaza la identidad pública registrada en los canales de publicación. La versión instalada y los mínimos de compatibilidad se distinguen de la versión web. No se cambia el firmware Garmin.

@@ -21,9 +21,17 @@ export function courseStops(distance, climbs, waypoints, water, rows) {
   return events.sort((a,b) => a.d - b.d);
 }
 
+export function normalizedStrategyReview(review){
+  if(typeof review?.stamp!=='string'||!/^[a-f0-9]{16}$/.test(review.stamp)||!Number.isFinite(review.at)||!['ready','review','conflict'].includes(review.state))return null;
+  return {stamp:review.stamp,at:review.at,state:review.state};
+}
+export function sameStrategyReview(a,b){
+  a=normalizedStrategyReview(a);b=normalizedStrategyReview(b);
+  return a?.stamp===b?.stamp&&a?.state===b?.state;
+}
 export function asRecord(snap) {
   const { routeId, plan, fit, displayData, useTerrain, transfer, analytics, route, screen, checks } = snap;
-  return { id:routeId, version:1, plan, fit, displayData, useTerrain, displayCode:transfer.code, analytics, route, screen, checks };
+  return { id:routeId, version:1, strategyReview:normalizedStrategyReview(snap.strategyReview), plan, fit, displayData, useTerrain, displayCode:transfer.code, analytics, route, screen, checks };
 }
 export function fromRecord(saved, routeId) {
   if (!saved) return null;
@@ -36,7 +44,7 @@ export function fromRecord(saved, routeId) {
       (analytics && analytics.routeId !== routeId)) throw Error('Preparación incompleta. Revisa la estrategia en Planner.');
   if(route.timeline.dw?.length)route.timeline.t.dw=route.timeline.dw;
   const transfer = { code:displayCode, decoded:decodeDisplay(displayCode, decoded) };
-  return { routeId, plan:{...plan,...decoded}, fit, files:fitForSharing(fit), displayData, useTerrain,
+  return { routeId, strategyReview:normalizedStrategyReview(saved.strategyReview), plan:{...plan,...decoded}, fit, files:fitForSharing(fit), displayData, useTerrain,
     transfer, analytics, route, screen, timeline:route.timeline, checks:[0,1,2].map(i=>checks?.[i]===true) };
 }
 
