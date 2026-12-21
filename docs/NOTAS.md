@@ -493,3 +493,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - Biblioteca local completa con contador de rutas y aviso si falla el almacenamiento. La copia de nube pasa de 6 a 48 MiB de JSON; migración de 8 a 64 MiB de JSONB en servidor preservando estructura y acceso privado. Se mantienen los controles de revisión y las copias existentes.
 - Caso de prueba de diez rutas largas preparadas con sus estrategias y referencias de Analytics. El número de rutas no es un cupo fijo.
 - Garmin v50 es independiente: no se cambia pantalla, firmware o formato de transferencia.
+
+## v56 · Race Display con altimetría por defecto
+- TD2 se genera al abrir Race Display si el trazado dispone de altimetría; TD1 se conserva para rutas sin altimetría o cuando el usuario elige compatibilidad con una versión anterior.
+- El selector de terreno queda junto al código de configuración, sin abrir Personalizar pantalla. El perfil de elevación está activo en todos los perfiles nuevos; Restablecer recupera perfil y TD2. Se respetan las preferencias explícitas ya guardadas.
+- No cambia el protocolo TV1/TD1/TD2 ni el firmware de Garmin. Las versiones antiguas compatibles solo con TD1 siguen requiriendo elegir TD1.
