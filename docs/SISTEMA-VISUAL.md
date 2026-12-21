@@ -72,6 +72,13 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-strategy-bar` | Acción Crear/Actualizar estrategia y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Los motivos de los avisos se consultan en la campana. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
+### Modalidades del Planner (v101)
+
+- **Sencilla** es la modalidad inicial de cada ruta nueva: muestra Ruta y Tiempo, con acceso al mapa, ritmo y compartir. Crear estrategia no activa un avituallamiento nuevo.
+- **Rápida** añade un bloque compacto de provisiones: bidones, paradas, plan y tomas. Los editores exhaustivos pertenecen a Completa.
+- **Completa** conserva todos los bloques y herramientas, incluyendo roadbook, objetivos, precisión y detalles del avituallamiento.
+- Los ajustes de cada ruta guardada se conservan al recuperar la ruta. Cambiar modalidad no elimina las provisiones ya configuradas, las paradas oficiales ni ningún aviso de seguridad. La campana permite acceder a los detalles necesarios incluso fuera de la modalidad habitual.
+
 ## Las seis vistas de referencia
 
 | Vista | Qué debe entenderse de un vistazo |
