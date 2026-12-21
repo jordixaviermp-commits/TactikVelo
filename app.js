@@ -1117,10 +1117,13 @@ function hubChoose(module) {
   if(module==='analytics'&&analyticsUi)return analyticsUi.open();
   const list = libraryRoutes(), last = store.get(K_LAST, null);
   const title = module === 'race' ? 'Race Display' : 'Analytics';
-  dialog.innerHTML = `<div class="dlg"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    ${module === 'race' ? `<p class="garmin-subtitle">${list.length ? 'Elige el plan que quieres cargar en Race Display.' : 'Carga una ruta en Planner para configurar Race Display.'}</p>`
+  dialog.innerHTML = `<div class="dlg${module === 'race' ? ' race-hub-list' : ''}"><h3>${title}<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    ${module === 'race' ? `<p class="garmin-subtitle">${list.length ? 'Elige un plan guardado para copiar sus códigos Garmin.' : 'Carga una ruta en Planner para configurar Race Display.'}</p>`
       : list.length ? '<p class="muted">Elige la ruta que quieres comparar con una actividad grabada.</p>' : ''}
-    ${list.length ? `<ul class="mini-list">${list.map(r => `<li><div><b>${esc(r.name)}</b><small class="muted">${recentPlan(r.id)?.stage === 'plan' ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">Abrir</button></li>`).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
+    ${list.length ? `<ul class="mini-list${module === 'race' ? ' race-hub-plans' : ''}">${list.map(r => {
+      const ready=recentPlan(r.id)?.stage === 'plan', direct=module === 'race' && ready;
+      return `<li><div><b>${esc(r.name)}</b><small class="muted">${ready ? 'Plan guardado' : 'En preparación'}${last?.id === r.id ? ' · Última ruta' : ''}</small></div><button class="btn small${direct ? ' primary' : ''}" data-act="hub-open" data-module="${module}" data-id="${esc(r.id)}">${direct ? 'Códigos Garmin' : module === 'race' ? 'Preparar ruta' : 'Abrir'}</button></li>`;
+    }).join('')}</ul>` : '<p class="muted">Primero carga una ruta en Planner.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
     ${module === 'race' ? raceInstallGuide() : ''}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -1129,10 +1132,15 @@ function hubOpen(id, module) {
   const r = libraryRoutes().find(x => x.id === id);
   if (!r) return;
   const settings = recentPlan(r.id);
-  if (dialog.open) dialog.close();
-  openRoute(r.name, r.pts, { ...(settings || { id:r.id }), dem:r.dem });
-  if (S.stage !== 'plan') { toast('Completa primero la configuración en Planner'); return; }
+  const direct = module === 'race' && settings?.stage === 'plan';
+  if (!direct && dialog.open) dialog.close();
+  // Se recupera el plan con el mismo motor que Planner, sin otro menú ni cambio de fecha.
+  try { openRoute(r.name, r.pts, { ...(settings || { id:r.id }), dem:r.dem }, { preserveStart:direct }); }
+  catch(e) { toast('No se pudo cargar la ruta: '+e.message,true); return; }
+  if (S.id !== r.id) return;
+  if (S.stage !== 'plan') { if (dialog.open) dialog.close(); toast('Completa primero la configuración en Planner'); return; }
   if (module === 'analytics') return goTo('sec-compare');
+  if (direct) return openRace(defaultRaceMode(),false,'hub-list');
   showRaceActions();
 }
 function showRaceActions() {
@@ -1183,7 +1191,7 @@ async function readFile(file) {
     }
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
-function openRoute(name, points, settings = null) {
+function openRoute(name, points, settings = null, {preserveStart=false} = {}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
   if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
   if (S.id && S.track) saveLast();
@@ -1201,7 +1209,7 @@ function openRoute(name, points, settings = null) {
     migrateFuel();
     // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
     S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
-    if (!S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
+    if (!preserveStart && !S.arrivalGoal && !S.cutoffs?.length && S.start < Date.now() - 8 * 3600000) { const d = new Date(S.start); const n = new Date(defaultStart()); n.setHours(d.getHours(), d.getMinutes()); S.start = n.getTime(); }
   }
   saveRecent(id, name, pts, S.dem);
   fitted = false;
@@ -4393,10 +4401,10 @@ function refreshRaceStatus() {
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
-function openRace(mode = defaultRaceMode(), regenerate=false) {
-  const fromHub = Boolean(dialog.querySelector('.race-actions, .race-dlg[data-origin="hub"]'));
-  const origin = fromHub ? 'hub' : 'share';
-  const back = `<button class="btn block ghost" data-act="race-back">${fromHub ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
+function openRace(mode = defaultRaceMode(), regenerate=false, originOverride=null) {
+  const origin = originOverride || dialog.querySelector('.race-dlg')?.dataset.origin || (dialog.querySelector('.race-actions') ? 'hub' : 'share');
+  const fromList=origin==='hub-list';
+  const back = `${fromList ? '<button class="btn block" data-act="hub-race-options">Más opciones de la ruta</button>' : ''}<button class="btn block ghost" data-act="race-back">${fromList ? 'Volver a mis planes' : origin==='hub' ? 'Volver a Race Display' : 'Volver a compartir'}</button>`;
   const old = dialog.querySelector('.race-dlg');
   const previous = old && raceSnapshot?.plan.distance === Math.round(S.track.distance)
     ? { pos: old.querySelector('#race-pos')?.value, delay: old.querySelector('#race-delay')?.value } : null;
@@ -4414,6 +4422,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
     const delta=Number(previous?.delay ?? -42);
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3>Race Display <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+      ${fromList ? `<b class="race-route-name">${esc(S.name)}</b>` : ''}
       <label class="fit-vp"><span>Referencia del plan</span><select data-race-mode aria-label="Plan Race Display"><option value="central" ${mode==='central'?'selected':''}>Plan central</option><option value="slow" ${mode==='slow'?'selected':''} ${!S.tlSlow?'disabled':''}>Plan conservador</option></select></label>
       <p class="race-summary"><b>${esc('TV'+plan.id)} · ${raceClock(plan.total)}</b> · ${km(plan.distance)} km · <span class="race-count">${plan.rows.length} controles</span></p>
       ${plan.maxError>15?`<p class="warn race-info">Horario simplificado: margen estimado de hasta ${plan.maxError} s en marcha.</p>`:''}
@@ -5334,7 +5343,17 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
-dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) raceSnapshot = null; });
+dialog.addEventListener('close', () => {
+  BEST.open = false; BEST.previewDay=null; START_PICK = null;
+  if (!dialog.open) {
+    raceSnapshot = null;
+    if (dialog.querySelector('.race-dlg[data-origin="hub-list"]') && S.track) {
+      // Cerrar (también Escape o tocar fuera) devuelve al inicio, no al Planner interno.
+      dialog.innerHTML='';
+      returnHome();
+    }
+  }
+});
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -5411,6 +5430,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan('central','reconstruido'));}catch(e){toast(e.message,true);} }
   else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }
+  else if (act === 'hub-race-options') showRaceActions();
   else if (act === 'hub-enruta') { dialog.close(); enrutaEnter(document.querySelector('[data-act="er-open"]')); }
   else if (act === 'close') dialog.close();
   else if (act === 'example') {
@@ -5480,6 +5500,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-refresh' && raceSnapshot) openRace(raceSnapshot.plan.mode,true);
   else if (act === 'race-back' || act === 'llevar') {
+    if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub-list"]')) {
+      returnHome();
+      if (!S.track) { raceSnapshot=null; hubChoose('race'); }
+      return;
+    }
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
