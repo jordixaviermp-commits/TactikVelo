@@ -6004,12 +6004,6 @@ function raceWaterSummary(){
   const w=waterAssessment();
   return {state:w.state,text:waterStatusText(w),points:(w.points||[]).map(p=>({d:p.d,status:p.unavailable?'unavailable':p.confirmed?'confirmed':'pending'}))};
 }
-function raceWaterHtml(snap){
-  const w=snap.displayData?.waterSummary;
-  if(!w)return '<p class="notice-transfer warn">Preparación anterior a v84: regenera desde Planner para comprobar los puntos de agua.</p>';
-  const pending=w.points.filter(p=>p.status!=='confirmed'),confirmed=w.points.length-pending.length;
-  return `<div class="notice-transfer ${w.state==='deficit'?'bad':w.state==='pending'||pending.length?'warn':''}"><b>Agua · ${esc(w.text)}</b><p>${confirmed} puntos confirmados · ${pending.length} sin confirmar o no disponibles.</p>${pending.length?'<p>Sin aviso de relleno en TD1/TD2 para estos puntos: '+pending.map(p=>'km '+km(p.d)+' ('+(p.status==='unavailable'?'no disponible':'por verificar')+')').join(' · ')+'.</p>':''}<small>Las tomas de bebida mantienen sus avisos. Comprueba el agua antes de salir; la confirmación no garantiza la disponibilidad.</small></div>`;
-}
 function currentDisplayData(plan){
   const tl=requireTimeline(raceMode(plan)), config=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
@@ -6244,7 +6238,7 @@ function openSharedRace(open) {
   });
 }
 function prepareRacePair(mode, regenerate=false) {
-  if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode && (S.raceView||JSON.stringify(pairedSnapshot.displayData?.waterSummary)===JSON.stringify(raceWaterSummary())))return pairedSnapshot;
+  if(!regenerate && pairedSnapshot?.routeId===S.id && raceMode(pairedSnapshot.plan)===mode)return pairedSnapshot;
   pairedSnapshot=buildRacePair(mode);
   return pairedSnapshot;
 }
@@ -6258,6 +6252,12 @@ function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
   raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
+}
+function raceWaterHtml(snap){
+  const w=snap.displayData?.waterSummary;
+  if(!w)return '<p class="notice-transfer warn">Preparación anterior a v84: regenera desde Planner para comprobar los puntos de agua.</p>';
+  const pending=w.points.filter(p=>p.status!=='confirmed'),confirmed=w.points.length-pending.length;
+  return `<div class="notice-transfer ${w.state==='deficit'?'bad':w.state==='pending'||pending.length?'warn':''}"><b>Agua · ${esc(w.text)}</b><p>${confirmed} puntos confirmados · ${pending.length} sin confirmar o no disponibles.</p>${pending.length?'<p>Sin aviso de relleno en TD1/TD2 para estos puntos: '+pending.map(p=>'km '+km(p.d)+' ('+(p.status==='unavailable'?'no disponible':'por verificar')+')').join(' · ')+'.</p>':''}<small>Las tomas de bebida mantienen sus avisos. Comprueba el agua antes de salir; la confirmación no garantiza la disponibilidad.</small></div>`;
 }
 function workTransferHtml(snap) {
   const work=snap.displayData?.work,route=snap.route;
