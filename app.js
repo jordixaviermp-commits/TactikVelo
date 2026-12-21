@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
@@ -25,7 +26,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v81';
+const APP_VERSION = 'v82';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -257,7 +258,7 @@ function saveRouteRecord(row){
 function saveLast() {
   if(S.raceView)return true;
   if(!S.id)return;
-  const plan = { id: S.id, exp: S.exp, workKj: routeWork()?.total ?? null, start: S.start, pace: S.pace, eleSrc: S.eleSrc, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
+  const plan = { id: S.id, exp: S.exp, workKj: routeWork()?.total ?? null, start: S.start, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
     gph: S.gph, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: S.track && S.tl ? { total: S.tl.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
@@ -337,7 +338,7 @@ const paceOpts = () => R.paceTimeline(S.pace, dwellsNow(), { surfaces: surfSegs(
 const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
 /** Línea técnica bajo el título: intención, vatios y FTP. */
 /** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
-const paceFocusKey = (ae) => (!ae ? null : ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
+const paceFocusKey = (ae) => (!ae ? null : ae.hasAttribute('data-garage-select')?'[data-garage-select]':ae.hasAttribute('data-setup-outing')?'[data-setup-outing]':ae.hasAttribute('data-setup-priority')?'[data-setup-priority]':ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
 /**
  * Contexto «sin paradas de relleno»: las decisiones de agua (dónde se rellena) se toman SIEMPRE con él. Si se tomaran con el tiempo
@@ -1155,7 +1156,7 @@ function renderHome() {
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
-    ${installRow()}${foot()}
+    <div class="setup-home-tools"><button class="btn" data-act="rider-edit">Mi perfil</button><button class="btn" data-act="garage-open">Mi garaje</button></div>${installRow()}${foot()}
   </div>`;
   refreshAnalyticsHome();
 }
@@ -1600,8 +1601,17 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
     const cached=store.get(K_SURF,{})?.[surfKey()];
     if(Array.isArray(cached?.segs))S.surf=cached;
   }
+  const outing=outingConfig(settings?.outing,settings?.priority,S.pace.intent);
+  S.outing=outing.type;S.priority=outing.priority;
+  S.bikeChoice=settings?.bikeChoice&&typeof settings.bikeChoice.name==='string'?settings.bikeChoice:null;
   S.newWorkRoute=S.firstWorkChoice=!settings;
-  if (S.newWorkRoute) applyWorkPreference();
+  if (S.newWorkRoute) {
+    const g=riderGarage(),b=g.bikes.find(x=>x.id===g.defaultId);
+    if(g.rider.ftp!=null||g.rider.mass!=null||b){
+      S.pace=routeProfile(R.migratePace({}),g,b);S.bikeChoice=snapshotBike(b);S.outing='endurance';S.priority='steady';
+    }
+    applyWorkPreference();
+  }
 }
 function openRoute(name, points, settings = null, {preserveStart=false,raceView=false}={}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
@@ -2225,8 +2235,7 @@ function startPickerApply() {
 }
 function salidaHtml() {
   return `<button type="button" class="btn block setup-start" data-act="start-calendar" aria-haspopup="dialog"><span>Fecha y hora de salida</span><b class="num">${esc(new Date(S.start).toLocaleDateString('es-ES'))} · ${hm(S.start)}</b></button>
-    <button class="btn block" data-act="best">Mejor hora</button>
-    <div class="shift"><span>${dayName(S.start)}</span> · <button class="linkbtn" data-act="shift" data-min="-15">−15 min</button> <button class="linkbtn" data-act="shift" data-min="15">+15 min</button></div>`;
+    <button class="btn block" data-act="best">Buscar mejor hora</button>`;
 }
 const paceQ = () => {
   const segs = surfSegs(), known = segs.filter((g) => g.cls !== '').reduce((a, g) => a + g.d1 - g.d0, 0);
@@ -2246,7 +2255,7 @@ function paceQualityHtml() {
   const tips = q.tips.length ? `<div class="pq-tips">${q.tips.map((i) => `<div class="pq-tip"><div class="info-line">${fixBtn(i) || '<span>Ritmo anterior</span>'}<span data-info-anchor="pq-${i.id}"></span></div><p class="hint info" data-info="pq-${i.id}">${esc(i.text)}</p></div>`).join('')}</div>` : '';
   return `<div class="pq" role="group" aria-label="Ritmo: qué falta y consejos">${todo}${tips}</div>`;
 }
-function ritmoHtml() {
+function ritmoHtml(setup=false) {
   const p = S.pace, w = watts(), custom = p.intent === 'custom', bp = R.BIKE_PROFILES[p.profile] || R.BIKE_PROFILES.road_endurance, I = R.INTENTS[p.intent] || R.INTENTS.custom;
   const field = (attr, k, v, label, unit, min, max, step = 1) => `<label class="pf"><span class="pf-l">${label}</span><span class="unit"><input type="number" ${attr}="${k}" value="${v}" min="${min}" max="${max}" step="${step}" inputmode="decimal"><span>${unit}</span></span></label>`;
   const num = (k, label, unit, min, max) => field('data-pace', k, p[k], label, unit, min, max);
@@ -2261,7 +2270,7 @@ function ritmoHtml() {
     <p class="lbl">Tu bici</p>
     <div class="seg seg2" role="group" aria-label="Tipo de bici">${Object.entries(R.BIKE_PROFILES).map(([k, v]) => `<button type="button" aria-pressed="${p.profile === k}" data-profile="${k}" class="${p.profile === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
     <p class="mono-s num">CdA ${bp.cda.toFixed(2)} · Crr ${bp.crr.toFixed(4)} · bajada máx. ${bp.vmax} km/h</p>
-    <label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
+    ${setup?'':`<label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>`}
     <p class="intent-line num" id="intent-line">Llano ${w.flat} W · subida ${w.climb} W · bajada ${w.down} W<span data-info-anchor="ritmo-modo"></span></p>
     ${loadHtml()}
     ${custom ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}
@@ -2288,26 +2297,90 @@ function eleHtml() {
     ${noisy ? '<p class="warn">La altitud de este archivo tiene mucho ruido (suele pasar con el GPS del móvil o del reloj). Prueba con la del terreno: el desnivel y las subidas saldrán más fiables.</p>' : ''}
     ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
 }
-function renderSetup() {
+function riderGarage(){return normalizeGarage(store.get(RIDER_KEY,null))}
+
+function setupOptions(values,selected){return Object.entries(values).map(([k,v])=>`<option value="${esc(k)}" ${selected===k?'selected':''}>${esc(v)}</option>`).join('')}
+
+function setupRiderHtml(){
+  const g=riderGarage(),b=S.bikeChoice,p=S.pace,known=g.bikes.find(x=>x.id===b?.id),isCurrent=known&&JSON.stringify(snapshotBike(known))===JSON.stringify(b)&&p.profile===b.profile&&(b.mass==null||p.bike===b.mass);
+  return `<section class="setup-card"><div class="setup-head"><h2>Perfil del ciclista</h2><button class="btn small" data-act="rider-edit">Editar perfil</button></div><div class="setup-body"><div class="setup-stats"><div><small>FTP de esta ruta</small><b>${int(p.ftp)} <small>W</small></b></div><div><small>Ciclista</small><b>${nf1.format(p.rider)} <small>kg</small></b></div></div><p class="hint">${g.rider.ftp!=null&&g.rider.mass!=null?'Perfil reutilizable guardado.':'Los valores sin confirmar son estimaciones. Configura tu perfil.'}</p></div></section>
+  <section class="setup-card"><div class="setup-head"><h2>Mi garaje</h2><button class="btn small" data-act="garage-open">Gestionar bicis</button></div><div class="setup-body">
+  <label class="setup-field">Bicicleta para esta ruta<select data-garage-select><option value="" ${!isCurrent?'selected':''}>${b?esc(b.name)+' (configuración guardada)': 'Configuración de esta ruta'}</option>${g.bikes.map(x=>`<option value="${esc(x.id)}" ${isCurrent&&x.id===b.id?'selected':''}>${esc(x.name)} · ${esc(BIKE_TYPES[x.profile].mode)}</option>`).join('')}</select></label>
+  <div class="setup-bike-line"><span><b>${esc(b?.name||BIKE_TYPES[p.profile]?.label||'Bicicleta')}</b><small>${esc(b?.subtype||R.BIKE_PROFILES[p.profile]?.label||'')} · ${nf1.format(p.bike)} kg</small></span>${known?`<button class="btn small" data-act="garage-edit" data-id="${esc(known.id)}">Editar</button>`:''}</div>
+  ${!g.bikes.length?'<button class="btn block" data-act="garage-add">+ Añadir bicicleta</button>':''}</div></section>`;
+}
+
+function setupIntentHtml(){
+  const cfg=outingConfig(S.outing,S.priority,S.pace.intent);
+  return `<label class="setup-field">Tipo de salida<select data-setup-outing>${setupOptions(OUTINGS,cfg.type)}</select></label>
+    <label class="setup-field">Prioridad de la ruta<select data-setup-priority>${setupOptions(PRIORITIES,cfg.priority)}</select></label>
+    <label class="setup-field">Modelo de ritmo<select data-intent>${setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent)}</select></label>`;
+}
+
+function riderEdit(){
+  const g=riderGarage(),active=!!S.track&&S.stage==='setup'&&!S.raceView;
+  dialog.innerHTML=`<div class="dlg setup-dialog"><h3>Mi perfil <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><form id="rider-profile-form"><div class="setup-form"><p class="hint">Datos de referencia para nuevas rutas. No modifican rutas antiguas.</p><div class="grid2"><label class="setup-field">FTP (W)<input name="ftp" type="number" min="80" max="600" step="1" value="${esc(g.rider.ftp??'')}"></label><label class="setup-field">Masa ciclista (kg)<input name="mass" type="number" min="30" max="150" step="0.1" value="${esc(g.rider.mass??'')}"></label></div>${active?'<label class="check"><input name="apply" type="checkbox" checked> Aplicar también a esta ruta</label>':''}<button class="btn primary block" type="submit">Guardar perfil</button><p class="hint" role="status" id="rider-save-msg"></p></div></form></div>`;
+  if(!dialog.open)dialog.showModal();
+  dialog.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target),next=normalizeGarage({...g,rider:{ftp:f.get('ftp'),mass:f.get('mass')}});if(!store.set(RIDER_KEY,next)){dialog.querySelector('#rider-save-msg').textContent='No hay espacio para guardar el perfil.';return;}if(active&&S.track&&S.stage==='setup'&&f.has('apply')){S.pace=routeProfile(S.pace,next,S.bikeChoice);retime();update();}dialog.close();if(!S.track)renderHome();toast('Perfil guardado');});
+}
+
+function garageOpen(){
+  const g=riderGarage();
+  dialog.innerHTML=`<div class="dlg setup-dialog"><h3>Mi garaje <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><div class="setup-form">${g.bikes.length?g.bikes.map(b=>`<div class="setup-garage-item"><div><b>${esc(b.name)}</b><p class="hint">${esc(BIKE_TYPES[b.profile].label)} · ${esc(b.subtype)}${b.mass!=null?' · '+nf1.format(b.mass)+' kg':''}${g.defaultId===b.id?' · Predeterminada':''}</p></div><div class="setup-garage-actions"><button class="btn small" data-act="garage-edit" data-id="${esc(b.id)}">Editar</button><button class="btn small" data-act="garage-delete" data-id="${esc(b.id)}">Eliminar</button></div></div>`).join(''):'<p class="hint">Todavía no tienes bicicletas guardadas.</p>'}<button class="btn primary block" data-act="garage-add">+ Añadir bicicleta</button></div></div>`;
+  if(!dialog.open)dialog.showModal();
+}
+
+function garageEdit(id=''){
+  const g=riderGarage(),b=g.bikes.find(x=>x.id===id),profile=b?.profile||'road_endurance';
+  const choices=p=>BIKE_SUBTYPES[p].map(t=>`<option ${t===b?.subtype?'selected':''}>${esc(t)}</option>`).join('');
+  dialog.innerHTML=`<div class="dlg setup-dialog"><h3>${b?'Editar bicicleta':'Añadir bicicleta'} <button class="linkbtn" data-act="garage-open" aria-label="Volver al garaje">✕</button></h3><form id="garage-bike-form"><div class="setup-form"><label class="setup-field">Nombre<input name="name" maxlength="80" required value="${esc(b?.name||'')}" placeholder="Marca / modelo"></label><div class="grid2"><label class="setup-field">Modalidad / modelo<select name="profile">${setupOptions(Object.fromEntries(Object.entries(BIKE_TYPES).map(([k,v])=>[k,v.label])),profile)}</select></label><label class="setup-field">Tipo de bicicleta<select name="subtype">${choices(profile)}</select></label></div><div class="grid2"><label class="setup-field">Masa bicicleta (kg)<input type="number" name="mass" min="5" max="30" step="0.1" value="${esc(b?.mass??'')}"></label><label class="setup-field">FTP específico (opcional)<input type="number" name="ftp" min="80" max="600" step="1" value="${esc(b?.ftp??'')}" placeholder="Perfil"></label></div><label class="setup-field">Neumáticos (opcional)<input name="tires" maxlength="100" value="${esc(b?.tires||'')}"></label><label class="check"><input type="checkbox" name="defaultBike" ${!g.bikes.length||g.defaultId===id?'checked':''}> Predeterminada en rutas nuevas</label>${S.track&&S.stage==='setup'?'<label class="check"><input type="checkbox" name="useBike" checked> Usar para esta ruta</label>':''}<button class="btn primary block" type="submit">Guardar bicicleta</button><p class="hint" role="status" id="garage-save-msg"></p></div></form></div>`;
+  if(!dialog.open)dialog.showModal();
+  const form=dialog.querySelector('form');
+  form.elements.profile.addEventListener('change',()=>{form.elements.subtype.innerHTML=choices(form.elements.profile.value);});
+  form.addEventListener('submit',e=>{e.preventDefault();const f=new FormData(form),bid=b?.id||'b-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)),nextBike={id:bid,name:f.get('name'),profile:f.get('profile'),subtype:f.get('subtype'),mass:f.get('mass'),ftp:f.get('ftp'),tires:f.get('tires')};
+    if(!b&&g.bikes.length>=100){dialog.querySelector('#garage-save-msg').textContent='El garaje admite hasta 100 bicicletas.';return;}
+    const next=normalizeGarage({...g,bikes:b?g.bikes.map(x=>x.id===bid?nextBike:x):[...g.bikes,nextBike],defaultId:f.has('defaultBike')?bid:g.defaultId===bid?(g.bikes.find(x=>x.id!==bid)?.id||bid):g.defaultId});
+    if(!next.bikes.some(x=>x.id===bid)||!store.set(RIDER_KEY,next)){dialog.querySelector('#garage-save-msg').textContent='Comprueba los datos o el espacio disponible.';return;}
+    if(f.has('useBike')&&S.track&&S.stage==='setup')useGarageBike(bid);
+    garageOpen();toast('Bicicleta guardada');
+  });
+}
+
+function useGarageBike(id){
+  if(!S.track||S.raceView||S.stage!=='setup')return;
+  const g=riderGarage(),b=g.bikes.find(x=>x.id===id);if(!b)return;
+  S.bikeChoice=snapshotBike(b);S.pace=routeProfile(S.pace,g,b);
+  if(S.newWorkRoute)applyWorkPreference();
+  retime();update();
+}
+
+function renderSetup(){
   windAnimStop();
   planChrome(false);
-  if (S.enruta) enrutaExit({ silent: true });
-  if (map) { map.remove(); map = null; }
-  const t = S.track;
-  main.innerHTML = `
-    <p class="intro">Comprueba tu ruta, la hora de salida y el ritmo. En Planner podrás revisar el tiempo y preparar tu roadbook.</p>
-    <div class="step"><b>01</b><h2>Track</h2></div>
-    <button class="linkbtn" data-act="home">← Archivo o Recientes</button>
-    <div class="chosen"><b>${esc(S.name)}</b> · ${km(t.distance)} km · ${int(t.gain)} m+${S.range ? ` <small class="muted">(solo un tramo)</small>` : ''}<br><button class="linkbtn" data-act="home">Elegir otra</button></div>
-    <p class="hint info" data-info="sentido">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
-    <div class="info-line"><button class="btn" data-act="reverse">Invertir sentido</button><span data-info-anchor="sentido"></span></div>
-    ${eleHtml()}
-    <div class="step"><b>02</b><h2>Salida</h2></div>${salidaHtml()}
-    <div class="step"><b>03</b><h2>Ritmo</h2></div>${ritmoHtml()}
-    <div id="arrive">${arriveHtml()}</div>
-    <button class="btn go" data-act="go">Analizar ruta y abrir Planner</button>
-    ${PACING_URL ? `<button class="btn block pacing-go" data-act="to-pacing">${svg('bolt')}Vatios y nutrición (Pacing)</button>` : ''}
-    ${foot()}`;
+  if(S.enruta)enrutaExit({silent:true});
+  if(map){map.remove();map=null;}
+  const t=S.track;
+  main.innerHTML=`<div class="setup-page">
+    <div class="setup-title"><h2>Nueva ruta</h2><button class="btn small" data-act="home">Cambiar GPX / FIT</button></div>
+    <div class="setup-layout">
+      <div class="setup-stack">
+        <section class="setup-card"><div class="setup-head"><h2>Ruta</h2></div><div class="setup-body">
+          <div class="setup-file"><span class="setup-file-icon">GPX / FIT</span><b>${esc(S.name)}</b></div>
+          <div class="setup-stats"><div><small>Distancia</small><b>${km(t.distance)} <small>km</small></b></div><div><small>Desnivel positivo</small><b>${t.hasEle?int(t.gain):'—'} <small>m+</small></b></div></div>
+          ${hubProfile(t)}
+          <details class="setup-details" data-sec="setup-track" ${S.open['setup-track']?'open':''}><summary>Opciones del track</summary><div>
+            <p class="hint info" data-info="sentido">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
+            <div class="info-line"><button class="btn" data-act="reverse">Invertir sentido</button><span data-info-anchor="sentido"></span></div>${eleHtml()}</div></details>
+        </div></section>
+        <section class="setup-card"><div class="setup-head"><h2>Salida</h2></div><div class="setup-body">${salidaHtml()}</div></section>
+        <section class="setup-card"><div class="setup-head"><h2>Configuración de ruta</h2></div><div class="setup-body">${setupIntentHtml()}
+          <details class="setup-details" data-sec="setup-advanced" ${S.open['setup-advanced']?'open':''}><summary>Ajustes avanzados del ritmo</summary><div>${ritmoHtml(true)}</div></details>
+          </div></section>
+      </div>
+      <div class="setup-stack">${setupRiderHtml()}
+        <section class="setup-card setup-ready"><div class="setup-head"><h2>Resumen previsto</h2></div><div class="setup-body"><div id="arrive">${arriveHtml()}</div><button class="btn go" data-act="go">Analizar ruta y abrir Planner →</button>${PACING_URL?`<button class="btn block pacing-go" data-act="to-pacing">${svg('bolt')}Vatios y nutrición (Pacing)</button>`:''}</div></section>
+      </div>
+    </div>${foot()}</div>`;
 }
 
 // ---------- Planificación ----------
@@ -7415,6 +7488,14 @@ document.addEventListener('click', async (e) => {
   if (act === "planner-link") return plannerLink(b.dataset.pv);
   if (act==='rb-view') return pvRoadbookView(b.dataset.rb, Number(b.dataset.offset)||0);
   if (act==='pv-reviewed') { pvChecked=pvTiming();return goTo('top'); }
+  if(act==='rider-edit')return riderEdit();
+  if(act==='garage-open')return garageOpen();
+  if(act==='garage-add'||act==='garage-edit')return garageEdit(act==='garage-edit'?b.dataset.id:'');
+  if(act==='garage-delete'){
+    const g=riderGarage();if(!confirm('¿Eliminar esta bicicleta de tu garaje? Las rutas guardadas conservarán sus parámetros.'))return;
+    if(!store.set(RIDER_KEY,normalizeGarage({...g,bikes:g.bikes.filter(x=>x.id!==b.dataset.id)})))return toast('No se pudo guardar el cambio.',true);
+    if(S.track&&S.stage==='setup')renderSetup();return garageOpen();
+  }
   if (act === 'work-settings') return workSettings();
   if (act === 'tactica-work-settings') return workSettings({fromTactic:true});
   if (act === 'tactica-create-configured') { dialog.close(); return tacticaStart(); }
@@ -7847,6 +7928,11 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
+  if(t.hasAttribute('data-garage-select')){
+    if(t.value)useGarageBike(t.value);else{S.bikeChoice=null;update();}return;
+  }
+  if(t.hasAttribute('data-setup-outing')&&Object.hasOwn(OUTINGS,t.value)){S.outing=t.value;S.priority=PREFERRED_PRIORITY[t.value];update();return;}
+  if(t.hasAttribute('data-setup-priority')&&Object.hasOwn(PRIORITIES,t.value)){S.priority=t.value;update();return;}
   if (t.id === 'file' && t.files[0]) { const file=t.files[0]; t.value=''; void readFile(file); }
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
   else if (t.dataset.officialOnly !== undefined) {
