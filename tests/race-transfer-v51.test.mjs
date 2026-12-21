@@ -8,13 +8,13 @@ function fixture(){
   let generation=0;
   const dialog={innerHTML:'',open:false,querySelector:()=>null,showModal(){this.open=true}};
   const S={id:'a',track:{distance:100,points:[]},tl:{total:60},tlSlow:{total:90}};
-  const ctx={S,dialog,FIT_VP:'central',pairedSnapshot:null,raceSnapshot:null,displayState:{terrain:false},
+  const ctx={S,dialog,FIT_VP:'central',pairedSnapshot:null,raceSnapshot:null,displayState:{},
     buildRacePlan:(points,tl,mode)=>({id:String(++generation),mode,total:tl.total,distance:100,rows:[{},{}],code:'TV1'+generation,maxError:1}),
     exportFIT:(mode,id)=>({file:'route-TV'+id+'.fit',stamp:'stamp'+id,blob:{},cut:0}),currentDisplayData:()=>({terrain:{}}),
     analyticsPlan:()=>null,fitForSharing:()=>null,toast:()=>{},fitStamp:()=>'',storeListing:()=>null,GARMIN_STORE_ID:null,
     fitVpHtml:()=>'<select data-fit-vp></select>',fitInstructions:()=>'<details class="garmin-steps"></details>',raceDeltaLabel:()=>({value:'0'}),
     prepareStudioTransfer:()=>{},raceInstallGuide:()=>'<section class="garmin-field"></section>',displayStudioHtml:()=>'<section class="display-studio"></section>',
-    studioCodeHtml:()=>'<button data-act="studio-copy">Copiar TD1</button>',racePreviewHtml:()=>'<div class="race-display"></div>',
+    studioTerrainHtml:()=>'<label>Incluir desnivel y subidas (TD2)</label>',studioCodeHtml:()=>'<button data-act="studio-copy">Copiar TD1</button>',racePreviewHtml:()=>'<div class="race-display"></div>',
     raceClock:x=>String(x),km:x=>String(x),esc:x=>x,ic:()=>''};
   runInNewContext(code,ctx);
   return ctx;
@@ -23,6 +23,7 @@ test('Race Display y Trayecto FIT comparten instantánea y conservan el código 
   const c=fixture();
   c.openRace();
   const first=c.raceSnapshot;
+  assert.equal(first.useTerrain,true);
   assert.ok(c.dialog.innerHTML.includes('Codigo del plan TV1'));
   assert.ok(c.dialog.innerHTML.includes('Personalizar pantalla'));
   assert.doesNotMatch(c.dialog.innerHTML,/data-act="(?:race-fit|race-share|fit|race-code|studio-download)"|garmin-steps/);
@@ -63,4 +64,21 @@ test('se muestra la imagen v49 y existe en la caché sin conexión',()=>{
   const png=readFileSync(new URL('../icons/race-display-v49.png',import.meta.url));
   assert.equal(png.readUInt32BE(16),420);
   assert.equal(png.readUInt32BE(20),600);
+});
+
+test('TD2 por defecto, TD1 explícito conserva compatibilidad y ruta sin altimetría no genera TD2',()=>{
+  const c=fixture();
+  c.openRace();
+  assert.equal(c.raceSnapshot.useTerrain,true);
+  c.displayState.terrain=false;
+  c.openRace();
+  assert.equal(c.raceSnapshot.useTerrain,false);
+  c.displayState.terrain=true;
+  c.currentDisplayData=()=>({terrain:null});
+  c.openRace('central',true);
+  assert.equal(c.raceSnapshot.useTerrain,false);
+  assert.equal(c.displayState.terrain,true);
+  c.currentDisplayData=()=>({terrain:{}});
+  c.openRace('central',true);
+  assert.equal(c.raceSnapshot.useTerrain,true);
 });
