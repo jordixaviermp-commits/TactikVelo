@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.2** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.3** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -69,12 +69,13 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
 | `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. |
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
+| `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
 ## Las seis vistas de referencia
 
 | Vista | Qué debe entenderse de un vistazo |
 |---|---|
-| Inicio | Qué salida se retoma. Si falta una ruta, la prioridad pasa a importar GPX o FIT. |
+| Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha; ambas visibles sin desplazarse, con o sin plan guardado. Después se muestra la salida que se puede retomar. |
 | Planner | Qué queda por resolver. «Agua hasta el km 32» conduce al detalle de Bidones. |
 | Bidones y fuentes | Dónde está cada opción respecto al tramo afectado. Usa la misma referencia en mapa y lista, distingue la distancia en línea recta del desvío por camino e indica si el punto está verificado. |
 | Race Display | Qué copiar en cada campo. TV1 corresponde al plan. Muestra una única configuración de pantalla compatible con la ruta y el dispositivo. La demo ejemplifica TD2. |

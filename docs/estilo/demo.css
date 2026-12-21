@@ -33,7 +33,7 @@ svg, img { display: block; flex-shrink: 0 }
   :is(.icon,.text-btn,#navigation button,footer button,.swatches button):hover { background: var(--card-2) }
   .tv-ui .source:hover { outline: 1px solid var(--line-strong); outline-offset: -1px }
 }
-#app > .line, #app > .heading { margin-bottom: var(--tv-pad) }
+#app > .line, #app > .heading, #app > .tv-action-pair { margin-bottom: var(--tv-pad) }
 .heading p, .note { color: var(--muted); font-size: var(--tv-label); margin-top: 4px }
 .heading > button { flex-shrink: 0 }
 .heading .icon { border: 1px solid var(--line) }
@@ -152,7 +152,7 @@ body:has(#sheet[open]) { overflow: hidden }
   #navigation [aria-current]::after { inset: 0 6px auto }
   #app { padding: var(--tv-gap) 0 calc(72px + env(safe-area-inset-bottom)) }
   [data-page=live] #app { padding-bottom: calc(12px + env(safe-area-inset-bottom)) }
-  #app > .line, #app > .heading, .tabs { margin-bottom: var(--tv-gap) }
+  #app > .line, #app > .heading, #app > .tv-action-pair, .tabs { margin-bottom: var(--tv-gap) }
   #app > .line { margin-block: -6px 6px }
   .split, .split.balanced { grid-template-columns: 100%; gap: var(--tv-gap) }
   .front .stack > .line { margin-block: 2px -4px }

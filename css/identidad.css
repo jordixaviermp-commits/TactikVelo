@@ -78,6 +78,12 @@
   border-radius: var(--tv-radius);
   text-align: center;
 }
+.tv-action-pair { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:stretch; gap:calc(var(--tv-step) * 2); min-width:0; }
+.tv-action-pair .tv-action { min-height:calc(var(--tv-hit) + var(--tv-step)); padding:var(--tv-step) calc(var(--tv-step) * 2); gap:var(--tv-step); }
+.tv-action-pair .tv-action > svg { width:20px; height:20px; flex:none; }
+.tv-action-pair .tv-action > span { min-width:0; overflow-wrap:anywhere; }
+.tv-action-pair .tv-action-copy { display:grid; justify-items:start; text-align:left; }
+.tv-action-copy small { font-size:var(--tv-meta); font-weight:500; line-height:1.2; }
 .tv-ui .tv-action.is-primary { background: var(--volt); border-color: var(--navy); color: var(--navy); }
 .tv-ui .tv-action.is-navy { background: var(--navy); border-color: var(--navy); color: var(--surface); }
 .tv-ui .tv-row { padding: var(--tv-gap) var(--tv-pad); width: 100%; text-align: left; border: 0; }
@@ -125,7 +131,7 @@
 :where(main, #dialog, #menu, #qv) :where(button, select, input, textarea) {
   font-family: var(--font);
 }
-#main .setup-title h2, #main .hub-toolbar h2, #main .welcome-head h2,
+#main .setup-title h2, #main .hub-copy h2, #main .welcome-head h2,
 #main .hub .welcome-route-name, #main .pv-intro h2,
 #main .pv-pagehead h2, #main .title-row h2,
 #dialog .dlg > h3, #dialog .rd-head h4, #dialog .an-heading h2 {
