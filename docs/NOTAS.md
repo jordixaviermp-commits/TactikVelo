@@ -630,3 +630,8 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - El service worker prepara todos los recursos de la nueva entrega y valida la versión antes de instalar. Los archivos precargados se sirven de esa misma caché, sin mezclar versiones por una conexión lenta. Las demás peticiones no se guardan en la caché del worker.
 - Se comprueba al abrir, volver al primer plano, recuperar conexión y cada cinco minutos mientras esté visible. Una actualización lista se ofrece con «Actualizar ahora» o «Más tarde». No se recarga sola. Se bloquea la recarga durante vistas en ruta, diálogos, sincronización y guardados pendientes; la biblioteca y la cuenta no se borran.
 - Las versiones antiguas que todavía no incluyen el aviso deben cerrarse completamente y abrirse una vez con conexión. La actualización pendiente también puede activarse al cerrar todas las pestañas controladas.
+
+
+## v92 · Revisión central de estrategia
+
+La acción Crear estrategia compara horarios y revisa conjuntamente ruta, meteorología, paradas y cobertura de agua mediante los cálculos existentes. Guarda una propuesta explícitamente, conserva los ajustes manuales, permite fijar la salida, y presenta las dudas antes de exportar. Véase [motor central](ESTRATEGIA-CENTRAL.md). No cambia el protocolo Garmin ni el cálculo de esfuerzo personal.

@@ -1,0 +1,14 @@
+# Crear estrategia · primera integración del motor central (v92)
+
+Base: v91. El motor usa los roles, la paleta y las tipografías de la guía de interfaz visual 1.1 publicada.
+
+## Comportamiento
+- Los tres modos de visualización llaman a una misma revisión de estrategia. La revisión prepara una copia de la ruta para calcular sin guardar ni modificar sus ajustes originales. Usa los escenarios central y conservador, las paradas oficiales/manuales, el modelo de firme y clima existente, y la evaluación de agua del Planner.
+- La hora puede quedar fija. Si la salida original tiene conflictos o falta margen, se comparan hasta ocho horas anteriores dentro del mismo día (tres en tracks de más de 12.000 puntos), con pasos de 15 minutos. Nunca se propone una hora pasada. Se elige una alternativa solo si su estado es revisado y se mantiene el recorrido, el modelo de ritmo y las decisiones manuales. En caso contrario se conserva la salida inicial y se muestran los conflictos.
+- La simulación vuelve a calcular horarios y recargas hasta comprobar su estabilidad; si no se estabiliza, indica revisión pendiente. Una previsión incompleta o antigua, datos de altitud ausentes o agua pendiente no se anuncian como cálculo revisado. La revisión no garantiza condiciones seguras.
+- Guardar requiere un clic explícito y una nueva comprobación de las entradas. Si cambian los datos, se renueva la propuesta. El plan guarda la identidad de la revisión y el estado. Es posible conservar un borrador con avisos. Deshacer restaura la hora y los ajustes de la revisión cuando no hubo otras ediciones manuales. La revisión no altera objetivos personales ni acelera el ritmo.
+- Los módulos ya existentes de avisos, inventario, hoja de ruta, FIT y Analytics leen el plan guardado. Los códigos de Garmin mantienen los protocolos actuales. La preparación muestra la revisión si se creó desde ese plan; los controles de diferencias y el FIT vinculado siguen vigentes.
+- Se añade un diagnóstico cronológico de calibración con las actividades comparables existentes. Exige tres predicciones posteriores a las tres actividades iniciales para considerar observada una mejora sobre el modelo sin ajuste. No cambia automáticamente el ritmo, el modelo activo ni las referencias congeladas.
+
+## Alcance posterior
+Validar con rutas reales los errores de tiempo por firme y parada; comprobar cobertura de previsiones y consistencia de avisos en dispositivos. Mantener el contrato de exportaciones y las referencias históricas. El sistema no garantiza la disponibilidad de fuentes. La validación no presume que una estimación personal de esfuerzo pueda sustituir los límites y decisiones del ciclista.
