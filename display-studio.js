@@ -6,7 +6,7 @@ export const DISPLAY_PRESETS = {
   race:{fields:[0,0],profile:true,theme:'dark'},
   mtb:{fields:[0,4],profile:true,theme:'dark'},
   road:{fields:[3,2],profile:true,theme:'light'},
-  endurance:{fields:[6,0],profile:false,theme:'dark'}
+  endurance:{fields:[6,0],profile:true,theme:'dark'}
 };
 export function normalizeDisplay(value) {
   const valid = x => Number.isInteger(x)&&x>=0&&x<DISPLAY_FIELDS.length;
