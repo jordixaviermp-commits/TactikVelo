@@ -81,7 +81,19 @@ try {
     assert.equal(await homeVersion.textContent(),appVersion);
     assert.ok(await homeVersion.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
     assert.equal(await welcome.locator('.welcome-resume').count(),0);
-    assert.ok(await welcome.locator('[data-act="file"]').isVisible());
+    const homeActions=welcome.locator('.hub-toolbar');
+    const checkHomeActions=async()=>{
+      assert.equal(await homeActions.locator('[data-act="file"]').count(),1);
+      assert.equal(await homeActions.locator('[data-act="recent"]').count(),1);
+      assert.match(await homeActions.locator('[data-act="file"]').innerText(),/Nueva ruta[\s\S]*GPX \/ FIT/);
+      assert.ok(await homeActions.evaluate(el=>{
+        const buttons=[...el.querySelectorAll('button')], [a,b]=buttons.map(x=>x.getBoundingClientRect());
+        const first=el.nextElementSibling.getBoundingClientRect();
+        return el===el.parentElement.firstElementChild&&buttons.length===2&&a.width>b.width&&a.height===b.height&&a.height>=44&&Math.abs(a.top-b.top)<=1&&a.right<=b.left&&b.right<=innerWidth&&a.bottom<=first.top+1&&a.bottom<=innerHeight&&buttons.every(x=>x.scrollWidth<=x.clientWidth+1);
+      }),'Nueva ruta y Mis rutas: visibles en una fila, antes del contenido, a '+width+'px');
+    };
+    await checkHomeActions();
+    if(width===390){await page.setViewportSize({width:1280,height:844});await checkHomeActions();await page.setViewportSize({width,height:844});}
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
     await welcome.locator('[data-act="hub-race"]').click();
     const freshGuide=page.locator('#dialog .race-install-help');
@@ -106,7 +118,7 @@ try {
     assert.ok(await freshGuide.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.locator('#dialog [data-act="close"]').click();
     const uploadChooser=page.waitForEvent('filechooser');
-    await welcome.locator('[data-act="file"]').click();
+    await homeActions.locator('[data-act="file"]').click();
     await (await uploadChooser).setFiles([]);
     await welcome.locator('[data-act="recent"]').click();
     await page.locator('#dialog').getByText('Aún no has planificado ninguna ruta en este dispositivo.').waitFor();
@@ -701,6 +713,13 @@ try {
     assert.ok(await page.locator('header.top').evaluate(el=>{const brand=el.querySelector('#menubtn').getBoundingClientRect(),home=el.querySelector('#homebtn').getBoundingClientRect(),share=el.querySelector('#change').getBoundingClientRect();return brand.right<=home.left+1&&home.right<=share.left+1&&share.right<=innerWidth;}), 'Cabecera sin solapamiento a '+width+'px');
     await home.click();
     await welcome.locator('.welcome-resume').waitFor();
+    await checkHomeActions();
+    if(width===390){await page.setViewportSize({width:1280,height:844});await checkHomeActions();await page.setViewportSize({width,height:844});}
+    assert.equal(await welcome.locator('[data-act="file"]').count(),1,'Sin segundo botón de nueva ruta al final');
+    const newFromSaved=page.waitForEvent('filechooser');
+    await homeActions.locator('[data-act="file"]').click();
+    await (await newFromSaved).setFiles([]);
+    assert.ok(await welcome.locator('.welcome-resume').isVisible());
     assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.welcome-distance').textContent(),/km$/);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
@@ -744,6 +763,7 @@ try {
       await analytics.locator('#an-reference').selectOption(lastRef);
       const refresh=analytics.locator('[data-an="refresh"]');
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar actividades');
+      await page.waitForFunction(()=>{const el=document.querySelector('#dialog [data-an="refresh"]');return el?.offsetWidth===44&&el.offsetHeight===44;});
       assert.deepEqual(await refresh.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[44,44]);
       await refresh.click();
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();

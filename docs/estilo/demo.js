@@ -43,9 +43,9 @@ function mapBox(close=false){
  ${icon('expand','Ampliar mapa',close?'zoom-water':'zoom')}</div>`;
 }
 function home(){
- return title('Próxima salida',`<button class="text-btn" data-go="library">${I('folder',18)} Mis rutas</button>`)+
- columns(panel(`<div class="pad">${heading(routeName,label(),icon('share','Compartir ejemplo','share'))}</div>${mapBox()}${routeStats}<div class="inset">${btn('Continuar estrategia','planner','map','is-primary')}</div>`),
- `${panel(row('file','Nueva ruta','Ver ejemplo de importación GPX o FIT','sample')+row('edge','Race Display','Preparar Garmin o simular','race'))}
+ return `<div class="tv-action-pair" role="group" aria-label="Rutas"><button class="tv-action is-primary" data-go="sample">${I('file',20)}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button class="tv-action" data-go="library">${I('folder',20)}<span>Mis rutas</span></button></div>`+
+ columns(panel(`<div class="pad">${heading(routeName,label(),icon('share','Compartir ejemplo','share'))}</div>${mapBox()}${routeStats}<div class="inset">${btn('Continuar estrategia','planner','map','is-navy')}</div>`),
+ `${panel(row('edge','Race Display','Preparar Garmin o simular','race'))}
  <div class="desktop">${title('Preparación')}${panel(row('water','Bidones',state.stop?'Relleno en el km 26':'Agua prevista hasta el km 32','water',state.stop?badge('Resuelto','is-ok'):badge('Revisar','is-warn'))+row('list','Mi roadbook','Paradas, avisos y horarios','book'))}</div>
  ${title('Última salida')}${panel(row('chart','Serra del Vent','Domingo pasado · 54,0 km · 3 h 34 min','analytics'))}`,'front');
 }
