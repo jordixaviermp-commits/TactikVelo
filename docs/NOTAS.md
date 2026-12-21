@@ -483,3 +483,8 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 ## v50 · Cabeceras y paradas
 - Todas las secciones del plan mantienen su cabecera dentro del flujo; solo queda fija la barra superior. Los destinos de navegación reservan su altura y las cabeceras largas pueden ocupar dos líneas sin desplazar el control.
 - Ruta → Paradas reúne el selector de modo oficial y los editores de paradas. Avituallamiento muestra primero objetivo y total, conserva los desplegables individuales y elimina los dos controles generales de plegado. El modo oficial mantiene los cálculos por tramos. Sin cambios en el código de Garmin.
+
+## v54 · Capacidad de sincronización (corrección sobre v50)
+- Biblioteca local completa con contador de rutas y aviso si falla el almacenamiento. La copia de nube pasa de 6 a 48 MiB de JSON; migración de 8 a 64 MiB de JSONB en servidor preservando estructura y acceso privado. Se mantienen los controles de revisión y las copias existentes.
+- Caso de prueba de diez rutas largas preparadas con sus estrategias y referencias de Analytics. El número de rutas no es un cupo fijo.
+- Garmin v50 es independiente: no se cambia pantalla, firmware o formato de transferencia.

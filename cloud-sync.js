@@ -4,13 +4,14 @@ import { readProjectBackup } from './logic.js';
 
 const TABLE='tactikvelo_sync_v1';
 const MEMBERS='tactikvelo_beta_members';
-export const CLOUD_MAX_BYTES=6*1024*1024; // margen para la serialización JSONB del servidor
+export const CLOUD_MAX_MIB=48;
+export const CLOUD_MAX_BYTES=CLOUD_MAX_MIB*1024*1024; // margen para la serialización JSONB del servidor (64 MiB)
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const cloudReady=c=>c?.enabled!==false&&typeof c?.url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(c.url)&&typeof c.publishableKey==='string'&&/^sb_publishable_[A-Za-z0-9_.-]+$/.test(c.publishableKey);
 export const emptyBackup=()=>({format:'tactikvelo-backup',version:1,created:Date.now(),routes:[],strategies:[],plans:[],reports:[],calibration:[]});
 export function checkedBackup(snapshot){
   const text=JSON.stringify(snapshot);
-  if(new TextEncoder().encode(text).length>CLOUD_MAX_BYTES)throw Error('La biblioteca supera el límite de sincronización de 6 MB. Puedes exportar una copia local.');
+  if(new TextEncoder().encode(text).length>CLOUD_MAX_BYTES)throw Error('La biblioteca supera el límite de sincronización de '+CLOUD_MAX_MIB+' MB. Tus rutas siguen guardadas; puedes exportar una copia local.');
   return readProjectBackup(text);
 }
 export function canonical(value){
@@ -97,7 +98,7 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     if(bearer)headers.Authorization='Bearer '+bearer;
     if(prefer)headers.Prefer=prefer;
     let res;
-    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});}
+    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(path.startsWith('/rest/v1/'+TABLE)?90000:20000)});}
     catch{throw Error('No se pudo conectar con la nube. Tus datos locales siguen disponibles.');}
     if(!res.ok&&!accepted.includes(res.status)){
       if((res.status===401&&bearer)||(path.startsWith('/auth/v1/token')&&[400,401].includes(res.status))){persist(null);throw new CloudAuth();}

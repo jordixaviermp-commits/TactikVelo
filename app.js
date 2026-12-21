@@ -10,14 +10,14 @@ import { buildCard } from './card.js';
 import { buildWhatsappCard } from './share-card.js';
 import { PACING_URL, GARMIN_STORE_ID } from './config.js';
 import * as appConfig from './config.js';
-import { cloudReady, createCloudClient, checkedBackup, emptyBackup, mergeCloud, makeManifest, manifestEqual, canonical } from './cloud-sync.js';
+import { CLOUD_MAX_MIB, cloudReady, createCloudClient, checkedBackup, emptyBackup, mergeCloud, makeManifest, manifestEqual, canonical } from './cloud-sync.js';
 import { storeListing, fitForSharing, shareFit } from './garmin-transfer.js';
 import { buildCheatSheet } from './chuleta.js';
 import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v54';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -181,7 +181,7 @@ let map = null, mapLayer = null, arrowLayer = null, wallLayer = null, kmLayer = 
 // Biblioteca local: IndexedDB conserva todos los tracks y sus estrategias.
 // Recientes de localStorage sigue siendo una caché compatible con versiones anteriores.
 const LIB_ROUTES=new Map(),LIB_PLANS=new Map(),LIB_REMOVED=new Set();
-let LIB_QUERY='',LIB_FILTER='todas',LIB_READY=false,LIB_UNSAVED=false;
+let LIB_QUERY='',LIB_FILTER='todas',LIB_READY=false,LIB_UNSAVED=false,LIB_LOADING=true;
 const LIB_PENDING=new Set();
 const libraryRoutes=()=>{
   const all=new Map((store.get(K_REC,[])||[]).map(r=>[r.id,r]));
@@ -196,7 +196,7 @@ function libWrite(table,data,err){
   LIB_PENDING.add(promise);promise.finally(()=>LIB_PENDING.delete(promise));return promise;
 }
 async function libraryInit(){
-  if(!dbAvailable())return;
+  if(!dbAvailable()){LIB_LOADING=false;return;}
   try{
     const [routes,plans]=await Promise.all([routeDB.all('routes'),routeDB.all('strategies')]);
     for(const row of routes)if(!LIB_REMOVED.has(row.id)&&!LIB_ROUTES.has(row.id))LIB_ROUTES.set(row.id,row);
@@ -207,9 +207,11 @@ async function libraryInit(){
       const p=recentPlan(r.id);if(p&&!LIB_PLANS.has(r.id)){LIB_PLANS.set(r.id,p);await libWrite('strategies',p);}
     }
     LIB_READY=true;
+  }catch{LIB_READY=false;}finally{
+    LIB_LOADING=false;
     if(dialog.open&&dialog.querySelector('.library-dlg'))document.getElementById('library-list').innerHTML=libraryListHtml();
     else if(!S.track&&!dialog.open)renderHome();
-  }catch{LIB_READY=false;}
+  }
 }
 function saveRouteRecord(row){
   LIB_ROUTES.set(row.id,row); LIB_REMOVED.delete(row.id);
@@ -1214,9 +1216,11 @@ function libraryListHtml(){
     const p=recentPlan(r.id),status=r.status||'pendiente';
     return (!q||r.name.toLocaleLowerCase('es').includes(q))&&(filter==='todas'||filter==='favoritas'&&r.favorite||filter==='proximas'&&p?.start>=Date.now()&&status!=='realizada'||filter===status);
   });
-  return list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
+  const count=`<p class="hint library-count">${list.length===plans.length?plans.length:list.length+' de '+plans.length} ${plans.length===1?'ruta guardada':'rutas guardadas'}</p>`+
+    (LIB_LOADING?'<p class="hint" role="status">Cargando biblioteca local…</p>':!LIB_READY||LIB_UNSAVED?'<p class="warn">No se ha podido confirmar toda la biblioteca local. Exporta una copia antes de cerrar.</p>':'');
+  return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li><div class="recent-info"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${r.favorite?' · Favorita':''}${r.status?' · '+esc(r.status):''}</small></div>
     <button class="btn small recent-open" data-act="open-rec" data-id="${esc(r.id)}">Abrir</button><button class="iconbtn recent-remove" data-act="del-rec" data-id="${esc(r.id)}" aria-label="Quitar ${esc(r.name)}" title="Quitar ruta">${ic('close')}</button>
-    <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>';
+    <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
 }
 async function exportBackup(){
   try{
@@ -1282,7 +1286,7 @@ function showCloud(){
   dialog.innerHTML=`<div class="dlg cloud-dlg"><h3>Sincronización <button class="linkbtn" data-act="recent" ${disabled}>Volver</button></h3>
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
-    <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
+    <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p><p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los GPX contienen ubicaciones. Solo se comparten con tu cuenta, no con otros usuarios. Usa un perfil de navegador propio: cerrar sesión conserva los datos locales.</p>
     ${!user?`<label class="cloud-field">Correo electrónico<input id="cloud-mail" type="email" autocomplete="email" value="${esc(SYNC.mail)}" ${disabled}></label><button class="btn block" data-act="cloud-code" ${disabled}>Enviar código</button>
     ${SYNC.sent?`<label class="cloud-field">Código de acceso<input id="cloud-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" ${disabled}></label><button class="btn primary block" data-act="cloud-verify" ${disabled}>Acceder</button>`:''}`:
     `<div class="cloud-account"><span class="eyebrow">Cuenta privada</span><b>${esc(user.email||'Sesión activa')}</b><small>${SYNC.auto?'Automática cuando estás en Inicio':'Pausada. La biblioteca local sigue disponible.'}</small></div>

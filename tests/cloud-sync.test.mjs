@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
+import {CLOUD_MAX_BYTES,cloudReady,emptyBackup,checkedBackup,makeManifest,mergeCloud,manifestEqual,createCloudClient,CloudChanged} from '../cloud-sync.js';
 const route=(id,name=id)=>({id,name,at:1,pts:[[41,1,100],[41.01,1,105]]});
 const snap=(routes=[],strategies=[])=>({...emptyBackup(),routes,strategies});
 const strategy=id=>({id,stage:'plan',start:1,pace:{profile:'road_endurance'},wps:[]});
@@ -42,7 +42,7 @@ test('Reapertura de una ruta y cálculos derivados no provocan conflicto',async(
 });
 test('Se rechazan copias inválidas o fuera del límite',()=>{
  assert.throws(()=>checkedBackup({...emptyBackup(),routes:[{id:'a',name:'x',at:1,pts:[]}]}));
- assert.throws(()=>checkedBackup({...emptyBackup(),extra:'ab'.repeat(4*1024*1024)}),/6 MB/);
+ assert.throws(()=>checkedBackup({...emptyBackup(),extra:'x'.repeat(CLOUD_MAX_BYTES)}),/48 MB/);
 });
 test('Auth por OTP, sesión, revisión optimista, revocación y separación de credenciales',async()=>{
  const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture'};
@@ -135,4 +135,24 @@ test('Beta privada: no registra usuarios y no autentica la sesión local sin mem
  assert.equal(await c.peek(),null);
  allowed=false;await assert.rejects(c.peek(),/no está autorizada/);
  assert.ok(requests.filter(r=>r.path.endsWith('/tactikvelo_sync_v1')).length===1);
+});
+
+// Diez rutas de fondo con 30.000 puntos por track y una referencia congelada cada una.
+test('Capacidad v54 conserva diez rutas extensas, estrategias y referencias',()=>{
+ const snapshot=emptyBackup(), n=30000;
+ for(let r=0;r<10;r++){
+   const id='fondo-'+r,start=Date.UTC(2026,11,21+r),pts=Array.from({length:n},(_,i)=>[+(41+r*.012+Math.sin(i/810)*.12).toFixed(7),+(1+i*.00006+Math.cos(i/504)*.03).toFixed(7),+(400+Math.sin(i/150)*320).toFixed(1)]);
+   const points=pts.map(([lat,lon,es],i)=>({lat,lon,es,d:i*6.123456789}));
+   const moving=points.map((_,i)=>i*1212.3456789);
+   snapshot.routes.push({id,name:'Fondo '+r,at:start,pts});
+   snapshot.strategies.push({...strategy(id),start,wps:[{name:'Fuente',d:60000,type:'water'}]});
+   snapshot.plans.push({id:'ref-'+id,routeId:id,name:'Fondo '+r,start,points,moving,base:moving,total:moving.at(-1),pace:{profile:'road_endurance'},stops:[],surfaces:[],climbs:[],watts:points.slice(1).map((_,i)=>200+i%75)});
+ }
+ const bytes=new TextEncoder().encode(JSON.stringify(snapshot)).length;
+ assert.ok(bytes>6*1024*1024&&bytes<CLOUD_MAX_BYTES,bytes+' bytes');
+ const validated=checkedBackup(snapshot);
+ assert.equal(validated.routes.length,10);assert.equal(validated.strategies.length,10);assert.equal(validated.plans.length,10);
+ assert.equal(validated.routes.reduce((sum,r)=>sum+r.pts.length,0),300000);
+ assert.deepEqual(validated.routes[9],snapshot.routes[9]);
+ console.log('Diez rutas completas: '+(bytes/1024/1024).toFixed(2)+' MiB');
 });

@@ -48,7 +48,7 @@ está habilitado en beta cerrada (`SUPABASE_SYNC.enabled=true, beta=true`). El p
 - Las escrituras remotas verifican la revisión y generación anteriores (también si una copia se elimina y se crea de nuevo). El reemplazo local de
   las cuatro tablas IndexedDB es transaccional; la calibración local tiene su
   comprobación y escritura separadas. Un error debe mantenerse visible.
-- Límite de copia JSON: 6 MiB (sin compresión). Las bibliotecas mayores pueden
+- Límite de copia JSON en v54: 48 MiB (sin compresión); el servidor admite hasta 64 MiB de JSONB serializado. 8 veces el espacio anterior en la práctica según el contenido. Las bibliotecas mayores pueden
   seguir utilizando copia local. No es un servicio de copias históricas.
 - La primera sincronización consentida asocia la biblioteca local al identificador de cuenta. En el mismo perfil del navegador se bloquea la sincronización con otra cuenta **antes** de acceder a rutas remotas. Esto evita mezclar bibliotecas: no sustituye al aislamiento del navegador o del sistema operativo. Usar un perfil independiente para cada persona. No se elimina el vínculo al cerrar sesión ni al borrar la copia de nube.
 - Pausar o cerrar sesión no borra el contenido local. Eliminar copia de nube
@@ -75,3 +75,10 @@ real exige validar RLS, autenticación, correo y configuración del proyecto.
 - No se ha modificado la opción global de altas de Supabase Auth; aunque alguien obtenga una cuenta por su API, no podrá utilizar la sincronización sin membresía. Se recomienda deshabilitar las altas públicas en el panel de autenticación.
 - El acceso sigue siendo opcional, con consentimiento explícito y exportación local. Antes de probar con rutas personales, exportar una copia privada y pausar la antigua página piloto.
 - Se conserva íntegra la versión de Race Display incorporada en main con el PR 32; la sincronización no modifica los formatos ni el firmware.
+
+## v54 · Capacidad de biblioteca
+- Se amplía la capacidad de sincronización de 6 a 48 MiB. Se conserva el formato y protocolo de revisión V1, las políticas RLS y la membresía. Las rutas y estrategias locales no se eliminan por tamaño. El navegador puede necesitar más tiempo para bibliotecas grandes.
+- Mis rutas incluye un contador y advierte si no se ha podido leer toda la biblioteca local. La caché de recientes sigue siendo solo una caché; IndexedDB es la biblioteca completa.
+- Los equipos deben actualizar la web antes de sincronizar una copia superior a 6 MiB. Los clientes anteriores la rechazan sin sustituir sus datos.
+- Prueba de 10 recorridos de 30.000 puntos con estrategias y referencias; se conserva el historial separado. La capacidad depende del tamaño de los datos, no de un número fijo de rutas.
+- Sin cambios en Race Display ni códigos Garmin, ni apertura de la beta.
