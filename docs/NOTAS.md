@@ -623,3 +623,8 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - En Personalizar puedes elegir campos y tema. Las letras A/B/C de la vista previa corresponden a los selectores y marcan el rectángulo real de cada campo visible. Los datos fijos y las bandas temporales se distinguen de los campos editables.
 - En Compartir códigos se muestra el diseño elegido y se copia TV1 en la casilla 1 y TD1 o TD2 en la casilla 2. Toda modificación de pantalla vuelve a generar su código con el mismo formato y actualiza la preparación local. Mis rutas conserva la copia rápida.
 - Cambia Planner y el simulador web. Race Display v55 mantiene la compatibilidad; no hay cambio de firmware ni del formato de transferencia.
+
+## v90 · Actualización de la aplicación instalada (sustituye la estrategia de caché anterior)
+- El service worker prepara todos los recursos de la nueva entrega y valida la versión antes de instalar. Los archivos precargados se sirven de esa misma caché, sin mezclar versiones por una conexión lenta. Las demás peticiones no se guardan en la caché del worker.
+- Se comprueba al abrir, volver al primer plano, recuperar conexión y cada cinco minutos mientras esté visible. Una actualización lista se ofrece con «Actualizar ahora» o «Más tarde». No se recarga sola. Se bloquea la recarga durante vistas en ruta, diálogos, sincronización y guardados pendientes; la biblioteca y la cuenta no se borran.
+- Las versiones antiguas que todavía no incluyen el aviso deben cerrarse completamente y abrirse una vez con conexión. La actualización pendiente también puede activarse al cerrar todas las pestañas controladas.

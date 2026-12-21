@@ -71,7 +71,7 @@ test('sin conexión: el service worker guarda todo lo que carga la app', () => {
   assert.deepEqual(faltan, [], `faltan en el precache de sw.js: ${faltan.join(', ')}`);
   assert.match(sw, /startsWith\('tv-'\)/, 'solo borra las cachés de TactikVelo');
   assert.match(sw, /cache: 'reload'/, 'el precache salta la caché HTTP');
-  assert.match(read('app.js'), /serviceWorker\.register\('sw\.js'\)/, 'se registra con ruta relativa');
+  assert.match(read('app-update.js'), /sw\.register\('sw\.js',\s*\{\s*updateViaCache:\s*'none'/, 'se registra con ruta relativa y revalida el worker');
 });
 
 // La versión visible tiene que identificar la misma entrega que la caché sin conexión.
