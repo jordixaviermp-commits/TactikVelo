@@ -1998,7 +1998,8 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 
 #top .pv-new #vsel-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #top .pv-new .vsel-head{order:2;margin:0}
-#top .pv-new .vsel-head button{width:32px;height:40px}
+#top .pv-new .vsel-head button{width:40px;height:44px}
+#top .pv-new .vsel-head .info-trigger::after{inset:0}
 #top .pv-new #view{margin:0;flex:1}
 #top .pv-new #view button{min-height:44px;padding:4px 2px;font-size:14px}
 
