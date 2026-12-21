@@ -6778,8 +6778,8 @@ function raceReplayGuide(plan, expanded) {
 // La vista de salida usa los dos códigos que se ofrecen en este panel.
 // Si cambia el perfil durante la carga de las fuentes, descarta el dibujo anterior.
 async function renderRaceStart() {
-  void renderInstallPreview();
   const image=dialog.querySelector('#rd-start-image');if(!image||!raceSnapshot)return;
+  void renderInstallPreview();
   const {plan,transfer}=raceSnapshot;
   const caption=dialog.querySelector('#rd-start-caption');
   const current=()=>image.isConnected&&dialog.open&&raceSnapshot?.transfer===transfer;
