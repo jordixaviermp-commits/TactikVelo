@@ -78,7 +78,7 @@ try {
     if(width===390){
       // La selección de modo tampoco puede aceptar una nueva salida implícitamente.
       await act('resume',page.locator('.welcome'));
-      await page.locator('[data-act=start-calendar]').first().click();
+      await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
       const hour=hub.locator('#start-hour');
       const originalHour=await hour.inputValue();
       const otherHour=String((Number(originalHour)+4)%24).padStart(2,'0');

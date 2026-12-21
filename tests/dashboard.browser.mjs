@@ -88,12 +88,24 @@ try {
     await page.locator('[data-act="go"]').click();
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
     await create.waitFor();
-    // Las seis cabeceras no flotan sobre el contenido ni desbordan a ancho móvil.
-    await page.evaluate(()=>document.querySelectorAll('details.sec').forEach(d=>d.open=true));
-    assert.ok(await page.locator('details.sec > summary.sechead').evaluateAll(nodes=>nodes.every(el=>{
-      const r=el.getBoundingClientRect(), title=el.querySelector('.sect').getBoundingClientRect(), action=el.querySelector('.ver').getBoundingClientRect();
-      return getComputedStyle(el).position!=='sticky' && title.right<=action.left+1 && r.right<=innerWidth+1;
-    })));
+    // Un recorrido por cinco pasos y un único editor por destino.
+    const board=top.locator('.pv-board');
+    const back=()=>top.locator('[data-pv="back"]').click();
+    const openRoute=()=>board.locator('.pv-head[data-pv="ruta"]').click();
+    const openWeather=()=>board.locator('.pv-head[data-pv="tiempo"]').click();
+    const assertBoard=async()=>{
+      await board.waitFor();
+      assert.deepEqual(await board.locator('[data-step]').evaluateAll(nodes=>nodes.map(el=>el.dataset.step)),['1','2','3','4','5']);
+      assert.equal(await top.locator('.pv-ride').count(),1);
+      assert.equal(await top.locator('.pv-power').count(),1);
+      assert.equal(await top.locator('.toptabs,.dash-pace').count(),0);
+      assert.equal(await page.locator('#sec-avit:visible,#sec-tiempo:visible,#sec-resumen:visible,#sec-mapa:visible').count(),0);
+      assert.ok(await board.locator('.pv-head,.pv-book-launch').evaluateAll(nodes=>nodes.length===5&&nodes.every(el=>{
+        const title=el.querySelector('b').getBoundingClientRect(), badge=el.querySelector('.pv-state').getBoundingClientRect();
+        return getComputedStyle(el).position!=='sticky'&&title.right<=badge.left+1&&el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1;
+      })));
+    };
+    await assertBoard();
 
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');
@@ -112,19 +124,20 @@ try {
     assert.equal(await menu.isVisible(),false);
     const mode = width===320?'sencilla':width===390?'rapida':'completa';
     await top.locator('[data-view="'+mode+'"]').click();
-    const stopCard=page.locator('#sec-avit > [data-sec="group-route"] > [data-sec="f-paradas"]');
+    const stopCard=page.locator('#sec-avit > [data-sec="f-paradas"]');
     assert.equal(await top.locator('[data-sec="f-paradas"], #stkm').count(),0);
-    assert.equal(await page.locator('#stkm').count(),1);
-    await page.locator('#sec-avit').evaluate(el=>{el.open=true;});
-    await page.locator('#sec-avit [data-sec="group-route"] > summary').click();
-    assert.deepEqual(await page.locator('#sec-avit [data-sec="group-route"] > details').evaluateAll(ds=>ds.map(d=>d.dataset.sec)),
-      ['f-paradas','f-bidones','f-agua','f-serv']);
+    assert.equal(await page.locator('#stkm').count(),0);
+    await board.locator('.pv-links [data-pv="f-paradas"]').click();
+    assert.deepEqual(await top.locator('.pv-local button').evaluateAll(els=>els.map(e=>e.dataset.pv)),
+      ['f-bidones','f-paradas','f-agua','f-serv']);
     assert.ok(await stopCard.isVisible(),'Paradas accesibles sin estrategia en '+mode);
-    assert.equal(await stopCard.evaluate(el=>el.open),false);
+    assert.equal(await stopCard.evaluate(el=>el.open),true);
+    assert.equal(await page.locator('#stkm').count(),1);
     assert.ok(await stopCard.locator(':scope > summary').evaluate(el=>{
       const title=el.querySelector('h3').getBoundingClientRect(), tab=el.querySelector('.ver').getBoundingClientRect();
       return title.right<=tab.left+1 && tab.right<=innerWidth && el.scrollWidth<=el.clientWidth+1;
     }));
+    await back();
     const stableInput=await page.locator('#ridefile').elementHandle();
     await page.locator('#menubtn').click();
     const chooserPromise=page.waitForEvent('filechooser');
@@ -140,7 +153,8 @@ try {
     await chooser.setFiles({name:'actividad-prueba.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
     const compare=page.locator('#sec-compare');
     await compare.locator('#cmpcomparable').waitFor();
-    assert.equal(await top.locator('[data-view="completa"]').getAttribute('aria-pressed'),'true');
+    assert.ok(await compare.isVisible());
+    assert.equal(await top.locator('#view').count(),0);
     // El archivo histórico se puede consultar, pero sin previsión congelada
     // de su salida no puede modificar la calibración del modelo v40.
     assert.match(await compare.locator('.time-registration-state').textContent(),/previsión completa/);
@@ -154,7 +168,9 @@ try {
 
     await page.locator('#menubtn').click();
     await menu.locator('[data-act="sec-all"][data-v="0"]').click();
-    assert.equal(await page.locator('#sec-compare').getAttribute('open'),null);
+    assert.equal(await compare.locator('.an-legacy').evaluate(el=>el.open),false);
+    await back();
+    assert.equal(await top.locator('[data-view="'+mode+'"]').getAttribute('aria-pressed'),'true');
 
     assert.equal(await top.locator('#vsel-d').count(),0);
     await top.locator('[data-act="view-info"]').click();
@@ -164,7 +180,7 @@ try {
     await page.locator('#dialog').getByText('Totales e inventario de salida',{exact:true}).waitFor();
     await page.locator('#dialog [data-act="close"]').click();
     // Una salida de noche debe anunciar NO-GO sin dedicar espacio a sus motivos.
-    const start=top.locator('[data-act="start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
+    const start=top.locator('.pv-intro [data-pv="!start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
     const changeTime=async(h,m)=>{
       await start.click();
       const dlg=page.locator('#dialog');
@@ -176,7 +192,10 @@ try {
       await dlg.locator('[data-act="start-apply"]').click();
     };
     await changeTime('23','30');
-    const risk=top.locator('.verdict-compact');
+    const weatherFlag=board.locator('[data-step="2"]');
+    assert.match(await weatherFlag.innerText(),/NO-GO/);
+    await openWeather();
+    const risk=top.locator('#tp-tiempo .verdict-compact');
     await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
     assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
     assert.ok((await risk.boundingBox()).height<=44);
@@ -184,15 +203,13 @@ try {
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
     const sec1=page.locator('#sec-resumen');
-    if(await sec1.getAttribute('open')!==null) await sec1.locator(':scope > summary').click();
-    assert.ok((await sec1.locator('#s1sum').boundingBox()).height<=38);
-    assert.ok((await sec1.locator('#s1sum').textContent()).includes('NO-GO'));
-    await sec1.locator(':scope > summary').click();
+    assert.equal(await sec1.locator('[data-k="dureza"]').count(),0);
+    assert.equal(await top.locator('.pv-board').count(),0);
     const light=sec1.locator('[data-k="luz"]');
     assert.ok((await light.locator('summary').boundingBox()).height<=60);
     assert.ok((await light.locator('summary').textContent()).includes('noche'));
     // Todas las filas usan la misma columna de valores y tipografía, incluso con datos largos.
-    const alignment = await sec1.locator('#s1').evaluate(el=>{
+    const alignmentForPanel=()=>sec1.locator('#s1').evaluate(el=>{
       const rows=[...el.querySelectorAll(':scope > details.fact > summary')];
       return rows.map(row=>{
         const label=row.querySelector(':scope > b'), value=row.querySelector(':scope > .s1-value');
@@ -201,7 +218,15 @@ try {
           columns:getComputedStyle(row).gridTemplateColumns };
       });
     });
-    assert.ok(alignment.length>=6);
+    const weatherRows=await alignmentForPanel();
+    assert.ok(weatherRows.length>=1);
+    await back();
+    await openRoute();
+    assert.equal(await sec1.locator('[data-k="luz"]').count(),0);
+    assert.ok(await sec1.locator('[data-k="dureza"]').isVisible());
+    const routeRows=await alignmentForPanel();
+    assert.ok(routeRows.length>=3);
+    const alignment=[...weatherRows,...routeRows];
     for(const row of alignment){
       assert.ok(Math.abs(row.label-alignment[0].label)<=1);
       assert.ok(Math.abs(row.value-alignment[0].value)<=1);
@@ -210,6 +235,7 @@ try {
       assert.ok(row.overflow<=1);
     }
 
+    await back();
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     await create.click();
@@ -437,9 +463,12 @@ try {
     const png=await readFile(await (await pngDownload).path());
     assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1350);
     await wa.locator('[data-act="close"]').click();
-    await top.locator('[role="tab"][data-toptab="tiempo"]').click();
+    await openWeather();
+    assert.ok(await top.locator('#tp-tiempo').isVisible());
+    assert.equal(await create.count(),0);
+    await back();
     assert.ok(await create.isVisible());
-    await top.locator('[role="tab"][data-toptab="briefing"]').click();
+    await board.locator('[data-pv="briefing"]').click();
     const briefing=top.locator('#tp-briefing');
     await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
     assert.ok(await briefing.locator('.briefing-totals').isVisible());
@@ -455,27 +484,48 @@ try {
     const item=briefing.locator('input[data-inv]').first();
     await item.check();
     const id=await item.getAttribute('data-inv');
-    await top.locator('[data-toptab="briefing"]').press('ArrowRight');
-    assert.equal(await top.locator('[data-toptab="ruta"]').getAttribute('aria-selected'),'true');
-    await top.locator('[data-toptab="briefing"]').click();
+    await top.locator('.pv-back').press('Escape');
+    await board.waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
+    await board.locator('[data-pv="briefing"]').press('Enter');
     assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
-    await top.locator('[role="tab"][data-toptab="ruta"]').click();
+    await back();
     assert.equal(await top.locator('.dash-tac-summary,.dash-tac-status,[data-act="smart-undo"]').count(),0);
     for(const mode of ['sencilla','rapida','completa']) {
       await top.locator('#view [data-view="'+mode+'"]').click();
-      assert.equal(await top.locator('.dash-tactic').evaluate(el=>el.children.length===1&&el.firstElementChild.matches('.dash-tac-bar')&&el.nextElementSibling.matches('.toptabs')),true);
+      await assertBoard();
+      assert.equal(await top.locator('.dash-tactic').evaluate(el=>el.children.length===1&&el.firstElementChild.matches('.dash-tac-bar')&&el.closest('.pv-actions').nextElementSibling.matches('.pv-board')),true);
     }
     await top.locator('#view [data-view="sencilla"]').click();
     assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
     const sizes=await top.evaluate(el=>{
       const bounding = selector=>el.querySelector(selector).getBoundingClientRect();
       return { overflow:el.scrollWidth-el.clientWidth, mode:bounding('#view').bottom,
-        pace:bounding('.dash-pace').top, paceEnd:bounding('.dash-pace').bottom,
-        create:bounding('.dash-tac-btn').top, createEnd:bounding('.dash-tac-btn').bottom,
-        tabs:bounding('.toptabs').top};
+        pace:bounding('.pv-ride').top, title:bounding('.pv-route-title').bottom,
+        createEnd:bounding('.dash-tac-btn').bottom,board:bounding('.pv-board').top};
     });
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
-    assert.ok(sizes.mode<=sizes.pace && sizes.paceEnd<=sizes.create && sizes.createEnd<=sizes.tabs,`orden/solapamiento a ${width}px`);
+    assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
+    await board.locator('[data-pv="roadbook"]').click();
+    const book=top.locator('#tp-roadbook .rb-book');
+    await book.waitFor();
+    assert.ok(await book.locator('.rb-tools [data-pv="!llevar"]').isVisible());
+    assert.ok(await book.locator('.rb-list [data-kind="start"]').isVisible());
+    assert.ok(await book.locator('.rb-list [data-kind="toma"],.rb-list [data-kind="station"]').count()>0);
+    await book.locator('.rb-filters [data-rb="actions"]').click();
+    assert.equal(await book.locator('[data-kind="climb-start"], [data-kind="wall"]').count(),0);
+    await book.locator('.rb-filters [data-rb="km"]').click();
+    assert.equal(await book.locator('.rb-list li').count(),48);
+    const steps=[];
+    for(let i=0;i<10;i++){
+      steps.push(...await book.locator('[data-kind="km"] > span:first-child').allTextContents());
+      if(await book.locator('[data-kind="finish"]').count())break;
+      await book.locator('.rb-pages button:last-child').click();
+    }
+    assert.ok(await book.locator('[data-kind="finish"]').isVisible());
+    assert.deepEqual(steps.map(t=>Number(t.replace(',','.'))),Array.from({length:Math.ceil(points.at(-1).d/1000)-1},(_,i)=>i+1));
+    assert.ok(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await back();
     await top.locator('[data-act="tactica-info"]').click();
     const tacticHelp=page.locator('#dialog .tactic-help');
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
@@ -483,10 +533,13 @@ try {
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
     await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
     if(width===390) {
+      await board.locator('[data-pv="mapcard"]').click();
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
+      await mapEntry.waitFor();
       assert.equal((await mapEntry.textContent()).trim(),'');
       assert.equal(await mapEntry.getAttribute('aria-label'),'Abrir el modo En ruta');
       assert.deepEqual(await mapEntry.evaluate(el=>[getComputedStyle(el).width,getComputedStyle(el).height]),['44px','44px']);
+      await back();
       await top.locator('[data-act="qv-open"]').click();
       const quick=page.locator('#qv[open]');
       await quick.locator('[data-act="er-open"]').waitFor();
@@ -671,7 +724,7 @@ try {
       assert.equal(await analytics.locator('[data-an="report"]').count(),1);
       await analytics.locator('.an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
-      await page.locator('#sec-compare[open]').waitFor();
+      await page.locator('#sec-compare .an-legacy[open]').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
       await page.locator('#homebtn').click();
     }
@@ -705,7 +758,18 @@ try {
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
   const top=page.locator('#top');
+  const board=top.locator('.pv-board');
+  const back=()=>top.locator('[data-pv="back"]').click();
+  const openExport=async()=>{
+    await top.locator('[data-pv="guide"]').click();
+    await page.locator('#dialog .pv-guide [data-pv="sec-export"]').click();
+    await page.locator('#sec-export #expname').waitFor();
+  };
+  const openStops=()=>board.locator('.pv-head[data-pv="f-paradas"]').click();
+  const openFood=()=>board.locator('.pv-head[data-pv="sec-avit"]').click();
   // Select service layer and open actual marker popup (no real POIs or external calls).
+  await board.locator('[data-pv="mapcard"]').click();
+  await page.locator('#mapcard[open]').waitFor();
   const layer=page.locator('[data-chip="showServ"]');
   if(await layer.getAttribute('aria-pressed')!=='true') await layer.click();
   const marker=page.locator('#map .svdot.k-bar').first();
@@ -722,12 +786,13 @@ try {
   assert.equal(first.wps[0].name,'Bar de prueba');
   assert.equal(first.wps[0].stop,10);
   assert.equal(first.wps[0].water,false);
+  await back();
   await top.locator('[data-view="completa"]').click();
   await top.locator('.dash-tac-btn').click();
   await top.getByText('Estrategia creada',{exact:true}).waitFor();
   // El nombre, los avisos y la simplificación pertenecen a cada plan.
   const exp=page.locator('#sec-export');
-  await exp.evaluate(el=>{el.open=true;});
+  await openExport();
   await exp.locator('#expname').fill('Ruta de control');
   await exp.locator('[data-exp="climbs"]').check();
   await exp.locator('[data-exp="wps"]').uncheck();
@@ -738,32 +803,48 @@ try {
   assert.equal(firstOptions.climbs,true);
   assert.equal(firstOptions.wps,false);
   assert.equal(firstOptions.tomas,true);
-  const groupKeys=await page.locator('#sec-avit > .fgroup').evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
-  assert.deepEqual(groupKeys,['group-settings','group-route','group-result']);
-  const sections=await page.locator('#sec-avit > [data-sec="group-route"] > details').evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
-  assert.deepEqual(sections,['f-paradas','f-bidones','f-agua','f-serv']);
-  const badge=page.locator('#s1 .final-wind');
-  assert.match(await badge.textContent(),/FINAL: SIN DATOS/);
+  await back();
+  const waterTabs=await board.locator('section:has(.pv-head[data-pv="f-paradas"]) .pv-links button').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
+  assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-agua','f-serv']);
+  await board.locator('.pv-head[data-pv="tiempo"]').click();
+  await page.locator('#sec-tiempo [data-act="retry"]').waitFor();
+  assert.equal(await page.locator('#s1 .final-wind').count(),0);
+  assert.ok(await page.locator('#s1 [data-k="luz"]').isVisible());
+  await back();
+  assert.match(await board.locator('[data-step="2"]').innerText(),/Sin datos|NO-GO/);
   const avit=page.locator('#sec-avit');
+  await openFood();
+  assert.equal(await avit.locator(':scope > .score').count(),1);
+  assert.equal(await avit.locator('[data-official-only]').count(),0);
+  assert.ok(await avit.locator('[data-pv="f-reparto"]').isVisible());
+  assert.ok(await page.locator('#top [data-pv="f-tomas"]').isVisible());
+  await back();
   // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
-  await avit.evaluate(el=>{el.open=true;});
-  await top.locator('[data-toptab="ruta"]').click();
-  const group=avit.locator(':scope > [data-sec="group-route"]');
-  assert.equal(await group.locator(':scope > summary > b').textContent(),'En la ruta');
-  if (!await group.evaluate(el=>el.open)) await group.locator(':scope > summary').click();
-  const stops=group.locator(':scope > [data-sec="f-paradas"]');
+  await openStops();
+  const stops=avit.locator(':scope > [data-sec="f-paradas"]');
   assert.equal(await top.locator('[data-sec="f-paradas"], [data-official-only], #stkm').count(),0);
   assert.equal(await avit.locator('.fsub-all').count(),0);
   assert.equal(await avit.locator('[data-official-only]').count(),1);
   assert.equal(await page.locator('#stkm').count(),1);
-  assert.ok(await stops.evaluate(el=>!el.open));
-  await stops.locator(':scope > summary').click();
-  assert.equal(await avit.locator(':scope > summary + .score').count(),1);
+  assert.ok(await stops.evaluate(el=>el.open));
+  assert.equal(await avit.locator(':scope > details.fsub').count(),1);
+  assert.equal(await avit.locator('.score').count(),0);
   await stops.locator('[data-official-only]').check();
   await stops.locator('#stkm').fill('1; 2.125');
   await stops.locator('[data-act="st-add"]').click();
   assert.equal(await stops.locator('.official-stop').count(),2);
-  assert.equal(await avit.locator('.off-leg').count(),6);
+  assert.equal(await avit.locator('.off-leg').count(),0);
+  await back();
+  await openFood();
+  assert.equal(await avit.locator('.off-leg').count(),3);
+  assert.equal(await avit.locator('[data-official-only]').count(),0);
+  await back();
+  await board.locator('[data-pv="roadbook"]').click();
+  const legs=top.locator('.rb-official');
+  await legs.locator('summary').click();
+  assert.equal(await legs.locator('.off-leg').count(),3);
+  await back();
+  await openStops();
   assert.ok(await stops.locator('.official-panel').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.equal((await readPlan()).fuel.officialOnly,true);
   const oldTotal=(await readPlan()).summary.total;
@@ -774,7 +855,7 @@ try {
   while(await stops.locator('.official-stop [data-act="del-wp"]').count()) await stops.locator('.official-stop [data-act="del-wp"]').first().click();
   await stops.locator('[data-official-only]').uncheck();
   assert.equal((await readPlan()).fuel.officialOnly,false);
-  assert.equal(await avit.locator('[data-sec="group-route"] > details').count(),4);
+  assert.deepEqual(await top.locator('.pv-local button').evaluateAll(els=>els.map(e=>e.dataset.pv)),waterTabs);
   await page.locator('#homebtn').click();
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
@@ -784,10 +865,9 @@ try {
   assert.equal(newOptions.climbs,false);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
-  await avit.evaluate(el=>{el.open=true;});
-  if (!await group.evaluate(el=>el.open)) await group.locator(':scope > summary').click();
-  const bottles=group.locator(':scope > [data-sec="f-bidones"]');
-  if (!await bottles.evaluate(el=>el.open)) await bottles.locator(':scope > summary').click();
+  await board.locator('.pv-links [data-pv="f-bidones"]').click();
+  const bottles=avit.locator(':scope > [data-sec="f-bidones"]');
+  await bottles.locator('[data-act="feed-on"]').waitFor();
   assert.equal((await readPlan()).feeding,false);
   await bottles.locator('[data-act="feed-on"]').click();
   assert.equal((await readPlan()).feeding,true);
@@ -799,6 +879,7 @@ try {
   await top.locator('.dash-tac-btn').waitFor();
   assert.equal((await readPlan()).wps[0].name,'Bar de prueba');
   assert.deepEqual((await readPlan()).exp,firstOptions);
+  await openExport();
   assert.equal(await exp.locator('#expname').inputValue(),'Ruta de control');
   await page.locator('#change').click();
   await page.locator('#dialog [data-act="fit-menu"]').click();
@@ -1299,3 +1380,4 @@ await import('./work-analytics.browser.mjs');
 await import('./race-layout.browser.mjs');
 await import('./precision.browser.mjs');
 await import('./library-codes.browser.mjs');
+

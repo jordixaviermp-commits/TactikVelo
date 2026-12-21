@@ -81,10 +81,14 @@ test('sin fuentes ni recursos de estilo externos: todo se sirve desde el proyect
   assert.ok(readdirSync(new URL('../fonts/', import.meta.url)).some((n) => n.startsWith('saira')));
 });
 
-test('el nombre es TactikVelo y no queda rastro de nombres anteriores', () => {
+test('TactikVelo sigue siendo la marca y Mi roadbook es una vista del Planner', () => {
   for (const f of ['index.html', 'manifest.webmanifest', 'brand.js', 'app.js', 'card.js', 'chuleta.js', 'tubo.js', 'logic.js']) {
-    assert.ok(!/roadbook/i.test(read(f)), `${f} nombra a Roadbook`);
+    // Solo se admite el nombre de la función en el Planner y sus identificadores de navegación.
+    const src = f === 'app.js' ? read(f).replace(/\bpvRoadbook(?:View)?\b|#tp-roadbook\b|'roadbook'|\broadbook:|\b(?:Mi|tu|del|el) roadbook\b|Roadbook y salida/g, '') : read(f);
+    assert.doesNotMatch(src, /roadbook/i, f + ' conserva el nombre anterior');
   }
+  assert.match(read('app.js'), /Mi roadbook/);
+  assert.equal(JSON.parse(read('manifest.webmanifest')).name, 'TactikVelo');
   assert.match(read('brand.js'), /name: 'TactikVelo'/);
 });
 
