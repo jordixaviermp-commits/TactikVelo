@@ -584,6 +584,24 @@ test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',
   assert.equal(api.waterComparison().data.range,null);
 });
 
+test('v89 · Crear estrategia integra el clima en automático y conserva el modo manual/oficial',()=>{
+  const {S,api}=dashboard();
+  forecastFixture(api,Date.UTC(2030,0,1));
+  assert.ok(api.waterComparison().data.climate);
+  api.tacticaStart();
+  assert.equal(S.feeding,true);
+  assert.equal(api.waterComparison().view.climateIntegrated,true);
+  assert.match(api.tacticInfoHtml(),/Clima por tramos · integrado/);
+  api.fuel().mlh=500;
+  assert.equal(api.waterComparison().view.climateIntegrated,false);
+  assert.match(api.tacticInfoHtml(),/Consumo manual/);
+  api.fuel().mlh=null;S.wxStale=1;
+  assert.equal(api.waterComparison().view.climateIntegrated,false);
+  assert.match(api.tacticInfoHtml(),/Clima pendiente/);
+  S.wxStale=null;api.fuel().officialOnly=true;
+  assert.equal(api.waterComparison().view.climateIntegrated,false);
+});
+
 test('El contador general muestra lo destacado y cada aviso abre su apartado',()=>{
   const {S,api,render,dialog}=dashboard();
   const rows=R.noticeRows([

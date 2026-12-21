@@ -2301,18 +2301,25 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
  * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
  * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
  */
-export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0 } = {}) {
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0, climateCheck = null } = {}) {
   const out = [], warnings = [];
   const shifted = ms => ms + out.reduce((n,r)=>n+(r.ms<ms ? refillDelayMs : 0),0);
-  const run = () => drinkPlan(total + out.length*refillDelayMs, { mlh, bottles: bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})), holders,
-    refills: [...fixed, ...out.map(r=>r.ms)].map(shifted), refill });
+  const run = () => {
+    const duration=total+out.length*refillDelayMs;
+    const opts={mlh,bottles:bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})),holders,
+      refills:[...fixed,...out.map(r=>r.ms)].map(shifted),refill};
+    const plan=drinkPlan(duration,opts);
+    const climateCut=climateCheck?.(opts,out.map(r=>r.ms));
+    const runOut=Number.isFinite(climateCut)&&(plan.runOut===null||climateCut<plan.runOut)?climateCut:plan.runOut;
+    return {plan,runOut};
+  };
   const cap = Math.ceil(total / (minGapMin * 60000)) + 2;
   for (let it = 0; it < cap; it++) {
-    const plan = run();
-    if (plan.runOut === null) return { refills: out, warnings, plan };
-    const lastMs = Math.max(0, ...fixed.filter(m=>shifted(m)<plan.runOut), ...out.map(r=>r.ms));
-    const limit = plan.runOut - reserveMin * 60000 - out.length*refillDelayMs, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
-    if (limit < from) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
+    const {plan,runOut}=run();
+    if (runOut === null) return { refills: out, warnings, plan, ...(climateCheck?{runOut}:{}) };
+    const lastMs = Math.max(0, ...fixed.filter(m=>shifted(m)<runOut), ...out.map(r=>r.ms));
+    const limit = runOut - reserveMin * 60000 - out.length*refillDelayMs, from = Math.max(10 * 60000, lastMs + minGapMin * 60000);
+    if (limit < from) { warnings.push({ kind: 'no-llega', ms: runOut }); break; }
     const cand = spots.filter((s) => s.ms >= from && s.ms <= limit && s.ms < total - 10 * 60000);
     let pick = null;
     if (cand.length) {
@@ -2328,9 +2335,9 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
       pick = cand.filter((s) => latest - s.ms <= 15 * 60000).sort((a, b) => score(a) - score(b) || b.ms - a.ms)[0];
     }
     if (!pick) {
-      if (!allowVirtual) { warnings.push({ kind: 'sin-fuente', ms: plan.runOut }); break; }
+      if (!allowVirtual) { warnings.push({ kind: 'sin-fuente', ms: runOut }); break; }
       const ms = Math.round(limit / 60000) * 60000;
-      if (ms >= total - 10 * 60000) { warnings.push({ kind: 'no-llega', ms: plan.runOut }); break; }
+      if (ms >= total - 10 * 60000) { warnings.push({ kind: 'no-llega', ms: runOut }); break; }
       pick = { ms, kind: 'km', name: '' };
       warnings.push({ kind: 'sin-fuente', ms });
     }
@@ -2339,7 +2346,7 @@ export function smartRefills(total, { mlh = 500, bottles = [], holders = null, f
   }
   const last = run();
   if (last.runOut !== null && !warnings.some((w) => w.kind === 'no-llega')) warnings.push({ kind: 'no-llega', ms: last.runOut });
-  return { refills: out, warnings, plan: last };
+  return { refills: out, warnings, plan: last.plan,...(climateCheck?{runOut:last.runOut}:{}) };
 }
 
 // ---------- Qué ponerse (rutas largas) ----------

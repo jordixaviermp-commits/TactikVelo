@@ -1,6 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
-import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice } from './water-comparison.js';
+import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
 import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
@@ -28,7 +28,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v88';
+const APP_VERSION = 'v89';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -536,7 +536,11 @@ function waterLegsHtml() {
     const drink = drinkObj(), P = S.track.points, ml = fuel().bottles.find(b=>!b.pick)?.ml || fuel().bottleSize || 600;
     const points = [...usedWaterNow(),...picksNow().map(p=>({...p,name:p.name || 'Recogida de bidón'}))];
     const legs = R.waterLegRequirements(S.tl.total,mlPerHour(),points,drink,ml);
-    return '<details class="fact water-legs"><summary><b>Agua hasta cada parada</b></summary><p class="hint">Volumen necesario por tramo; bidones equivalentes de '+ml+' ml. Comprueba que las fuentes estén operativas y sean potables antes de salir.</p><ul class="plain">'+legs.map(l=>'<li class="'+(l.missingMl>1?'bad':'')+'"><span class="num">Hasta km '+km(l.d ?? P.at(-1).d)+'</span> · '+esc(l.name || 'Meta')+' · <span class="num">'+Math.ceil(l.needMl)+' ml / '+l.bottles+' bid.</span>'+(l.missingMl>1?' · faltan <span class="num">'+Math.ceil(l.missingMl)+' ml</span>':'')+'</li>').join('')+'</ul></details>';
+    const profile=climateAutoMode()?waterProfileNow():null;
+    return '<details class="fact water-legs"><summary><b>Agua hasta cada parada</b></summary><p class="hint">Estimación logística por tramo; bidones equivalentes de '+ml+' ml.'+(profile?' Compara referencia fija y previsión por tramos.':'')+' Comprueba que las fuentes estén operativas y sean potables antes de salir.</p><ul class="plain">'+legs.map(l=>{
+      const climate=profileIntervalDemand(profile,l.from,l.ms);
+      return '<li class="'+(l.missingMl>1?'bad':'')+'"><span class="num">Hasta km '+km(l.d ?? P.at(-1).d)+'</span> · '+esc(l.name || 'Meta')+' · <span class="num">'+Math.ceil(l.needMl)+' ml / '+l.bottles+' bid.</span>'+(climate!==null?' · clima <span class="num">'+Math.ceil(climate)+' ml</span>':'')+(l.missingMl>1?' · faltan en referencia <span class="num">'+Math.ceil(l.missingMl)+' ml</span>':'')+'</li>';
+    }).join('')+'</ul></details>';
   });
 }
 function invHtml(inv, compact = false) {
@@ -2526,6 +2530,11 @@ function waterInputs(){
   const picks=picksNow().map(p=>attach({...p,ms:R.timeAt(S.track.points,S.tl.t,p.d)})).filter(r=>r.ms>0&&r.ms<S.tl.total);
   return {total:S.tl.total,options:drinkOptions(),refills,picks};
 }
+function waterProfileNow(){
+  return weatherDemandProfile({total:S.tl?.total,along:S.along||[],start:S.start,sweat:fluidSweat(),stale:!!(S.wxStale||S.wxErr||S.wxLoading)});
+}
+// Nunca cambia una decisión manual ni las reglas de carrera oficiales.
+function climateAutoMode(){return !officialOnly()&&!fuel().mlh&&(bottlesSmart()||drinkMode()==='smart');}
 function climateWater(inputs){
   return weatherWaterScenario({...inputs,points:S.track.points,times:S.tl.t,along:S.along||[],start:S.start,sweat:fluidSweat(),stale:!!(S.wxStale||S.wxErr||S.wxLoading)});
 }
@@ -2533,7 +2542,8 @@ function waterAssessment(){return withPlan(()=>{
   if(!S.track||!S.tl||(!S.feeding&&!officialOnly()))return {state:'incomplete',pending:[],points:[]};
   const {total,options,refills,picks}=waterInputs();
   const result=R.waterCoverage(total,options,refills,picks);
-  return {...result,climate:climateWater({total,options,refills,picks}),points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
+  const climate=climateWater({total,options,refills,picks}),integrated=climateAutoMode()&&!!climate;
+  return {...(integrated?mergeClimateCoverage(result,climate):result),climate,integrated,points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
 })}
 
 function waterComparison(){
@@ -2544,7 +2554,7 @@ function waterComparison(){
     const data=waterScenarios({...inputs,points:S.track.points,times:S.tl.t,temp,sweat:fluidSweat(),climate:climateWater(inputs)});
     const official=officialOnly();
     const view={official,manual:!!(official?fuel().officialMlh:fuel().mlh),stale:stale&&!!S.along?.length,
-      automatic:!official&&(bottlesSmart()||drinkMode()==='smart')};
+      automatic:!official&&(bottlesSmart()||drinkMode()==='smart'),climateIntegrated:climateAutoMode()&&!!data?.climate};
     return {data,view};
   });
 }
@@ -2583,7 +2593,7 @@ function waterStatusHtml(edit=false){
   const label=w.state==='deficit'?'NO-GO · Agua insuficiente':w.state==='pending'?'REVISAR · Agua pendiente':w.state==='covered'?'Agua · Calculada':'Agua · Incompleta';
   const points=[...new Map(w.points.filter(p=>p.key).map(p=>[p.key,p])).values()];
   const acknowledged=fuel().waterAck===waterAckKey(w);
-  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`<label class="check"><input type="checkbox" data-act="water-pending" ${pending?'checked':''}> Rellenos pendientes de localizar o verificar</label>${pending?'<p class="hint">Puedes seguir editando y guardando. Los déficits calculados permanecen visibles.</p>':''}${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Verificar puntos previstos (${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
+  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`<label class="check"><input type="checkbox" data-act="water-pending" ${pending?'checked':''}> Rellenos pendientes de localizar o verificar</label>${pending?'<p class="hint">Puedes seguir editando y guardando. Los déficits calculados permanecen visibles.</p>':''}${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Verificar puntos previstos (${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
 }
 
 function riskList() { return withPlan(() => riskListPlan()); }
@@ -2598,9 +2608,9 @@ function riskListPlan() {
   const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+' (escenario conservador)',hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
   const w=waterAssessment();
-  if(w.state==='deficit'&&!dry.length)all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
+  if(w.state==='deficit'&&(!dry.length||w.integrated&&w.runOut!==null&&R.distAtTime(P,S.tl.t,w.runOut)<dry[0].d0-1))all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
   if(w.state==='pending')all.unshift({id:'agua-pendiente',level:'warn',ref:'agua',d:0,text:waterStatusText(w),hint:'Confirma los rellenos previstos antes de salir.'});
-  const climateNotice=weatherWaterNotice(w.climate);
+  const climateNotice=w.integrated?null:weatherWaterNotice(w.climate);
   if(climateNotice)all.unshift(climateNotice);
   return all;
 }
@@ -2617,7 +2627,7 @@ function verdictData() {
     const reasons=[...(v?.reasons||[]),{level:'warn',text:waterStatusText(water)}];
     const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
   }
-  const climateNotice=weatherWaterNotice(water.climate);
+  const climateNotice=water.integrated?null:weatherWaterNotice(water.climate);
   if(climateNotice){
     const reasons=[...(v?.reasons||[]),{level:'warn',text:climateNotice.text}];
     const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
@@ -2840,6 +2850,14 @@ function viewInfoHtml() {
     <p class="hint">Cambiar de modo solo cambia lo que se muestra. No borra la ruta, los ajustes ni la estrategia.</p></div>`;
 }
 /** Estado y opciones bajo demanda: nunca intercalan contenido entre estrategia y pestañas. */
+function tacticWaterHtml(){
+  if(!S.track||!S.tl)return '';
+  return withPlan(()=>{
+    const profile=waterProfileNow(), active=climateAutoMode();
+    const label=officialOnly()?'Solo avituallamientos oficiales':fuel().mlh?'Consumo manual · comprobación climática independiente':!active?'Carga y recargas manuales':profile?'Clima por tramos · integrado':'Clima pendiente · plan de referencia';
+    return '<p class="hint tactic-water-summary"><b>Agua</b> · '+esc(label)+'</p>';
+  });
+}
 function tacticStateHtml() {
   if (!S.feeding) return '';
   const manual = tacticaOwn().length > 0;
@@ -2855,6 +2873,7 @@ function tacticStateHtml() {
     <strong>${manual ? 'Ajustes manuales activos' : 'Estrategia creada'}</strong>
     ${hints.length ? `<ul class="tactic-state-hints">${hints.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>` : ''}
     ${summary}
+    ${tacticWaterHtml()}
     ${undoOk() ? '<button type="button" class="btn block" data-act="smart-undo">Deshacer</button>' : ''}
   </section>`;
 }
@@ -2879,7 +2898,7 @@ function tacticInfoHtml() {
     ${S.feeding?'':'<button type="button" class="btn go block" data-act="tactica-create-configured">Crear tu TactikVelo</button>'}
     <p>Genera o actualiza el plan de avituallamiento a partir de la ruta, el tiempo conservador y tus ajustes.</p>
     <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
-    <dt>Bidones y agua</dt><dd>Recalcula el plan de bidones y propone recargas en puntos de agua conocidos, junto con las estimaciones de bebida y sodio cuando hay previsión de temperatura.</dd>
+    <dt>Bidones y agua</dt><dd>Con previsión completa y en automático, comprueba los tramos según las horas de paso, ajusta la reserva de bidones y adelanta recargas si es necesario. Respeta las comprobaciones del plan de referencia, los huecos de la bici y los puntos descartados. Sin previsión completa, conserva el plan de referencia.</dd>
     <dt>Totales e inventario de salida</dt><dd>Actualiza los totales, el material de avituallamiento a llevar y la hoja de ruta. Las tomas quedan disponibles para exportar.</dd>
     <dt>Paradas, puntos de agua y servicios</dt><dd>Conserva las paradas y servicios que hayas añadido, busca fuentes si aún no hay datos y tiene en cuenta las fuentes descartadas. No confirma que estén abiertas ni que tengan agua potable.</dd>
     <dt>Lo que conserva</dt><dd>No sustituye el GPX, la hora de salida, la bici, el ritmo, el objetivo de hidratos ni tu despensa. Sí puede cambiar los tiempos de paso al recalcular las recargas. Si hay tomas, hora tipo u otros ajustes manuales, te pregunta antes de sustituirlos. Puedes deshacer los cambios.</dd></dl>
@@ -4407,7 +4426,8 @@ function closeWaterMap(reset=false){
 function waterWorkspaceData(){
   return withPlan(()=>{
     const P=S.track.points, active=S.feeding, checks=sourceChecks(), localTowns=towns();
-    const coverage=active?waterMapCoverage({...waterInputs(),points:P,times:S.tl.t}):null;
+    const assessment=active?waterAssessment():null, climateProfile=assessment?.integrated?waterProfileNow():null;
+    const coverage=active?waterMapCoverage({...waterInputs(),points:P,times:S.tl.t,assessment,climateProfile}):null;
     const planned=active?refillsNow():[], st=active?stationRefills():[], picks=active?picksNow():[];
     const rowsById=new Map(fountains().map(f=>[String(f.id),f]));
     for(const w of S.wps.filter(w=>w.poi?.category==='water')){
@@ -4440,7 +4460,7 @@ function waterWorkspaceData(){
     const F=fuel(), starts=F.bottles.filter(b=>!b.pick), ml=starts.reduce((n,b)=>n+b.ml,0), rate=active?mlPerHour():null;
     const same=starts.length&&starts.every(b=>b.ml===starts[0].ml);
     return {P,rows,coverage,active,rate,ml,load:starts.length?(same?starts.length+' × '+starts[0].ml+' ml':nf1.format(ml/1000)+' L'):'0 bidones',
-      count:starts.length,aut:rate?durShort(ml/rate*3600000):'—',need:rate?nf1.format(rate*S.tl.total/3600000000)+' L':'—'};
+      count:starts.length,aut:rate?durShort(ml/rate*3600000):'—',need:rate?nf1.format(Math.max(rate*S.tl.total/3600000,climateProfile?.need||0)/1000)+' L':'—',climate:!!climateProfile};
   });
 }
 function waterRowStatus(r){
@@ -4455,7 +4475,7 @@ function waterWorkspace(el,settings){
   const notice=!c?'Activa el plan de agua para calcular la autonomía':c.over?'Capacidad insuficiente en la bici':c.cut!=null?(c.state==='pending'?'Sin confirmar: falta agua desde el km ':'Falta agua desde el km ')+km(c.cut):'Cobertura de agua calculada';
   const desc=!c?'Puedes consultar la ubicación de las fuentes igualmente.':c.over?'Revisa los bidones que salen contigo.':c.cut!=null?'Paso conservador '+hm(S.start+c.ms)+' · '+(c.state==='pending'?'El plan depende de suministros sin verificar.':'Revisa alternativas antes de ese punto.'):'Revisa los rellenos y deja margen para cambios de tiempo o disponibilidad.';
   const metric=(label,value,extra='')=>'<div><small>'+label+'</small><b>'+esc(value)+'</b>'+(extra?'<span>'+esc(extra)+'</span>':'')+'</div>';
-  const op=m.active?metric('Salgo con',m.load,m.count+' bidones de salida')+metric('Consumo',int(m.rate)+' ml/h',fuel().mlh?'Personalizado':'Del plan')+metric('Sin rellenar',c?.over?'—':m.aut)+metric('Total previsto',m.need):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
+  const op=m.active?metric('Salgo con',m.load,m.count+' bidones de salida')+metric('Consumo',int(m.rate)+' ml/h',fuel().mlh?'Personalizado':m.climate?'Referencia del plan':'Del plan')+metric('Sin rellenar',c?.over?'—':m.aut,m.climate?'Referencia fija':'')+metric('Total previsto',m.need,m.climate?'Con clima por tramos':''):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
   const status='<div class="wm-alert '+level+'" role="status"><div><strong>'+esc(notice)+'</strong><p>'+esc(desc)+'</p></div>'+(c&&c.cut!=null?'<button type="button" class="btn small" data-wm="risk">Ver km '+km(c.cut)+'</button>':'')+'</div>';
   const legend='<div class="wm-legend"><span><i></i>Track</span>'+(c?.cut!=null?'<span class="wm-gap '+(c.state==='pending'?'pending':'')+'"><i></i>'+(c.state==='pending'?'Sin agua confirmada':'Sin agua prevista')+'</span>':'')+'<span class="wm-off"><i></i>En línea recta</span></div>';
   const list=rows.map(r=>'<button type="button" data-wm-source="'+esc(r.key)+'" aria-pressed="'+(r.key===WATER_VIEW.key)+'"><span class="wm-pin '+(r.dry?'dry':r.planned?(r.verified?'used':'pending'):r.late?'late':'')+(r.key===WATER_VIEW.key?' chosen':'')+'">'+r.number+'</span><span><b>'+esc(r.name)+'</b><small>'+esc([r.place,r.off<=5?'Sobre el track':int(r.off)+' m en línea recta'].filter(Boolean).join(' · '))+'</small></span><span class="wm-distance"><b>km '+km(r.d)+'</b><small>'+esc(waterRowStatus(r))+'</small></span></button>').join('');
@@ -4741,7 +4761,7 @@ const TAC_AT = {};
 /** Lo que el usuario tiene a mano y la táctica pisaría. */
 function tacticaOwn() {
   const F = fuel();
-  return [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.bottlesMode === 'manual' ? 'tus bidones' : '', meanTemp() !== null && F.mlh ? 'tus ml/h' : '', meanTemp() !== null && !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
+  return [F.tomas ? 'tus tomas' : '', F.hourOn ? 'tu hora tipo (se desactiva)' : '', drinkMode() === 'manual' && F.refills.length ? 'tus rellenos' : '', F.bottlesMode === 'manual' ? 'tus bidones' : '', withPlan(waterProfileNow) && F.mlh ? 'tus ml/h' : '', meanTemp() !== null && !F.naAuto && F.naTarget ? 'tu sodio' : ''].filter(Boolean);
 }
 /** «Crear tu TactikVelo»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
 function tacticaStart(fromHeader = false) {
@@ -4772,7 +4792,8 @@ function tacticaRun(mode, fromHeader = false) {
   }
   S.feedMode = 'smart'; S.feeding = true; S.exp.tomas = true;
   F.tomas = null; F.hourOn = false; F.drinkMode = 'smart'; F.refills = [];
-  if (meanTemp() !== null) { F.mlh = null; F.naTarget = null; }   // sin previsión no hay con qué sustituir lo tuyo
+  if (withPlan(waterProfileNow)) F.mlh = null;
+  if (meanTemp() !== null) F.naTarget = null;   // sin previsión no hay con qué sustituir lo tuyo
   F.naAuto = F.naAuto || meanTemp() !== null || !(F.naTarget > 0); F.bottlesMode = 'smart'; BKEY = null;
   if (F.refillWith === 'igual' || F.refillWith === 'agua') F.refillWith = F.refillPowder ? 'igual' : 'agua';   // por defecto, agua; con polvo si lo marcas
   SMART_SHOWN = S.id; S.open['f-plan'] = false; S.open.avit = true; pvChecked=null; TAC_AT[S.id] = Date.now();
@@ -4791,9 +4812,22 @@ function smartWaterRaw() {
   const fx = stationRefills().map((x) => x.ms);
   const spots = R.refillCandidates(fountains().filter(f=>!savedPoi('water',f.id) || savedPoi('water',f.id).water), avoided).map((f) => ({ ms: R.timeAt(P, tl, f.d), d: f.d, name: f.name || 'Fuente', kind: 'fuente', unsure: !!f.unsure }));
   const bottles = R.bottlesFrom(F.bottles, (d) => R.timeAt(P, tl, d));
-  const key = JSON.stringify([S.id, T, mlPerHour(), bottles, F.holders, fx, spots.map((x) => [x.d,x.ms,x.unsure]), F.refillWith, S.pace.terrain, S.pace.refillMin]);
+  const profile=!F.mlh?waterProfileNow():null,delay=(S.pace.refillMin||0)*60000;
+  const key = JSON.stringify([S.id, T, mlPerHour(), bottles, F.holders, fx, spots.map((x) => [x.d,x.ms,x.unsure]), F.refillWith, S.pace.terrain, S.pace.refillMin,profile?.legs.map(l=>[l.from,l.to,l.rate])]);
   if (WMEMO && WMEMO.key === key) return WMEMO.val;
-  const val = R.smartRefills(T, { mlh: mlPerHour(), bottles, holders: F.holders || 2, fixed: fx, spots, tm: terrainTM(), refill: null, allowVirtual: false, refillDelayMs: (S.pace.refillMin || 0) * 60000 });
+  const climateCheck=profile?(opts,stops)=>{
+    // Usa las nuevas horas de paso si se dispone de las series meteorológicas.
+    // Si los nuevos tiempos salen de la previsión, la estimación intermedia
+    // conserva el perfil de partida; la cobertura final se marca provisional.
+    let shiftedProfile=delayWeatherProfile(profile,stops,delay);
+    if(delay&&stops.length&&S.wx&&S.wxKey===wxKeyNow()&&S.etas?.length===S.samples.length){
+      const etas=S.etas.map(eta=>eta+stops.filter(ms=>ms<eta-S.start).length*delay);
+      const along=R.weatherAlong(S.samples,etas,S.wx);
+      shiftedProfile=weatherDemandProfile({total:T+stops.length*delay,along,start:S.start,sweat:fluidSweat()})||shiftedProfile;
+    }
+    return climateStockRunOut(shiftedProfile,opts);
+  }:null;
+  const val = R.smartRefills(T, { mlh: mlPerHour(), bottles, holders: F.holders || 2, fixed: fx, spots, tm: terrainTM(), refill: null, allowVirtual: false, refillDelayMs: delay,climateCheck });
   WMEMO = { key, val };
   return val;
 }
@@ -4858,9 +4892,17 @@ function syncBottlesPlan() {
   const F = fuel();
   if (officialOnly() || F.bottlesMode !== 'smart') return;
   const tC = meanTemp(), mlh = mlPerHour(), na = naTargetNow() ?? (tC === null && F.naAuto ? 450 : null), ml = F.bottleSize || 600;   // sin previsión, un sodio de referencia: el bidón no sale sin sal
-  const key = JSON.stringify([S.id, S.tl.total, mlh, S.gph, na, F.holders, ml, tC === null ? null : Math.round(tC)]);
+  const climate=!F.mlh?waterProfileNow():null;
+  const key = JSON.stringify([S.id, S.tl.total, mlh, S.gph, na, F.holders, ml, tC === null ? null : Math.round(tC),climate?.need]);
   if (key === BKEY && BWHY) return;
   const r = R.smartBottles({ totalMs: S.tl.total, mlh, gph: S.gph, naTarget: na, holders: F.holders || 2, ml, tempC: tC });
+  // Solo aumenta la reserva logística si el escenario climático lo requiere;
+  // mantiene el contenido configurado y respeta los huecos físicos.
+  if(climate){
+    const n=Math.min(Math.max(1,F.holders||2),Math.max(r.bottles.length,Math.ceil(climate.need/ml)));
+    while(r.bottles.length<n)r.bottles.push({...r.bottles[0]});
+    r.why.n=n;r.why.climateNeed=climate.need;
+  }
   F.bottles = r.bottles; BWHY = r.why; BKEY = key;
 }
 /** Tocas un bidón a mano: el plan deja de decidirlos (se queda con los que había). */
@@ -5450,6 +5492,7 @@ function planReportHtml(m, { drink, mlh, F, runKm, holders, nB, spans, tC, naDri
   const sw = WATER_SWEAT[fluidSweat()].toLowerCase(), startN = F.bottles.filter((b) => !b.pick).length;
   rows.push(li(`<b>Agua:</b> bebes ${int(mlh)} ml/h${F.mlh ? ' (los tuyos)' : tC !== null ? ` (orientativo: ${int(tC)} °C de media y sudor ${sw})` : ' (sin previsión de temperatura: valor por defecto)'}, así que necesitas ${nf1.format(w.need / 1000)} l.${nB ? ` Bidones: ${spans.length} en total, ${Math.min(startN, spans.length)} al salir${spans.length > startN ? ` y ${spans.length - startN} más en ruta` : ''}${w.refills.length ? `. Los rellenas en ${rf}` : ''}.${w.over > 0 ? ` En la bici caben ${holders}.` : ''}${runKm !== null ? ` <span class="bad">Aun así te quedas sin agua hacia el km ${km(runKm)}${w.refills.length ? '' : ': no ha encontrado dónde rellenar'}.</span>` : ''}` : ' No llevas bidones: añade al menos uno.'}`));
   if (nB && F.bottlesMode === 'smart' && BWHY) rows.push(li(`<b>Bidones:</b> ${startN === 1 ? 'sale 1 contigo' : `salen ${startN} contigo`}, de ${BWHY.ml} ml (a ${int(mlh)} ml/h duran ${durShort(BWHY.durMin * 60000)} cada uno). Cada uno lleva ${int(F.bottles[0].hc)} g de hidratos y ${int(F.bottles[0].na)} mg de sodio${w.refills.length ? (F.refillWith === 'agua' ? '; los rellenos son de agua' : F.refillWith === 'igual' ? `; los rellenos llevan polvo: ${powderSachets()?.n ?? 0} sobres` : '') : ''}. En total la bebida te da ${int(m.hc.drink)} g/h de hidratos y ${int(naDrinkH)} mg/h de sodio; lo demás lo ponen las tomas y las pastillas.`));
+  if(climateAutoMode()){const c=waterProfileNow();if(c)rows.push(li(`<b>Logística por clima:</b> ${nf1.format(c.need/1000)} l estimados por tramos. La carga y las recargas automáticas comprueban también el plan de referencia.`));else rows.push(li('<b>Clima:</b> previsión incompleta; logística provisional.'));}
   rows.push(li(`<b>Sodio:</b> ${m.na.target ? `objetivo ${int(m.na.target)} mg/h${F.naAuto ? ' (orientativo)' : ' (el tuyo)'}; el plan da ${int(m.na.perH)} mg/h.` : 'sin objetivo (salida corta o sin previsión); el plan da lo que traen la comida y la bebida.'}`));
   return `${FA('plan', 'Resumen del plan', false, true, `${int(m.hc.total)} g/h · ${m.tomas.n} toma${m.tomas.n === 1 ? '' : 's'} · ${m.water.refills.length} relleno${m.water.refills.length === 1 ? '' : 's'}`)}
     <ul class="plan-rep">${rows.join('')}</ul>

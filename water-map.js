@@ -1,20 +1,26 @@
 import { drinkPlan, waterCoverage, distAtTime, pointAt, haversine } from './logic.js';
+import { climateStockGaps } from './water-comparison.js';
 
 // Same conservative itinerary and same verification policy as the Planner.
 // No pathfinding: connectors from track to source are straight-line distances.
-export function waterMapCoverage({points,times,total,options,refills=[],picks=[]}) {
-  const state=waterCoverage(total,options,refills,picks);
+export function waterMapCoverage({points,times,total,options,refills=[],picks=[],assessment=null,climateProfile=null}) {
+  const state=assessment?.integrated&&climateProfile?assessment:waterCoverage(total,options,refills,picks);
   const valid=r=>Number.isFinite(r.ms)&&r.ms>0&&r.ms<total&&!r.unavailable;
   const confirmed=state.state==='pending';
   const usable=r=>valid(r)&&(!confirmed||r.confirmed);
-  const drink=drinkPlan(total,{...options,refills:refills.filter(usable).map(r=>r.ms),
-    bottles:(options.bottles||[]).filter(b=>!(b.pickMs>0)||(!picks.some(p=>p.unavailable&&p.ms===b.pickMs)&&(!confirmed||picks.some(p=>p.ms===b.pickMs&&usable(p)))))});
+  const supply={...options,refills:refills.filter(usable).map(r=>r.ms),
+    bottles:(options.bottles||[]).filter(b=>!(b.pickMs>0)||(!picks.some(p=>p.unavailable&&p.ms===b.pickMs)&&(!confirmed||picks.some(p=>p.ms===b.pickMs&&usable(p)))))};
+  const drink=drinkPlan(total,supply);
   const gaps=[];let end=0;
   const add=stop=>{if(stop-end>1e-3)gaps.push([distAtTime(points,times,end),distAtTime(points,times,stop)])};
   for(const leg of drink.legs){add(leg.ms0);end=Math.max(end,leg.ms1)}
   add(total);
+  if(state.integrated&&climateProfile)for(const [a,b] of climateStockGaps(climateProfile,supply))
+    gaps.push([distAtTime(points,times,a),distAtTime(points,times,b)]);
+  gaps.sort((a,b)=>a[0]-b[0]);const merged=[];
+  for(const gap of gaps){const last=merged.at(-1);if(last&&gap[0]<=last[1])last[1]=Math.max(last[1],gap[1]);else merged.push(gap.slice());}
   const cut=confirmed?state.confirmedRunOut:state.runOut;
-  return {state:state.state,over:state.over,cut:cut==null?null:distAtTime(points,times,cut),ms:cut,gaps};
+  return {state:state.state,over:state.over,cut:cut==null?null:distAtTime(points,times,cut),ms:cut,gaps:merged};
 }
 export function waterMapSource(points,source) {
   const p=pointAt(points,source.d);
