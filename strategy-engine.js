@@ -6,11 +6,11 @@ export function strategyStatus(s, buffer = 5 * MIN) {
   const add=(level,text,category='plan')=>{
     if(!details.some(r=>r.text===text&&r.level===level))details.push({level,text,category});
   };
-  if (!s || !Number.isFinite(s.start) || !Number.isFinite(s.total) ||
-      !Number.isFinite(s.slow) || s.total <= 0 || s.slow < s.total) {
+  if (!s || !Number.isFinite(s.start) || !Number.isFinite(s.total) || s.total <= 0) {
     add('bad','Horario no disponible','horarios');
-    return {level:'conflict',issues:details.map(r=>r.text),details};
+    return {level:'conflict',canSave:false,issues:details.map(r=>r.text),details};
   }
+  if(!Number.isFinite(s.slow)||s.slow<s.total)add('bad','Horario prudente no disponible','horarios');
   for(const text of s.dataIssues||[])add('warn',text);
   if (!s.stable) add('warn','Los tiempos de las recargas aún no son estables','agua');
   if (!s.weather) add('warn','Previsión completa y actual pendiente','clima');
@@ -31,26 +31,25 @@ export function strategyStatus(s, buffer = 5 * MIN) {
   if (s.controls?.some(c=>!Number.isFinite(c.margin))) add('warn','Horario de control sin calcular','horarios');
   else if (!s.controls?.some(c=>c.margin<0)&&s.controls?.some(c=>c.margin < buffer)) add('warn','Margen inferior a cinco minutos','horarios');
   details.sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad'));
-  return {level:details.some(r=>r.level==='bad')?'conflict':details.length?'review':'ready',issues:details.map(r=>r.text),details};
+  return {level:details.some(r=>r.level==='bad')?'conflict':details.length?'review':'ready',canSave:true,issues:details.map(r=>r.text),details};
 }
 
-// Busca dentro del mismo día, nunca en el pasado. El margen se aplica a
-// todos los controles, no solo a la meta. Limitar trabajo en móviles.
-export function departureOptions(current, { earliest, locked=false, priority='', max=8,
+// Los avisos son independientes de la creación del pacing. Solo un límite
+// horario configurado puede motivar una comparación de otras horas de salida.
+const clockMargins=s=>(s?.controls||[]).map(c=>c.margin);
+const clockNeedsReview=(s,buffer)=>clockMargins(s).some(m=>Number.isFinite(m)&&m<buffer);
+export function departureOptions(current, { earliest, locked=false, max=8,
   step=15*MIN, buffer=5*MIN }={}) {
   if (locked || !Number.isFinite(earliest) || !Number.isFinite(current?.start) ||
-      !current.weather || !current.stable) return [];
-  const controls=current.controls||[];
-  const valid=controls.filter(x=>Number.isFinite(x.margin));
-  const deficit=valid.length?Math.max(0, buffer-Math.min(...valid.map(x=>x.margin))):0;
-  if (!deficit && priority!=='time' && current.verdict==='go' && current.water==='covered') return [];
-  if (!deficit && strategyStatus(current,buffer).level==='ready') return [];
+      !strategyStatus(current,buffer).canSave || !Number.isFinite(current.slow)||current.slow<current.total || !current.weather || !current.stable ||
+      !clockNeedsReview(current,buffer)) return [];
+  const valid=clockMargins(current).filter(Number.isFinite);
+  const deficit=Math.max(0, buffer-Math.min(...valid));
   const first=Math.max(1,Math.ceil(deficit/step)), offsets=new Set();
   for(let i=0;i<max;i++){
     const shift=(first+i)*step, st=current.start-shift;
     if(st>=earliest) offsets.add(st);
   }
-  // Comparar también el escalón previo, ya que el viento puede mejorar.
   const prev=current.start-(first-1)*step;
   if(first>1 && prev>=earliest && offsets.size<max)offsets.add(prev);
   return [...offsets].sort((a,b)=>b-a);
@@ -58,11 +57,14 @@ export function departureOptions(current, { earliest, locked=false, priority='',
 
 export function selectScenario(current,candidates,{locked=false,buffer=5*MIN}={}) {
   const currentStatus=strategyStatus(current,buffer);
-  if(locked || currentStatus.level==='ready')return {selected:current,status:currentStatus};
-  // El cambio de hora solo se propone si mejora de forma comprobada, todas
-  // las restricciones encajan y no depende de puntos no confirmados.
+  if(locked || !currentStatus.canSave || !clockNeedsReview(current,buffer))
+    return {selected:current,status:currentStatus};
+  // Comparar horarios, no certificar la logística. Un aviso de agua
+  // no cambia la selección ni convierte una estimación en una salida validada.
   const eligible=(candidates||[]).filter(s=>s.start<current.start &&
-    s.stable && s.weather && strategyStatus(s,buffer).level==='ready')
+    s.stable && s.weather && strategyStatus(s,buffer).canSave && Number.isFinite(s.slow)&&s.slow>=s.total &&
+    clockMargins(s).length===clockMargins(current).length &&
+    clockMargins(s).every(m=>Number.isFinite(m)&&m>=buffer))
     .sort((a,b)=>b.start-a.start);
   const selected=eligible[0]||current;
   return {selected,status:strategyStatus(selected,buffer)};

@@ -164,36 +164,58 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
   }
 });
 
-test('Estrategia espera consultas relevantes, avisa en campana y reanuda sin guardar automáticamente',async()=>{
+test('Pacing disponible de inmediato con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
   const {S,api,dialog,render}=dashboard();
   S.fLoading=true; S.sLoading=true; S.svLoading=true;
   const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
-  const pending=api.tacticaStart();
-  await new Promise(resolve=>setTimeout(resolve,25));
-  assert.match(dialog.innerHTML,/Esperando datos de la ruta/);
-  assert.match(render(),/Cargando: OpenStreetMap: fuentes y puntos de agua/);
+  await api.tacticaStart();
+  assert.match(dialog.innerHTML,/Pacing calculado/);
+  assert.match(render(),/Datos cargando · puedes calcular: OpenStreetMap: fuentes y puntos de agua/);
   assert.match(dialog.innerHTML,/OpenStreetMap: fuentes y puntos de agua/);
   assert.match(dialog.innerHTML,/OpenStreetMap: firme del recorrido/);
-  assert.doesNotMatch(dialog.innerHTML,/data-act="strategy-apply"/);
+  assert.match(dialog.innerHTML,/data-act="strategy-apply" >Guardar estrategia de pacing/);
+  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
   const notices=api.noticeEntries();
   assert.ok(notices.some(r=>r.id==='data-osm-water'&&r.level==='info'&&r.source==='bidones'));
   assert.ok(notices.some(r=>r.id==='data-osm-surface'&&r.level==='info'&&r.source==='ruta'));
   assert.ok(notices.some(r=>r.id==='data-osm-services'&&r.level==='info'));
   S.fLoading=false; S.sLoading=false;
-  await pending;
-  assert.match(dialog.innerHTML,/data-act="strategy-apply"/);
-  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
+  // Los datos llegan entre la vista previa y guardar: una sola pulsación.
+  await api.strategyApply();
+  assert.ok(S.strategyRevision?.pacingStamp);
+  assert.equal(S.feeding,true);
+  assert.equal(dialog.open,false);
   assert.ok(!api.noticeEntries().some(r=>r.id==='data-osm-water'||r.id==='data-osm-surface'));
-  assert.ok(api.noticeEntries().some(r=>r.id==='strategy-result'));
   S.svLoading=false; S.fErr='Servidor no disponible';
   assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'&&r.level==='warn'&&r.hint.includes('Servidor no disponible')));
+  assert.match(render(),/Actualizar estrategia/);
 });
-test('Cancelar la espera no guarda un plan ni reabre el diálogo',async()=>{
+test('Un déficit de agua no bloquea el guardado ni cambia la salida, potencia o paradas manuales',async()=>{
+  const {S,api,dialog,render}=dashboard();
+  const F=api.fuel();F.bottlesMode='manual';F.drinkMode='manual';F.bottles=[];F.refills=[];
+  S.fLoading=true; S.sLoading=true;
+  const before=JSON.stringify([S.start,S.pace,S.wps]);
+  await api.tacticaStart();
+  assert.match(dialog.innerHTML,/Avisos críticos/);
+  assert.match(dialog.innerHTML,/Agua insuficiente según el cálculo/);
+  assert.match(dialog.innerHTML,/data-act="strategy-apply" >Guardar estrategia de pacing/);
+  assert.match(dialog.innerHTML,/Trabajo previsto/);
+  assert.match(dialog.innerHTML,/NP prevista/);
+  assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
+  await api.strategyApply();
+  assert.equal(JSON.stringify([S.start,S.pace,S.wps]),before);
+  assert.equal(S.strategyRevision.state,'conflict');
+  assert.equal(S.feeding,true);
+  assert.equal(api.fuel().bottlesMode,'manual');
+  assert.equal(api.fuel().bottles.length,0);
+  assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
+  assert.match(render(),/Actualizar estrategia/);
+});
+test('Cancelar el cálculo no guarda un plan ni reabre el diálogo',async()=>{
   const {S,api,dialog}=dashboard();
   S.fLoading=true;
   const pending=api.tacticaStart();
-  await new Promise(resolve=>setTimeout(resolve,25));
-  dialog.close(); S.fLoading=false;
+  dialog.close();
   await pending;
   assert.equal(dialog.open,false);
   assert.equal(S.feeding,false);

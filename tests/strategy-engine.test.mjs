@@ -8,9 +8,14 @@ test('a complete, compatible estimate is reviewed only',()=>assert.equal(strateg
 test('missing data remain provisional',()=>{ for(const data of [{weather:false},{stable:false},{elevation:false},{water:'pending'},{water:'incomplete'},{waterReview:true},{verdict:'warn'},{controls:[{margin:4*M}]}])assert.equal(strategyStatus(sample(data)).level,'review'); });
 test('deficit, adverse forecast, missed intermediate control are conflicts',()=>{for(const data of [{water:'deficit'},{verdict:'bad'},{controls:[{margin:-1},{margin:20*M}]}])assert.equal(strategyStatus(sample(data)).level,'conflict');});
 test('data acquisition issues never certify a plan or hide a real conflict',()=>{const issue='OpenStreetMap: fuentes y puntos de agua · descargando datos';assert.equal(strategyStatus(sample({dataIssues:[issue]})).level,'review');const r=strategyStatus(sample({water:'deficit',dataIssues:[issue]}));assert.equal(r.level,'conflict');assert.ok(r.issues.includes(issue));});
-test('invalid timelines rejected',()=>assert.equal(strategyStatus(sample({slow:0})).level,'conflict'));
+test('invalid conservative estimate is flagged but a valid central pacing remains savable',()=>{const r=strategyStatus(sample({slow:0}));assert.equal(r.level,'conflict');assert.equal(r.canSave,true);assert.equal(strategyStatus(sample({total:0})).canSave,false);});
 test('keeps current plan even if an earlier candidate also fits',()=>{const current=sample();assert.equal(selectScenario(current,[sample({start:start-15*M})]).selected,current);});
-test('chooses latest compatible alternative, never later or unverified',()=>{const current=sample({controls:[{margin:-5*M}]});const r=sample({start:start-30*M});assert.equal(selectScenario(current,[sample({start:start+M}),sample({start:start-15*M,water:'pending'}),sample({start:start-10*M,weather:false}),r,sample({start:start-45*M})]).selected,r);});
+test('compares only real time limits; water does not veto an alternative and its warning is preserved',()=>{
+ const current=sample({controls:[{margin:-5*M}]});
+ const r=sample({start:start-15*M,water:'deficit',verdict:'bad'});
+ const selected=selectScenario(current,[sample({start:start+M}),r,sample({start:start-10*M,weather:false}),sample({start:start-30*M})]);
+ assert.equal(selected.selected,r);assert.equal(selected.status.level,'conflict');assert.equal(selected.status.canSave,true);
+});
 test('locked start and unresolved conflicts preserve original',()=>{const current=sample({water:'deficit'}), alternative=sample({start:start-15*M});assert.equal(selectScenario(current,[alternative],{locked:true}).selected,current);assert.equal(selectScenario(current,[sample({start:start-10*M,water:'deficit'})]).selected,current);});
 test('start options are bounded, earlier, same constraint and forecast required',()=>{const current=sample({controls:[{margin:-22*M}]});const result=departureOptions(current,{earliest:start-120*M,max:4});assert.ok(result.length<=4&&result.every(t=>t<start&&t>=start-120*M));assert.deepEqual(departureOptions(current,{earliest:start-120*M,locked:true}),[]);assert.deepEqual(departureOptions({...current,weather:false},{earliest:0}),[]);assert.deepEqual(departureOptions(current,{earliest:start}),[]);});
 test('chronological calibration compares held-out rides and will not use unrelated data',()=>{const key='a',rows=Array.from({length:6},(_,i)=>({key,id:String(1000+i),ratio:1.15,terrain:{pista:1.12}}));const r=calibrationEvidence([{key:'b',id:'1',ratio:0.6},...rows.reverse(),rows[0]],key);assert.equal(r.global.n,6);assert.equal(r.global.checks,3);assert.equal(r.global.validated,true);assert.equal(r.terrain.pista.validated,true);assert.equal(r.terrain.sendero.validated,false);assert.equal(calibrationEvidence(rows.slice(0,4),key).global.validated,false);});
@@ -31,4 +36,30 @@ test('Un límite incumplido no se oculta tras otro control pendiente',()=>{
  assert.equal(r.level,'conflict');
  assert.ok(r.details.some(x=>x.category==='horarios'&&x.level==='bad'));
  assert.ok(r.details.some(x=>x.category==='horarios'&&x.level==='warn'));
+});
+
+test('Water, weather and missing OSM data never prevent saving a valid pacing calculation',()=>{
+ for(const data of [{water:'deficit',verdict:'bad'},{water:'incomplete',dataIssues:['OSM pendiente']},{weather:false},{stable:false},{controls:[{margin:-1}]}]){
+   const s=sample(data), r=strategyStatus(s);
+   assert.equal(r.canSave,true);assert.notEqual(r.level,'ready');
+ }
+ assert.equal(strategyStatus(sample({total:0})).canSave,false);
+ assert.equal(strategyStatus(null).canSave,false);
+});
+test('Warnings alone never shift the selected departure time or launch alternatives',()=>{
+ for(const data of [{water:'deficit',verdict:'bad'},{water:'pending'},{verdict:'bad'},{weather:false},{dataIssues:['OSM pendiente']} ]){
+   const current=sample(data);
+   assert.deepEqual(departureOptions(current,{earliest:start-120*M,priority:'time'}),[]);
+   assert.equal(selectScenario(current,[sample({start:start-30*M})]).selected,current);
+ }
+});
+test('Planner calculates with available data and uses one save button for every valid review state',()=>{
+ const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const open=app.slice(app.indexOf('async function strategyOpen('),app.indexOf('function tacticaStart('));
+ assert.match(open,/strategyOpen\(locked=true\)/);
+ assert.doesNotMatch(open,/while\(!provisional\)|return strategyOpen\(locked,provisional\)/);
+ assert.match(open,/if\(!status.canSave\)/);
+ assert.match(app,/Guardar estrategia de pacing/);
+ assert.match(app,/pacingStamp:pacingInputStamp\(\)/);
+ assert.match(app,/const label=state==='ready'\?'Pacing revisado':state==='conflict'\?'Pacing guardado · avisos críticos'/);
 });
