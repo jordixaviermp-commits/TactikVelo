@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v97';
+const APP_VERSION = 'v98';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2778,23 +2778,30 @@ function noticeEntries(list,verdict){
   risks.push(...data);
   const recent=strategyLastCheck;
   if(recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey()&&recent.status.level!=='ready'){
-    const issues=[...new Set([...recent.status.issues,...recent.reasons])];
-    if(issues.length)risks.push({id:'strategy-result',category:'plan',level:recent.status.level==='conflict'?'bad':'warn',
-      text:'Estrategia: '+(recent.status.level==='conflict'?'conflicto':'revisión pendiente')+' · '+issues[0],
-      hint:issues.slice(1).join(' · ')||'Revisa la propuesta antes de utilizarla.',destination:'!strategy'});
+    for(const [i,r] of recent.status.details.entries()){
+      // La vista de propuesta y la ruta pueden tener datos distintos; no
+      // repetir un motivo idéntico ni elevar una advertencia a crítico.
+      if(risks.some(x=>x.text===r.text&&(x.level===r.level||x.id?.startsWith('data-'))))continue;
+      if(r.category==='agua'&&r.level==='bad'&&risks.some(x=>x.category==='agua'&&x.level==='bad'))continue;
+      const category=r.category==='plan'?R.noticeCategory(r):r.category;
+      risks.push({...r,id:'strategy-result-'+i,category,
+        text:'Estrategia: '+r.text,hint:'Resultado de la última propuesta calculada.',
+        destination:category==='agua'?(officialOnly()?'f-paradas':'f-bidones'):category==='clima'?'tiempo':category==='horarios'?'!deadlines':'!strategy'});
+    }
   }
   const w=waterAssessment();
   if(w.state==='incomplete')risks.push({id:'water-incomplete',category:'agua',level:'info',text:'Agua sin calcular',hint:'Prepara las provisiones y comprueba los puntos disponibles.'});
   return R.noticeRows(risks,S.riskOff||{},store.get(NOTICE_PREF,{}));
 }
 function pruneNoticeReads(){
-  if(!Object.keys(S.riskOff||{}).some(k=>k.startsWith('n84:')))return;
+  if(!Object.keys(S.riskOff||{}).some(k=>k.startsWith('n84:')||k.startsWith('n98:')))return;
+  S.riskOff=R.normalizeNoticeReads(S.riskOff);
   const active=new Set(noticeEntries().map(r=>r.key));
-  for(const k of Object.keys(S.riskOff))if(k.startsWith('n84:')&&!active.has(k))delete S.riskOff[k];
+  for(const k of Object.keys(S.riskOff))if(k.startsWith('n98:')&&!active.has(k))delete S.riskOff[k];
 }
 const NOTICE_SOURCES={ruta:'Ruta',tiempo:'Tiempo',bidones:'Bidones',comida:'Comida'};
 function noticeDestination(r){
-  if(r.destination)return [r.destination,r.destination==='!strategy'?'Revisar estrategia':r.destination==='f-bidones'?'Ver fuentes y servicios':r.destination==='tiempo'?'Ver previsión':'Ver datos de ruta'];
+  if(r.destination)return [r.destination,r.destination==='!strategy'?'Revisar estrategia':r.destination==='f-bidones'?'Revisar bidones':r.destination==='f-paradas'?'Revisar paradas':r.destination==='!deadlines'?'Revisar horarios':r.destination==='tiempo'?'Ver previsión':'Ver datos de ruta'];
   if(r.source==='bidones')return officialOnly()?['f-paradas','Revisar paradas']:['f-bidones','Revisar bidones'];
   if(r.source==='comida')return !S.feeding||officialOnly()?['sec-avit','Revisar nutrición']:['f-totales',r.ref==='sodio'?'Revisar sodio':'Revisar comida'];
   if(r.source==='tiempo'){
@@ -4897,7 +4904,7 @@ function strategyEvaluate(start){
       water:water.state,waterReview:!!(!water.integrated&&weatherWaterNotice(water.climate)),
       weather:strategyWeatherComplete(),elevation:!!S.track.hasEle,verdict:v?.level||'warn',
       dataIssues:strategyDataNotices().filter(r=>r.required).map(r=>r.text),
-      reasons:(v?.reasons||[]).map(r=>r.text),controls,
+      reasons:(v?.reasons||[]).map(r=>r.text),verdictReasons:(v?.reasons||[]).map(r=>({...r,category:R.noticeCategory(r)})),controls,
       points:available.map(p=>({d:p.d,name:p.font||p.name||'Recarga',confirmed:!!p.confirmed,unavailable:!!p.unavailable})),
       bottles:fuel().bottles.filter(b=>!b.pick).length,fuel:planCopy(S.fuel),exp:{...S.exp},
       settings:strategyStamp()};
@@ -4929,7 +4936,7 @@ function strategyRender(d){
     (changed?'<p>Salida inicial '+strategyClock(current.start)+' → '+strategyClock(selected.start)+'. Se conservan el ritmo y las paradas fijadas.</p>':'<p class="strategy-meta">Se conservan el ritmo y las decisiones manuales.</p>')+
     '<div class="strategy-kpis"><div><small>Salida</small><b>'+strategyClock(selected.start)+'</b></div><div><small>Llegada</small><b>'+strategyArrival(selected)+'</b></div><div><small>Prudente</small><b>'+strategyArrival(selected,true)+'</b></div><div><small>Paradas</small><b>'+int((selected.total-selected.moving)/60000)+' min</b></div></div>'+
     (next!==null?'<p class="strategy-meta">Margen mínimo de controles · '+fmtMargin(next)+(changed?' (antes '+fmtMargin(old)+')':'')+'</p>':'')+
-    (status.issues.length?'<ul>'+[...new Set([...status.issues,...selected.reasons])].map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'')+
+    (status.details.length?'<ul>'+status.details.map(r=>'<li><b>'+ (r.level==='bad'?'Conflicto: ':'Revisar: ')+'</b>'+esc(r.text)+'</li>').join('')+'</ul>':'')+
     '<label class="strategy-lock"><input type="checkbox" data-strategy-lock '+(locked?'checked':'')+'> Mantener fija la hora de salida</label>'+
     '<button type="button" class="btn go block" data-act="strategy-apply">'+(state==='ready'?'Crear estrategia':'Guardar propuesta para revisar')+'</button></div>'+
     '<details><summary>Comparar horarios · '+rows.length+'</summary><section><table class="strategy-compare"><thead><tr><th>Salida</th><th>Llegada</th><th>Prudente</th><th>Margen</th><th>Estado</th></tr></thead><tbody>'+comparison+'</tbody></table><p class="strategy-meta">Mismo recorrido y ritmo. Se prueban hasta ocho horas alternativas del mismo día, en pasos de 15 minutos. No se suprimen paradas fijas.</p></section></details>'+

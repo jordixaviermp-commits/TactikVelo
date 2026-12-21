@@ -3170,6 +3170,9 @@ export function readProjectBackup(text){
       }
     }
   }
+  // Las lecturas antiguas (v84–v97) usaban JSON como clave de riskOff.
+  // Normalizar únicamente ese diccionario antes de validar el resto de la copia.
+  for(const p of x.strategies)if(object(p)&&object(p.riskOff))p.riskOff=normalizeNoticeReads(p.riskOff);
   checkText(x);
   const optionalNum=(o,keys)=>keys.every(k=>o[k]==null||finite(o[k]));
   const optionalBool=(o,keys)=>keys.every(k=>o[k]==null||typeof o[k]==='boolean');
@@ -3267,10 +3270,32 @@ export function noticeSource(r,category=noticeCategory(r)){
   if(category==='horarios'&&/luz|anochec|amanec|ocaso|noche|oscur/i.test(r.text))return 'tiempo';
   return 'ruta';
 }
+// Las claves de lectura son datos, no marcado. Codificación reversible sin
+// comillas ni signos prohibidos por el validador de copias.
+const noticeKey = fields => 'n98:'+encodeURIComponent(JSON.stringify(fields)).replace(/'/g,'%27');
+export function normalizeNoticeReads(read){
+  if(!read||typeof read!=='object'||Array.isArray(read))return read;
+  const entries=[];
+  for(const [key,value] of Object.entries(read)){
+    if(key.startsWith('n84:')&&value===true){
+      let f;
+      try{f=JSON.parse(key.slice(4));}catch{}
+      if(Array.isArray(f)&&f.length===6&&(typeof f[0]==='string'||f[0]===null)&&
+        ['bad','warn','info'].includes(f[1])&&typeof f[2]==='string'&&
+        typeof f[3]==='string'&&typeof f[4]==='string'&&(f[5]===null||Number.isFinite(f[5]))){
+        entries.push([noticeKey(f),true]);continue;
+      }
+    }
+    // Ninguna otra clave se modifica: sigue sometida al validador.
+    entries.push([key,value]);
+  }
+  return Object.fromEntries(entries);
+}
 export function noticeRows(risks,read={},prefs={}){
+  read=normalizeNoticeReads(read);
   const rows=new Map();
   for(const r of risks||[]){
-    const category=noticeCategory(r), key='n84:'+JSON.stringify([r.id,r.level,category,r.text,r.hint||'',Number.isFinite(r.d)?Math.round(r.d/100):null]);
+    const category=noticeCategory(r), key=noticeKey([r.id,r.level,category,r.text,r.hint||'',Number.isFinite(r.d)?Math.round(r.d/100):null]);
     const seen=read?.[key]===true;
     rows.set(key,{...r,category,source:noticeSource(r,category),key,read:seen,badge:r.level==='bad'||(!seen&&(category==='agua'||prefs?.[category]!==false))});
   }

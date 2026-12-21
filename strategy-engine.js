@@ -2,24 +2,36 @@
 // datos personales. Los candidatos proceden del mismo simulador del Planner.
 const MIN = 60000;
 export function strategyStatus(s, buffer = 5 * MIN) {
-  const issues = [];
+  const details = [];
+  const add=(level,text,category='plan')=>{
+    if(!details.some(r=>r.text===text&&r.level===level))details.push({level,text,category});
+  };
   if (!s || !Number.isFinite(s.start) || !Number.isFinite(s.total) ||
-      !Number.isFinite(s.slow) || s.total <= 0 || s.slow < s.total)
-    return { level: 'conflict', issues: ['Horario no disponible'] };
-  const hard = [], pending = [...(s.dataIssues||[])];
-  if (!s.stable) pending.push('Los tiempos de las recargas aún no son estables');
-  if (!s.weather) pending.push('Previsión completa y actual pendiente');
-  if (!s.elevation) pending.push('Altitud pendiente de confirmar');
-  if (s.water === 'deficit') hard.push('Agua insuficiente según el cálculo');
-  else if (s.water !== 'covered') pending.push('Revisa el agua y la disponibilidad de los puntos');
-  if (s.waterReview) pending.push('Hay una comprobación climática pendiente');
-  if (s.verdict === 'bad') hard.push('Hay avisos relevantes de ruta, horario o meteorología');
-  else if (s.verdict !== 'go') pending.push('Revisa los avisos de ruta y meteorología');
-  if (s.controls?.some(c=>!Number.isFinite(c.margin))) pending.push('Horario de control sin calcular');
-  else if (s.controls?.some(c=>c.margin < 0)) hard.push('Fuera de un horario límite');
-  else if (s.controls?.some(c=>c.margin < buffer)) pending.push('Margen inferior a cinco minutos');
-  issues.push(...hard,...pending);
-  return {level: hard.length?'conflict':pending.length?'review':'ready',issues};
+      !Number.isFinite(s.slow) || s.total <= 0 || s.slow < s.total) {
+    add('bad','Horario no disponible','horarios');
+    return {level:'conflict',issues:details.map(r=>r.text),details};
+  }
+  for(const text of s.dataIssues||[])add('warn',text);
+  if (!s.stable) add('warn','Los tiempos de las recargas aún no son estables','agua');
+  if (!s.weather) add('warn','Previsión completa y actual pendiente','clima');
+  if (!s.elevation) add('warn','Altitud pendiente de confirmar');
+  if (s.water === 'deficit') add('bad','Agua insuficiente según el cálculo','agua');
+  else if (s.water !== 'covered') add('warn','Revisa el agua y la disponibilidad de los puntos','agua');
+  if (s.waterReview) add('warn','Hay una comprobación climática pendiente','agua');
+  // Utilizar el motivo y su gravedad real, no un segundo conflicto genérico.
+  const reasons=(s.verdictReasons||[]).filter(r=>r&&typeof r.text==='string'&&['bad','warn'].includes(r.level));
+  for(const r of reasons){
+    if(s.water==='deficit'&&r.text==='Falta agua en el escenario conservador')continue;
+    if(s.controls?.some(c=>c.margin<0)&&/horario\(s\) fuera del límite conservador/.test(r.text))continue;
+    add(r.level,r.text,r.category||'plan');
+  }
+  if (s.verdict === 'bad'&&!reasons.some(r=>r.level==='bad'))add('bad','Hay avisos relevantes de ruta, horario o meteorología');
+  else if (s.verdict !== 'go'&&s.verdict!=='bad'&&!reasons.length)add('warn','Revisa los avisos de ruta y meteorología');
+  if (s.controls?.some(c=>c.margin < 0)) add('bad','Fuera de un horario límite','horarios');
+  if (s.controls?.some(c=>!Number.isFinite(c.margin))) add('warn','Horario de control sin calcular','horarios');
+  else if (!s.controls?.some(c=>c.margin<0)&&s.controls?.some(c=>c.margin < buffer)) add('warn','Margen inferior a cinco minutos','horarios');
+  details.sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad'));
+  return {level:details.some(r=>r.level==='bad')?'conflict':details.length?'review':'ready',issues:details.map(r=>r.text),details};
 }
 
 // Busca dentro del mismo día, nunca en el pasado. El margen se aplica a
