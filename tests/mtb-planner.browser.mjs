@@ -106,7 +106,8 @@ try {
   await page.reload();
   await page.locator('.welcome [data-act="resume"]').click();
   await full.click();
-  await page.locator('.pv-intro [data-pv="guide"]').click();
+  await page.locator('#menubtn').click();
+  await page.locator('#menu [data-pv="guide"]').click();
   await dialog.locator('[data-pv="sec-export"]').click();
   await section.waitFor({state:'visible'});
   await edit.click();
