@@ -2702,17 +2702,8 @@ function noticeDestination(r){
   return r.category==='horarios'?['!deadlines','Revisar horarios']:['ruta','Revisar ruta'];
 }
 function noticeButton(rows){
-  const counted=rows.filter(r=>r.badge);
-  const bad=counted.some(r=>r.level==='bad');
-  const split=Object.entries(NOTICE_SOURCES).map(([source,label])=>{
-    const group=counted.filter(r=>r.source===source);
-    return group.length?`<span data-source="${source}" class="${group.some(r=>r.level==='bad')?'critical':''}">${label} <b>${group.length}</b></span>`:'';
-  }).join('');
-  const quiet=rows.length?'Sin destacar':'Sin avisos';
-  return `<button type="button" class="notice-bell${bad?' bad':''}" data-act="notice-open" aria-haspopup="dialog" aria-controls="dialog">
-    <span class="notice-title"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>Avisos del plan${counted.length?'<b class="notice-count">'+counted.length+'</b>':''}${bad?'<span class="pv-sr">Incluye avisos críticos</span>':''}</span>
-    <span class="notice-split">${split||quiet}</span>${pvArrow}
-  </button>`;
+  const n=rows.filter(r=>r.badge).length,bad=rows.some(r=>r.level==='bad');
+  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
 }
 function noticeOpen(){
   const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
@@ -2725,11 +2716,11 @@ function noticeOpen(){
     </li>`;
   };
   const critical=L.filter(r=>r.level==='bad').length,unread=L.filter(r=>!r.read).length;
-  dialog.innerHTML=`<div class="dlg notice-center"><h3>Avisos del plan <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+  dialog.innerHTML=`<div class="dlg notice-center"><h3>Centro de avisos <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
     <div class="notice-summary"><b>${critical} ${critical===1?'crítico':'críticos'}</b><span>${unread} sin leer · ${L.length} ${L.length===1?'vigente':'vigentes'}</span></div>
-    <p class="hint">El contador incluye los avisos sin leer que hayas elegido y todos los críticos, incluso los leídos.</p>
+    <p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>
     ${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}
-    <details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos aparecen en el contador. Los de agua y los críticos siempre están activados.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
+    <details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
   if(!dialog.open)dialog.showModal();
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.

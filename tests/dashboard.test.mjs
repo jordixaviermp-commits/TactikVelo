@@ -582,7 +582,7 @@ test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',
   assert.equal(api.waterComparison().data.range,null);
 });
 
-test('El contador general desglosa solo lo destacado y cada aviso abre su apartado',()=>{
+test('El contador general muestra lo destacado y cada aviso abre su apartado',()=>{
   const {S,api,render,dialog}=dashboard();
   const rows=R.noticeRows([
     {id:'corte',level:'bad',text:'Horario límite'},
@@ -594,11 +594,12 @@ test('El contador general desglosa solo lo destacado y cada aviso abre su aparta
   S.feeding=true;
   const bar=api.noticeButton(rows);
   assert.match(bar,/notice-count">4</);
-  assert.deepEqual([...bar.matchAll(/data-source="(\w+)"[^>]*>\w+ <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2]]),
-    [['ruta','1'],['tiempo','1'],['bidones','1'],['comida','1']]);
+  assert.doesNotMatch(bar,/data-source=|notice-split/);
+  assert.match(bar,/Avisos del plan/);
+  assert.deepEqual(rows.filter(r=>r.badge).map(r=>r.source),['ruta','tiempo','bidones','comida']);
   assert.deepEqual(rows.map(r=>api.noticeDestination(r)[0]),['!deadlines','tiempo','f-bidones','f-totales','ruta']);
   assert.doesNotMatch(api.noticeButton([]),/notice-count|data-source/);
-  assert.match(api.noticeButton([]),/Sin avisos/);
+  assert.match(api.noticeButton([]),/Avisos del plan: 0 destacados/);
   S.arrivalGoal=S.start-60000;
   for(const view of ['sencilla','rapida','completa']){
     S.view=view;

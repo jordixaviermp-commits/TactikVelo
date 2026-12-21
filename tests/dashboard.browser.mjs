@@ -250,7 +250,9 @@ try {
     assert.equal(await board.locator('.pv-sky .notice-bell').count(),0);
     assert.ok(await bell.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=el.parentElement.querySelector('.pv-route').getBoundingClientRect().top));
     assert.match(await bell.innerText(),/Avisos del plan/i);
-    assert.equal(await bell.evaluate(el=>[...el.querySelectorAll('.notice-split b')].reduce((n,b)=>n+Number(b.textContent),0)),Number(await bell.locator('.notice-count').textContent()));
+    assert.ok(Number(await bell.locator('.notice-count').textContent())>0);
+    assert.equal(await bell.locator('[data-source]').count(),0);
+    assert.ok(await bell.evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)<=1));
     // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();
     const notices=page.locator('#dialog .notice-center');
