@@ -53,7 +53,9 @@ function routePower(html){
   }
   assert.match(route,/data-pv="pace"/);
   assert.match(cards[1],/data-pv="tiempo"/);
-  assert.match(cards[2],/data-pv="f-agua"/);
+  assert.match(cards[2],/data-pv="f-bidones"/);
+  assert.match(cards[2],/Bidones y fuentes/);
+  assert.doesNotMatch(cards[2],/data-pv="f-agua"/);
   assert.match(cards[2],/data-pv="f-serv"/);
   const power=route.slice(route.indexOf('pv-power')).replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ');
   for(const k of ['llano','subida','bajada'])assert.match(power,new RegExp('\\b'+k+'\\b','i'));
