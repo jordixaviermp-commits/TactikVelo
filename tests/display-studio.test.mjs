@@ -79,7 +79,8 @@ test('TD2 conserva la subida corta al final de un llano largo y redondea la meta
   const route={id:'X77',distance:156600};
   const points=[{d:0,es:0},{d:62000,es:0},{d:63000,es:200},{d:156600.4,es:200}];
   const terrain=displayTerrain(points,true,[{end:63000},{end:156600.4}]);
-  const prefs=DISPLAY_PRESETS.endurance;
+  assert.ok(Object.values(DISPLAY_PRESETS).every(p=>p.profile===true));
+  const prefs={...DISPLAY_PRESETS.endurance,profile:false};
   const text=encodeTerrainDisplay(route,prefs,profile,marks,terrain);
   const decoded=decodeDisplay(text,route);
   assert.deepEqual(decoded.profile,[]);
