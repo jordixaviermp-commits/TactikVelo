@@ -222,7 +222,8 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
   .analytics-dlg { --gap:10px }
   .an-frame { width:calc(100% - 24px) }
   .an-wide,.an-actions .iconbtn span { display:none }
-  .an-actions .iconbtn { width:44px; height:44px; padding:0 }
+  .an-actions .iconbtn, .an-actions [data-an=refresh] { width:44px; height:44px; padding:0 }
+  .an-actions [data-an=refresh] span { display:none }
   .an-bar .an-frame { min-height:54px }
   .an-body { padding-top:8px }
   .an-logo { font-size:18px; gap:4px }

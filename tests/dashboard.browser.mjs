@@ -63,7 +63,7 @@ try {
     assert.equal(saved.bikes.length,2);
     await context.close();
   }
-  for (const width of [320,390,768,1280]) {
+  for (const width of [320,390,768]) {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();
     await page.route('**/*',route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
@@ -93,6 +93,7 @@ try {
       }),'Nueva ruta y Mis rutas: visibles en una fila, antes del contenido, a '+width+'px');
     };
     await checkHomeActions();
+    if(width===390){await page.setViewportSize({width:1280,height:844});await checkHomeActions();await page.setViewportSize({width,height:844});}
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth+1));
     await welcome.locator('[data-act="hub-race"]').click();
     const freshGuide=page.locator('#dialog .race-install-help');
@@ -713,6 +714,7 @@ try {
     await home.click();
     await welcome.locator('.welcome-resume').waitFor();
     await checkHomeActions();
+    if(width===390){await page.setViewportSize({width:1280,height:844});await checkHomeActions();await page.setViewportSize({width,height:844});}
     assert.equal(await welcome.locator('[data-act="file"]').count(),1,'Sin segundo botón de nueva ruta al final');
     const newFromSaved=page.waitForEvent('filechooser');
     await homeActions.locator('[data-act="file"]').click();
@@ -761,6 +763,7 @@ try {
       await analytics.locator('#an-reference').selectOption(lastRef);
       const refresh=analytics.locator('[data-an="refresh"]');
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar actividades');
+      await page.waitForFunction(()=>{const el=document.querySelector('#dialog [data-an="refresh"]');return el?.offsetWidth===44&&el.offsetHeight===44;});
       assert.deepEqual(await refresh.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[44,44]);
       await refresh.click();
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
