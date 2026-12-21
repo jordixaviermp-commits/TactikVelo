@@ -261,3 +261,23 @@ test('RPC incremental: respaldo solo ante rechazo explícito; nunca repetir escr
  for(const m of ['timeout','conflict','network']){mode=m;calls=[];await assert.rejects(c.write(rev,s,{incremental}));assert.equal(calls.length,1);}
  calls=[];await c.write(rev,s);assert.equal(calls.length,1);assert.ok(calls[0].path.endsWith('write_v2'));
 });
+
+test('v98: la copia conserva las lecturas antiguas y las claves nuevas sin rechazar rutas',async()=>{
+ const {noticeRows}=await import('../logic.js');
+ const item={id:'water-incomplete',level:'info',category:'agua',text:"Agua sin calcular en Font d'Àger",hint:'Revisa "bidones" y <fuentes>'};
+ const old='n84:'+JSON.stringify([item.id,item.level,item.category,item.text,item.hint,null]);
+ const current=noticeRows([item])[0].key;
+ assert.doesNotMatch(current,/[<>"'`]/u);
+ const backup=snap([route('a')],[{...strategy('a'),riskOff:{[old]:true}}]);
+ const checked=checkedBackup(backup);
+ assert.equal(checked.routes.length,1);
+ assert.deepEqual(checked.strategies[0].riskOff,{[current]:true});
+ assert.equal(noticeRows([item],checked.strategies[0].riskOff)[0].read,true);
+ assert.equal(noticeRows([item],backup.strategies[0].riskOff)[0].read,true);
+ assert.deepEqual(checkedBackup(checked).strategies,checked.strategies);
+ const merged=await mergeCloud({},checked,snap());
+ assert.equal(merged.snapshot.strategies[0].riskOff[current],true);
+ // Mantener la validación para cualquier otra clave.
+ assert.throws(()=>checkedBackup(snap([route('a')],[{...strategy('a'),riskOff:{'n84:"malformed"':true}}])),/Clave no admitida/);
+ assert.throws(()=>checkedBackup(snap([route('a')],[{...strategy('a'),other:{[old]:true}}])),/Clave no admitida/);
+});

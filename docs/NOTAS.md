@@ -640,3 +640,8 @@ La acción Crear estrategia compara horarios y revisa conjuntamente ruta, meteor
 ## v95 · Continuidad de Race Display
 
 La portada y preparación web presentan el estado de revisión asociado al plan guardado. La revisión se conserva en las preparaciones locales, sin modificar TV1/TD ni FIT. Si cambia, se compara antes de sustituir la preparación. La guía usa una vista generada por el simulador, real para el plan seleccionado o de ejemplo sin ruta, y enlaza la identidad pública registrada en los canales de publicación. La versión instalada y los mínimos de compatibilidad se distinguen de la versión web. No se cambia el firmware Garmin.
+
+## v98 · Compatibilidad de avisos y sincronización
+- Las lecturas de avisos utilizan claves codificadas, compatibles con el validador de copias. Las claves antiguas válidas del diccionario riskOff se convierten al validar la copia, localmente al consultar la ruta y sin eliminar rutas ni estrategias. El resto del validador se conserva.
+- La propuesta distingue motivos críticos y avisos de revisión por separado. Evita duplicar el déficit de agua y enlaza las causas desde el Centro de avisos. Se mantienen los estados de descarga de v97 y los ajustes manuales.
+- No se cambia el formato de Race Display, TV/TD, FIT ni el esquema de Supabase.
