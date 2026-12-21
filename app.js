@@ -2836,7 +2836,7 @@ function tacticWaterHtml(){
   return withPlan(()=>{
     const profile=waterProfileNow(), active=climateAutoMode();
     const label=officialOnly()?'Solo avituallamientos oficiales':fuel().mlh?'Consumo manual · comprobación climática independiente':!active?'Carga y recargas manuales':profile?'Clima por tramos · integrado':'Clima pendiente · plan de referencia';
-    return '<p class="tactic-state-summary"><b>Agua</b> · '+esc(label)+'</p>';
+    return '<p class="hint tactic-water-summary"><b>Agua</b> · '+esc(label)+'</p>';
   });
 }
 function tacticStateHtml() {
