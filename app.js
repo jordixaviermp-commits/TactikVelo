@@ -26,7 +26,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v82';
+const APP_VERSION = 'v83';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -569,7 +569,7 @@ function briefingTotalsHtml(inv) {
 }
 /** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
 function briefingHtml() {
-  if (officialOnly()) return '<section class="briefing"><h3>Inventario de salida</h3>'+officialLegsHtml()+'</section>';
+  if (officialOnly()) return '<section class="briefing"><h3>Inventario de salida</h3>'+waterStatusHtml(false)+officialLegsHtml()+'</section>';
   if (!S.feeding) return '<div class="briefing-empty"><b>Inventario de salida</b><p class="hint">Crea tu TactikVelo en el Planner para ver aquí el material previsto.</p></div>';
   const inv = invData(), rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
   const group = (z, title) => {
@@ -577,6 +577,7 @@ function briefingHtml() {
     return list.length ? `<section class="briefing-group"><h4>${esc(title)}</h4><ul class="gear">${list.map(r=>`<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id]?'checked':''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : '';
   };
   return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
+    ${waterStatusHtml(false)}
     ${briefingTotalsHtml(inv)}
     ${workSummary(true)}
     ${S.climbs.length?'<b>Última subida</b>'+climbWork(S.climbs.at(-1)):''}
@@ -2455,6 +2456,7 @@ function update() {
   if (!S.track) return;
   ensureMud();
   settleRefills();
+  if(S.fuel?.waterAck){const w=waterAssessment();if(w.state==='covered'||w.state==='incomplete'||S.fuel.waterAck!==waterAckKey(w))delete S.fuel.waterAck;}
   if(!S.feeding)pvChecked=null;
   else if(!pvChecked||pvChecked.id!==S.id||pvChecked.official!==officialOnly())pvChecked=pvTiming();
   saveLast();
@@ -2490,6 +2492,44 @@ function secSums(end, total) {
   if (e2) e2.textContent = `Mapa, perfil y ${shown().length} subida${shown().length === 1 ? '' : 's'}${S.range ? ` · tramo km ${km(S.range[0])}–${km(S.range[1])}` : ''}`;
 }
 /** Avisos de seguridad vigentes (los que no has ocultado; si la gravedad sube, vuelven a salir). */
+function waterKey(d){const p=R.pointAt(S.track.points,d);return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)?'manual-water:'+p.lat.toFixed(5)+','+p.lon.toFixed(5):''}
+
+function waterPointInfo(d){
+  const key=waterKey(d),checks=sourceChecks(),sources=fountains().filter(f=>Math.abs(f.d-d)<50);
+  const saved=S.wps.filter(w=>w.poi?.category==='water'&&Math.abs(w.d-d)<50);
+  const status=R.waterVerification(checks[key]);
+  const records=[...sources.map(f=>f.check),...saved.map(w=>R.waterVerification(checks[w.poi.id]))];
+  const dry=records.some(r=>r.status==='dry');
+  return {key,unavailable:dry,confirmed:!dry&&(status.status==='working'||records.some(r=>r.status==='working')),local:status.status==='working'};
+}
+
+function waterAssessment(){return withPlan(()=>{
+  if(!S.track||!S.tl||(!S.feeding&&!officialOnly()))return {state:'incomplete',pending:[],points:[]};
+  const attach=r=>({...r,...waterPointInfo(r.d)});
+  const refills=[...refillsNow(),...stationRefills()].map(attach).filter(r=>r.ms>0&&r.ms<S.tl.total);
+  const picks=picksNow().map(p=>attach({...p,ms:R.timeAt(S.track.points,S.tl.t,p.d)})).filter(r=>r.ms>0&&r.ms<S.tl.total);
+  // A pickup of a replacement bidon is also a supply dependency.
+  const result=R.waterCoverage(S.tl.total,drinkOptions(),refills,picks);
+  return {...result,points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
+})}
+
+function waterStatusText(w){
+  if(w.state==='incomplete')return 'Agua sin calcular';
+  if(w.state==='covered')return 'Cobertura calculada';
+  if(w.state==='deficit')return w.over?'Capacidad insuficiente':'Falta agua desde el km '+km(R.distAtTime(S.track.points,(S.tlSlow||S.tl).t,w.runOut));
+  return 'Agua pendiente de confirmar · sin esos rellenos falta agua desde el km '+km(R.distAtTime(S.track.points,(S.tlSlow||S.tl).t,w.confirmedRunOut));
+}
+
+function waterAckKey(w){const value=[w.state,waterStatusText(w),Math.round((w.runOut??w.confirmedRunOut??0)/60000),w.over||0,w.pending.map(p=>p.key||Math.round(p.d)).join('|')].join(':');let hash=2166136261;for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);return 'v83-'+(hash>>>0).toString(16)}
+
+function waterStatusHtml(edit=false){
+  const w=waterAssessment(),pending=!!fuel().waterPending,cls=w.state==='deficit'?'bad':w.state==='covered'?'':'warn';
+  const label=w.state==='deficit'?'NO-GO · Agua insuficiente':w.state==='pending'?'REVISAR · Agua pendiente':w.state==='covered'?'Agua · Calculada':'Agua · Incompleta';
+  const points=[...new Map(w.points.filter(p=>p.key).map(p=>[p.key,p])).values()];
+  const acknowledged=fuel().waterAck===waterAckKey(w);
+  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`<label class="check"><input type="checkbox" data-act="water-pending" ${pending?'checked':''}> Rellenos pendientes de localizar o verificar</label>${pending?'<p class="hint">Puedes seguir editando y guardando. Los déficits calculados permanecen visibles.</p>':''}<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>${officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>'}</div>${points.length?`<details class="setup-details"><summary>Verificar puntos previstos (${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
+}
+
 function riskList() { return withPlan(() => riskListPlan()); }
 function riskListPlan() {
   if (!S.track || !S.tl) return [];
@@ -2501,17 +2541,25 @@ function riskListPlan() {
   const nt = S.feeding ? naTargetNow() : null;
   const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+' (escenario conservador)',hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
+  const w=waterAssessment();
+  if(w.state==='deficit'&&!dry.length)all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
+  if(w.state==='pending')all.unshift({id:'agua-pendiente',level:'warn',ref:'agua',d:0,text:waterStatusText(w),hint:'Confirma los rellenos previstos antes de salir.'});
   const off = S.riskOff || {};
-  return all.filter((r) => !(off[r.id] && (off[r.id] === 'bad' || r.level === 'warn')));
+  return all.filter(r=>r.ref==='agua'||r.level==='bad'||!(off[r.id]&&r.level==='warn'));
 }
 // ---------- Veredicto de la salida y riesgo de barro ----------
 function verdictData() {
   if (!S.track || !S.tl) return null;
+  const water=waterAssessment();
   let v = R.planVerdict({
     start: S.start, end: S.start + planTotal(), sun: sunTimes(),
-    central: S.alongCentral, slow: S.alongSlow, dry: S.feeding && drinkObj().runOut !== null,
+    central: S.alongCentral, slow: S.alongSlow, dry: water.state==='deficit',
     climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: hm
   });
+  if(water.state==='pending'||water.state==='incomplete'){
+    const reasons=[...(v?.reasons||[]),{level:'warn',text:waterStatusText(water)}];
+    const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
+  }
   const missed=cutoffResults().filter(r=>r.margin<0);
   if(missed.length){
     const reasons=[{level:'bad',text:`${missed.length} horario(s) fuera del límite conservador`},...(v?.reasons||[])];
@@ -2578,7 +2626,7 @@ const RISK_GO = { ropa: ['wx-kit', 'Qué ponerse'], agua: ['f-bidones', 'Bidones
 function riskHtml() {
   const L = riskList();
   if (!L.length) return '';
-  const li = (r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}<span class="ra">${RISK_GO[r.ref] ? `<button type="button" class="linkbtn small" data-act="goto" data-to="${RISK_GO[r.ref][0]}">${RISK_GO[r.ref][1]}</button>` : ''}<button type="button" class="linkbtn small" data-act="risk-off" data-id="${esc(r.id)}" data-l="${r.level}">Ocultar</button></span></li>`;
+  const li = (r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}<span class="ra">${RISK_GO[r.ref] ? `<button type="button" class="linkbtn small" data-act="goto" data-to="${RISK_GO[r.ref][0]}">${RISK_GO[r.ref][1]}</button>` : ''}${r.ref==='agua'?'<button type="button" class="linkbtn small" data-act="water-ack">'+(fuel().waterAck===waterAckKey(waterAssessment())?'Leído':'Marcar leído')+'</button>':r.level==='bad'?'':`<button type="button" class="linkbtn small" data-act="risk-off" data-id="${esc(r.id)}" data-l="${r.level}">Ocultar</button>`}</span></li>`;
   const bad = L.filter((r) => r.level === 'bad').length, warn = L.length - bad;
   const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
   return `<details class="riskbar" data-sec="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${isOpen('risk', false) ? 'open' : ''}><summary aria-label="Avisos de seguridad: ${bad ? `${bad} de peligro` : ''}${bad && warn ? ' y ' : ''}${warn ? `${warn} de aviso` : ''}"><span class="rchips">${chips}</span><span class="rtop">${esc(L[0].text)}</span>${detailTab}</summary><ul class="risks">${L.map(li).join('')}</ul></details>`;
@@ -2898,6 +2946,8 @@ function pvSupplySteps(RL){
     const short=legs.find(l=>l.ml>officialCapacity());
     return {
       water:short?water('bad','Falta agua','Capacidad insuficiente desde el km '+km(short.fromD)):
+        waterAssessment().state==='deficit'?water('bad','Falta agua',waterStatusText(waterAssessment())):
+        waterAssessment().state==='pending'?water('review','Por confirmar','Confirma los puntos oficiales'):
         !stations().length?water('review','Revisar','Comprueba los puntos oficiales'):water('ok','Calculado'),
       food:change?food('review','Revisar','Comprueba la nutrición por tramos'):food('ok','Calculado')};
   });
@@ -2907,8 +2957,11 @@ function pvSupplySteps(RL){
     const totals=R.fuelTotals(tk,foodsById(),ms,{gph:S.gph,drink:d}), liquid=d.hcAt(ms);
     const hc=R.planSummary({gph:S.gph,hrs:ms/3600000,totHc:totals.hc,drinkHc:liquid,tomas:tk}).hc;
     const dry=d.runOut!=null?R.distAtTime(S.track.points,S.tl.t,d.runOut):null;
-    const waterState=dry!=null?water('bad','Falta agua','Falta agua desde el km '+km(dry)):
+    const status=waterAssessment();
+    const waterState=status.state==='deficit'?water('bad','Falta agua',waterStatusText(status)):
+      dry!=null?water('bad','Falta agua','Falta agua desde el km '+km(dry)):
       d.over>0?water('bad','Capacidad','Revisa cuántos bidones puedes llevar'):
+      status.state==='pending'?water('review','Por confirmar',waterStatusText(status),'f-bidones'):
       RL.some(r=>r.ref==='agua')?water('review','Revisar','Revisa las recargas','f-paradas'):water('ok','Calculado');
     const foodState=change?food('review','Revisar',change+' · Revisa la nutrición'):
       hc.state!=='ok'?food('review','Revisar',int(hc.total)+' de '+int(S.gph)+' g/h · Revisa el reparto','f-totales'):
@@ -5210,6 +5263,7 @@ function officialPanelHtml() {
   return `<div class="score" role="group" aria-label="Objetivo y total de la salida"><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${officialGph()} g/h</b><small>de hidratos</small></div><div class="sc"><span class="eyebrow">Total</span><b class="num">${int(officialGph()*hrs)} g · ${nf1.format(mlPerHour()*hrs/1000)} l</b><small>Modo oficial</small></div></div>
     ${onRouteHtml()}
     ${conservativeNote()}
+    ${waterStatusHtml(true)}
     <div class="official-panel"><h4>Inventario por tramos</h4>${officialLegsHtml()}</div>`;
 }
 function fuelHtmlPlan(tomas) {
@@ -5293,10 +5347,11 @@ function fuelHtmlPlan(tomas) {
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
     ${FZ}`;
   const bottles = `${FA('bidones', 'Bidones', false, true, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l`)}
+    ${waterStatusHtml(true)}
     ${(() => {
       const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null, sip = Math.max(50, Math.round(mlh / 4 / 10) * 10);
       const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(runKm ?? R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
-      return `<div class="smartbar"><div class="info-line"><div class="seg narrow" role="group" aria-label="Cómo se reparte el agua"><button type="button" data-act="drinkmode" data-v="smart" class="${sm ? 'on' : ''}">Inteligente</button><button type="button" data-act="drinkmode" data-v="manual" class="${sm ? '' : 'on'}">Manual</button></div><span data-info-anchor="rellenos"></span></div>
+      return `<div class="smartbar"><div class="info-line"><div class="seg narrow" role="group" aria-label="Cómo se reparte el agua"><button type="button" data-act="drinkmode" data-v="smart" class="${sm ? 'on' : ''}">Automática</button><button type="button" data-act="drinkmode" data-v="manual" class="${sm ? '' : 'on'}">Planificada</button></div><span data-info-anchor="rellenos"></span></div>
       <p class="hint info" data-info="rellenos">${sm ? `La app pone cada relleno en el último punto de agua antes de quedarte sin líquido (con 15 min de reserva), mejor antes de una subida larga que al final de una bajada. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.` : `Pones tú dónde rellenas. Bebe unos ${sip} ml cada 15 minutos, en tragos largos.`}</p>${warns ? `<ul class="plain">${warns}</ul>` : ''}</div>`;
     })()}
     <div class="reco"><div class="lbl">Recomendado para esta salida</div>
@@ -5314,7 +5369,7 @@ function fuelHtmlPlan(tomas) {
     ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
     ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
     ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">${ic('drop')} Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
-      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Confirmar agua disponible en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}</button></div>` : ''}
+      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Añadir relleno provisional en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}</button></div>` : ''}
     </div>
     ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
     <p class="hint info" data-info="bidon-campos">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
@@ -7592,7 +7647,14 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
-  else if (act === 'risk-off') { (S.riskOff ||= {})[b.dataset.id] = b.dataset.l; update(); }
+  else if (act === 'risk-off') { const risk=riskList().find(r=>r.id===b.dataset.id);if(risk&&risk.level!=='bad'&&risk.ref!=='agua'){(S.riskOff ||= {})[risk.id]=risk.level;update();} }
+  else if (act === 'water-ack') { fuel().waterAck=waterAckKey(waterAssessment()); S.open.risk=false;update(); }
+  else if (act === 'water-pending') { fuel().waterPending=!!b.checked;update(); }
+  else if (act === 'water-verify') {
+    const d=+b.dataset.d,key=waterKey(d);if(!key||!waterAssessment().points.some(p=>p.key===key)||drySourceAt(d))return toast('Punto no disponible para confirmar',true);
+    const checks=sourceChecks();if(b.dataset.v==='clear')delete checks[key];else if(confirm('¿Has comprobado personalmente la disponibilidad de agua potable y el acceso a este punto?'))checks[key]={status:'working',at:Date.now()};else return;
+    if(!store.set(K_WATER_CHECK,checks))return toast('No se pudo guardar la confirmación',true); WMEMO=null;update();
+  }
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'er-open') { e.preventDefault(); enrutaEnter(b); }
   else if (act === 'gph-suggest') { const v = +b.dataset.v; if (v > 0 && v <= 200 && keepOwn()) { S.gph = v; fuel().tomas = null; update(); } }
@@ -7841,7 +7903,7 @@ document.addEventListener('click', async (e) => {
     if (!Number.isFinite(d) || d <= 0 || d > S.track.distance) return toast('Pon un km dentro de la ruta', true);
     const undo = manualTry();
     if (!addRefillAt(d)) { undo(); return toast('Ahí ya tienes un relleno, una parada o un bidón', true); }
-    update(); toast('Relleno añadido: también irá como aviso al ciclocomputador');
+    update(); toast('Relleno añadido. Comprueba disponibilidad y potabilidad antes de salir.');
   }
   else if (act === 'bottle-del') { bottlesManual(); fuel().bottles.splice(+b.dataset.i, 1); update(); }
   else if (act === 'bottle-all') { bottlesManual(); const g = +b.dataset.g; for (const x of fuel().bottles) { x.hc = g; if (x.auto !== false) x.na = R.autoNa(g); } update(); }
