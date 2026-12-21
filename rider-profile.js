@@ -36,3 +36,20 @@ export function outingConfig(outing,priority,paceIntent){
   const type=own(OUTINGS,outing)?outing:fallback;
   return {type,priority:own(PRIORITIES,priority)?priority:PREFERRED_PRIORITY[type]};
 }
+
+// A missing local key (new installation) is not an explicit empty garage.
+// A recorded common revision allows intentional deletion of all bicycles.
+export function decideGarageSync(local,remote,base,prefer=null){
+  const same=(a,b)=>JSON.stringify(normalizeGarage(a))===JSON.stringify(normalizeGarage(b));
+  if(!remote){
+    if(base&&prefer!=='local')return {action:'conflict'};
+    return {action:local==null?'none':'upload'};
+  }
+  if(local==null||same(local,remote.garage))return {action:'download'};
+  if(!base){if(same(local,null))return {action:'download'};}
+  else {
+    if(same(local,base.garage))return {action:'download'};
+    if(remote.revision===base.revision)return {action:'upload'};
+  }
+  return {action:prefer==='local'?'upload':prefer==='cloud'?'download':'conflict'};
+}
