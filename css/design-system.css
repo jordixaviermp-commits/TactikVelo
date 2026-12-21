@@ -19,6 +19,9 @@
     overflow-wrap: anywhere;
   }
 
+  /* Los nombres propios de rutas no son etiquetas: preservar su escritura. */
+  #dialog .rd-head h4 { text-transform: none; }
+
   /* Encabezados de tarjetas y secciones; el color sigue indicando su estado. */
   .setup-head h2, .sechead .sect b, .subhead h3,
   details.fsub > summary h3, .briefing-head h3, .qv-head h3,
