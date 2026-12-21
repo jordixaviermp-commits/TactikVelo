@@ -83,6 +83,7 @@ try {
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
   await full.click();
+  await page.locator('.pv-tools [data-pv="mapcard"]').click();
   await page.locator('#mapcard [data-act="add-turn"]').click();
   await page.locator('#maphint').waitFor();
   await page.locator('#map').click({ position: { x: 120, y: 133 } });
@@ -105,7 +106,9 @@ try {
   await page.reload();
   await page.locator('.welcome [data-act="resume"]').click();
   await full.click();
-  if (!await section.evaluate(el => el.open)) await section.locator(':scope > summary').click();
+  await page.locator('.pv-intro [data-pv="guide"]').click();
+  await dialog.locator('[data-pv="sec-export"]').click();
+  await section.waitFor({state:'visible'});
   await edit.click();
   assert.equal(await km.inputValue(), '1.237');
   assert.equal(await turn.inputValue(), 'IZQ');

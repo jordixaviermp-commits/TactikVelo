@@ -17,7 +17,7 @@ try{
     await page.goto(origin);
     await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
     await page.locator('[data-act=go]').click();
-    await page.locator('#tt-ruta').click();
+    await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();
     assert.match(await panel.innerText(),/Central[\s\S]+Conservadora[\s\S]+Motor 2.0/i);
@@ -71,7 +71,7 @@ try{
     await page.locator('#change').click();
     assert.equal(await choice.inputValue(),'precision');
     await dialog.locator('[data-act=close]').click();
-    await page.locator('#tt-ruta').click();
+    await page.locator('.pv-route-title [data-pv=ruta]').click();
     if(!await panel.evaluate(el=>el.open))await panel.locator(':scope > summary').click();
     await panel.locator('[data-act=precision-reset]').click();
     assert.equal(await saved(),undefined);

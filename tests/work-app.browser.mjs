@@ -60,12 +60,14 @@ try {
     assert.ok(await ui.locator('[data-act="tactica-work-settings"]').isVisible());
     await act('tactica-create-configured',ui);
     assert.equal(await ui.count(),0);
-    await page.locator('#tt-ruta').click();
+    const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
+    const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();
+    await showRoute();
     const box=page.locator('#tp-ruta');
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     await noOverflow(box);
     const cards=box.locator(':scope > details');
-    assert.equal(await cards.count(),3);
+    assert.equal(await cards.count(),4);
     await page.evaluate(()=>document.fonts.ready);
     const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
       const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
@@ -95,12 +97,15 @@ try {
     assert.ok(await workFold.getByText(/Un minuto a 300 W/).isVisible());
     await noOverflow(workFold);
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
-    await page.locator('#tt-ruta').focus();
-    await page.locator('#tt-ruta').press('ArrowRight');
-    await page.locator('[role=tab][aria-selected=true]').press('ArrowLeft');
+    // Al volver al resumen con Escape, el acceso a Ruta recupera el foco.
+    await workFold.locator(':scope > summary').press('Escape');
+    await page.locator('.pv-route-title [data-pv="ruta"]').waitFor();
+    assert.ok(await page.locator('.pv-route-title [data-pv="ruta"]').evaluate(el=>document.activeElement===el));
+    await page.keyboard.press('Enter');
     assert.equal(await workFold.evaluate(el=>el.open),true);
     await workFold.locator(':scope > summary').click();
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===false);
+    await back();
     await page.locator('#top [data-act="tactica-info"]').click();
     await act('tactica-work-settings',ui);
     const form=ui.locator('#wk-form');
@@ -123,12 +128,21 @@ try {
     assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
     await act('tactica-review-tomas',ui);
     await page.locator('#sec-avit [data-sec="f-tomas"][open]').waitFor();
+    // Los datos de los tres antiguos grupos ahora están repartidos entre editores.
+    const note=id=>page.locator('#sec-avit [data-sec="f-'+id+'"][open] > summary .fsum').textContent();
+    assert.match(await note('tomas'),/\d+ tomas?/);
+    await page.locator('.pv-local [data-pv="f-totales"]').click();
+    assert.match(await note('totales'),/\d+ g de hidratos/);
+    await page.locator('.pv-local [data-pv="f-hidratos"]').click();
+    assert.match(await note('hidratos'),/\d+ g\/h/);
+    await back();
+    assert.match(await page.locator('.pv-head[data-pv="f-paradas"] small').textContent(),/\d+ paradas?/);
+    assert.ok(await page.locator('.pv-stat[data-pv="f-paradas"]').getByText('1ª recarga').isVisible());
+    await page.locator('.pv-links [data-pv="f-bidones"]').click();
+    assert.ok(Number(await page.locator('#sec-avit [data-fuel="mlh"]').inputValue())>0);
+    await back();
+    await showRoute();
     assert.match(await workFold.locator(':scope > summary > .planner-note').innerText(),/de margen|Faltan|Sin margen/);
-    const groups=page.locator('#sec-avit > .fgroup > summary > .planner-note');
-    assert.equal(await groups.count(),3);
-    assert.match(await groups.nth(0).textContent(),/g\/h · \d+ ml\/h/);
-    assert.match(await groups.nth(1).textContent(),/parada|recarga/);
-    assert.match(await groups.nth(2).textContent(),/tomas? · .* g de hidratos/);
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
     assert.equal(strategy.budget,1500);
     assert.equal(pref.budget,0);

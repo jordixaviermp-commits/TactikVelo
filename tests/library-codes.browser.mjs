@@ -66,7 +66,7 @@ try {
 
     // La última edición de Planner no debe sustituir la preparación ya guardada.
     const before=(await current()).start;
-    await page.locator('[data-act="start-calendar"]').first().click();
+    await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
     const hour=dialog.locator('#start-hour');
     await hour.fill(String((Number(await hour.inputValue())+4)%24).padStart(2,'0'));
     await act('start-apply');
