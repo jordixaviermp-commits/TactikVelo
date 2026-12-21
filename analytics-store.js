@@ -83,3 +83,30 @@ export async function bindCloudLibrary(owner){
     };
   });
 }
+
+// Completar un informe antiguo es una operación explícita. Leemos la versión
+// vigente dentro de la misma transacción para conservar también notas recientes.
+export async function completeReport(result){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('reports','readwrite'), store=tx.objectStore('reports');
+    let reason;
+    tx.oncomplete=()=>resolve(true);
+    tx.onabort=()=>reject(reason||tx.error||Error('No se pudo completar el informe.'));
+    const req=store.get(result.id);
+    req.onsuccess=()=>{
+      const saved=req.result;
+      if(!saved||saved.planId!==result.planId||saved.splits||
+          !['at','elapsed','reference','moving','stopped','plannedStop','unknown','distance'].every(k=>Math.abs(saved[k]-result[k])<.01)){
+        reason=Error('El registro no coincide con el informe original o ya se ha completado.');
+        tx.abort();return;
+      }
+      const {splits,graph,ranges,sections,session}=result;
+      if(!splits?.length){
+        reason=Error('No hay suficientes datos continuos para añadir parciales.');
+        tx.abort();return;
+      }
+      store.put({...saved,splits,graph,ranges,sections,...(session?{session}:{})});
+    };
+  });
+}

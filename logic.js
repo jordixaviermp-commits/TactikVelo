@@ -1448,7 +1448,8 @@ export function parseRideFIT(buf) {
   if (String.fromCharCode(u8[8], u8[9], u8[10], u8[11]) !== '.FIT') throw new Error('No es un archivo FIT');
   const end = u8[0] + dv.getUint32(4, true), defs = {}, out = [], SEMI = 180 / 2 ** 31, EPOCH = 631065600;
   if (u8[0] < 12 || end > u8.length) throw new Error('Archivo FIT incompleto');
-  let p = u8[0], ref = null;
+  let p = u8[0], ref = null, sessions = 0, cycling = true;
+  const session = {};
   // El límite real es el bloque de datos declarado, nunca el CRC ni bytes sobrantes.
   const requireBytes = (n) => {
     if (p + n > end) throw new Error('Archivo FIT incompleto: mensaje truncado');
@@ -1468,7 +1469,7 @@ export function parseRideFIT(buf) {
       const little = u8[p + 1] === 0, global = dv.getUint16(p + 2, little), n = u8[p + 4];
       p += 5;
       requireBytes(n * 3);
-      const fields = []; for (let i = 0; i < n; i++, p += 3) fields.push({ num: u8[p], size: u8[p + 1] });
+      const fields = []; for (let i = 0; i < n; i++, p += 3) fields.push({ num: u8[p], size: u8[p + 1], type: u8[p + 2] });
       let dev = 0;
       if (h & 0x20) {
         requireBytes(1);
@@ -1484,6 +1485,7 @@ export function parseRideFIT(buf) {
     const size = d.fields.reduce((a, f) => a + f.size, 0) + d.dev;
     requireBytes(size);
     if (d.global === 31) throw new Error('Es un trayecto FIT, no una actividad grabada');
+    if (d.global === 18) sessions++;
     let q = p, lat = null, lon = null, w = null, ts = cts;
     for (const f of d.fields) {
       // Las rutas FIT también contienen registros con hora. Si se declara file_id.type,
@@ -1491,6 +1493,19 @@ export function parseRideFIT(buf) {
       if (d.global === 0 && f.num === 0 && f.size === 1 && u8[q] !== 4) {
         const reason = u8[q] === 6 ? 'este FIT es un trayecto' : 'este FIT no es de actividad';
         throw new Error(reason + '. Selecciona la actividad grabada por el ciclocomputador');
+      }
+      // FIT «session» resume la sesión completa. No mezclar deportes ni deducir
+      // el resumen de los puntos GPS, que pueden cubrir solo parte de la salida.
+      if (d.global === 18 && sessions === 1) {
+        if (f.num === 5) { // genérico, ciclismo, bicicleta eléctrica o sin especificar
+          cycling = f.size === 1 && f.type === 0 && [0, 2, 21, 0xff].includes(u8[q]);
+        } else if (f.num === 34 && f.size === 2 && f.type === 0x84) {
+          const np = dv.getUint16(q, d.little);
+          if (np <= 3000) session.np = np;
+        } else if (f.size === 1 && f.type === 2 && u8[q] !== 0xff) {
+          if (f.num === 16 && u8[q] > 0) session.hr = u8[q];
+          if (f.num === 18) session.cadence = u8[q];
+        }
       }
       if (f.num === 253 && f.size === 4) { const v = dv.getUint32(q, d.little); if (v !== 0xffffffff) { ts = v; ref = v; } }
       else if (d.global === 20 && f.num === 0 && f.size === 4) { const v = dv.getInt32(q, d.little); if (v !== 0x7fffffff) lat = v * SEMI; }
@@ -1500,6 +1515,9 @@ export function parseRideFIT(buf) {
     }
     if (d.global === 20 && lat !== null && lon !== null && ts !== null) out.push({ lat, lon, t: (ts + EPOCH) * 1000, w });
     p += size;
+  }
+  if (sessions === 1 && cycling && Object.keys(session).length) {
+    Object.defineProperty(out, 'session', { value: session });
   }
   return out;
 }
@@ -3170,8 +3188,15 @@ export function readProjectBackup(text){
       !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!p.stops.every(s=>pointValid(s)&&finite(s.ms)&&typeof s.name==='string')||!array(p.surfaces,60000)||!p.surfaces.every(s=>object(s)&&finite(s.d0)&&finite(s.d1)&&['carretera','pista','sendero',''].includes(s.cls))||!array(p.climbs,1000)||!p.climbs.every(c=>object(c)&&finite(c.start)&&finite(c.end)&&typeof c.name==='string')||!array(p.watts,60000)||!p.watts.every(finite))throw Error('Referencia de Analytics no válida.');
     planIds.add(p.id);
   }
+  // Opcionales para poder restaurar las salidas anteriores a v61.
+  const validSplit=(s,i,rows)=>object(s)&&typeof s.name==='string'&&
+    ['start','end','distance','plan','real','reference','moving','plannedStop','stopped'].every(k=>finite(s[k])&&s[k]>=0)&&
+    s.end>=s.start&&(!i||s.start>=rows[i-1].end)&&optionalNum(s,['watts','planWatts'])&&
+    ['pista','sendero','carretera',''].includes(s.cls)&&['subida','bajada','llano','tramo'].includes(s.type);
   for(const r of x.reports){
-    if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!r.graph.every(q=>pointValid(q)&&(q.gap===true||finite(q.moving)&&finite(q.total)))||!array(r.ranges,300000)||!r.ranges.every(q=>object(q)&&finite(q.a)&&finite(q.b)&&q.a<=q.b)||!array(r.stopRows,300000)||!r.stopRows.every(q=>pointValid(q)&&finite(q.ms)&&finite(q.actual))||!array(r.surfaceRows,10)||!r.surfaceRows.every(q=>object(q)&&optionalNum(q,['firstD','base','watts'])&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.sections,1000)||!r.sections.every(q=>object(q)&&finite(q.start)&&finite(q.end)&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.warn,100)||!r.warn.every(w=>typeof w==='string'))throw Error('Informe de Analytics no válido.');
+    if(object(r)&&r.splits!=null&&(!array(r.splits,5000)||!r.splits.every(validSplit)))throw Error('Parciales de Analytics no válidos.');
+    if(object(r)&&r.session!=null&&(!object(r.session)||!optionalNum(r.session,['np','hr','cadence'])))throw Error('Resumen de sensores no válido.');
+    if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!r.graph.every(q=>pointValid(q)&&(q.gap===true||finite(q.moving)&&finite(q.total)&&optionalNum(q,['plan','real'])))||!array(r.ranges,300000)||!r.ranges.every(q=>object(q)&&finite(q.a)&&finite(q.b)&&q.a<=q.b)||!array(r.stopRows,300000)||!r.stopRows.every(q=>pointValid(q)&&finite(q.ms)&&finite(q.actual))||!array(r.surfaceRows,10)||!r.surfaceRows.every(q=>object(q)&&optionalNum(q,['firstD','base','watts'])&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.sections,1000)||!r.sections.every(q=>object(q)&&optionalNum(q,['firstD','lastD','planWatts'])&&finite(q.start)&&finite(q.end)&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.warn,100)||!r.warn.every(w=>typeof w==='string'))throw Error('Informe de Analytics no válido.');
   }
   if(!x.calibration.every(r=>object(r)&&typeof r.key==='string'&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8))throw Error('Calibración no válida.');
   return x;

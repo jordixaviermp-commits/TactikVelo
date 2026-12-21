@@ -1,6 +1,6 @@
 // Analytics: referencia congelada, comparación de intervalos reconocidos y
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
-import { matchRide, timeAt, pointAt, timeCalibrationSample } from './logic.js';
+import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt } from './logic.js';
 
 const copy = v => JSON.parse(JSON.stringify(v));
 const finite = Number.isFinite;
@@ -64,6 +64,149 @@ function movingDistance(plan,d0,d1){
   return Math.max(0,at(plan.points,plan.moving,d1)-at(plan.points,plan.moving,d0));
 }
 const labels={carretera:'Carretera',pista:'Pista',sendero:'Sendero','':'Sin firme confirmado'};
+// Cada puerto conserva su principio y su cima. Los demás sectores se
+// dividen por distancia, evitando parciales minúsculos al final de la ruta.
+function splitCuts(plan) {
+  const total=plan.points.at(-1).d;
+  const regular=String(plan.pace?.profile).startsWith('road')?10000:5000;
+  const step=Math.max(total/400,Math.min(regular,Math.max(500,Math.ceil(total/2000)*500)));
+  const cuts=new Set([total]);
+  for(const c of plan.climbs){
+    if(c.start>0&&c.start<total)cuts.add(c.start);
+    if(c.end>0&&c.end<total)cuts.add(c.end);
+  }
+  for(let i=1;i*step<total-step*.2;i++){
+    const d=i*step;
+    if(!plan.climbs.some(c=>d>c.start-step*.2&&d<c.end+step*.2))cuts.add(d);
+  }
+  return [...cuts].sort((a,b)=>a-b);
+}
+function segmentInfo(plan,start,end) {
+  const climb=plan.climbs.find(c=>start>=c.start&&end<=c.end);
+  if(climb&&end>start)return {name:climb.name||'Subida',type:'subida'};
+  if(start===end)return {name:'Tiempo en el punto',type:'tramo'};
+  const points=plan.points;
+  if(!finite(points[indexAt(points,start)].es)||!finite(points[indexAt(points,end)].es))return {name:'Tramo',type:'tramo'};
+  const slope=(pointAt(points,end).es-pointAt(points,start).es)/(end-start);
+  if(slope<-.015)return {name:'Bajada',type:'bajada'};
+  if(slope>.015)return {name:'Subida',type:'subida'};
+  return {name:'Llano',type:'llano'};
+}
+
+// La curva sirve para inspeccionar, nunca para calcular los parciales.
+// Conservamos los dos extremos de cada corte y de cada pausa al reducirla.
+function reducedGraph(series) {
+  if(series.length<=401)return series;
+  const fixed=series.filter(q=>q.keep||q.gap).length;
+  const step=Math.ceil((series.length-fixed)/Math.max(1,401-fixed));
+  let n=0;
+  return series.filter(q=>q.keep||q.gap||(fixed<401&&n++%step===0));
+}
+
+// Una sola pasada ordenada. Los cortes de señal abren otro parcial incluso
+// si el GPS regresa al mismo metro. Una pausa en un límite corresponde al
+// tramo que sale de ese punto (salvo al final del registro).
+function splitReport(plan,intervals,stopRows){
+  const cuts=splitCuts(plan), splits=[],series=[];
+  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,firstD:null}));
+  const bySurface=new Map(surfaceRows.map(row=>[row.cls,row]));
+  const surf=plan.surfaces.filter(s=>s.cls&&bySurface.has(s.cls)).sort((a,b)=>a.d0-b.d0);
+  const dwells=stopRows.filter(s=>s.covered&&s.ms>0);
+  let sel=0,si=0,di=0,row,range,limit,shares;
+  let real=0,planned=0,moving=0,reference=0,inPause=false;
+  function sample(d,keep){
+    // Para varios registros en el mismo metro bastan la llegada y la
+    // salida. El lector del cursor muestra el último valor de cada d.
+    const prev=series.at(-1),earlier=series.at(-2);
+    if(prev?.d===d&&!prev.gap){
+      // El GPS a baja velocidad puede repetir muchos metros. Un punto
+      // repetido por sí solo no obliga a conservarlo en el gráfico.
+      if(earlier?.d===d&&!earlier.gap)keep=series.pop().keep||keep;
+    }
+    series.push({d,plan:planned,real,moving:moving-reference,total:real-planned,keep});
+  }
+  function begin(a){
+    while(cuts[sel]<=a)sel++;
+    limit=Math.min(range.b,cuts[sel]??range.b);
+    row={start:a,end:limit,distance:limit-a,...segmentInfo(plan,a,limit),moving:0,reference:0,stopped:0,plannedStop:0,
+      wTime:0,wSum:0,planWatts:planPower(plan,a,limit),cls:''};
+    splits.push(row);
+    shares=new Map();
+  }
+  // Reparto por firme sobre los metros observados. Un intervalo sin avance
+  // puede tener tiempo en marcha, pero no aporta distancia de superficie.
+  function surfaces(a,b,ms,w){
+    const add=(cls,x,y)=>{
+      if(y<=x)return;
+      const r=bySurface.get(cls),dt=ms*(y-x)/(b-a);
+      if(r.firstD===null)r.firstD=x;
+      r.distance+=y-x;r.real+=dt;r.plan+=movingDistance(plan,x,y);
+      r.base+=Math.max(0,at(plan.points,plan.base,y)-at(plan.points,plan.base,x));
+      if(finite(w)){r.wSum+=w*dt;r.wTime+=dt;}
+      const len=(shares.get(cls)||0)+(y-x);
+      shares.set(cls,len);
+      if(len>row.distance/2)row.cls=cls;
+    };
+    let x=a;
+    while(si<surf.length&&surf[si].d1<=a)si++;
+    for(let i=si;i<surf.length&&surf[i].d0<b&&x<b;i++){
+      const s=surf[i],y=Math.min(b,s.d1);
+      if(y<=x||y<=s.d0)continue;
+      if(s.d0>x)add('',x,s.d0);
+      add(s.cls,Math.max(x,s.d0),y);
+      x=y;
+    }
+    if(x<b)add('',x,b);
+  }
+  for(const it of intervals){
+    if(range!==it.range){
+      if(range)series.push({d:it.a,gap:true});
+      range=it.range;
+      sample(it.a,true);
+      begin(it.a);
+    }
+    if(inPause!==(it.stop>0))series.at(-1).keep=true;
+    inPause=it.stop>0;
+    let a=it.a;
+    do{
+      if(a>=limit&&a<range.b)begin(a);
+      const b=Math.min(it.b,limit);
+      const f=it.b===it.a?1:(b-a)/(it.b-it.a);
+      const move=it.ms*f,stop=it.stop*f,ref=movingDistance(plan,a,b);
+      let dwell=0;
+      while(di<dwells.length&&dwells[di].d<b)dwell+=dwells[di++].ms;
+      // Si hay muestras quietas en el punto exacto, descontar la pausa
+      // prevista allí mismo para evitar un falso pico al volver a pedalear.
+      if(stop&&b===a&&a<range.b&&dwells[di]?.d===a)dwell+=dwells[di++].ms;
+      row.moving+=move;row.stopped+=stop;row.reference+=ref;row.plannedStop+=dwell;
+      moving+=move;reference+=ref;real+=move+stop;planned+=ref+dwell;
+      if(finite(it.w)){row.wSum+=it.w*move;row.wTime+=move;}
+      surfaces(a,b,move,it.w);
+      if(dwell)series.at(-1).keep=true;
+      sample(b,b===limit||dwell>0);
+      a=b;
+    }while(a<it.b);
+  }
+  // Una subida recortada solo compara potencia y tiempo en la parte común.
+  // Los cortes de todos los puertos ya están presentes en los parciales.
+  const sections=plan.climbs.map(c=>{
+    const pieces=splits.filter(r=>r.distance>0&&r.start>=c.start&&r.end<=c.end);
+    if(!pieces.length)return null;
+    let distance=0,real=0,prev=0,sum=0,wt=0,target=0,pt=0;
+    for(const r of pieces){
+      distance+=r.distance;real+=r.moving;prev+=r.reference;sum+=r.wSum;wt+=r.wTime;
+      if(finite(r.planWatts)){target+=r.planWatts*r.reference;pt+=r.reference;}
+    }
+    return {...c,distance,real,plan:prev,watts:wt?sum/wt:null,planWatts:pt?target/pt:null,firstD:pieces[0].start,lastD:pieces.at(-1).end};
+  }).filter(Boolean);
+  const power=({wTime,wSum,...r})=>({...r,watts:wTime?wSum/wTime:null});
+  return {
+    graph:reducedGraph(series).map(({keep,...q})=>q),
+    splits:splits.map(r=>({...power(r),plan:r.reference+r.plannedStop,real:r.moving+r.stopped})),
+    surfaceRows:surfaceRows.filter(s=>s.distance>0).map(power),sections
+  };
+}
+
 export function analyzeRide(plan,input,{name='Actividad'}={}){
   const ride=validateRide(input), p=plan.points, total=p.at(-1).d, elapsed=ride.at(-1).t-ride[0].t;
   const m=matchRide(p,ride), idx=new Map(ride.map((r,i)=>[r.t,i])), flags=stationary(ride);
@@ -71,38 +214,37 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   // matchRide proyecta ya sobre el segmento, con continuidad de recorrido.
   const projected=m.pts;
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
-  const intervals=[],pauses=[],ranges=[],series=[],plannedStops=new Set();
+  const intervals=[],pauses=[],ranges=[];
+  const stopRows=plan.stops.map(s=>({...s,covered:false,actual:0})).sort((a,b)=>a.d-b.d);
   const offFrac=m.off/m.n;
+  let afterGap=true,nextStop=0;
   // De cada intervalo solo se atribuye tiempo al recorrido si los dos puntos
   // son consecutivos en el registro, el salto es verosímil y no hay hueco GPS.
   for(let i=1;i<projected.length;i++){
     const a=projected[i-1],b=projected[i],dt=b.t-a.t,dd=b.d-a.d,k=idx.get(b.t),gap=dt>60e3||k!==idx.get(a.t)+1||dd>Math.max(180,dt/1000*35+50);
-    if(gap){series.push({d:b.d,gap:true});continue;}
+    if(gap){afterGap=true;continue;}
     const pause=!!flags[k]&&dd<=30, realMove=pause?0:dt, realStop=pause?dt:0;
     knownMs+=dt;moving+=realMove;stopped+=realStop;
-    const plannedMove=movingDistance(plan,a.d,b.d);
-    const baseMove=Math.max(0,at(p,plan.base,b.d)-at(p,plan.base,a.d));
-    reference+=plannedMove;base+=baseMove;
+    reference+=movingDistance(plan,a.d,b.d);
+    base+=Math.max(0,at(p,plan.base,b.d)-at(p,plan.base,a.d));
     distance+=dd;
-    if(dd>0){
-      const last=ranges.at(-1);
-      if(last&&Math.abs(last.b-a.d)<.01)last.b=b.d;else ranges.push({a:a.d,b:b.d});
+    if(afterGap)ranges.push({a:a.d,b:b.d});
+    else ranges.at(-1).b=b.d;
+    afterGap=false;
+    while(nextStop<stopRows.length&&stopRows[nextStop].d<b.d){
+      const s=stopRows[nextStop++];
+      s.covered=s.d>=a.d;
     }
-    let ps=0;
-    plan.stops.forEach((s,j)=>{if(!plannedStops.has(j)&&a.d<=s.d&&b.d>s.d){plannedStops.add(j);ps+=s.ms;}});
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,ms:realMove,plan:plannedMove,base:baseMove,w:b.w,stop:realStop});
+    intervals.push({a:a.d,b:b.d,ms:realMove,w:b.w,stop:realStop,range:ranges.at(-1)});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
       else pauses.push({d:a.d,ms:dt,start:a.t,end:b.t});
     }
-    const plannedStopMs=[...plannedStops].reduce((s,j)=>s+plan.stops[j].ms,0);
-    series.push({d:b.d,moving:moving-reference,total:moving+stopped-reference-plannedStopMs});
   }
   const coverage=Math.min(1,distance/total), unknown=Math.max(0,elapsed-knownMs);
   if(coverage<.01||reference<=0)throw Error('No hay suficiente distancia común fiable para comparar.');
-  const stopRows=plan.stops.map((s,j)=>({...s,covered:plannedStops.has(j),actual:0}));
   const pauseRows=[];
   for(const q of pauses){
     let best=-1,near=151;
@@ -110,35 +252,19 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
     if(best>=0)stopRows[best].actual+=q.ms;else pauseRows.push({d:q.d,ms:0,actual:q.ms,covered:true,name:'Parada adicional estimada'});
   }
   const plannedStop=stopRows.filter(s=>s.covered).reduce((a,s)=>a+s.ms,0);
-  const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,firstD:null}));
-  // Solo firme confirmado; lo desconocido se contabiliza aparte.
-  const surf=plan.surfaces.filter(s=>s.cls&&labels[s.cls]).sort((a,b)=>a.d0-b.d0);
-  for(const it of intervals){
-    const len=it.b-it.a;if(!len)continue;
-    let left=len,end=it.a;
-    const add=(row,dd)=>{if(row.firstD===null)row.firstD=it.a;const f=dd/len;row.distance+=dd;row.plan+=it.plan*f;row.base+=it.base*f;row.real+=it.ms*f;if(finite(it.w)){row.wSum+=it.w*it.ms*f;row.wTime+=it.ms*f;}};
-    for(const s of surf){
-      if(s.d1<=end)continue;if(s.d0>=it.b)break;
-      const a=Math.max(end,s.d0),b=Math.min(it.b,s.d1);
-      if(b>a){add(surfaceRows.find(r=>r.cls===s.cls),b-a);left-=b-a;end=b;}
-    }
-    if(left>0)add(surfaceRows.at(-1),left);
-  }
-  // Tramos por subida (sin atribuir huecos). Potencia planificada ponderada
-  // por tiempo de marcha, medida solo donde hay muestras válidas.
-  const sections=plan.climbs.map(c=>{
-    let real=0,prev=0,length=0,sum=0,wt=0;
-    for(const it of intervals){
-      const dd=it.b-it.a,over=Math.max(0,Math.min(c.end,it.b)-Math.max(c.start,it.a));
-      if(!dd||!over)continue;const f=over/dd;length+=over;real+=it.ms*f;prev+=it.plan*f;
-      if(finite(it.w)){sum+=it.w*it.ms*f;wt+=it.ms*f;}
-    }
-    return {...c,distance:length,plan:prev,real,watts:wt?sum/wt:null};
-  }).filter(c=>c.distance>0);
-  // Limitar puntos de dibujo sin perder los cortes de señal.
-  const step=Math.max(1,Math.ceil(series.length/400));
-  const graph=series.filter((q,i)=>q.gap||series[i-1]?.gap||series[i+1]?.gap||i%step===0||i===series.length-1);
+  const details=splitReport(plan,intervals,stopRows);
   const warn=[];
+  // Respetar los límites del formato de copia incluso si el archivo
+  // alterna miles de veces entre muestras fiables e interrupciones.
+  if(details.graph.length>10000){
+    const first=details.graph[0],last=details.graph.at(-1);
+    details.graph=[first,{d:last.d,gap:true},last];
+    warn.push('Demasiados cortes de GPS para dibujar la curva completa.');
+  }
+  if(details.splits.length>5000){
+    details.splits=[];
+    warn.push('Demasiados cortes de GPS para desglosar los parciales.');
+  }
   if(coverage<.98)warn.push('Comparación parcial del recorrido reconocido.');
   if(offFrac>.1)warn.push('Hay puntos fuera del recorrido planificado.');
   if(unknown>0)warn.push('Tiempo sin clasificar por huecos o tramos fuera de la ruta.');
@@ -146,7 +272,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   const c={coverage,offFrac,planMoving:base,realMoving:moving,t0:ride[0].t,warn:warn.slice()};
   return {version:1,id:fingerprint([ride[0].t,ride.at(-1).t,ride.length,ride.filter((_,i)=>i%Math.max(1,Math.floor(ride.length/50))===0).map(q=>[q.lat,q.lon,q.t])]),
     planId:plan.id,name,at:ride[0].t,createdAt:Date.now(),routeName:plan.name,elapsed,coverage,offFrac,distance,unknown,moving,stopped,reference,plannedStop,
-    watts:wTime?wSum/wTime:null,graph,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),surfaceRows:surfaceRows.filter(s=>s.distance>0).map(({wSum,wTime,...s})=>({...s,watts:wTime?wSum/wTime:null})),sections,warn,c};
+    watts:wTime?wSum/wTime:null,...(input.session?{session:copy(input.session)}:{}),...details,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),warn,c};
 }
 /** Comparación hipotética de las pausas, siempre dentro del tramo común. */
 export function stopScenario(report){
@@ -170,7 +296,7 @@ export function calibrationCandidate(report,plan,{comparable=false,group=false}=
 }
 export function planPower(plan,a,b){
   let sum=0,ms=0;
-  for(let i=1;i<plan.points.length;i++){
+  for(let i=Math.max(1,indexAt(plan.points,a));i<plan.points.length&&plan.points[i-1].d<b;i++){
     const x=plan.points[i-1],y=plan.points[i],len=Math.max(0,Math.min(b,y.d)-Math.max(a,x.d));
     if(len&&finite(plan.watts[i-1])){const dt=(plan.moving[i]-plan.moving[i-1])*len/(y.d-x.d);sum+=dt*plan.watts[i-1];ms+=dt;}
   }

@@ -20,7 +20,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v60';
+const APP_VERSION = 'v61';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -6581,7 +6581,7 @@ document.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataT
 // Si se vuelve a abrir con la última ruta a medias, se sigue en el mismo paso
 renderHome();
 sharedFromHash();
-analyticsUi=createAnalyticsUI({dialog,toast,recentRoutes:()=>libraryRoutes(),calRows:timeRows,
+analyticsUi=createAnalyticsUI({dialog,toast,ic,version:APP_VERSION,recentRoutes:()=>libraryRoutes(),calRows:timeRows,
   writeCal:rows=>store.set(K_TIME_CAL,rows),onCal:()=>{if(S.stage==='plan'&&S.track){retime();update();}},homeRefresh:refreshAnalyticsHome});
 refreshAnalyticsHome();
 const libraryReady=libraryInit();

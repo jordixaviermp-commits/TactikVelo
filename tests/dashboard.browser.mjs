@@ -1147,3 +1147,4 @@ await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');
 await import('./mtb-simulator.browser.mjs');
 await import('./mtb-planner.browser.mjs');
+await import('./analytics.browser.mjs');

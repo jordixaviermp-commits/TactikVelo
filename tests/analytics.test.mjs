@@ -98,6 +98,17 @@ test('copia de una referencia e informe reales, con calibración y anotaciones',
   const backup={format:'tactikvelo-backup',version:1,routes:[{id:'r',name:"Ruta d'en Pere",at:start,pts:points.map(p=>[p.lat,p.lon,p.es])}],strategies:[{id:'r',stage:'plan',start,pace:args.pace,wps:[],fuel:{bottles:[{ml:600,hc:0,na:0}],refills:[],avoid:[],tomas:null}}],plans:[plan],reports:[report],calibration:[sample]};
   const serialized=JSON.stringify(backup);
   assert.deepEqual(R.readProjectBackup(serialized),JSON.parse(serialized));
+  const withSession=structuredClone(backup);
+  withSession.reports[0].session={np:251,hr:154,cadence:88};
+  assert.deepEqual(R.readProjectBackup(JSON.stringify(withSession)).reports[0].session,withSession.reports[0].session);
+  withSession.reports[0].session.np='251 W';
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(withSession)),/sensores/);
+  const edited=structuredClone(backup);
+  edited.reports[0].splits[0].end=-1;
+  assert.throws(()=>R.readProjectBackup(JSON.stringify(edited)),/Parciales/);
+  delete edited.reports[0].splits;
+  for(const q of edited.reports[0].graph){delete q.plan;delete q.real;}
+  assert.deepEqual(R.readProjectBackup(JSON.stringify(edited)),JSON.parse(JSON.stringify(edited)));
   const invalid=structuredClone(backup);invalid.strategies[0].fuel.bottles[0].ml='abc';
   assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid)));
   const invalid2=structuredClone(backup);invalid2.strategies[0].gph='1"><img src=x>';
