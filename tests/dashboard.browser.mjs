@@ -306,8 +306,34 @@ try {
     await back();
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
+    const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     await create.click();
-    await top.getByText('Estrategia creada',{exact:true}).waitFor();
+    const strategy=page.locator('#dialog .strategy-dlg');
+    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    assert.ok(await strategy.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+    await strategy.locator('[data-strategy-lock]').check();
+    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    assert.equal(await strategy.locator('[data-strategy-lock]').isChecked(),true);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima'))),beforeReview);
+    await strategy.locator('[data-act="close"]').first().click();
+    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
+    await create.click();
+    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    await strategy.locator('[data-act="strategy-apply"]').click();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
+    const reviewed=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
+    assert.ok(reviewed.strategyRevision?.stamp);
+    assert.deepEqual(reviewed.pace,beforeReview.pace);
+    assert.deepEqual(reviewed.wps,beforeReview.wps);
+    // El resto de esta prueba histórica verifica el flujo manual de avituallamiento.
+    // Se conserva para verificar la compatibilidad con los planes anteriores.
+    await top.locator('[data-act="tactica-info"]').click();
+    await page.locator('#dialog [data-act="smart-undo"]').click();
+    await create.click();
+    await strategy.locator('[data-act="strategy-existing"]').waitFor({timeout:20000});
+    await strategy.locator('[data-act="strategy-existing"]').click();
+    if(await page.locator('#dialog [data-act="tactica-run"][data-m="all"]').isVisible())await page.locator('#dialog [data-act="tactica-run"][data-m="all"]').click();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#tacbtn').count(),0);
     await board.locator('.pv-links [data-pv="f-bidones"]').click();
@@ -613,7 +639,7 @@ try {
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
     await tacticHelp.locator('[data-act="smart-undo"]').click();
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
-    await top.getByText('Crear tu TactikVelo',{exact:true}).waitFor();
+    await top.getByText('Crear estrategia',{exact:true}).waitFor();
     if(width===390) {
       await board.locator('[data-pv="mapcard"]').click();
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
@@ -871,7 +897,9 @@ try {
   await back();
   await top.locator('[data-view="completa"]').click();
   await top.locator('.dash-tac-btn').click();
-  await top.getByText('Estrategia creada',{exact:true}).waitFor();
+  await page.locator('#dialog [data-act="strategy-apply"]').waitFor({timeout:20000});
+  await page.locator('#dialog [data-act="strategy-apply"]').click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
   // El nombre, los avisos y la simplificación pertenecen a cada plan.
   const exp=page.locator('#sec-export');
   await openExport();
