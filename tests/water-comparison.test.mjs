@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fluidRange,waterCoverage,drinkPlan} from '../logic.js';
-import {WATER_SWEAT,waterScenarios,waterPanel} from '../water-comparison.js';
+import {WATER_SWEAT,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice} from '../water-comparison.js';
 
 const h=3600000, bottle=(ml0,pickMs=null)=>({ml0,hc:0,na:0,pickMs});
 const options={mlh:500,bottles:[bottle(500),bottle(500)],holders:2};
@@ -84,4 +84,38 @@ test('cuando el agua llega justa sin recargar, se muestra la falta de margen',()
   const data=waterScenarios({...base,options:{...options,bottles:[bottle(750),bottle(750)]}});
   assert.equal(active(data).state,'covered');
   assert.match(waterPanel(data),/Llegada sin margen/);
+});
+
+const forecast=(temps)=>temps.map(([hours,temp])=>({eta:hours*h,temp}));
+const climateBase={...base,start:0,along:forecast([[0,15],[3,15]])};
+test('clima constante reproduce existencias, total, y km del modelo existente',()=>{
+  const r=weatherWaterScenario(climateBase);
+  assert.equal(r.need,1500);assert.equal(r.confirmed.ms,2*h);assert.equal(r.confirmed.d,10000);
+  assert.equal(r.state,'deficit');assert.equal(r.worse,false);assert.equal(r.rows.length,3);
+  assert.equal(weatherWaterNotice(r),null);
+});
+test('el calor al principio adelanta el corte antes de una recarga confirmada',()=>{
+  const input={...climateBase,along:forecast([[0,35],[1,35],[2,15],[3,15]]),refills:[{ms:1.75*h,d:8750,confirmed:true}]};
+  const before=structuredClone(input),r=weatherWaterScenario(input);
+  assert.equal(waterCoverage(input.total,input.options,input.refills).state,'covered');
+  assert.equal(r.state,'deficit');assert.ok(r.confirmed.ms<1.75*h);assert.equal(r.worse,true);
+  assert.match(weatherWaterNotice(r).text,/por tramos/);
+  assert.match(waterPanel(waterScenarios({...input,climate:r})),/Agua por tramos/);
+  assert.deepEqual(input,before);
+});
+test('el orden térmico importa aunque las temperaturas sean las mismas',()=>{
+  const hot=weatherWaterScenario({...climateBase,along:forecast([[0,35],[1,35],[2,15],[3,15]])});
+  const cool=weatherWaterScenario({...climateBase,along:forecast([[0,15],[1,15],[2,35],[3,35]])});
+  assert.equal(hot.need,cool.need);assert.ok(hot.confirmed.ms<cool.confirmed.ms);
+});
+test('no extrapola, ni reutiliza previsión caducada o incompleta',()=>{
+  for(const input of [{stale:true},{along:[]},{along:forecast([[0,15],[2,15]])},{along:[{eta:0,temp:15},{eta:3*h,temp:15,outsideForecast:true}]}])
+    assert.equal(weatherWaterScenario({...climateBase,...input}),null);
+});
+test('última hora parcial y recogidas mantienen tiempos y confirmaciones',()=>{
+  const input={...climateBase,total:2.5*h,times:[0,2*h,2.5*h],along:forecast([[0,15],[2.5,15]]),
+    options:{mlh:500,holders:1,bottles:[bottle(750),bottle(750,1.5*h)]},picks:[{ms:1.5*h,d:7500,confirmed:false}]};
+  const r=weatherWaterScenario(input);
+  assert.equal(r.confirmed.ms,1.5*h);assert.equal(r.planned,null);assert.equal(r.state,'pending');
+  assert.equal(r.rows.at(-1).need,250);assert.equal(r.rows.at(-1).to,2.5*h);
 });
