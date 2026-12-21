@@ -105,6 +105,7 @@ try {
     await page.locator('[data-act="go"]').click();
     await page.locator('#homebtn').click();
     await page.locator('[data-act="hub-race"]').click();
+    await hub.locator('.rd-extra > summary').click();
     await hub.locator('[data-act="race-replay"]').click();
     await hub.locator('[data-rate="30"]').click();
     assert.match(await hub.locator('.rd-sim-tag').textContent(),/SIM 30X/);

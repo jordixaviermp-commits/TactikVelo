@@ -4,8 +4,8 @@ const DB='tv-analytics-v2';
 let opening;
 function db(){
   if(!opening)opening=new Promise((resolve,reject)=>{
-    const req=indexedDB.open(DB,3);
-    req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies','syncmeta'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
+    const req=indexedDB.open(DB,4);
+    req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies','syncmeta','races'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
     req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();opening=null;};resolve(req.result);};
     req.onerror=()=>{opening=null;reject(req.error);};
     req.onblocked=()=>{opening=null;reject(Error('Cierra otras ventanas de TactikVelo y vuelve a intentar.'));};

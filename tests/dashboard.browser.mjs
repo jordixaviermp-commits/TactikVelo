@@ -253,7 +253,7 @@ try {
     assert.equal(await race.locator('.race-studio-panel').evaluate(el=>el.open),false);
     assert.match(await race.locator('[data-act="studio-copy"]').textContent(),/TD2/);
     assert.ok(await race.locator('#studio-terrain-format').isVisible());
-    assert.match(await race.textContent(),/Solo dos códigos:.*TV1.*TD1 o TD2/);
+    assert.match(await race.textContent(),/Pega el plan TV1 y un único código de pantalla, TD1 o TD2/);
     assert.match(await race.textContent(),/TD2 · Completo \(recomendado\)/);
     assert.match(await race.textContent(),/TD1 · Compatible/);
     await race.locator('.race-preview-panel > summary').click();
@@ -508,12 +508,16 @@ try {
       await page.locator('#dialog [data-act="race-open"]').waitFor();
       assert.equal(await page.locator('#dialog [data-act="fit"],#dialog [data-fit-vp]').count(),0);
       assert.equal(await page.locator('#dialog [data-act="race-open"] b').textContent(),'Preparar el Garmin');
+      await page.locator('#dialog .rd-extra > summary').click();
       await page.locator('#dialog [data-act="race-replay"]').click();
       await page.locator('#dialog .rd-guide').waitFor();
       await page.locator('#dialog [data-rate="120"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-codes"]').click();
       await page.locator('#dialog [data-race-mode]').selectOption('slow');
+      // Al recuperar un horario distinto, aplicar esta versión requiere una elección explícita.
+      if(await page.locator('.rd-diff[open]').isVisible())await page.locator('.rd-diff[open] [data-accept]').click();
+      assert.equal(await page.locator('#dialog [data-race-mode]').inputValue(),'slow');
       await page.locator('#dialog [data-act="race-back"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-back"]').click();
@@ -525,7 +529,7 @@ try {
       assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
       assert.equal(await page.locator('#dialog [data-fit-vp]').count(),0);
       await page.locator('#dialog [data-act="close"]').click();
-      await page.locator('#homebtn').click();
+      await welcome.waitFor();
     }
     {
       await welcome.locator('[data-act="hub-analytics"]').click();
@@ -847,7 +851,11 @@ try {
   await bike.locator('.fit-dlg [data-act="llevar"]').click();
   await bike.locator('[data-act="race-open"]').click();
   assert.equal(await code.inputValue(),before);
-  await bike.locator('[data-act="race-refresh"]').click();
+  await bike.locator('[data-act="rd-compare"]').click();
+  await bike.locator('.rd-diff [data-keep]').click();
+  assert.equal(await code.inputValue(),before);
+  await bike.locator('[data-act="rd-compare"]').click();
+  await bike.locator('.rd-diff [data-accept]').click();
   assert.notEqual(await code.inputValue(),before);
   assert.equal(await bike.locator('.race-update').isVisible(),false);
   await bike.locator('#dialog [data-act="close"]').click();
@@ -1133,3 +1141,7 @@ try {
 
 // El simulador también se verifica en la ejecución de navegador de CI.
 await import('./race-simulator.browser.mjs');
+await import('./garmin-preparation.browser.mjs');
+await import('./race-map.browser.mjs');
+await import('./race-mobile.browser.mjs');
+await import('./race-event.browser.mjs');
