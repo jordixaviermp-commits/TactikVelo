@@ -73,3 +73,15 @@ test('un ritmo manual fuera del intervalo se conserva y el peor escenario sigue 
   assert.equal(data.rows.length,6);assert.equal(active(data).state,'covered');
   assert.match(waterPanel(data),/600 ml\/h, el agua confirmada/);
 });
+
+test('un recambio más pequeño puede acortar la autonomía y nunca queda marcado como cubierto',()=>{
+  const data=waterScenarios({...base,options:{mlh:500,holders:1,bottles:[bottle(1600),bottle(200,h)]},picks:[{ms:h,d:5000,confirmed:false}]});
+  assert.equal(active(data).state,'deficit');
+  assert.equal(active(data).confirmed,null);
+  assert.match(waterPanel(data),/Falta agua en el km/);
+});
+test('cuando el agua llega justa sin recargar, se muestra la falta de margen',()=>{
+  const data=waterScenarios({...base,options:{...options,bottles:[bottle(750),bottle(750)]}});
+  assert.equal(active(data).state,'covered');
+  assert.match(waterPanel(data),/Llegada sin margen/);
+});
