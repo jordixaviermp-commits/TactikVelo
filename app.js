@@ -4,7 +4,7 @@ import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} f
 import { setupAppUpdates } from './app-update.js';
 import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
-import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
+import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v95';
+const APP_VERSION = 'v96';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1931,7 +1931,7 @@ function showRecent(){
 // ---------- Sincronización privada opcional ----------
 // Solo en Inicio, con sesión y consentimiento explícito; nunca durante la salida.
 const CLOUD_CONFIG=typeof appConfig!=='undefined'?appConfig.SUPABASE_SYNC:null;
-const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0};
+const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0,profileConflict:null};
 function cloudClient(){
   if(!SYNC.client)SYNC.client=createCloudClient(CLOUD_CONFIG);
   return SYNC.client;
@@ -2026,10 +2026,12 @@ function showCloud(){
     `<button class="btn primary block" data-act="cloud-sync" ${disabled}>${SYNC.recovery?'Recuperar copia de nube':SYNC.auto?'Sincronizar ahora':'Activar sincronización'}</button>`}
     ${CLOUD_CONFIG?.pilot===true?`<button class="btn block" data-act="cloud-renew-test" ${disabled}>Comprobar renovación de sesión</button>`:''}
     ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}`}
+    ${user&&!S.track&&SYNC.profileConflict?`<div class="cloud-conflict"><b>Mi perfil y Mi garaje</b><p>Hay dos versiones distintas. No se ha sustituido ninguna.</p><div class="library-actions"><button class="btn small" data-act="cloud-profile-local" ${disabled}>Conservar este equipo</button>${!SYNC.profileConflict.missing?`<button class="btn small" data-act="cloud-profile-remote" ${disabled}>Conservar nube</button>`:''}</div></div>`:''}
     <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(message)}</p>
+    ${user&&!store.get(garageConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Mi perfil y Mi garaje están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':''}
     ${user?`<div class="cloud-capacity">${cloudUsageHtml()}</div>`:''}
     <details class="cloud-info" ${privacyOpen?'open':''}><summary>Qué se sincroniza</summary>
-      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
+      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil y Mi garaje. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
       <p class="hint">Las credenciales, las preferencias del dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
       <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
     </details>
@@ -2085,7 +2087,27 @@ async function cloudApply(before,snapshot){
     if(!S.track){renderHome();refreshAnalyticsHome();}
   }finally{SYNC.applying=false;}
 }
-async function cloudCycle({prefer=null,manual=false,restore=null}={}){
+const garageConsentKey=id=>'tv-garage-consent-v1:'+id;
+const garageBaseKey=id=>'tv-garage-base-v1:'+id;
+async function syncRiderGarage(c,user,{prefer=null,manual=false}={}){
+  if(CLOUD_CONFIG?.pilot===true||!store.get(garageConsentKey(user.id),false))return;
+  const local=store.get(RIDER_KEY,null),base=store.get(garageBaseKey(user.id),null),remote=await c.readGarage();
+  const token=canonical([user.id,local,remote?.revision||null]);
+  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil cambió durante la sincronización. Vuelve a intentarlo.');
+  const validPrefer=manual&&SYNC.profileConflict?.token===token?prefer:null;
+  const {action}=decideGarageSync(local,remote,base,validPrefer);
+  if(action==='conflict'){
+    SYNC.profileConflict={token,missing:!remote};
+    throw Error('Mi perfil y Mi garaje tienen versiones distintas. Elige cuál conservar.');
+  }
+  if(action==='none'){SYNC.profileConflict=null;return;}
+  const result=action==='upload'?await c.writeGarage(remote?.revision||null,local):remote;
+  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil local cambió. Se conserva; vuelve a sincronizar.');
+  if(action==='download'&&!store.set(RIDER_KEY,result.garage))throw Error('No se pudo guardar el perfil recuperado en este dispositivo.');
+  if(!store.set(garageBaseKey(user.id),result))throw Error('No se pudo registrar la copia del perfil.');
+  SYNC.profileConflict=null;
+}
+async function cloudCycle({prefer=null,manual=false,restore=null,profilePrefer=null}={}){
   if(SYNC.busy||!cloudConfigured()||!cloudMayApply())return;
   if(!manual&&(Date.now()<SYNC.retryAt||navigator.onLine===false))return;
   const c=cloudClient(),user=c.who();if(!user||(!manual&&!SYNC.auto))return;
@@ -2096,9 +2118,13 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     // pueda recibir la biblioteca local de un usuario anterior.
     if(c.who()?.id!==user.id)throw Error('La cuenta ha cambiado. Identifícate de nuevo.');
     await routeDB.bindCloudLibrary(user.id);
+    // Independent from route snapshots; a failed profile sync must not stop route backup.
+    let profileError='';
+    try{await syncRiderGarage(c,user,{prefer:profilePrefer,manual});}catch(e){profileError=e.message;}
+    const profileSuffix=profileError?' · Perfil/garaje: '+profileError:'';
     const available=await c.peek();
     if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict&&(!CLOUD_CONFIG.revisionGuard||previous.guarded===CLOUD_CONFIG.revisionGuard)){
-      SYNC.last=previous.at;SYNC.message='Biblioteca al día.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
+      SYNC.last=previous.at;SYNC.message='Biblioteca al día.'+profileSuffix;SYNC.error=!!profileError;SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
     }
     let rev=available,result=knownCloudMerge(previous,available,before,{blocked:!CLOUD_CONFIG.revisionGuard||previous?.guarded!==CLOUD_CONFIG.revisionGuard||!!(SYNC.conflict||SYNC.recovery)});
     const incremental=result; // only the proven common-revision fast path
@@ -2132,7 +2158,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca local cambió. Se conserva; vuelve a sincronizar.');
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
     await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,guarded:CLOUD_CONFIG.revisionGuard||null,at:Date.now()});
-    SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);
+    SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.'+profileSuffix;SYNC.error=!!profileError;SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);
   }catch(e){SYNC.error=true;SYNC.message=e.message;SYNC.retryAt=Date.now()+cloudRetryDelay(++SYNC.failures);if(!c.who()||e.name==='CloudLibraryOwner'){cloudConsent(false,user.id);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;}}
   finally{SYNC.busy=false;cloudRefresh();if(dialog.open&&dialog.querySelector('.cloud-capacity'))void cloudMeasure();}
 }
@@ -2156,11 +2182,20 @@ async function cloudAction(act){
   const c=cloudClient();
   if(act==='cloud-pause'){cloudConsent(false);SYNC.error=false;SYNC.message='Sincronización pausada.';return cloudRefresh();}
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
+  if(act==='cloud-profile-local'||act==='cloud-profile-remote'){
+    const profilePrefer=act==='cloud-profile-local'?'local':'cloud';
+    if(SYNC.profileConflict&&confirm('¿Conservar esa versión de Mi perfil y Mi garaje? La otra versión se sustituirá.'))return cloudCycle({manual:true,profilePrefer,restore:SYNC.recovery});
+    return;
+  }
   if(act==='cloud-sync'){
     if(!SYNC.auto&&!confirm('¿Consientes expresamente sincronizar las rutas, estrategias e informes locales con esta cuenta privada, incluidas las ubicaciones y los datos de actividad o de salud que hayas incorporado? La sincronización es opcional: puedes seguir usando la biblioteca local, pausar o eliminar la copia de nube. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa otro perfil de navegador.'))return;
     // La recuperación no depende de un texto de estado ni descarta los
     // metadatos anteriores antes de completar una escritura confirmada.
     if(SYNC.recovery&&!confirm('¿Recuperar la copia en la nube combinando tus datos locales y los de la nube actual? No se borrarán rutas únicamente por faltar en una de las copias.'))return;
+    const user=c.who();
+    if(user&&CLOUD_CONFIG?.pilot!==true&&!store.get(garageConsentKey(user.id),false)&&confirm('¿Guardar también Mi perfil (FTP y masa) y Mi garaje en tu cuenta privada y recuperarlos en otros dispositivos? Puedes seguir usándolos solo en este dispositivo si no aceptas.')){
+      if(!store.set(garageConsentKey(user.id),true))return toast('No se pudo guardar la autorización.',true);
+    }
     return cloudCycle({manual:true,restore:SYNC.recovery});
   }
   if(act==='cloud-local'||act==='cloud-remote'){
@@ -2174,12 +2209,12 @@ async function cloudAction(act){
   SYNC.busy=true;SYNC.error=false;cloudRefresh();
   try{
     if(act==='cloud-code'){if(email!==SYNC.mail)SYNC.sent=false;SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
-    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. La sincronización es opcional.';}
+    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. La sincronización es opcional.';}
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
-    else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
+    else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
-      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user)await routeDB.remove('syncmeta',user.id);
-      SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca local conservada.';
+      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
+      SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca, perfil y garaje locales conservados.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
   finally{
@@ -2199,6 +2234,7 @@ function cloudBoot(){
   const check=()=>{if(SYNC.auto&&LIB_READY&&!S.track&&!dialog.open&&document.visibilityState==='visible')void cloudCycle();};
   SYNC.timer=setInterval(check,60000);
   window.addEventListener('online',check);
+  dialog.addEventListener('close',check);
   document.addEventListener('visibilitychange',check);
   check();
 }
