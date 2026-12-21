@@ -25,7 +25,8 @@ svg, img { display: block; flex-shrink: 0 }
 .actions { gap: var(--tv-gap) }
 .icon, .text-btn, footer button { min-height: var(--tv-hit); justify-content: center; gap: 6px; font-size: var(--tv-label); font-weight: 640 }
 .icon { width: var(--tv-hit); flex-shrink: 0; position: relative; border-radius: var(--tv-radius) }
-#bell [data-count] { background: var(--bad); color: var(--surface); font-size: var(--tv-meta); line-height: 18px; font-weight: 680; min-width: 18px; border-radius: 50%; position: absolute; right: 2px; top: 2px }
+.heading #bell { border: 1px solid var(--line-strong); }
+#bell [data-count] { background: var(--bad); color: var(--surface); font-size: var(--tv-meta); line-height: 16px; font-weight: 680; min-width: 16px; border-radius: 50%; position: absolute; right: 2px; top: 2px }
 .guide-link { padding-inline: 8px }
 .guide-link[aria-current] { background: var(--tv-info-bg); color: var(--meteo) }
 @media (hover: hover) {

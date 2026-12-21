@@ -252,15 +252,23 @@ try {
     await risk.locator('summary').click();
     // La campana pertenece al plan. El detalle de Tiempo solo incluye previsión y luz.
     assert.equal(await top.locator('[data-act="notice-open"]').count(),0);
+    assert.equal(await top.locator('[data-pv="guide"]').count(),0);
+    await page.locator('#menubtn').click();
+    await page.locator('#menu [data-pv="guide"]').click();
+    await page.locator('#dialog .pv-guide #pv-search').waitFor();
+    await page.locator('#dialog [data-act="close"]').click();
+    assert.ok(await risk.isVisible());
     await back();
-    const bell=board.locator(':scope > [data-act="notice-open"]');
-    assert.equal(await board.locator('.pv-sky .notice-bell').count(),0);
-    assert.ok(await bell.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=el.parentElement.querySelector('.pv-route').getBoundingClientRect().top));
-    assert.match(await bell.innerText(),/Avisos del plan/i);
+    const bell=top.locator('.pv-intro > [data-act="notice-open"]');
+    assert.equal(await board.locator('.notice-bell').count(),0);
+    assert.equal(await top.locator('[data-pv="guide"]').count(),0);
+    assert.match(await bell.getAttribute('aria-label'),/Avisos del plan/i);
     assert.ok(Number(await bell.locator('.notice-count').textContent())>0);
     assert.equal(await bell.locator('[data-source]').count(),0);
-    assert.ok(await bell.evaluate(el=>{const box=el.getBoundingClientRect(),symbol=el.querySelector('svg').getBoundingClientRect(),badge=el.querySelector('.notice-count').getBoundingClientRect();return box.height>=30&&box.height<=34&&symbol.width===16&&symbol.height===16&&badge.height===16}),'Campana compacta');
-    assert.ok(await bell.evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)<=1));
+    assert.ok(await bell.evaluate(el=>{
+      const box=el.getBoundingClientRect(),intro=el.parentElement.getBoundingClientRect(),date=el.parentElement.querySelector('.pv-date').getBoundingClientRect(),symbol=el.querySelector('svg').getBoundingClientRect(),badge=el.querySelector('.notice-count').getBoundingClientRect();
+      return box.height>=44&&box.width>=44&&symbol.width===16&&symbol.height===16&&badge.height===16&&el.scrollWidth<=el.clientWidth+1&&box.left>=date.right-1&&box.top>=intro.top-1&&box.bottom<=intro.bottom+1&&Math.abs(box.right-intro.right)<=1;
+    }),'Campana compacta dentro de la fila de cabecera');
     // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();
     const notices=page.locator('#dialog .notice-center');
@@ -880,7 +888,8 @@ try {
   const board=top.locator('.pv-board');
   const back=()=>top.locator('[data-pv="back"]').click();
   const openExport=async()=>{
-    await top.locator('[data-pv="guide"]').click();
+    await page.locator('#menubtn').click();
+    await page.locator('#menu [data-pv="guide"]').click();
     await page.locator('#dialog .pv-guide [data-pv="sec-export"]').click();
     await page.locator('#sec-export #expname').waitFor();
   };
@@ -1473,6 +1482,12 @@ try {
   for(const width of [320,360,390,412,768]){
     await publicUser.p.setViewportSize({width,height:844});
     await accountLayout();
+    assert.ok(await publicUser.p.locator('header.top.plan-header').evaluate(h=>{
+      const buttons=[...h.querySelectorAll('#homebtn,#change,#accountbtn')];
+      const rects=buttons.map(b=>b.getBoundingClientRect()),radii=buttons.map(b=>getComputedStyle(b).borderRadius);
+      const avatar=h.querySelector('.account-avatar');
+      return rects.length===3&&rects.every(r=>r.width===44&&r.height===44)&&radii.every(r=>r===radii[0]&&parseFloat(r)<=4)&&parseFloat(getComputedStyle(avatar).borderRadius)<=4;
+    }),'Inicio, compartir y cuenta con tres cuadrados iguales');
   }
   await account.click();
   assert.equal(await publicUser.p.locator('[data-act="cloud-sync"]').count(),0);

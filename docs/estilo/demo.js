@@ -29,12 +29,13 @@ const notice=(t,d,kind='is-warn',go='')=>{
 const waterNotice=(link=true)=>state.stop?
  notice('Parada prevista en el km 26','Este relleno cubre el tramo final.','is-ok',link?'water':''):
  notice('Agua hasta el km 32','Elige dónde rellenar los bidones.','is-warn',link?'water':'');
+const planBell=()=>`<button id="bell" class="icon" data-go="alerts" aria-label="${state.stop?'Sin avisos pendientes':'Avisos, uno pendiente'}">${I('bell',16)}${state.stop?'':'<span data-count>1</span>'}</button>`;
 function header(){
  if(page==='live')return `<div class="ridebar"><button data-go="exit-live" class="text-btn">${I('back',18)} Race Display</button><span>Simulación</span><strong id="clock"></strong></div>`;
  const tab=page==='water'?'planner':page;
  return `<div class="bar"><button data-go="home" class="brand" aria-label="TactikVelo, inicio"><img alt="" src="${mark}"><span>TACTIK<b>VELO</b></span></button><span class="demo">Demo</span>
  <nav id="navigation" aria-label="Principal">${sections.map(([key,k])=>`<button data-go="${key}" ${tab===key?'aria-current="page"':''}>${I(k,21)}${screens[key]}</button>`).join('')}</nav>
- <div class="actions"><button id="bell" class="icon" data-go="alerts" aria-label="${state.stop?'Sin avisos pendientes':'Avisos, uno pendiente'}">${I('bell',21)}${state.stop?'':'<span data-count>1</span>'}</button><button class="text-btn guide-link" data-go="guide" ${page==='guide'?'aria-current="page"':''}>${I('book',19)}<span>Guía<span class="wide"> visual</span></span></button></div></div>`;
+ <div class="actions">${page==='planner'?'':planBell()}<button class="text-btn guide-link" data-go="guide" ${page==='guide'?'aria-current="page"':''}>${I('book',19)}<span>Guía<span class="wide"> visual</span></span></button></div></div>`;
 }
 function mapBox(close=false){
  return `<div class="carto">${terrain(close,state.stop,state.selected)}
@@ -54,7 +55,7 @@ function planner(){
  row('water','Bidones',state.stop?'Relleno en el km 26':'2 opciones antes del km 32','water',state.stop?badge('Previsto','is-ok'):badge('Revisar','is-warn'))+
  row('food','Comida','Tomas distribuidas en el recorrido','food')+
  row('list','Mi roadbook','Paradas, avisos y horarios','book');
- return heading(routeName,label(),icon('edit','Cambiar hora de salida','edit'))+
+ return heading(routeName,label(),`<div class="actions">${icon('edit','Cambiar hora de salida','edit')}${planBell()}</div>`)+
  columns(panel(`<div class="desktop">${mapBox()}</div>${routeStats}${profile(state.stop?'analysis':'alert',70,26)}${waterNotice()}`),
  panel(rows)+ (state.stop?btn('Preparar Race Display','race','edge','is-primary'):btn('Revisar bidones','water','water','is-primary')));
 }

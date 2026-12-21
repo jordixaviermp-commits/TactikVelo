@@ -1,16 +1,16 @@
 /* El centro de avisos pertenece al conjunto del Planner. */
-.pv-board>.notice-bell { grid-column:1/-1; justify-self:end }
+.pv-intro>.notice-bell { flex:none }
 .notice-bell {
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  min-height:30px;padding:3px 6px;border:1px solid #CBD5E1;
-  background:var(--surface);color:inherit;font:inherit;font-size:.72rem;
-  cursor:pointer;border-radius:2px;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  min-height:var(--tv-hit);min-width:var(--tv-hit);padding:2px 3px;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--navy);font:inherit;
+  cursor:pointer;border-radius:var(--tv-radius);
 }
 .notice-bell b {
-  background:#B91C1C;color:#fff;min-width:16px;height:16px;padding-inline:3px;
+  background:var(--bad);color:var(--surface);min-width:16px;height:16px;padding-inline:2px;
   display:inline-grid;place-items:center;border-radius:12px;font-size:10px;
 }
-.notice-bell.bad { border-color:#B91C1C;color:#B91C1C }
+.notice-bell.bad { border-color:var(--bad);color:var(--bad) }
 .notice-bell:hover { background:#f3f8fb }
 .notice-bell:focus-visible { outline:2px solid currentColor;outline-offset:2px }
 .notice-center{max-width:560px}

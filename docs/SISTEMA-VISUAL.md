@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.1** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.2** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -59,7 +59,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 
 - Usa `--tv-step` (4 px) como base, `--tv-gap` (12 px) entre bloques y `--tv-pad` (16 px) como margen de referencia. Los paneles y controles usan bordes de 1 px, radio `--tv-radius` (2 px) y fondo plano. Los controles de dispositivo, iconos circulares y cuadros de mapa conservan su forma funcional. Evita sombras y degradados decorativos.
 - Usa iconos de línea de la aplicación. Mantén una zona táctil de al menos `--tv-hit` (44 px) aunque el símbolo sea pequeño. Añade nombre accesible a botones sin texto y conserva un foco de teclado visible.
-- La navegación móvil existente conserva las entradas y su posición. Bidones pertenece al Planner. Las barras dejan espacio para la última acción y el área segura. Los avisos generales van en la cabecera. La ayuda «i» acompaña solo al campo que explica.
+- La navegación móvil existente conserva las entradas y su posición. Bidones pertenece al Planner. Las barras dejan espacio para la última acción y el área segura. Los avisos generales van en la cabecera. En el Planner, Inicio, Compartir y Cuenta son tres botones cuadrados de `--tv-hit` por `--tv-hit`, con radio `--tv-radius`. La campana del plan va a la derecha del nombre de ruta y fecha, con símbolo y contador de 16 px y zona táctil de 44 px, sin sumar una fila. La guía funcional se abre solo desde el menú de marca, también en los detalles. La ayuda «i» acompaña solo al campo que explica.
 
 | Componente | Aplicación |
 |---|---|
