@@ -243,7 +243,18 @@ try {
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
-    // v84: leer un riesgo crítico no lo elimina ni desactiva su indicador.
+    // La campana pertenece al plan. El detalle de Tiempo solo incluye previsión y luz.
+    assert.equal(await top.locator('[data-act="notice-open"]').count(),0);
+    await back();
+    const bell=board.locator(':scope > [data-act="notice-open"]');
+    assert.equal(await board.locator('.pv-sky .notice-bell').count(),0);
+    assert.ok(await bell.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=el.parentElement.querySelector('.pv-route').getBoundingClientRect().top));
+    assert.match(await bell.innerText(),/Avisos del plan/i);
+    assert.ok(Number(await bell.locator('.notice-count').textContent())>0);
+    assert.equal(await bell.locator('[data-source]').count(),0);
+    assert.ok(await bell.evaluate(el=>{const box=el.getBoundingClientRect(),symbol=el.querySelector('svg').getBoundingClientRect(),badge=el.querySelector('.notice-count').getBoundingClientRect();return box.height>=30&&box.height<=34&&symbol.width===16&&symbol.height===16&&badge.height===16}),'Campana compacta');
+    assert.ok(await bell.evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)<=1));
+    // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();
     const notices=page.locator('#dialog .notice-center');
     await notices.waitFor();
@@ -257,7 +268,8 @@ try {
     await notices.locator('[data-act="close"]').click();
     await top.locator('[data-act="notice-open"]').click();
     await notices.locator('.notice-item.bad').first().getByText('Leído · vigente',{exact:true}).waitFor();
-    await notices.locator('[data-act="close"]').click();
+    await notices.locator('.notice-item.bad[data-source="tiempo"] [data-to="tiempo"]').first().click();
+    await risk.waitFor();
     const sec1=page.locator('#sec-resumen');
     assert.equal(await sec1.locator('[data-k="dureza"]').count(),0);
     assert.equal(await top.locator('.pv-board').count(),0);
