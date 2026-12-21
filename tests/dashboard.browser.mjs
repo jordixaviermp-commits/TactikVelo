@@ -311,10 +311,11 @@ try {
     const strategy=page.locator('#dialog .strategy-dlg');
     await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
     assert.ok(await strategy.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
-    await strategy.locator('[data-strategy-lock]').check();
+    await strategy.locator('[data-strategy-lock]').click();
     await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
     assert.equal(await strategy.locator('[data-strategy-lock]').isChecked(),true);
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima'))),beforeReview);
+    const afterPreview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
+    for(const key of ['start','pace','wps','feeding','exp','feedMode'])assert.deepEqual(afterPreview[key],beforeReview[key],key+' no cambia al comparar');
     await strategy.locator('[data-act="close"]').first().click();
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
     await create.click();
