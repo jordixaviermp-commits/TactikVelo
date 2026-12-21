@@ -1,6 +1,8 @@
 // TactikVelo v46: transporte opcional Supabase y combinación de tres vías.
 // La biblioteca sigue siendo local. Nunca se envían credenciales en las copias.
 import { readProjectBackup } from './logic.js';
+import { normalizeGarage } from './rider-profile.js';
+const RIDER_TABLE='tactikvelo_rider_v1';
 
 const TABLE='tactikvelo_sync_v1';
 const MEMBERS='tactikvelo_beta_members';
@@ -234,6 +236,33 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     async logout(){
       const previous=session;persist(null);
       if(previous)try{await request('/auth/v1/logout?scope=local',{method:'POST',bearer:previous.access});}catch{/* siempre cerrar en este dispositivo */}
+    },
+    async readGarage(){
+      const owner=who()?.id,bearer=await token();await checkBeta(bearer);
+      if(who()?.id!==owner)throw new CloudAuth();
+      const {data}=await request('/rest/v1/'+RIDER_TABLE+'?owner=eq.'+encodeURIComponent(owner)+'&select=revision,garage',{bearer});
+      if(!Array.isArray(data)||data.length>1)throw Error('Respuesta de perfil no válida.');
+      if(!data.length)return null;
+      if(!uid.test(data[0].revision)||!data[0].garage||typeof data[0].garage!=='object'||Array.isArray(data[0].garage))throw Error('Copia de perfil no válida.');
+      return {revision:data[0].revision,garage:normalizeGarage(data[0].garage)};
+    },
+    async writeGarage(expected,garage){
+      const owner=who()?.id,bearer=await token();await checkBeta(bearer);
+      if(who()?.id!==owner)throw new CloudAuth();
+      const revision=crypto.randomUUID(),body={revision,garage:normalizeGarage(garage)};
+      const endpoint='/rest/v1/'+RIDER_TABLE;
+      const result=expected
+        ?await request(endpoint+'?owner=eq.'+encodeURIComponent(owner)+'&revision=eq.'+encodeURIComponent(expected)+'&select=revision',{method:'PATCH',body,bearer,prefer:'return=representation',accepted:[409]})
+        :await request(endpoint+'?select=revision',{method:'POST',body:{...body,owner},bearer,prefer:'return=representation',accepted:[409]});
+      if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision)throw new CloudChanged();
+      return {revision,garage:body.garage};
+    },
+    async eraseGarage(expected){
+      if(!expected)return;
+      const owner=who()?.id,bearer=await token();await checkBeta(bearer);
+      if(who()?.id!==owner)throw new CloudAuth();
+      const {data}=await request('/rest/v1/'+RIDER_TABLE+'?owner=eq.'+encodeURIComponent(owner)+'&revision=eq.'+encodeURIComponent(expected)+'&select=revision',{method:'DELETE',bearer,prefer:'return=representation'});
+      if(!Array.isArray(data)||data.length!==1)throw new CloudChanged();
     },
     async peek(){
       const bearer=await token();await checkBeta(bearer);
