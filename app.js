@@ -29,7 +29,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v90';
+const APP_VERSION = 'v92';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2729,7 +2729,7 @@ function noticeDestination(r){
 }
 function noticeButton(rows){
   const n=rows.filter(r=>r.badge).length,bad=rows.some(r=>r.level==='bad');
-  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
+  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" title="Avisos del plan" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}</button>`;
 }
 function noticeOpen(){
   const settingsOpen=dialog.open&&dialog.querySelector('.notice-settings')?.open;
@@ -3313,7 +3313,7 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain}) 
   const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
   const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
   const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
-  return '<div class="pv-board">'+noticeButton(noticeEntries(RL,v))+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
+  return '<div class="pv-board">'+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
 }
 
 const plannerIndex = [
@@ -3369,10 +3369,10 @@ function plannerLink(id) {
   if(id==='!pantry-edit')return pantrySheet();
   return goTo(id);
 }
-function plannerIntro() {
+function plannerIntro(notices) {
   return '<div class="pv-intro"><div><span class="pv-eyebrow">Planner</span><h2>'+esc(S.name)+'</h2></div>'+
     plannerButton('!start-calendar',plannerIcon('cal')+'<span><small>'+esc(dayShort(S.start))+'</small><b>'+hm(S.start)+'</b></span>','pv-date','Cambiar fecha y hora de salida, '+dayShort(S.start)+' '+hm(S.start))+
-    plannerButton('guide',plannerIcon('guide')+'Guía','pv-search','Guía del Planner. Buscar una función')+'</div>';
+    noticeButton(notices)+'</div>';
 }
 
 function pvGroup(id){
@@ -3394,7 +3394,7 @@ function pvHeading(id) {
     export:[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]
   }[group];
   const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
-  return '<div class="pv-pagehead">'+jump('back',pvArrow+' Planner','pv-back','Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+jump('guide',plannerIcon('guide'),'pv-search','Guía del Planner')+'</div>'+nav;
+  return '<div class="pv-pagehead">'+jump('back',pvArrow+' Planner','pv-back','Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>'+nav;
 }
 function pvSchedule(end){
   const a=pvArrival(end);
@@ -3450,7 +3450,7 @@ function renderTop() {
   const keep = ae && topEl.contains(ae) ? (ae.dataset.pv ? `[data-pv="${ae.dataset.pv}"]` : ae.dataset.view ? `[data-view="${ae.dataset.view}"]` : ae.dataset.act ? `[data-act="${ae.dataset.act}"]` : ae.dataset.inv ? `[data-inv="${CSS.escape(ae.dataset.inv)}"]` : paceFocusKey(ae)) : null;
   let content = '';
   if (!tab) content=`<div class="pv-rail">
-      ${plannerIntro()}
+      ${plannerIntro(noticeEntries(RL,v))}
       <div class="pv-actions">
       <div class="vsel" role="group" aria-labelledby="vsel-t"><div class="vsel-head"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><button type="button" class="info-trigger" data-act="view-info" aria-haspopup="dialog" aria-label="Explicación de los tres modos">i</button></div><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div></div>
       ${dashboardTacticHtml()}
@@ -7317,7 +7317,8 @@ function menuHtml() {
     </div>
     ${menuCalibrationHtml()}
     <div class="menu-settings"><div class="mh">Ajustes</div>
-    ${plannerPage ? act('sec-all','Plegar detalles del panel','foldmenu','data-v="0"')+act('sec-all','Abrir detalles del panel','unfoldmenu','data-v="1"') : act('planner-link','Guía del Planner','unfoldmenu','data-pv="guide"')}
+    ${act('planner-link','Guía del Planner','unfoldmenu','data-pv="guide"')}
+    ${plannerPage ? act('sec-all','Plegar detalles del panel','foldmenu','data-v="0"')+act('sec-all','Abrir detalles del panel','unfoldmenu','data-v="1"') : ''}
     ${isStandalone()?'':act('install','Instalar la app','phone')}
     ${PACING_URL?act('to-pacing','Vatios y nutrición (Pacing)','bolt'):''}</div>`;
 }

@@ -300,6 +300,7 @@ test('Menú de acciones y calibración real, sin índice Ir a',()=>{
   assert.match(menu,/data-pv="guide"/);
   api.setPanel('ruta');
   assert.equal((api.menuHtml().match(/data-act="sec-all"/g)||[]).length,2);
+  assert.equal((api.menuHtml().match(/data-pv="guide"/g)||[]).length,1);
   assert.match(menu,/PENDIENTE/);
   const key=R.timeCalibrationKey(S.pace);
   api.store.set('tv-tiempo-cal-v1',[1,2,3].map(i=>({key,id:String(Date.UTC(2026,11,i)),ratio:1.02,at:1})));
@@ -625,10 +626,12 @@ test('El contador general muestra lo destacado y cada aviso abre su apartado',()
     S.view=view;
     const home=render('');
     assert.equal((home.match(/data-act="notice-open"/g)||[]).length,1);
-    assert.ok(home.indexOf('Avisos del plan')<home.indexOf('class="pv-route"'));
+    assert.ok(home.indexOf('class="pv-intro"')<home.indexOf('data-act="notice-open"')&&home.indexOf('data-act="notice-open"')<home.indexOf('class="pv-actions"'));
+    assert.doesNotMatch(home,/data-pv="guide"|pv-search/);
+    assert.doesNotMatch(home.slice(home.indexOf('class="pv-board"')),/data-act="notice-open"/);
     assert.doesNotMatch(home.match(/<section class="pv-sky">[\s\S]*?<\/section>/)[0],/notice-|Avisos del plan/);
     const wx=render('tiempo');
-    assert.doesNotMatch(wx,/notice-open|fuera del límite conservador|Falta agua|Agua sin calcular/);
+    assert.doesNotMatch(wx,/notice-open|data-pv="guide"|fuera del límite conservador|Falta agua|Agua sin calcular/);
   }
   api.noticeOpen();
   assert.match(dialog.innerHTML,/data-source="ruta"[\s\S]*?Ruta · Crítico[\s\S]*?data-to="!deadlines"/);
