@@ -3247,19 +3247,32 @@ export function waterCoverage(total, options, planned=[], pickups=[]){
 // v84: los avisos vigentes nunca se eliminan por preferencias ni por lectura.
 export function noticeCategory(r){
   if(r.category)return r.category;
+  // El origen explícito prevalece sobre palabras en el texto o en nombres de puertos.
+  if(r.ref==='ropa')return 'clima';
+  if(r.ref==='agua')return 'agua';
+  if(r.ref==='sodio')return 'avituallamiento';
   const s=[r.ref,r.id,r.text].join(' ').toLowerCase();
   if(/agua|fuente|bid[oó]n|seco|relleno/.test(s))return 'agua';
-  if(/sodio|avituallamiento|comida/.test(s))return 'avituallamiento';
+  if(/sodio|avituallamiento|comida|hidratos|nutrici[oó]n/.test(s))return 'avituallamiento';
   if(/horario|luz|anochec|amanec|ocaso|noche|oscur|l[ií]mite.*hora/.test(s))return 'horarios';
-  if(/viento|racha|lluvia|tormenta|temperatura|calor|fr[ií]o|nieve|previsi[oó]n|ropa|helad|barro/.test(s))return 'clima';
+  if(/viento|racha|lluvia|tormenta|temperatura|sensaci[oó]n|calor|fr[ií]o|nieve|previsi[oó]n|ropa|helad|barro/.test(s))return 'clima';
   return 'plan';
+}
+// Las preferencias conservan sus categorías originales. La luz se consulta
+// en Tiempo, mientras que los límites de paso y llegada se editan en Ruta.
+export function noticeSource(r,category=noticeCategory(r)){
+  if(category==='agua')return 'bidones';
+  if(category==='avituallamiento')return 'comida';
+  if(category==='clima')return 'tiempo';
+  if(category==='horarios'&&/luz|anochec|amanec|ocaso|noche|oscur/i.test(r.text))return 'tiempo';
+  return 'ruta';
 }
 export function noticeRows(risks,read={},prefs={}){
   const rows=new Map();
   for(const r of risks||[]){
     const category=noticeCategory(r), key='n84:'+JSON.stringify([r.id,r.level,category,r.text,r.hint||'',Number.isFinite(r.d)?Math.round(r.d/100):null]);
     const seen=read?.[key]===true;
-    rows.set(key,{...r,category,key,read:seen,badge:r.level==='bad'||(!seen&&(category==='agua'||prefs?.[category]!==false))});
+    rows.set(key,{...r,category,source:noticeSource(r,category),key,read:seen,badge:r.level==='bad'||(!seen&&(category==='agua'||prefs?.[category]!==false))});
   }
   const rank={bad:0,warn:1,info:2};
   return [...rows.values()].sort((a,b)=>(rank[a.level]??3)-(rank[b.level]??3)||Number(a.read)-Number(b.read));
