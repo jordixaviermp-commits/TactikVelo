@@ -24,7 +24,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     ...water, ...fit, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -580,4 +580,36 @@ test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',
   assert.equal(F.officialMlh,600);assert.equal(F.mlh,550);
   forecast();S.wxStale=1;
   assert.equal(api.waterComparison().data.range,null);
+});
+
+test('El contador general muestra lo destacado y cada aviso abre su apartado',()=>{
+  const {S,api,render,dialog}=dashboard();
+  const rows=R.noticeRows([
+    {id:'corte',level:'bad',text:'Horario límite'},
+    {id:'lluvia',level:'warn',text:'Lluvia'},
+    {id:'agua-1',ref:'agua',level:'warn',text:'Agua pendiente'},
+    {id:'sodio',ref:'sodio',level:'warn',text:'Sodio del plan'},
+    {id:'plan',level:'warn',text:'Revisar ruta'}
+  ],{},{plan:false});
+  S.feeding=true;
+  const bar=api.noticeButton(rows);
+  assert.match(bar,/notice-count">4</);
+  assert.doesNotMatch(bar,/data-source=|notice-split/);
+  assert.match(bar,/Avisos del plan/);
+  assert.deepEqual(rows.filter(r=>r.badge).map(r=>r.source),['ruta','tiempo','bidones','comida']);
+  assert.deepEqual(rows.map(r=>api.noticeDestination(r)[0]),['!deadlines','tiempo','f-bidones','f-totales','ruta']);
+  assert.doesNotMatch(api.noticeButton([]),/notice-count|data-source/);
+  assert.match(api.noticeButton([]),/Avisos del plan: 0 destacados/);
+  S.arrivalGoal=S.start-60000;
+  for(const view of ['sencilla','rapida','completa']){
+    S.view=view;
+    const home=render('');
+    assert.equal((home.match(/data-act="notice-open"/g)||[]).length,1);
+    assert.ok(home.indexOf('Avisos del plan')<home.indexOf('class="pv-route"'));
+    assert.doesNotMatch(home.match(/<section class="pv-sky">[\s\S]*?<\/section>/)[0],/notice-|Avisos del plan/);
+    const wx=render('tiempo');
+    assert.doesNotMatch(wx,/notice-open|fuera del límite conservador|Falta agua|Agua sin calcular/);
+  }
+  api.noticeOpen();
+  assert.match(dialog.innerHTML,/data-source="ruta"[\s\S]*?Ruta · Crítico[\s\S]*?data-to="!deadlines"/);
 });

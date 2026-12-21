@@ -27,7 +27,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v86';
+const APP_VERSION = 'v87';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2680,14 +2680,12 @@ function ensureMud() {
   loadMud(key, ahead);
 }
 window.addEventListener('online', () => { if (S.mudErr) { S.mudErr = null; if (S.track) update(); } });
-const RISK_GO = { ropa: ['wx-kit', 'Qué ponerse'], agua: ['f-bidones', 'Bidones'], sodio: ['f-totales', 'Sodio'] };
 const NOTICE_PREF='tv-notice-prefs-v1';
-const NOTICE_CATEGORIES={agua:'Agua',clima:'Meteorología',horarios:'Horarios y luz',avituallamiento:'Avituallamientos',plan:'Planificación'};
-const NOTICE_GO={agua:['f-agua','Revisar agua'],clima:['tiempo','Ver previsión'],horarios:['ruta','Ver horarios'],avituallamiento:['f-totales','Revisar avituallamientos'],plan:['ruta','Revisar ruta']};
-function noticeEntries(){
+const NOTICE_CATEGORIES={agua:'Bidones y agua',clima:'Tiempo',horarios:'Horarios y luz',avituallamiento:'Comida y sodio',plan:'Ruta'};
+function noticeEntries(list,verdict){
   if(!S.track||!S.tl)return [];
-  const risks=riskList().map(r=>({...r,category:R.noticeCategory(r)}));
-  const verdict=verdictData();
+  const risks=(list??riskList()).map(r=>({...r,category:R.noticeCategory(r)}));
+  if(verdict===undefined)verdict=verdictData();
   for(const [i,r] of (verdict?.reasons||[]).entries()){
     if(risks.some(x=>x.text===r.text))continue;
     const category=R.noticeCategory(r);
@@ -2704,21 +2702,37 @@ function pruneNoticeReads(){
   const active=new Set(noticeEntries().map(r=>r.key));
   for(const k of Object.keys(S.riskOff))if(k.startsWith('n84:')&&!active.has(k))delete S.riskOff[k];
 }
-function noticeButton(L=noticeEntries()){
-  const n=L.filter(r=>r.badge).length,bad=L.some(r=>r.level==='bad');
-  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Centro de avisos: ${n} pendientes" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b>'+n+'</b>':''}<span>Avisos</span></button>`;
+const NOTICE_SOURCES={ruta:'Ruta',tiempo:'Tiempo',bidones:'Bidones',comida:'Comida'};
+function noticeDestination(r){
+  if(r.source==='bidones')return officialOnly()?['f-paradas','Revisar paradas']:['f-bidones','Revisar bidones'];
+  if(r.source==='comida')return !S.feeding||officialOnly()?['sec-avit','Revisar nutrición']:['f-totales',r.ref==='sodio'?'Revisar sodio':'Revisar comida'];
+  if(r.source==='tiempo'){
+    if(r.ref==='ropa')return ['wx-kit','Qué ponerse'];
+    return ['tiempo',r.category==='horarios'?'Ver horas de luz':'Ver previsión'];
+  }
+  return r.category==='horarios'?['!deadlines','Revisar horarios']:['ruta','Revisar ruta'];
+}
+function noticeButton(rows){
+  const n=rows.filter(r=>r.badge).length,bad=rows.some(r=>r.level==='bad');
+  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
 }
 function noticeOpen(){
   const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
-  const row=r=>{const dest=RISK_GO[r.ref]||NOTICE_GO[r.category]||NOTICE_GO.plan;
-    return `<li class="notice-item ${r.level}"><div class="notice-line"><b>${esc(NOTICE_CATEGORIES[r.category]||'Planificación')} · ${r.level==='bad'?'Crítico':r.level==='warn'?'Aviso':'Información'}</b><small>${r.read?'Leído · vigente':'Pendiente de leer'}</small></div><p>${esc(r.text)}</p>${r.hint?'<small>'+esc(r.hint)+'</small>':''}<div class="row"><button class="btn small" data-act="notice-go" data-to="${dest[0]}">${dest[1]}</button><button class="btn small" data-act="notice-read" data-key="${esc(r.key)}" ${r.read?'disabled':''}>${r.read?'Leído':'Marcar leído'}</button></div></li>`;};
+  const row=r=>{
+    const [target,action]=noticeDestination(r);
+    return `<li class="notice-item ${r.level}" data-source="${r.source}">
+      <div class="notice-line"><b>${NOTICE_SOURCES[r.source]} · ${r.level==='bad'?'Crítico':r.level==='warn'?'Aviso':'Información'}</b><small>${r.read?'Leído · vigente':'Pendiente de leer'}</small></div>
+      <p>${esc(r.text)}</p>${r.hint?'<small>'+esc(r.hint)+'</small>':''}
+      <div class="row"><button class="btn small" data-act="notice-go" data-to="${target}">${action}</button><button class="btn small" data-act="notice-read" data-key="${esc(r.key)}" ${r.read?'disabled':''}>${r.read?'Leído':'Marcar leído'}</button></div>
+    </li>`;
+  };
   const critical=L.filter(r=>r.level==='bad').length,unread=L.filter(r=>!r.read).length;
-  dialog.innerHTML=`<div class="dlg notice-center"><h3>Centro de avisos <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3><div class="notice-summary"><b>${critical} críticos</b><span>${unread} sin leer · ${L.length} vigentes</span></div><p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}<details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
+  dialog.innerHTML=`<div class="dlg notice-center"><h3>Centro de avisos <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+    <div class="notice-summary"><b>${critical} ${critical===1?'crítico':'críticos'}</b><span>${unread} sin leer · ${L.length} ${L.length===1?'vigente':'vigentes'}</span></div>
+    <p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>
+    ${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}
+    <details class="notice-settings"><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
   if(!dialog.open)dialog.showModal();
-}
-function riskHtml() {
-  const L=noticeEntries(),bad=L.filter(r=>r.level==='bad').length;
-  return `<div class="notice-strip">${noticeButton(L)}<span>${bad?bad+' riesgo'+(bad===1?'':'s')+' crítico'+(bad===1?'':'s'):L.length?L.length+' avisos vigentes':'Sin avisos vigentes'}</span>${bad?'<strong class="notice-critical">'+esc(L.find(r=>r.level==='bad').text)+'</strong>':''}</div>`;
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
 const infoOpen = new Set();
@@ -3006,12 +3020,25 @@ function pvRouteStep(){
   if(!S.track.hasEle)return pvStep(1,'review','Sin altitud','ruta','Revisa la altitud del track');
   return pvStep(1,'ok','Confirmado','ruta');
 }
-function pvWeatherStep(RL){
-  // La evaluación global incluye también el agua y los límites horarios.
-  // El estado de este apartado se limita a previsión, luz y avisos del recorrido.
+function weatherVerdict(RL){
+  // La evaluación del plan completo se mantiene en verdictData y en la vista rápida.
   const v=R.planVerdict({start:S.start,end:S.start+planTotal(),sun:sunTimes(),central:S.alongCentral,slow:S.alongSlow,
     climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
-  const warnings=[...(v?.reasons||[]),...RL.filter(r=>!['agua','sodio'].includes(r.ref))];
+  const reasons=[...(v?.reasons||[])];
+  for(const r of RL){
+    if(R.noticeSource(r)!=='tiempo'||reasons.some(other=>other.text===r.text))continue;
+    reasons.push(r);
+  }
+  if(!v&&!reasons.length)return null;
+  reasons.sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad'));
+  const level=reasons[0]?.level||v.level;
+  const label=level==='bad'?'NO-GO // RIESGO':level==='warn'?'PRECAUCIÓN':'TIEMPO FAVORABLE';
+  const line=reasons.length?reasons.map(r=>r.text).join(' · '):v.line;
+  return {level,label,reasons,line};
+}
+function pvWeatherStep(RL){
+  const v=weatherVerdict(RL);
+  const warnings=v?.reasons||[];
   const risk=warnings.find(r=>r.level==='bad');
   const step=(state,label,tip='')=>pvStep(2,state,label,'tiempo',tip);
   if(risk||v?.level==='bad')return step('bad','NO-GO',risk?.text||'Revisa las condiciones de la salida');
@@ -3231,7 +3258,7 @@ function pvRide(bpl,I,wt) {
   if(S.view==='completa')more.push('Calibración '+nf1.format(timeFactor()*100)+' %');
   return '<div class="pv-effort">'+ride+power+(more.length?jump('pace',esc(more.join(' · ')),'pv-caption'):'')+'</div>';
 }
-function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,badN,bhMain}) {
+function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain}) {
   const t=S.track, jump=plannerButton, has=t.hasEle, mov=S.tl.moving, work=routeWork()?.total;
   const climbN=S.climbs.filter(c=>c.kind==='puerto').length;
   const arrival=pvArrival(end);
@@ -3259,14 +3286,15 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,badN,bhMa
   const wxValues=data?'<div class="pv-values pv-weather">'+pvStat('tiempo','Cielo',skyMain)+pvStat('tiempo','Lluvia',rainMain)+pvStat('tiempo','Temperatura',temp,temp==='—'?'':'°C')+pvStat('tiempo','Viento máx.',wind,wind==='—'?'':'km/h')+'</div>':'';
   const alert=weather.tip&&weather!==flow.next&&weather.state!=='none'?jump('tiempo',esc(weather.tip),weather.state==='bad'?'pv-danger':'pv-caution'):'';
   const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
-  const wx='<section class="pv-sky"><div class="notice-weather-head">'+wxHead+noticeButton()+'</div>'+wxValues+alert+extras+'</section>';
+  const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
   const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
-  return '<div class="pv-board">'+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
+  return '<div class="pv-board">'+noticeButton(noticeEntries(RL,v))+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
 }
 
 const plannerIndex = [
+  ['Plan', [['!notices','Avisos del plan','Ruta, tiempo, bidones y comida']]],
   ['Salida y ruta', [['!start-calendar','Fecha y hora de salida','Calendario'],['ruta','Llegada y rango de duración','Precisión, estimación y confianza'],['pace','Bicicleta y ritmo','FTP, potencia, zonas e intensidad'],['!deadlines','Horarios objetivo','Límites de paso y llegada'],['mapcard','Mapa y capas','Firme, servicios y puntos de agua'],['profbox','Perfil de altitud','Seleccionar un tramo'],['climbs','Puertos y repechos','Subidas y pendientes']]],
-  ['Tiempo', [['tiempo','Previsión y avisos','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
+  ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
   ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-agua','Fuentes','Puntos de agua'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones','Capacidad, mezcla y rellenos']]],
   ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['!pantry-edit','Despensa','Productos y cantidades'],['f-despensa','Existencias','Unidades disponibles y selección'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales y sodio','Hidratos, cafeína y sales'],['f-lista','Inventario de salida','Qué llevar']]],
   ['Roadbook y salida', [['roadbook','Mi roadbook','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, FIT y chuleta'],['sec-export','Al ciclocomputador','Avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['f-pasa','Grupeta','Compartir una ficha'],['f-enlace','Enlace del plan','Compartir la ruta'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
@@ -3301,6 +3329,7 @@ function plannerLink(id) {
     else dialog.close();
   }
   if(id==='guide')return plannerGuide();
+  if(id==='!notices')return noticeOpen();
   if(officialOnly()&&['!pantry-edit','!work-settings'].includes(id)){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
     return goTo('f-paradas');
@@ -3360,8 +3389,8 @@ function renderTop() {
     }
   }
   const { sky, skyMain, skySub, rainK, rainMain, rainSub } = skyRain();
-  const RL = riskList(), badN = RL.filter((r) => r.level === 'bad').length;
-  const v = verdictData();
+  const RL = !tab || tab==='tiempo' || tab==='roadbook' ? riskList() : [];
+  const v = !tab ? verdictData() : null;
   const durBig = clockDuration(S.tl.total), durU = 'h';
   const wt = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, bpl = (R.BIKE_PROFILES[S.pace.profile] || R.BIKE_PROFILES.road_endurance).label;
   const gridRuta = tab!=='ruta' ? '' : `<div class="kgrid kscan" role="group" aria-label="Números de la ruta">
@@ -3401,7 +3430,7 @@ function renderTop() {
       <div class="vsel" role="group" aria-labelledby="vsel-t"><div class="vsel-head"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><button type="button" class="info-trigger" data-act="view-info" aria-haspopup="dialog" aria-label="Explicación de los tres modos">i</button></div><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div></div>
       ${dashboardTacticHtml()}
       </div>
-      ${plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,badN,bhMain})}
+      ${plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain})}
     </div>`;
   else {
     let html='';
@@ -3412,7 +3441,7 @@ function renderTop() {
     }
     if(tab==='ruta')html=panelRuta;
     if(tab==='briefing')html=briefingHtml();
-    if(tab==='tiempo')html=pvSchedule(end)+besth+verdictHtml()+riskHtml();
+    if(tab==='tiempo')html=pvSchedule(end)+besth+compactVerdictHtml(weatherVerdict(RL));
     if(tab==='sec-avit' && S.feeding && !officialOnly())html='<div class="pv-links pv-explore">'+plannerButton('!work-settings','Nutrición')+plannerButton('f-despensa','Existencias')+plannerButton('f-lista','Inventario')+'</div>';
     if(tab==='sec-avit' && S.feeding)html=pvChangedHtml()+html;
     content=pvHeading(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
@@ -7738,7 +7767,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'notice-open') noticeOpen();
-  else if (act === 'notice-go') { dialog.close();goTo(b.dataset.to); }
+  else if (act === 'notice-go') plannerLink(b.dataset.to);
   else if (act === 'notice-read') {
     const row=noticeEntries().find(r=>r.key===b.dataset.key);
     if(row){(S.riskOff ||= {})[row.key]=true;if(row.category==='agua'&&row.id?.startsWith('agua-'))fuel().waterAck=waterAckKey(waterAssessment());saveLast();renderTop();noticeOpen();}
