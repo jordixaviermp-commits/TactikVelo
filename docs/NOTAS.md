@@ -645,3 +645,9 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 - Las lecturas de avisos utilizan claves codificadas, compatibles con el validador de copias. Las claves antiguas válidas del diccionario riskOff se convierten al validar la copia, localmente al consultar la ruta y sin eliminar rutas ni estrategias. El resto del validador se conserva.
 - La propuesta distingue motivos críticos y avisos de revisión por separado. Evita duplicar el déficit de agua y enlaza las causas desde el Centro de avisos. Se mantienen los estados de descarga de v97 y los ajustes manuales.
 - No se cambia el formato de Race Display, TV/TD, FIT ni el esquema de Supabase.
+
+## v99 · Pacing independiente de los avisos
+- Crear estrategia calcula inmediatamente con los datos disponibles, incluso si hay consultas externas pendientes o avisos críticos de logística. El botón guarda el pacing cuando existe un horario calculable; no certifica que la salida sea segura. Los riesgos y su gravedad siguen visibles y se actualizan por separado.
+- La hora elegida queda fija por defecto. Si el usuario decide permitir otra hora, solo se comparan alternativas cuando un límite de paso configurado tiene margen insuficiente. La disponibilidad de agua no cambia la selección de horario ni el ritmo por sí sola. Se conservan las paradas y ajustes manuales.
+- La propuesta muestra tiempos, potencia media y NP previstas, velocidad en marcha y trabajo mecánico estimado. Los datos no disponibles se muestran como —. Al guardar se vuelve a calcular con los datos disponibles más recientes sin exigir repetir la revisión por cambios de consultas externas.
+- El estado de pacing guardado se distingue de la revisión de riesgos. Race Display conserva el formato y muestra el estado de avisos; no requiere cambios de firmware.
