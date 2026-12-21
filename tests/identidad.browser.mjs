@@ -100,7 +100,7 @@ try {
     await strategy.locator('[data-go="strategy-info"]').click();
     await page.locator('#sheet [data-go="close"]').click();
     await strategy.locator('[data-go="strategy"]').click();
-    await page.locator('[data-go="save-pacing"]').click();
+    assert.equal(await page.locator('#sheet').evaluate(el=>el.open),false);
     assert.equal(await page.locator('.tv-strategy-status').count(),0);
     const after=await strategy.boundingBox();
     assert.equal(after.height,before.height,width+' px: el estado no cambia la altura');

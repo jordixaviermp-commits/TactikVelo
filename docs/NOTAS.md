@@ -654,3 +654,6 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 
 ## v100 · Acción de estrategia compacta
 - Crear/Actualizar estrategia utiliza el componente compartido tv-strategy-bar, con icono de tamaño explícito y ayuda alineada. Los textos largos de proveedores y conflictos ya no viven dentro del botón; solo se muestra un estado corto debajo y los motivos completos continúan en la campana. El cálculo y la lógica de v99 se mantienen.
+
+## v101 · Crear estrategia en un toque
+- El botón de portada calcula y guarda inmediatamente con los datos disponibles. No abre un formulario intermedio ni propone cambiar la hora elegida. Solo se indica el cálculo en curso y la confirmación breve. Los avisos siguen en la campana; el estado guardado no valida la salida. Se puede deshacer desde la ayuda. Los detalles de horarios y precisión quedan disponibles de forma opcional desde la «i» y las alertas correspondientes.

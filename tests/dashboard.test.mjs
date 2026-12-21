@@ -26,7 +26,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     ...water, ...fit, ...strategy, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -164,45 +164,37 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
   }
 });
 
-test('Pacing disponible de inmediato con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
+test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
   const {S,api,dialog,render}=dashboard();
   S.fLoading=true; S.sLoading=true; S.svLoading=true;
-  const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
-  await api.tacticaStart();
-  assert.match(dialog.innerHTML,/Pacing calculado/);
-  assert.match(render(),/Actualizando datos de la ruta…/);
-  assert.match(dialog.innerHTML,/OpenStreetMap: fuentes y puntos de agua/);
-  assert.match(dialog.innerHTML,/OpenStreetMap: firme del recorrido/);
-  assert.match(dialog.innerHTML,/data-act="strategy-apply" >Guardar estrategia de pacing/);
-  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
+  const before=JSON.stringify([S.start,S.pace,S.wps]);
+  const pending=api.tacticaStart();
+  assert.match(render(),/Calculando…/);
+  assert.match(render(),/aria-busy="true"/);
+  assert.equal(!!dialog.open,false);
+  await pending;
+  assert.equal(JSON.stringify([S.start,S.pace,S.wps]),before);
+  assert.ok(S.strategyRevision?.pacingStamp);
+  assert.equal(S.feeding,true);
+  assert.equal(!!dialog.open,false);
+  assert.match(render(),/Actualizar estrategia/);
   const notices=api.noticeEntries();
   assert.ok(notices.some(r=>r.id==='data-osm-water'&&r.level==='info'&&r.source==='bidones'));
   assert.ok(notices.some(r=>r.id==='data-osm-surface'&&r.level==='info'&&r.source==='ruta'));
   assert.ok(notices.some(r=>r.id==='data-osm-services'&&r.level==='info'));
   S.fLoading=false; S.sLoading=false;
-  // Los datos llegan entre la vista previa y guardar: una sola pulsación.
-  await api.strategyApply();
-  assert.ok(S.strategyRevision?.pacingStamp);
-  assert.equal(S.feeding,true);
-  assert.equal(dialog.open,false);
   assert.ok(!api.noticeEntries().some(r=>r.id==='data-osm-water'||r.id==='data-osm-surface'));
   S.svLoading=false; S.fErr='Servidor no disponible';
   assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'&&r.level==='warn'&&r.hint.includes('Servidor no disponible')));
   assert.match(render(),/Actualizar estrategia/);
 });
-test('Un déficit de agua no bloquea el guardado ni cambia la salida, potencia o paradas manuales',async()=>{
+test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o paradas manuales',async()=>{
   const {S,api,dialog,render}=dashboard();
   const F=api.fuel();F.bottlesMode='manual';F.drinkMode='manual';F.bottles=[];F.refills=[];
   S.fLoading=true; S.sLoading=true;
   const before=JSON.stringify([S.start,S.pace,S.wps]);
   await api.tacticaStart();
-  assert.match(dialog.innerHTML,/Avisos críticos/);
-  assert.match(dialog.innerHTML,/Agua insuficiente según el cálculo/);
-  assert.match(dialog.innerHTML,/data-act="strategy-apply" >Guardar estrategia de pacing/);
-  assert.match(dialog.innerHTML,/Trabajo previsto/);
-  assert.match(dialog.innerHTML,/NP prevista/);
-  assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
-  await api.strategyApply();
+  assert.equal(!!dialog.open,false);
   assert.equal(JSON.stringify([S.start,S.pace,S.wps]),before);
   assert.equal(S.strategyRevision.state,'conflict');
   assert.equal(S.feeding,true);
@@ -210,27 +202,25 @@ test('Un déficit de agua no bloquea el guardado ni cambia la salida, potencia o
   assert.equal(api.fuel().bottles.length,0);
   assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
   assert.match(render(),/Actualizar estrategia/);
+  assert.match(render(),/Avisos críticos · consulta la campana/);
 });
-test('Cancelar el cálculo no guarda un plan ni reabre el diálogo',async()=>{
+test('Cambiar de ruta antes del cálculo no guarda en otra ruta',async()=>{
   const {S,api,dialog}=dashboard();
-  S.fLoading=true;
   const pending=api.tacticaStart();
-  dialog.close();
+  S.id='otra-ruta';
   await pending;
-  assert.equal(dialog.open,false);
+  assert.equal(!!dialog.open,false);
   assert.equal(S.feeding,false);
 });
-
-test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',async()=>{
+test('Crear desde portada activa el plan en un toque, conserva modo y ofrece deshacer',async()=>{
   const {S,render,api,dialog}=dashboard();
   S.view='sencilla';
   assert.doesNotMatch(render(),/Estrategia pendiente de crear/);
   assert.match(render(),/data-act="tactica-info"/);
-  const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
+  const before=JSON.stringify([S.start,S.pace,S.wps]);
   await api.tacticaStart();
-  assert.match(dialog.innerHTML,/data-act="strategy-apply"/);
-  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
-  await api.strategyApply();
+  assert.equal(!!dialog.open,false);
+  assert.equal(JSON.stringify([S.start,S.pace,S.wps]),before);
   assert.ok(S.strategyRevision?.stamp);
   assert.notEqual(S.strategyRevision.state,'ready');
   assert.equal(S.feeding,true);
@@ -240,6 +230,7 @@ test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',as
   assert.doesNotMatch(html,/data-act="smart-undo"|dash-tac-summary|dash-tac-status|Fuentes pendientes/);
   const info=api.tacticInfoHtml();
   assert.match(info,/data-act="smart-undo"/);
+  assert.match(info,/data-act="strategy-details"/);
   assert.match(info,/class="tactic-state-summary"/);
   assert.match(info,/Fuentes pendientes/);
   for (const mode of ['sencilla','rapida','completa']) {
@@ -248,7 +239,15 @@ test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',as
     assert.doesNotMatch(bar,/smart-undo|tactic-state|Fuentes pendientes|Avituallamiento|dash-tac-status/);
   }
 });
-
+test('Los detalles avanzados se abren expresamente y no guardan al consultarlos',async()=>{
+ const {S,api,dialog}=dashboard();
+ const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
+ await api.strategyOpen();
+ assert.match(dialog.innerHTML,/Detalles de estrategia/);
+ assert.doesNotMatch(dialog.innerHTML,/data-act="strategy-apply"/);
+ assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
+ dialog.close();
+});
 test('Una estrategia restaurada muestra el estado activo; los ajustes manuales requieren confirmación',()=>{
   const {S,render,api,dialog}=dashboard();
   S.feeding=true;
@@ -333,7 +332,7 @@ test('Brífing utiliza exactamente el inventario de la estrategia y no genera ot
   assert.match(render(),/id="tp-briefing"/);
   assert.match(render(),/Crea(?:r)? tu TactikVelo/i);
   assert.equal(S.feeding,false);
-  await api.tacticaStart(); await api.strategyApply();
+  await api.tacticaStart();
   const inv=api.invRows(api.invData()), html=render();
   assert.ok(inv.length>0);
   assert.match(html,/data-briefing-progress/);
@@ -593,7 +592,7 @@ test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revis
   const {S,render,api}=dashboard();
   S.wps=[{d:4100,type:'oficial',name:'A & B',food:'no',water:true,stop:3}];
   api.retime();
-  await api.tacticaStart(); await api.strategyApply(); api.reviewNow();
+  await api.tacticaStart(); api.reviewNow();
   const central=S.tl.total, slow=S.tlSlow.total;
   S.arrivalGoal=S.start+slow+4*60000;
   assert.equal(api.cutoffResults().at(-1).margin,240000);
@@ -616,7 +615,7 @@ test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revis
 test('v81 · el ritmo cambia la revisión y las páginas de km mantienen el mismo recorrido',async()=>{
   const {S,api,render}=dashboard();
   S.raw=Array.from({length:2201},(_,i)=>[41+i*.00045,0,320+Math.round(9*Math.sin(i/50))]);
-  api.build();await api.tacticaStart(); await api.strategyApply();api.reviewNow();
+  api.build();await api.tacticaStart();api.reviewNow();
   S.pace.ftp=205; api.retime();
   assert.match(api.pvChanged(),/Nuevo ritmo/);
   const before=JSON.stringify([S.tl.total,S.tlSlow.total,S.feeding,S.gph,S.wps,S.fuel]);
@@ -654,7 +653,7 @@ test('v89 · Crear estrategia integra el clima en automático y conserva el modo
   const {S,api}=dashboard();
   forecastFixture(api,Date.UTC(2030,0,1));
   assert.ok(api.waterComparison().data.climate);
-  await api.tacticaStart(); await api.strategyApply();
+  await api.tacticaStart();
   assert.equal(S.feeding,true);
   assert.equal(api.waterComparison().view.climateIntegrated,true);
   assert.match(api.tacticInfoHtml(),/Clima por tramos · integrado/);

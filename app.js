@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v100';
+const APP_VERSION = 'v101';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2917,7 +2917,8 @@ function confidenceHtml() {
 /** La portada usa el mismo plan de avituallamiento que el resto de la app. */
 function dashboardTacticHtml() {
   const active=S.feeding, saved=pacingRevisionCurrent();
-  const label=active&&saved?'Actualizar estrategia':'Crear estrategia';
+  const busy=strategyBusy?.route===S.id;
+  const label=busy?'Calculando…':active&&saved?'Actualizar estrategia':'Crear estrategia';
   const data=strategyDataNotices();
   const recent=strategyLastCheck;
   const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
@@ -2928,7 +2929,7 @@ function dashboardTacticHtml() {
   const pending=data.some(r=>!r.loading&&r.required);
   const status=critical?'Avisos críticos · consulta la campana':loading?'Actualizando datos de la ruta…':pending?'Datos pendientes · consulta la campana':'';
   return `<div class="dash-tactic">
-    <div class="tv-ui tv-strategy-bar"><button type="button" class="tv-action is-navy dash-tac-btn" data-act="tactica" aria-label="${label}">${ic('bolt')}<span>${label}</span></button><button type="button" class="tv-action is-navy tv-strategy-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
+    <div class="tv-ui tv-strategy-bar"><button type="button" class="tv-action is-navy dash-tac-btn" data-act="tactica" aria-label="${label}"${busy?' disabled aria-busy="true"':''}>${ic('bolt')}<span>${label}</span></button><button type="button" class="tv-action is-navy tv-strategy-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
     ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}
   </div>`;
 }
@@ -2987,8 +2988,8 @@ function tacticInfoHtml() {
   return `<div class="dlg dashboard-help tactic-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
     ${tacticStateHtml()}
     ${tacticWorkHtml()}
-    ${S.feeding?'':'<button type="button" class="btn go block" data-act="tactica-create-configured">Crear tu TactikVelo</button>'}
-    <p>Revisa el horario, las condiciones y la logística con los ajustes de tu ruta. Si hay una alternativa compatible, puedes elegirla antes de guardar.</p>
+    <button type="button" class="btn block" data-act="strategy-details">Detalles de estrategia y horarios</button>
+    <p>Crear estrategia calcula y guarda en un toque con los datos disponibles. La salida y los ajustes manuales se mantienen. Consulta los avisos en la campana.</p>
     <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
     <dt>Bidones y agua</dt><dd>Con previsión completa y en automático, comprueba los tramos según las horas de paso, ajusta la reserva de bidones y adelanta recargas si es necesario. Respeta las comprobaciones del plan de referencia, los huecos de la bici y los puntos descartados. Sin previsión completa, conserva el plan de referencia.</dd>
     <dt>Totales e inventario de salida</dt><dd>Actualiza los totales, el material de avituallamiento a llevar y la hoja de ruta. Las tomas quedan disponibles para exportar.</dd>
@@ -4858,7 +4859,7 @@ function tacticaOwn() {
 }
 /** «Crear tu TactikVelo»: si no hay nada tuyo, lo hace todo sin preguntar; si lo hay, deja elegir entre rehacer solo las tomas o todo. */
 
-let strategyJob=0, strategyDraft=null;
+let strategyJob=0, strategyDraft=null, strategyBusy=null;
 const planCopy=v=>JSON.parse(JSON.stringify(v));
 // Identidad del pacing decidido por el usuario, independiente de consultas
 // externas y de cálculos automáticos de agua.
@@ -4921,7 +4922,7 @@ function strategyArrival(s,slow=false){return !Number.isFinite(s.start)||!Number
 function strategyRender(d){
   const {current,selected,status,locked,candidates}=d;
   const changed=selected.start!==current.start, state=status.level;
-  const title=status.canSave?(changed?'Horario alternativo propuesto':'Pacing calculado'):'No se pudo calcular el horario';
+  const title=status.canSave?(changed?'Horario alternativo propuesto':'Estimación del pacing'):'No se pudo calcular el horario';
   const label=state==='conflict'?'Avisos críticos':state==='review'?'Avisos pendientes':'Sin avisos de revisión';
   const note=state==='ready'?'Los datos disponibles encajan con los límites configurados. Comprueba las condiciones reales antes de salir.':
     !status.canSave?'No hay un horario central calculable. Revisa los datos de ruta.':state==='conflict'?'Guardar no resuelve el riesgo ni valida la salida.':'Revisa los avisos y las condiciones reales antes de salir.';
@@ -4938,13 +4939,13 @@ function strategyRender(d){
   const pct=n=>Number.isFinite(n)?nf1.format(100*n)+' %':'—';
   const calibration=evidence.global;
   const validation=calibration.checks>=3?'Error mediano de las predicciones anteriores '+pct(calibration.before)+' · con el ajuste '+pct(calibration.after)+'. '+(calibration.validated?'Mejora observada en pruebas cronológicas.':'No se demuestra mejora suficiente.'):'Hay '+calibration.n+' salidas comparables y '+calibration.checks+' comprobaciones posteriores. Faltan datos para validar el ajuste.';
-  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
+  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Detalles de estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
     '<p class="strategy-meta">'+esc(S.name)+' · '+km(S.track.distance)+' km · '+esc(PRIORITIES[S.priority]||'Ruta')+'</p>'+
     '<div class="strategy-panel"><h4 class="strategy-heading">'+esc(title)+'</h4>'+
     (changed?'<p>Salida inicial '+strategyClock(current.start)+' → '+strategyClock(selected.start)+'. Se conservan el ritmo y las paradas fijadas.</p>':'<p class="strategy-meta">Se conservan el ritmo y las decisiones manuales.</p>')+
     '<div class="strategy-status '+state+'"><b>'+label+'</b><br>'+esc(note)+(status.details.length?'<p>'+esc(status.details[0].text)+'</p>':'')+'</div>'+
     '<label class="strategy-lock"><input type="checkbox" data-strategy-lock '+(locked?'checked':'')+'> Mantener fija la hora de salida</label>'+
-    '<button type="button" class="btn go block" data-act="strategy-apply" '+(status.canSave?'':'disabled')+'>Guardar estrategia de pacing</button>'+
+    (changed?'<button type="button" class="btn go block" data-act="strategy-apply" '+(status.canSave?'':'disabled')+'>Aplicar horario propuesto</button>':'')+
     '<div class="strategy-kpis"><div><small>Salida</small><b>'+strategyClock(selected.start)+'</b></div><div><small>Llegada</small><b>'+strategyArrival(selected)+'</b></div><div><small>Prudente</small><b>'+strategyArrival(selected,true)+'</b></div><div><small>Paradas</small><b>'+int((selected.total-selected.moving)/60000)+' min</b></div><div><small>Media en marcha</small><b>'+ (Number.isFinite(speed)?nf1.format(speed)+' km/h':'—')+'</b></div><div><small>Trabajo previsto</small><b>'+metric(selected.kj,'kJ')+'</b></div><div><small>Potencia media prevista</small><b>'+metric(selected.avgW,'W')+'</b></div><div><small>NP prevista</small><b>'+metric(selected.np,'W')+'</b></div></div>'+
     (next!==null?'<p class="strategy-meta">Margen mínimo de controles · '+fmtMargin(next)+(changed?' (antes '+fmtMargin(old)+')':'')+'</p>':'')+
     (status.details.length>1?'<ul>'+status.details.slice(1).map(r=>'<li><b>'+ (r.level==='bad'?'Crítico: ':'Revisar: ')+'</b>'+esc(r.text)+'</li>').join('')+'</ul>':'')+
@@ -4961,7 +4962,7 @@ async function strategyOpen(locked=true){
   if(!S.track||!S.tl)return;
   const job=++strategyJob, route=S.id;
   strategyDraft=null;
-  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Calculando el pacing con los datos disponibles…</p></div>';
+  dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Detalles de estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Calculando el pacing con los datos disponibles…</p></div>';
   if(!dialog.open)dialog.showModal();
   const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
   const fresh=()=>job===strategyJob && dialog.open && S.id===route && dialog.querySelector('.strategy-dlg');
@@ -4995,29 +4996,53 @@ async function strategyOpen(locked=true){
 }
 function strategyApply(){
   const d=strategyDraft;
-  if(!d||d.route!==S.id||d.inputStamp!==pacingInputStamp())return strategyOpen(d?.locked??true);
+  if(!d)return;
+  if(d.route!==S.id||d.inputStamp!==pacingInputStamp())return strategyOpen(d.locked);
   let selected,status;
   try{selected=strategyEvaluate(d.selected.start);status=strategyStatus(selected);}catch(e){toast('No se pudo calcular el horario. Se conserva tu ruta.',true);return;}
   if(!status.canSave){toast('Horario no disponible. Revisa los datos de la ruta.',true);return;}
-  // Recalcular con los datos que hayan llegado desde la vista previa y guardar
-  // el horario elegido. Los avisos no son condiciones de guardado.
+  return commitStrategy(selected,status,d.locked,true);
+}
+function commitStrategy(selected,status,locked=true,closeReview=false){
+  if(!status.canSave)return false;
+  // El mismo guardado sirve al botón de portada y a la comparación opcional.
+  // Los avisos no son condiciones de guardado y la hora no se cambia sin elegirla.
   const old={id:S.id,fuel:S.fuel?planCopy(S.fuel):null,feedMode:S.feedMode,feeding:S.feeding,expTomas:S.exp.tomas,
     tacAt:TAC_AT[S.id],what:'strategy',start:S.start,revision:S.strategyRevision||null,lock:!!S.strategyLock};
   const prevStart=S.start;
-  S.start=selected.start;S.fuel=selected.fuel;S.exp=selected.exp;S.feeding=true;S.strategyLock=d.locked;
+  S.start=selected.start;S.fuel=selected.fuel;S.exp=selected.exp;S.feeding=true;S.strategyLock=locked;
   S.open['f-plan']=false;S.open.avit=true;BKEY=null;WMEMO=null;pvChecked=null;
   TAC_AT[S.id]=Date.now();
   retime();settleRefills();
   S.strategyRevision={stamp:strategyStamp(),pacingStamp:pacingInputStamp(),at:Date.now(),state:status.level};
   strategyLastCheck={route:S.id,stamp:S.strategyRevision.stamp,dataKey:strategyDataKey(),status,reasons:selected.reasons};
   old.applied=strategyUndoStamp();SMART_UNDO=old;SMART_SHOWN=S.id;
-  strategyDraft=null;dialog.close();update();
+  strategyDraft=null;if(closeReview&&dialog.open)dialog.close();update();
   if(!S.fountains&&!S.fLoading)void fetchFountains();
   if(prevStart!==S.start)void fetchWeather();
-  toast(status.level==='ready'?'Estrategia de pacing guardada.':'Pacing guardado. Revisa los avisos antes de salir.');
+  toast(status.level==='ready'?'Estrategia creada.':'Estrategia guardada · revisa la campana.');
+  return true;
 }
 
-function tacticaStart(fromHeader = false) { return strategyOpen(); }
+async function tacticaStart(fromHeader = false) {
+  if(!S.track||!S.tl||strategyBusy?.route===S.id)return;
+  // Un toque es la confirmación de crear/actualizar. No abrir una propuesta
+  // ni comparar otros horarios automáticamente.
+  const route=S.id, job=++strategyJob;
+  strategyBusy={route,job};strategyDraft=null;
+  renderTop();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  try{
+    if(S.id!==route||strategyJob!==job)return;
+    const selected=strategyEvaluate(S.start), status=strategyStatus(selected);
+    if(!status.canSave){toast('Horario no disponible. Revisa los datos de ruta.',true);return;}
+    strategyBusy=null;
+    return commitStrategy(selected,status,true);
+  }catch(e){toast('No se pudo crear la estrategia. Revisa los datos de la ruta.',true);}
+  finally{
+    if(strategyBusy?.job===job){strategyBusy=null;if(S.track&&S.stage==='plan')renderTop();}
+  }
+}
 function legacyTacticaStart(fromHeader = false) {
   if (!S.track) return;
   if (officialOnly()) { S.feeding=true; S.open.avit=true; retime(); goTo('f-paradas'); return; }
@@ -8521,6 +8546,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'tactica') tacticaStart();
   else if (act === 'smart-all'||act==='strategy-existing') { if(dialog.open)dialog.close();legacyTacticaStart(); }
+  else if (act === 'strategy-details') strategyOpen();
   else if (act === 'strategy-apply') strategyApply();
   else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {

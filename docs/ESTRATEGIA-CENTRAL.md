@@ -22,3 +22,6 @@ Validar con rutas reales los errores de tiempo por firme y parada; comprobar cob
 - Guardar requiere un clic explícito. Se recalcula con los últimos datos recibidos, conservando el horario elegido y las decisiones manuales. Un riesgo crítico sigue siendo crítico: guardar no lo resuelve ni valida la salida.
 - La hora original permanece fija por defecto. Se pueden comparar horas anteriores solo al desmarcar esa opción y si hay un margen insuficiente en un límite de paso configurado. No se propone cambiar el horario por la existencia de un aviso de agua. La comparación no cambia el modelo de ritmo ni certifica la logística.
 - La revisión de riesgos conserva su propia identidad; el pacing guardado usa otra identidad basada en las decisiones de ruta del usuario. La llegada de datos no implica que el pacing deje de estar guardado, pero sí que la revisión de riesgos puede necesitar actualizarse.
+
+## v101 · Acción principal directa
+El toque en Crear/Actualizar estrategia confirma el cálculo y guardado con la hora actual, sin abrir la comparación. Los avisos no bloquean la acción si el horario central es calculable; la campana mantiene los motivos. La comparación voluntaria de horarios queda en Información → Detalles de estrategia, donde solo se aplica otra hora si se acepta explícitamente. Se mantiene la opción de deshacer.
