@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as R from '../logic.js';
+import * as water from '../water-comparison.js';
 import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
@@ -23,8 +24,8 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,pvChanged,pvRoadbook,cutoffResults,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    ...fit, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+    ...water, ...fit, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -561,4 +562,22 @@ test('v81 · el ritmo cambia la revisión y las páginas de km mantienen el mism
   api.fuel().officialOnly=true;api.fuel().officialCapacity=0;api.retime();
   assert.match(render(''),/Capacidad insuficiente/);
   assert.match(render('roadbook'),/Consumo por tramos oficiales/);
+});
+
+test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',()=>{
+  const {S,api}=dashboard();
+  S.feeding=true;
+  const F=api.fuel();F.mlh=500;F.bottlesMode='manual';F.drinkMode='manual';
+  const panel={outerHTML:''},button={closest:()=>panel,dataset:{v:'550'}};
+  const forecast=()=>{S.along=S.alongSlow=[{temp:15}];S.wxErr='';S.wxStale=null;S.wxLoading=false;};
+  forecast();
+  api.chooseWaterRow(button,false);
+  assert.match(panel.outerHTML,/Simulación/);assert.equal(F.mlh,500);
+  api.chooseWaterRow(button,true);assert.equal(F.mlh,550);
+  F.officialOnly=true;F.officialMlh=450;F.officialCapacity=750;forecast();
+  button.dataset.v='600';
+  api.chooseWaterRow(button,true);
+  assert.equal(F.officialMlh,600);assert.equal(F.mlh,550);
+  forecast();S.wxStale=1;
+  assert.equal(api.waterComparison().data.range,null);
 });
