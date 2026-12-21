@@ -687,7 +687,8 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
       const dur = Math.min(left - ms, b.ml / rate);
       if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, src: b.src, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
     }
-    if (ms < left && runOut === null) runOut = ms;
+    // Una igualdad de volumen puede dejar una fracción de microsegundo por redondeo.
+    if (left - ms > 1e-6 && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
       if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
@@ -1879,7 +1880,7 @@ const NA_SWEAT = { low: 0.7, normal: 1, high: 1.4 };
 const r50 = (x) => Math.round(x / 50) * 50;
 /**
  * Rango orientativo de sodio por hora: según la temperatura (interpolada, sin saltos), cuánto de salado es tu sudor
- * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal) y la duración en minutos.
+ * (cinco niveles de low a high; cualquier otro valor cuenta como normal) y la duración en minutos.
  * Menos de 90 min: `skip` (no hace falta añadir sal). Entre 90 min y 3 h: solo la parte baja del rango.
  * Sin temperatura válida devuelve null.
  */
@@ -1906,7 +1907,8 @@ export function sodiumRange(tempC, sweat = 'normal', durMin = null) {
 // ---------- Agua orientativa ----------
 /** Referencia general de líquido (ml/h) según la temperatura prevista: puntos [°C, mínimo, máximo] que se interpolan. */
 const FL_PTS = [[5, 300, 450], [15, 400, 600], [24, 550, 800], [31.5, 700, 950], [38, 800, 1000]];
-const FL_SWEAT = { low: 0.8, normal: 1, high: 1.25 };
+// Dos posiciones intermedias interpoladas. Las tres anteriores conservan sus coeficientes.
+const FL_SWEAT = { low: 0.8, mediumLow: 0.9, normal: 1, mediumHigh: 1.125, high: 1.25 };
 /**
  * Rango orientativo de líquido por hora según la temperatura (interpolada, sin saltos) y cuánto sudas
  * ('low' | 'normal' | 'high'; cualquier otro valor cuenta como normal). Sin tope máximo: solo un mínimo de 250 ml/h.
@@ -1914,7 +1916,7 @@ const FL_SWEAT = { low: 0.8, normal: 1, high: 1.25 };
  */
 export function fluidRange(tempC, sweat = 'normal') {
   if (typeof tempC !== 'number' || !Number.isFinite(tempC)) return null;
-  const m = FL_SWEAT[sweat] ?? 1, pts = FL_PTS;
+  const m = Object.hasOwn(FL_SWEAT,sweat) ? FL_SWEAT[sweat] : 1, pts = FL_PTS;
   let lo, hi;
   if (tempC <= pts[0][0]) [, lo, hi] = pts[0];
   else if (tempC >= pts[pts.length - 1][0]) [, lo, hi] = pts[pts.length - 1];

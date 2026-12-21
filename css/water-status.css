@@ -3,3 +3,60 @@
 .water-v83.bad{border-left:3px solid var(--danger)}.water-v83.warn{border-left:3px solid var(--warn);background:var(--card)}
 .water-v83 p{margin:0;overflow-wrap:anywhere}.water-v83-head,.water-v83-point{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .water-v83-head>b{font:750 .9rem var(--font);flex:1;min-width:100px}.water-v83-point{border-top:1px solid var(--line);padding:10px 0}.water-v83-point>div{flex:1;min-width:120px}.water-v83 .btn{white-space:normal;min-height:44px}.water-v83-point b{overflow-wrap:anywhere}.water-v83 .row{flex-wrap:wrap}
+
+/* v85 · Comparación de autonomía. El ancho lo da el editor, también en móvil. */
+.wa-panel{container-type:inline-size;display:block;min-width:0;width:100%;margin:12px 0;border:1px solid var(--line);border-radius:2px;background:var(--card);color:var(--text);font:400 14px/1.4 var(--font);overflow-wrap:anywhere}
+.wa-panel .wa-head,.wa-panel .wa-settings,.wa-panel .wa-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wa-panel .wa-head{justify-content:space-between;padding:10px 12px;background:var(--navy);color:white}
+.wa-panel .wa-head strong{font:700 1.05rem/1.25 var(--font-display)}
+.wa-panel .wa-head span,.wa-result>div{font:700 .69rem/1.3 var(--font);letter-spacing:.065em;text-transform:uppercase}
+.wa-panel .wa-head span{color:var(--volt)}
+.wa-panel .wa-settings{padding:12px 12px 0}
+.wa-panel .wa-input{display:grid;gap:4px;flex:1 1 124px;min-width:0;font:600 .79rem/1.3 var(--font);margin:0;color:var(--muted)}
+.wa-panel .wa-input:first-child:not(:last-child){flex:1 1 86px}
+.wa-panel .wa-input select,.wa-panel .wa-input input{min-height:44px;width:100%;min-width:0;border:1px solid var(--line-strong);border-radius:2px;background:#fff;padding:6px;color:var(--text);font:600 16px var(--font);margin:0}
+.wa-panel .wa-input input{font-family:var(--mono)}
+.wa-panel .wa-info,.wa-panel .wa-how,.wa-panel .wa-note,.wa-panel .wa-caution{margin:0;padding:9px 12px;font:400 .8rem/1.45 var(--font);color:var(--muted)}
+.wa-panel .wa-info b{color:var(--text)}
+.wa-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);background:var(--bg)}
+.wa-strip>div{display:grid;gap:3px;align-content:space-between;padding:9px 10px;font:500 .75rem/1.3 var(--font);color:var(--muted)}
+.wa-strip>div+div{border-left:1px solid var(--line)}
+.wa-strip b{font:700 .98rem/1.3 var(--mono);letter-spacing:-.04em;color:var(--text)}
+.wa-panel .wa-result{margin:12px 12px 0;padding:10px 12px;border-left:3px solid var(--ok);background:#eff8f2;display:grid;gap:5px}
+.wa-panel .wa-review{border-color:var(--warn-line);background:var(--warn-bg)}
+.wa-panel .wa-bad{border-color:var(--bad);background:#fff2ef}
+.wa-panel .wa-result>div{color:var(--muted)}
+.wa-panel .wa-result strong{font:700 1rem/1.3 var(--font)}
+.wa-panel .wa-result p{margin:0;font:400 .84rem/1.4 var(--font);color:var(--text)}
+.wa-panel .wa-table{width:100%;table-layout:fixed;border-collapse:collapse;margin:0;font:550 .84rem/1.3 var(--mono)}
+.wa-panel .wa-table :is(td,th){border:0;border-bottom:1px solid var(--line);padding:5px 3px;text-align:center;vertical-align:middle;white-space:normal;letter-spacing:-.03em;background:transparent;text-transform:none}
+.wa-panel .wa-table thead th{padding:7px 4px;background:var(--card-2);color:var(--slate);font:650 .75rem/1.25 var(--font);letter-spacing:0}
+.wa-panel .wa-table thead th:first-child{width:20%}.wa-panel .wa-table thead th:nth-child(2){width:21%}
+.wa-panel .wa-table tbody tr{cursor:pointer}
+.wa-panel .wa-table tbody th{padding:0}
+.wa-panel .wa-table .wa-rate{display:grid;align-content:center;justify-items:center;min-height:46px;min-width:0;width:100%;border:0;border-radius:0;padding:4px 2px;background:transparent;color:var(--text);font:700 .9rem/1.25 var(--mono);cursor:pointer}
+.wa-panel .wa-table .wa-rate small{font:700 .64rem/1.1 var(--font);letter-spacing:.035em;text-transform:uppercase}
+.wa-panel .wa-rate:focus-visible{outline:2px solid var(--navy);outline-offset:-3px}
+.wa-panel .wa-table .wa-cut{color:var(--bad)}
+.wa-panel .wa-table .wa-uncertain{color:var(--warn)}
+.wa-panel .wa-table .wa-chosen{background:#f4fadf}
+.wa-panel .wa-table .wa-chosen th{background:var(--volt);box-shadow:inset 3px 0 var(--navy)}
+.wa-panel .wa-actions{padding:0 12px 10px}
+.wa-panel .wa-actions .btn{flex:1 1 112px;min-height:44px;white-space:normal;margin:0;font-size:.86rem}
+.wa-panel .wa-auto{min-height:44px;margin:0 12px;white-space:normal}
+.wa-panel .wa-caution{border-top:1px solid var(--line);background:var(--bg);color:var(--slate)}
+@container(max-width:359px){
+.wa-panel .wa-table,.wa-panel .wa-table .wa-rate{font-size:.77rem}
+.wa-panel .wa-table thead th{font-size:.69rem;padding:7px 1px}
+.wa-panel .wa-strip>div{padding:8px 5px;font-size:.71rem}
+.wa-panel .wa-strip b{font-size:.86rem}
+.wa-panel .wa-head span{display:none}
+.wa-panel .wa-table :is(td,th){padding-inline:1px}
+}
+@container(max-width:285px){
+.wa-panel .wa-table thead th{font-size:.66rem}
+.wa-panel .wa-table{font-size:.72rem}
+.wa-panel .wa-table thead th:first-child{width:18%}
+.wa-panel .wa-table thead th:nth-child(2){width:20%}
+.wa-panel .wa-settings{padding-inline:7px}
+}
