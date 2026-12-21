@@ -3,6 +3,7 @@
 App web estática (sin servidor) para planificar rutas en bici. Responde siempre en español.
 
 - Antes de tocar nada, lee `docs/NOTAS.md`.
+- Antes de modificar la interfaz, consulta `AGENTS.md` y `docs/SISTEMA-VISUAL.md`. Conserva las distribuciones y funciones existentes, y usa los roles compartidos de `css/identidad.css`.
 - Pruebas: `node --test tests/*.test.mjs`. Deben pasar antes de dar nada por terminado.
 - No dependas de nada fuera de este repositorio: sin `../` ni enlaces a otros proyectos.
 - Si cambias algo visible, comprueba el resultado en un navegador (Playwright) antes de darlo por bueno.

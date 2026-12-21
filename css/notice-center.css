@@ -2,9 +2,9 @@
 .pv-intro>.notice-bell { flex:none }
 .notice-bell {
   display:inline-flex;align-items:center;justify-content:center;gap:3px;
-  min-height:44px;min-width:44px;padding:2px 3px;border:1px solid var(--line-strong);
+  min-height:var(--tv-hit);min-width:var(--tv-hit);padding:2px 3px;border:1px solid var(--line-strong);
   background:var(--surface);color:var(--navy);font:inherit;
-  cursor:pointer;border-radius:var(--r-xs,2px);
+  cursor:pointer;border-radius:var(--tv-radius);
 }
 .notice-bell b {
   background:var(--bad);color:var(--surface);min-width:16px;height:16px;padding-inline:2px;

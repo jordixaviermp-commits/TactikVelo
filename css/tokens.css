@@ -4,7 +4,7 @@
   --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: Saira, Inter, system-ui, sans-serif;
   --fs-1: .72rem; --fs-2: .8rem; --fs-3: .88rem; --fs-4: .95rem; --fs-5: 1.05rem; --fs-6: 1.2rem; --fs-7: 1.5rem; --fs-8: 2rem;
-  --r-xs: 2px; --r-s: 3px; --r: 4px; --r-l: 4px; --r-pill: 999px;
+  --r-xs: 2px; --r-s: 2px; --r: 2px; --r-l: 2px; --r-pill: 999px;
   --r-sm: var(--r-s); --r-md: var(--r); --radius: var(--r); --rs-r: var(--r);
   --tabs-h: 0px;
 

@@ -1,5 +1,5 @@
 /* TactikVelo · base: reinicio, tipografía, formularios, botones, tablas, avisos y diálogos. */
-/* Tipografía local (sin servicios externos): Inter para el texto y Saira, ancha, para el logotipo y los números grandes. */
+/* Tipografía local (sin servicios externos): Inter para el texto y Saira para los títulos y el logotipo, JetBrains Mono para las cifras. */
 @font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url(../fonts/inter-latin-wght-normal.woff2) format("woff2-variations"); }
 @font-face { font-family: Saira; font-style: normal; font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; src: url(../fonts/saira-latin-wdth-normal.woff2) format("woff2-variations"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2-variations"), url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); }
