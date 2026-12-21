@@ -1,0 +1,115 @@
+/* TactikVelo · identidad visual 1.0. Cargar después de tokens.css.
+   La aplicación ya incluye las fuentes locales en base.css. Ámbito optativo .tv-ui. */
+.tv-ui {
+  --tv-title: 1.625rem;
+  --tv-section: 1.1875rem;
+  --tv-body: 1rem;
+  --tv-label: .875rem;
+  --tv-meta: .8125rem;
+  --tv-value: 1.375rem;
+  --tv-ride: clamp(4rem, 18vw, 5.25rem);
+  --tv-condensed: 82%;
+  --tv-radius: var(--r-xs);
+  --tv-hit: 44px;
+  --tv-step: 4px;
+  --tv-gap: calc(var(--tv-step) * 3);
+  --tv-pad: calc(var(--tv-step) * 4);
+  --tv-ok-bg: #def6e9;
+  --tv-ok: #115c42;
+  --tv-warn: #774100;
+  --tv-error-bg: #ffe8e5;
+  --tv-info-bg: #e7f6f9;
+  font: 450 var(--tv-body)/1.45 var(--font);
+  color: var(--navy);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.tv-ui :where(button, input, select, textarea) { font-family: var(--font); }
+.tv-ui :where(button, a, input, summary, select, textarea):focus-visible {
+  outline: 3px solid var(--meteo);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--surface);
+}
+.tv-ui :where(.tv-title, .tv-section) {
+  font: 800 var(--tv-title)/1.12 var(--font-display);
+  font-stretch: var(--tv-condensed);
+  letter-spacing: -.014em;
+  text-transform: none;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.tv-ui .tv-section {
+  font-size: var(--tv-section);
+  letter-spacing: .005em;
+  text-transform: uppercase;
+}
+.tv-ui .tv-label { font: 640 var(--tv-label)/1.3 var(--font); }
+.tv-ui .tv-meta { font: 490 var(--tv-meta)/1.38 var(--font); color: var(--muted); }
+.tv-ui .tv-value {
+  font: 720 var(--tv-value)/1.18 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+}
+.tv-ui .tv-panel {
+  min-width: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--tv-radius);
+  box-shadow: none;
+}
+.tv-ui :where(.tv-action, .tv-row) {
+  cursor: pointer;
+  min-height: var(--tv-hit);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  font: 670 var(--tv-body)/1.25 var(--font);
+  color: var(--navy);
+  background: var(--surface);
+  gap: var(--tv-gap);
+}
+.tv-ui .tv-action {
+  justify-content: center;
+  padding: calc(2 * var(--tv-step)) var(--tv-gap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tv-radius);
+  text-align: center;
+}
+.tv-ui .tv-action.is-primary { background: var(--volt); border-color: var(--navy); color: var(--navy); }
+.tv-ui .tv-action.is-navy { background: var(--navy); border-color: var(--navy); color: var(--surface); }
+.tv-ui .tv-row { padding: var(--tv-gap) var(--tv-pad); width: 100%; text-align: left; border: 0; }
+.tv-ui .tv-row + .tv-row { border-top: 1px solid var(--line); }
+.tv-ui .tv-state {
+  font: 640 var(--tv-meta)/1.3 var(--font);
+  padding: var(--tv-step) calc(var(--tv-step) * 2);
+  background: var(--card-2);
+  color: var(--muted);
+  border-radius: var(--tv-radius);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tv-step);
+  width: fit-content;
+}
+.tv-ui .tv-notice {
+  display: flex;
+  align-items: center;
+  min-height: var(--tv-hit);
+  gap: var(--tv-gap);
+  width: 100%;
+  padding: var(--tv-gap) var(--tv-pad);
+  font: 500 var(--tv-label)/1.4 var(--font);
+  border: 0;
+  border-inline-start: 3px solid currentColor;
+  background: var(--tv-info-bg);
+  color: var(--meteo);
+  text-align: start;
+}
+.tv-ui :is(.tv-state,.tv-notice).is-ok { color: var(--tv-ok); background: var(--tv-ok-bg); }
+.tv-ui :is(.tv-state,.tv-notice).is-warn { color: var(--tv-warn); background: var(--warn-bg); }
+.tv-ui :is(.tv-state,.tv-notice).is-error { color: var(--bad); background: var(--tv-error-bg); }
+.tv-ui :where(.tv-row,.tv-action):disabled { cursor: default; color: var(--muted); background: var(--card-2); border-color: var(--line); }
+@media (hover: hover) {
+  .tv-ui .tv-row:enabled:hover, .tv-ui .tv-action:enabled:not(.is-primary,.is-navy):hover { background: var(--bg); }
+  .tv-ui .tv-action:enabled:is(.is-primary,.is-navy):hover { text-decoration: underline; text-underline-offset: .2em; }
+}
