@@ -1,2 +1,78 @@
-/* Centro de avisos · TactikVelo v84 */
-.notice-weather-head{display:flex;align-items:center;gap:8px;min-width:0}.notice-weather-head>.pv-head{flex:1;min-width:0}.notice-bell{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;min-height:44px;padding:5px 8px;border:1px solid #CBD5E1;background:transparent;color:inherit;font:inherit;font-size:.78rem;cursor:pointer;border-radius:2px}.notice-bell b{background:#B91C1C;color:#fff;min-width:19px;height:19px;display:inline-grid;place-items:center;border-radius:50%;font-size:11px}.notice-bell.bad{border-color:#B91C1C;color:#B91C1C}.notice-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0}.notice-critical{flex-basis:100%;color:#B91C1C}.notice-center{max-width:560px}.notice-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #CBD5E1;padding:12px;margin:12px 0}.notice-list{display:grid;gap:8px;list-style:none;padding:0;margin:12px 0}.notice-item,.notice-transfer{border:1px solid #CBD5E1;border-left:3px solid #64748B;padding:12px;margin:0 0 8px;border-radius:2px}.notice-item.bad,.notice-transfer.bad{border-left-color:#B91C1C}.notice-item.warn,.notice-transfer.warn{border-left-color:#B45309}.notice-line{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.8rem}.notice-item p,.notice-transfer p{margin:8px 0}.notice-item .row{margin-top:8px;flex-wrap:wrap}.notice-settings{border-top:1px solid #CBD5E1;padding:12px 0}.notice-settings summary{font-weight:600;cursor:pointer}.notice-settings .check{display:flex;gap:8px;min-height:36px;align-items:center}.notice-transfer small{display:block}@media(max-width:420px){.notice-weather-head .notice-bell span{display:none}.notice-bell{padding:5px}.notice-summary{align-items:flex-start;flex-direction:column}}
+/* Avisos del plan · el acceso es común a los cuatro apartados del Planner. */
+.pv-board>.notice-bell {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:4px 12px;
+  min-height:44px;
+  padding:7px 11px;
+  text-align:left;
+  color:var(--navy);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:2px;
+  cursor:pointer;
+}
+.notice-bell:hover { background:#f3f8fb }
+.notice-bell:focus-visible { outline:2px solid currentColor; outline-offset:2px }
+.notice-title {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  font:750 16px/1.2 var(--font-display);
+  font-stretch:80%;
+}
+.notice-count {
+  display:inline-grid;
+  place-items:center;
+  min-width:21px;
+  height:21px;
+  padding-inline:5px;
+  border-radius:12px;
+  background:#b91c1c;
+  color:white;
+  font:700 12px/1 var(--mono);
+}
+.notice-split {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:4px 14px;
+  color:var(--muted);
+  font:550 13px/1.35 var(--font);
+}
+.notice-split span { white-space:nowrap }
+.notice-split b { font:700 13px/1 var(--mono); color:var(--navy) }
+.notice-bell.bad { border-color:#e4a599 }
+.notice-bell.bad .notice-title svg,.notice-split .critical,.notice-split .critical b { color:#b91c1c }
+@container (max-width:500px) {
+  .pv-board>.notice-bell { padding:6px 9px; gap:4px 6px }
+  .notice-split { font-size:12px; gap:3px 10px }
+  .notice-split b { font-size:12px }
+  .notice-split:has(>span:nth-child(2)) {
+    grid-area:2/1/3/-1;
+    justify-content:flex-start;
+  }
+  .notice-bell>svg { grid-area:1/3 }
+}
+@container (max-width:340px) {
+  .notice-split { gap:3px 8px; letter-spacing:-.25px }
+}
+.notice-center{max-width:560px}
+.notice-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #CBD5E1;padding:12px;margin:12px 0}
+.notice-list{display:grid;gap:8px;list-style:none;padding:0;margin:12px 0}
+.notice-item,.notice-transfer{border:1px solid #CBD5E1;border-left:3px solid #64748B;padding:12px;margin:0 0 8px;border-radius:2px}
+.notice-item.bad,.notice-transfer.bad{border-left-color:#B91C1C}
+.notice-item.warn,.notice-transfer.warn{border-left-color:#B45309}
+.notice-line{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.8rem}
+.notice-item p,.notice-transfer p{margin:8px 0}
+.notice-item .row{margin-top:8px;flex-wrap:wrap}
+.notice-settings{border-top:1px solid #CBD5E1;padding:12px 0}
+.notice-settings summary{font-weight:600;cursor:pointer}
+.notice-settings .check{display:flex;gap:8px;min-height:36px;align-items:center}
+.notice-transfer small{display:block}
+@media(max-width:420px) {
+  .notice-summary { align-items:flex-start; flex-direction:column }
+}
