@@ -1168,6 +1168,10 @@ label.pf.pf-wide select { width: 100%; min-height: 44px; font-weight: 600; }
 .brief .dash-tac-btn { background: var(--navy); color: #fff; border: 1px solid var(--navy); border-radius: 2px; min-height: 48px; margin: 0; padding: .65rem .5rem; gap: .45rem; font-size: clamp(.85rem, 3.8vw, 1rem); }
 .dash-tac-btn svg { color: var(--volt); flex: none; }
 .dash-tac-btn small { font-size: .72rem; color: var(--volt); font-weight: 600; }
+.dash-tac-copy { display:grid; min-width:0; text-align:left; gap:2px; overflow-wrap:anywhere; }
+.dash-tac-btn .dash-tac-data { font-size:var(--tv-meta); line-height:1.26; color:var(--tv-info-bg); font-weight:500; }
+.dash-tac-btn .dash-tac-data.review { color:var(--warn-bg); }
+.dash-tac-btn .dash-tac-data.conflict { color:var(--tv-error-bg); }
 
 
 /* Acceso al inicio y resumen de firme junto al ritmo. */
