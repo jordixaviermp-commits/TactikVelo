@@ -82,3 +82,10 @@ real exige validar RLS, autenticación, correo y configuración del proyecto.
 - Los equipos deben actualizar la web antes de sincronizar una copia superior a 6 MiB. Los clientes anteriores la rechazan sin sustituir sus datos.
 - Prueba de 10 recorridos de 30.000 puntos con estrategias y referencias; se conserva el historial separado. La capacidad depende del tamaño de los datos, no de un número fijo de rutas.
 - Sin cambios en Race Display ni códigos Garmin, ni apertura de la beta.
+
+## v55 · Corrección de timeout en escritura
+- Incidencia confirmada: el POST de una copia de 9,1 MB falló por PostgreSQL 57014 (statement timeout). La autorización y la lectura de revisiones funcionaban y el límite de JSONB de 64 MiB seguía activo.
+- La nueva RPC `tactikvelo_sync_write_v2` utiliza SECURITY INVOKER, RLS de propietario y membresía, y un timeout de 60 s exclusivo de esta función. El rol autenticado y el anónimo conservan sus límites previos. Aplicar la migración antes de publicar v55.
+- Las escrituras utilizan la misma revisión y generación optimistas; ninguna escritura ambigua se reintenta a ciegas. El cliente conserva la biblioteca local y pide volver a sincronizar leyendo primero la revisión. El límite local de 48 MiB no cambia.
+- No se cambia el firmware, los códigos ni la vista de Race Display.
+- Prueba SQL con datos sintéticos y rollback, prueba unitaria de timeout y conflicto. Validar también la transferencia real entre dispositivos con una copia local exportada.

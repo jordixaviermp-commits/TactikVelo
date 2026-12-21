@@ -59,8 +59,14 @@ test('Auth por OTP, sesión, revisión optimista, revocación y separación de c
    if(u.pathname.endsWith('/logout'))return res(null,204);
    assert.match(opts.headers.Authorization,/^Bearer access/);
    if(opts.method==='GET')return res(row?[row]:[]);
-   if(opts.method==='POST'){if(row)return res({},409);row={...body,generation:crypto.randomUUID()};return res([version(row)],201);}
-   if(opts.method==='PATCH'){if(!row||(u.searchParams.get('revision')!=='eq.'+row.revision||u.searchParams.get('generation')!=='eq.'+row.generation))return res([]);row={...row,...body};return res([version(row)]);}
+   if(u.pathname.endsWith('/rpc/tactikvelo_sync_write_v2')){
+     assert.equal(opts.method,'POST');
+     if(body.expected_revision===null&&body.expected_generation===null){
+       if(row)return res([]);row={owner:id,revision:1,generation:crypto.randomUUID(),snapshot:body.new_snapshot};return res([version(row)]);
+     }
+     if(!row||row.revision!==body.expected_revision||row.generation!==body.expected_generation)return res([]);
+     row={...row,revision:row.revision+1,snapshot:body.new_snapshot};return res([version(row)]);
+   }
    if(opts.method==='DELETE'){if(!row||(u.searchParams.get('revision')!=='eq.'+row.revision||u.searchParams.get('generation')!=='eq.'+row.generation))return res([]);const rev=version(row);row=null;return res([rev]);}
    throw Error('unexpected');
  }});
@@ -156,3 +162,18 @@ test('Capacidad v54 conserva diez rutas extensas, estrategias y referencias',()=
  assert.deepEqual(validated.routes[9],snapshot.routes[9]);
  console.log('Diez rutas completas: '+(bytes/1024/1024).toFixed(2)+' MiB');
 });
+
+ test('Timeout de escritura no confirma ni reintenta una operación ambigua',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',config={url:'https://demo.supabase.co',publishableKey:'sb_publishable_fixture'};
+ let writes=0;
+ const c=createCloudClient(config,{storage:null,fetcher:async(url,opts)=>{
+ const path=new URL(url).pathname;
+ if(path.endsWith('/verify'))return new Response(JSON.stringify({user:{id},access_token:'access',refresh_token:'refresh',expires_in:3600}));
+ if(path.endsWith('/rpc/tactikvelo_sync_write_v2')){writes++;const body=JSON.parse(opts.body);assert.equal(body.expected_revision,null);assert.equal(body.expected_generation,null);assert.equal(body.new_snapshot.routes[0].id,'a');return new Response(JSON.stringify({code:'57014'}),{status:500});}
+ throw Error('unexpected');
+ }});
+ await c.verifyCode('fixture@example.test','01234567');
+ const snapshot=snap([route('a')]);const before=structuredClone(snapshot);
+ await assert.rejects(c.write(null,snapshot),/agotó el tiempo de guardado/);
+ assert.equal(writes,1);assert.deepEqual(snapshot,before);
+ });

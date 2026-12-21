@@ -4,6 +4,7 @@ import { readProjectBackup } from './logic.js';
 
 const TABLE='tactikvelo_sync_v1';
 const MEMBERS='tactikvelo_beta_members';
+const WRITE_RPC='/rest/v1/rpc/tactikvelo_sync_write_v2';
 export const CLOUD_MAX_MIB=48;
 export const CLOUD_MAX_BYTES=CLOUD_MAX_MIB*1024*1024; // margen para la serialización JSONB del servidor (64 MiB)
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,13 +99,17 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     if(bearer)headers.Authorization='Bearer '+bearer;
     if(prefer)headers.Prefer=prefer;
     let res;
-    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(path.startsWith('/rest/v1/'+TABLE)?90000:20000)});}
+    try{res=await fetcher(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout((path.startsWith('/rest/v1/'+TABLE)||path===WRITE_RPC)?120000:20000)});}
     catch{throw Error('No se pudo conectar con la nube. Tus datos locales siguen disponibles.');}
     if(!res.ok&&!accepted.includes(res.status)){
       if((res.status===401&&bearer)||(path.startsWith('/auth/v1/token')&&[400,401].includes(res.status))){persist(null);throw new CloudAuth();}
       if(res.status===429)throw Error('Demasiadas solicitudes. Espera antes de volver a intentarlo.');
       if(res.status===404)throw Error('La nube aún no está configurada en el servidor.');
       if(res.status===400&&!bearer)throw Error('El correo o código no es válido, o ha caducado.');
+      if(res.status>=500&&path===WRITE_RPC){
+        let code;try{code=(await res.json())?.code;}catch{/* no body */}
+        if(code==='57014'||res.status===504)throw Error('El servidor agotó el tiempo de guardado. Tus rutas locales siguen disponibles. Vuelve a sincronizar para comprobar la copia antes de reintentar.');
+      }
       throw Error('No se pudo completar la operación en la nube ('+res.status+').');
     }
     if(res.status===204||accepted.includes(res.status))return {status:res.status,data:null};
@@ -175,8 +180,8 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
     async write(expected,snapshot){
       const body=pilotSnapshot(checkedBackup(snapshot)),bearer=await token(),revision=(expected?.revision||0)+1;
       if((expected!==null&&!validVersion(expected))||revision>2147483647)throw Error('Revisión de nube no válida.');
-      const result=expected===null?await request('/rest/v1/'+TABLE+'?select=revision,generation',{method:'POST',body:{owner:session.id,revision,snapshot:body},bearer,prefer:'return=representation',accepted:[409]}):
-        await request(path()+condition(expected)+'&select=revision,generation',{method:'PATCH',body:{revision,snapshot:body,updated_at:new Date(now()).toISOString()},bearer,prefer:'return=representation'});
+      await checkBeta(bearer);
+      const result=await request(WRITE_RPC,{method:'POST',body:{expected_revision:expected?.revision??null,expected_generation:expected?.generation??null,new_snapshot:body},bearer,accepted:[409]});
       if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision||!validVersion(result.data[0])||(expected&&result.data[0].generation!==expected.generation))throw new CloudChanged();
       return version(result.data[0]);
     },
