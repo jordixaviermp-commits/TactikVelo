@@ -517,10 +517,19 @@ La portada enlaza los tres momentos de la misma ruta. **Planner** abre el planif
 - TD2 y perfil activos por defecto; selector de terreno junto al código. Se conserva la elección explícita TD1. Restablecer recupera los valores predeterminados.
 - Desde Cambiar → planes guardados, «Códigos Garmin» accede directamente al plan, sin el menú intermedio. Se conserva el acceso a la guía de simulación v57 y a más opciones de la ruta; no se modifica el firmware.
 
-## v59 · Race Display para el día de la carrera
+## v59 · Giros MTB y espacio adaptativo en Race Display v51
+
+- En el mapa de Planner, **Marcar giro** proyecta el toque sobre el recorrido. Si hay varias pasadas por el mismo lugar, se puede elegir el kilómetro. El sentido se confirma a mano. Los cruces anteriores siguen sin flecha hasta que se editen.
+- Al invertir la ruta hay que confirmar otra vez la dirección. El plan guardado conserva la confirmación y sus metros. Los enlaces simplificados conservan un cruce genérico.
+- En **Llevar y compartir → Trayecto FIT**, el archivo vinculado incluye los giros confirmados si «Tus waypoints» está activo. El nombre del próximo punto contiene el identificador TV del plan y la dirección. El FIT normal usa el tipo Garmin y la dirección legible.
+- El simulador comparte la misma copia del track y la lista final de giros del FIT vinculado. La vista **Mapa** dibuja el recorrido localmente y permite saltar al próximo cruce. Las curvas del GPX no generan órdenes de giro.
+- En el Edge, la página de mapa la gestiona Garmin. El nuevo campo muestra una banda compacta cuando la celda lo permite. En la página completa, sin tomas pendientes se aprovecha el espacio para el giro, el perfil o el tiempo restante.
+- [Preparación, capturas y validación de Race Display v51](../garmin/race-display/CAMBIOS-v51.md). La actualización web y la distribución de Connect IQ se hacen por separado.
+
+## v60 · Race Display para el día de la carrera
 
 - Inicio → Race Display abre la estrategia fijada en el dispositivo. Si todavía no hay una, propone la última estrategia terminada. «Cambiar» permite fijar otra o abrir sus códigos sin modificar la última sesión de Planner. La guía para probar el campo en casa queda en Ayuda y el ejemplo es secundario.
-- «Preparar el Garmin» muestra TV1, TD2 por defecto cuando hay altimetría, TD1 compatible, la vista de salida y la opción de compartir ambos códigos con un gesto explícito. El FIT de navegación se mantiene aparte. La comprobación del Edge es manual y queda ligada a la preparación. El campo Connect IQ se mantiene sin cambios.
+- «Preparar el Garmin» muestra TV1, TD2 por defecto cuando hay altimetría, TD1 compatible, la vista de salida y la opción de compartir ambos códigos con un gesto explícito. El FIT de navegación se mantiene aparte. La comprobación del Edge es manual y queda ligada a la preparación. El campo Connect IQ conserva la versión v51. Los giros del simulador proceden del FIT vinculado. Si cambian las indicaciones en Planner, se debe confirmar el cambio antes de reemplazar el FIT guardado, aunque TV1 sea idéntico.
 - Cada preparación se guarda por ruta en IndexedDB, base tv-analytics-v2 versión 4, tabla local races, fuera de las cuatro tablas de sincronización. Conserva trazado, perfil, horas, paradas, TV1, configuración de pantalla, FIT vinculado y referencia de Analytics. Si falla el almacenamiento se muestra una advertencia. La selección de otra ruta no modifica el plan fijado. Los cambios de Planner se comparan antes de actualizar la preparación.
 - El simulador comparte posición entre la pantalla del Edge, el mapa y el perfil. «En ruta con el móvil» ofrece trazado, rutómetro, hora prevista, puntos de interés y firme conocido. El GPS es opcional, se detiene al ocultar o cerrar y no se graba. Las teselas requieren conexión. Sin mapa base se mantienen la geometría y los puntos.
 - Comprobación local con node --test tests/*.test.mjs y node tests/dashboard.browser.mjs. Para la prueba física, confirmar que TV1 y TD2 de la misma referencia se sincronizan en Connect IQ, que el Edge muestra el objetivo y el trayecto correcto en Real · GPS y que el perfil y los avisos concuerdan. Sin validación física en esta entrega.

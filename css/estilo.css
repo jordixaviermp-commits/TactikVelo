@@ -1899,3 +1899,14 @@ details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bott
 .race-hub-plans > li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; }
 .race-hub-plans > li > div, .race-route-name { overflow-wrap:anywhere; }
 .race-hub-plans .btn { white-space:normal; max-width:9rem; }
+
+/* Race Display · los avisos pendientes comparten el ancho disponible. */
+.studio-device .studio-nutrition,.studio-device .studio-remaining { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:1fr; }
+.studio-device .studio-expanded .studio-profile { height:98px; }
+.studio-dark .studio-nutrition > div[data-cue="W"] { background:#092333; }
+.studio-dark .studio-nutrition > div[data-cue="W"] small { color:#45d7ff; }
+.studio-turn { display:flex; align-items:center; justify-content:space-between; gap:4px; background:#00e5ff; color:#0b111e; padding:6px 9px; font:850 clamp(1rem,5vw,1.45rem)/1.15 var(--font-display); border-top:2px solid #0b111e; text-transform:uppercase; }
+.studio-turn b { white-space:nowrap; }
+#wp-direction select { width:100%; min-height:44px; margin-top:.3rem; padding:.45rem; font-weight:700; }
+#wpform .hint { margin:.4rem 0 .7rem; }
+#mapcard [data-act="add-turn"] { font-weight:750; }

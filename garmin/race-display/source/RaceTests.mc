@@ -222,3 +222,275 @@ function displayStudioTD2(logger as Test.Logger) as Boolean {
     Test.assert(settings.climbsRemaining(0.0)==null);
     return true;
 }
+
+(:test)
+function raceCompatibleMath(logger as Test.Logger) as Boolean {
+    Test.assertEqual(0,RaceView.maxValue(0,-1));
+    Test.assertEqual(21,RaceView.maxValue(21,17.5));
+    Test.assertEqual(26.5,RaceView.maxValue(21,26.5));
+    Test.assertEqual(22,RaceView.minValue(22,23));
+    Test.assertEqual(0.5,RaceView.minValue(1.0,0.5));
+    Test.assertEqual(25.5,RaceView.absValue(-25.5));
+    Test.assertEqual(0,RaceView.absValue(0));
+    return true;
+}
+
+(:test)
+function raceReplayClock(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.resetMeasures();
+    var sim=new RaceReplay(2,0,60);
+    var p=new RacePlan();
+    Test.assert(p.load(sim.demoPlan()));
+    v.plan=p;
+    v.studio=new DisplaySettings();
+    Test.assert(v.studio.load(sim.demoDisplay(),p));
+    v.replay=sim;
+    sim.begin(v,p);
+    Test.assertEqual(2160,sim.duration);
+    Test.assertEqual(3,v.studio.climbsRemaining(v.progress));
+    Test.assertEqual(670,v.studio.ascentRemaining(v.progress,p.distance));
+    sim.tick(v,1000);
+    sim.tick(v,1500);
+    sim.tick(v,1500);
+    Test.assertEqual(30,sim.second);
+    Test.assertEqual(1,v.npWindows);
+    sim.tick(v,9500);
+    Test.assertEqual(30,sim.second);
+    sim.seek(v,599);
+    Test.assertEqual("--",v.normalizedPower());
+    sim.seek(v,600);
+    Test.assert(!v.normalizedPower().equals("--") && !v.npIncomplete);
+    Test.assertEqual(2,v.studio.climbsRemaining(v.progress));
+    sim.seek(v,1094);
+    Test.assert(v.stopIndex>=0 && v.progress==8200 && v.speedNow==0);
+    Test.assertEqual("AQUI",v.cueDistance(15));
+    Test.assertEqual("AQUI",v.cueDistance(13));
+    Test.assertEqual("AQUI",v.cueDistance(27));
+    Test.assert(!sim.cueNow(32));
+    sim.seek(v,1120);
+    Test.assert(v.delta==0 && v.progress==8200 && v.actual==0);
+    sim.seek(v,1154);
+    Test.assert(v.stopIndex<0 && v.delta==0);
+    sim.seek(v,1155);
+    Test.assert(v.progress>8200);
+    sim.seek(v,1274);
+    Test.assert(!sim.cueNow(15) && !sim.cueNow(13) && !sim.cueNow(27));
+    sim.seek(v,2300);
+    Test.assert(v.finishTime==2160 && v.finishDelta==0 && v.progress==18000);
+    Test.assertEqual(0,v.studio.climbsRemaining(v.progress));
+    sim.seek(v,0);
+    Test.assert(v.npWindows==0 && v.finishTime==null && v.progress==0 && v.actual==null);
+    return true;
+}
+
+(:test)
+function raceReplayScenarios(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    v.plan=p;
+    v.studio=new DisplaySettings();
+    Test.assert(v.studio.load("TD1X7712D10123456789ABCDEFGHIJKLMNF02BCW07PSS95",p));
+    for(var i=1;i<=2;i++){
+        var sim=new RaceReplay(1,i,120);
+        v.replay=sim;
+        sim.begin(v,p);
+        var sign=i==1?-1:1;
+        Test.assertEqual(3660+180*sign,sim.duration);
+        sim.seek(v,2400+120*sign+20);
+        Test.assert(v.progress==10000 && v.delta==120*sign && v.stopIndex==1);
+        Test.assert(sim.cueNow(32));
+        sim.seek(v,sim.duration);
+        Test.assertEqual(180*sign,v.finishDelta);
+        Test.assertEqual(i==1?"ADELANTADO":"RETRASADO",v.status);
+    }
+    v.onTimerStart();
+    Test.assert(v.replay==null && v.started && !v.verified && !v.paused);
+    Test.assert(v.finishTime==null && v.progress==0 && v.delta==null);
+    Test.assert(!v.npStarted && v.npWindows==0 && v.actual==null);
+    v.reload();
+    Test.assert(v.changed && v.replay==null);
+    return true;
+}
+
+(:test)
+function raceBeforeStart(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.replay=null;
+    v.resetMeasures();
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    v.plan=p;
+    Test.assert(v.planAverage(p)>19.66 && v.planAverage(p)<19.68);
+    var info=new Activity.Info();
+    info.timerState=Activity.TIMER_STATE_OFF;
+    info.elapsedTime=0;
+    info.elapsedDistance=0.0;
+    v.compute(info);
+    Test.assertEqual("ESPERANDO GPS",v.status);
+    info.currentLocation=new Position.Location({:latitude=>41.0,:longitude=>0.0,:format=>:degrees});
+    info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    v.compute(info);
+    Test.assertEqual("ACTIVA EL TRAYECTO",v.status);
+    info.nameOfDestination="TVX77 Ruta";
+    info.distanceToDestination=20000.0;
+    v.compute(info);
+    Test.assertEqual("SIN REFERENCIA",v.status);
+    info.offCourseDistance=0.0;
+    v.compute(info);
+    Test.assertEqual("PLAN LISTO",v.status);
+    Test.assert(!v.started && !v.verified);
+    return true;
+}
+
+(:test)
+function raceDisplayTD3(logger as Test.Logger) as Boolean {
+    var sim=new RaceReplay(2,0,60);
+    var p=new RacePlan();
+    Test.assert(p.load(sim.demoPlan()));
+    var prefs=new DisplaySettings();
+    Test.assert(prefs.load(sim.demoDisplay(),p));
+    Test.assert(prefs.splitWater && prefs.cues.size()==9);
+    Test.assertEqual(1800,prefs.nextCue(13,0.0));
+    Test.assertEqual(3200,prefs.nextCue(15,0.0));
+    Test.assertEqual(8200,prefs.nextCue(27,0.0));
+    Test.assert(prefs.nextCue(32,0.0)==null);
+    Test.assert(prefs.load("TD21O700D1247EKNB79GOSHA59EMWZNE87W01E0F02GWW04H4F06BSW06BSW09KGF0AQ4W0CQCB0A00000000015O001802S00055040G0055058W007306BS00BB08PW00BB0A1400D40B9K00IM0DW000IMC0302S006BS0B9KFC5",p));
+    Test.assert(!prefs.splitWater && prefs.nextCue(13,0.0)==null);
+    Test.assertEqual(1800,prefs.nextCue(32,0.0));
+    return true;
+}
+
+(:test)
+function raceFitTurns(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.replay=null;v.resetMeasures();v.plan=p;v.studioInvalid=false;
+    var info=new Activity.Info();
+    info.currentLocation=new Position.Location({:latitude=>41.0,:longitude=>0.0,:format=>:degrees});
+    info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.timerState=Activity.TIMER_STATE_OFF;
+    info.elapsedTime=0;
+    info.elapsedDistance=0.0;
+    info.distanceToDestination=20000.0;
+    info.offCourseDistance=0.0;
+    info.nameOfDestination="TVX77 Ruta";
+    info.nameOfNextPoint="TVX77-IZQ";
+    info.distanceToNextPoint=200.0;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.timerState=Activity.TIMER_STATE_ON;
+    v.compute(info);
+    Test.assertEqual(1,v.turnKind());
+    info.nameOfNextPoint="TVX77-DER";
+    info.distanceToNextPoint=0.0;
+    v.compute(info);
+    Test.assertEqual(2,v.turnKind());
+    info.nameOfNextPoint="TVX77-RECTO";
+    info.distanceToNextPoint=64.7;
+    v.compute(info);
+    Test.assertEqual(3,v.turnKind());
+    var labels=["CONTROL","TVX77-CONTROL","TVX77-DER ","TVX77-izq","TVBAD-IZQ","IZQ"];
+    for(var i=0;i<labels.size();i++){
+        info.nameOfNextPoint=labels[i];
+        v.compute(info);
+        Test.assertEqual(0,v.turnKind());
+    }
+    info.nameOfNextPoint=null;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.nameOfNextPoint="TVX77-IZQ";
+    info.distanceToNextPoint=null;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.distanceToNextPoint=-0.1;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.distanceToNextPoint=200.1;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.distanceToNextPoint=25.0;
+    info.offCourseDistance=36.0;
+    v.compute(info);
+    Test.assertEqual("FUERA DE RUTA",v.status);
+    Test.assertEqual(0,v.turnKind());
+    info.offCourseDistance=0.0;
+    info.currentLocationAccuracy=Position.QUALITY_POOR;
+    v.compute(info);
+    Test.assertEqual("SIN GPS",v.status);
+    Test.assertEqual(0,v.turnKind());
+    info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.nameOfDestination="TVBAD Ruta";
+    v.compute(info);
+    Test.assertEqual("TRAYECTO DISTINTO",v.status);
+    Test.assertEqual(0,v.turnKind());
+    info.nameOfDestination="TVX77 Ruta";
+    info.distanceToDestination=null;
+    v.compute(info);
+    Test.assertEqual(0,v.turnKind());
+    info.distanceToDestination=20000.0;
+    v.compute(info);
+    Test.assertEqual(1,v.turnKind());
+    v.onTimerPause();
+    Test.assertEqual(0,v.turnKind());
+    v.onTimerResume();
+    Test.assertEqual(0,v.turnKind());
+    v.compute(info);
+    Test.assertEqual(1,v.turnKind());
+    v.studioInvalid=true;
+    Test.assertEqual(0,v.turnKind());
+    v.studioInvalid=false;v.changed=true;
+    Test.assertEqual(0,v.turnKind());
+    v.changed=false;v.replay=new RaceReplay(1,0,60);
+    Test.assertEqual(0,v.turnKind());
+    v.replay=null;
+    info.elapsedTime=2400000;
+    info.elapsedDistance=10000.0;
+    info.distanceToDestination=10000.0;
+    info.currentSpeed=0.0;
+    v.compute(info);
+    Test.assert(v.stopIndex==1 && v.turnKind()==0);
+    info.elapsedTime=3660000;
+    info.elapsedDistance=20000.0;
+    info.distanceToDestination=0.0;
+    info.currentSpeed=3.0;
+    v.compute(info);
+    Test.assert(v.finishTime==3660 && v.turnKind()==0);
+    return true;
+}
+
+(:test)
+function racePendingRows(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.replay=null;v.resetMeasures();v.studioInvalid=false;
+    v.studio=new DisplaySettings();
+    Test.assertEqual(0,v.pendingKinds().size());
+    v.studio.splitWater=true;
+    v.studio.cues=[[15,100],[13,200],[27,350]];
+    var kinds=v.pendingKinds();
+    Test.assert(kinds.size()==3 && kinds[0]==15 && kinds[1]==13 && kinds[2]==27);
+    v.started=true;v.reference=[0,-1,1000];
+    v.progress=100.1;
+    kinds=v.pendingKinds();
+    Test.assert(kinds.size()==2 && kinds[0]==13 && kinds[1]==27);
+    v.progress=350.0;
+    kinds=v.pendingKinds();
+    Test.assert(kinds.size()==1 && kinds[0]==27);
+    v.progress=350.1;
+    Test.assertEqual(0,v.pendingKinds().size());
+    v.studio.splitWater=false;
+    v.studio.cues=[[32,500]];
+    kinds=v.pendingKinds();
+    Test.assert(kinds.size()==1 && kinds[0]==32);
+    v.studioInvalid=true;
+    Test.assertEqual(0,v.pendingKinds().size());
+    v.studioInvalid=false;
+    v.suppress("SIN GPS");
+    Test.assertEqual(0,v.pendingKinds().size());
+    Test.assert(RaceView.fitsBand(420,85) && RaceView.fitsBand(240,70));
+    Test.assert(!RaceView.fitsBand(200,100) && !RaceView.fitsBand(420,45));
+    Test.assert(!RaceView.fitsBand(420,600) && !RaceView.fitsBand(220,280));
+    return true;
+}

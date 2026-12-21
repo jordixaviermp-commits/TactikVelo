@@ -29,6 +29,42 @@ export function fitName(s, max = 15) {
   return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
+// El mismo orden y límite para el FIT, sus tiempos de paso y el simulador.
+function selectCoursePoints(cps, total, maxCps = 250) {
+  return (cps || []).filter(c => Number.isFinite(c.d) && c.d >= 0 && c.d <= total + 1)
+    .sort((a,b) => a.d - b.d).slice(0, maxCps);
+}
+
+const directionTypes = new Map([['IZQ','left'], ['DER','right'], ['RECTO','straight']]);
+export function confirmedTurn(w) {
+  return w.type === 'cruce' && directionTypes.has(w.turn) ? w.turn : null;
+}
+
+/** Solo los cruces confirmados pueden usar los identificadores de giro de Race Display. */
+export function plannerCoursePoints(wps, total, raceId = null) {
+  const linked = typeof raceId === 'string' && /^[A-Z0-9]{3}$/.test(raceId);
+  const counts = new Map();
+  for (const w of wps) {
+    if (!confirmedTurn(w)) continue;
+    const m = Math.round(w.d);
+    counts.set(m, (counts.get(m) || 0) + 1);
+  }
+  const turns = [];
+  const cps = selectCoursePoints(wps, total).map(w => {
+    const { d, lat, lon } = w;
+    const dir = confirmedTurn(w);
+    if (dir && d > 0 && d < total && counts.get(Math.round(d)) === 1) {
+      if (linked) turns.push({ d, dir });
+      const name = linked ? `TV${raceId}-${dir}` : { IZQ:'Izquierda', DER:'Derecha', RECTO:'Recto' }[dir];
+      return { d, lat, lon, name, type: directionTypes.get(dir) };
+    }
+    const name = fitName(w.name);
+    const reserved = /^TV[A-Z0-9]{3}-(IZQ|DER|RECTO)/i.test(name);
+    return { d, lat, lon, name: reserved ? 'P ' + name : name, type: w.ty || 'generic' };
+  });
+  return { cps, turns, omitted: wps.length - cps.length };
+}
+
 // tipos base: [código, tamaño]
 const T = { enum: [0x00, 1], u8: [0x02, 1], u16: [0x84, 2], s32: [0x85, 4], u32: [0x86, 4], str16: [0x07, 16], u32z: [0x8c, 4] };
 
@@ -179,7 +215,7 @@ export function buildCourseFit({ name = 'Ruta', points, cps = [], tSec = null, w
   const rec = define(out, 'record', 4);
   for (let i = 0; i < n; i++) { const p = points[i]; rec([base + Math.round(tAt[i]), semi(p.lat), semi(p.lon), alt(p), Math.round(p.d * 100)]); }
   // puntos de curso: en su sitio del track, por orden de distancia
-  const list = (cps || []).filter((c) => Number.isFinite(c.d) && c.d >= 0 && c.d <= total + 1).sort((a, b) => a.d - b.d).slice(0, maxCps);
+  const list = selectCoursePoints(cps, total, maxCps);
   if (list.length) {
     const cp = define(out, 'course_point', 5);
     list.forEach((c, i) => {

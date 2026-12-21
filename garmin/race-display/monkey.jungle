@@ -1,3 +1,5 @@
 project.manifest = manifest.xml
-base.sourcePath = source
+base.sourcePath = source;classic
 base.resourcePath = resources
+edge850.sourcePath = source;source850
+edge850.resourcePath = $(base.resourcePath);assets850

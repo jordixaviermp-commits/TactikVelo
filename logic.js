@@ -396,6 +396,34 @@ export function nearestD(points, lat, lon) {
   return best;
 }
 
+/**
+ * Proyecta el toque sobre los tramos, también en GPX con pocos vértices.
+ * Si dos pasos separados pasan por el mismo cruce, ofrece ambos kilómetros.
+ */
+export function junctionPasses(points, lat, lon) {
+  const scale = 111195, k = Math.cos(rad(lat));
+  const options = [];
+  let min = Infinity;
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1], b=points[i];
+    const x=(a.lon-lon)*k*scale, y=(a.lat-lat)*scale;
+    const dx=(b.lon-a.lon)*k*scale, dy=(b.lat-a.lat)*scale;
+    const len2=dx*dx+dy*dy;
+    if (!len2) continue;
+    const t=Math.max(0,Math.min(1,-(x*dx+y*dy)/len2));
+    const off=Math.hypot(x+t*dx,y+t*dy);
+    if(off>min+8) continue;
+    min=Math.min(min,off);
+    const d=a.d+t*(b.d-a.d);
+    const prev=options.at(-1);
+    if (!prev || d-prev.d>25) options.push({d,off});
+    else if (off<prev.off) { prev.d=d; prev.off=off; }
+  }
+  if(!options.length) return [nearestD(points,lat,lon)];
+  return options.filter(q=>q.off===min || q.off<=Math.min(25,min+8))
+    .sort((a,b)=>a.off-b.off).map(q=>Math.round(q.d));
+}
+
 // ---------- Altitud del modelo del terreno (Open-Meteo, Copernicus DEM 90 m) ----------
 /**
  * Puntos donde pedir la altitud del terreno: uno cada `step` m (como mucho `max`).
@@ -3116,7 +3144,7 @@ export function readProjectBackup(text){
   const unique=(rows)=>new Set(rows.map(r=>r?.id)).size===rows.length;
   if(!unique(x.strategies)||!unique(x.plans)||!unique(x.reports))throw Error('La copia contiene identificadores duplicados.');
   const pointValid=p=>object(p)&&finite(p.d)&&p.d>=0;
-  const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
+  const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&(w.turn==null||(w.type==='cruce'&&['IZQ','DER','RECTO'].includes(w.turn)))&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
   const validFuel=f=>object(f)&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&
     optionalNum(f,['bottleSize','mlh','holders','naTarget','officialMlh','officialGph','officialCapacity'])&&

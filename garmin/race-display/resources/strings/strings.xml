@@ -1,5 +1,18 @@
 <strings>
   <string id="AppName">TactikVelo Race Display</string>
-  <string id="PlanTitle">Codigo del plan TV1</string>
-  <string id="DisplayTitle">Configuracion TD1 / TD2</string>
+  <string id="PlanTitle">Código del plan TV1</string>
+  <string id="DisplayTitle">Configuración TD1 / TD2 / TD3</string>
+  <string id="ModeTitle">Modo de uso</string>
+  <string id="ModeReal">Real · GPS</string>
+  <string id="ModeSim">Simulación · Mi plan</string>
+  <string id="ModeDemo">Demostración · Ruta ficticia</string>
+  <string id="ScenarioTitle">Escenario de prueba</string>
+  <string id="OnPlan">En tiempo</string>
+  <string id="Ahead">Adelantado</string>
+  <string id="Behind">Retrasado</string>
+  <string id="SpeedTitle">Velocidad de simulación</string>
+  <string id="Speed10">10x</string>
+  <string id="Speed30">30x</string>
+  <string id="Speed60">60x</string>
+  <string id="Speed120">120x</string>
 </strings>

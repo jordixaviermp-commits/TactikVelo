@@ -1145,3 +1145,5 @@ await import('./garmin-preparation.browser.mjs');
 await import('./race-map.browser.mjs');
 await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');
+await import('./mtb-simulator.browser.mjs');
+await import('./mtb-planner.browser.mjs');

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCourseFit, fitPlanSchedule, fitCrc, fitName, COURSE_POINT, CAT_ICON } from '../fit.js';
+import { buildCourseFit, fitPlanSchedule, fitCrc, fitName, COURSE_POINT, CAT_ICON, plannerCoursePoints } from '../fit.js';
 import { parseFIT, timeline, timeAt } from '../lib/track.js';
-import { paceRange, conservativeTimeline } from '../logic.js';
+import { paceRange, conservativeTimeline, junctionPasses } from '../logic.js';
 
 /** Decodificador mínimo: devuelve los mensajes [{ g (número global), v: [valores por campo en orden de definición] , f: {num: valor}}]. */
 function decode(u8) {
@@ -121,4 +121,46 @@ test('FIT rechaza un horario corrupto incluso si se simplifica la muestra afecta
   t.dw[0].j=1;
   assert.throws(()=>fitPlanSchedule(p,{t},null),/Parada/);
   assert.equal(fitPlanSchedule(p,null,null,'off').withTime,false);
+});
+
+const junction = (d,turn) => ({type:'cruce', ty:'generic', name:'Pino', d, turn});
+test('MTB · el giro confirmado conserva metros e icono en el FIT y se vincula al plan correcto', () => {
+  const wps = [junction(2010,'RECTO'), junction(1237,'IZQ'), junction(1300,'DER'), {ty:'water',d:1290,name:'Fuente'}];
+  const {cps,turns} = plannerCoursePoints(wps, pts.at(-1).d, '3P9');
+  assert.deepEqual(turns, [{d:1237,dir:'IZQ'},{d:1300,dir:'DER'},{d:2010,dir:'RECTO'}]);
+  const records = points => decode(buildCourseFit({points:pts, cps:points})).filter(m=>m.g===32).map(({f})=>[f[4]/100,f[5],f[6]]);
+  assert.deepEqual(records(cps), [
+    [1237,6,'TV3P9-IZQ'], [1290,3,'Fuente'], [1300,7,'TV3P9-DER'], [2010,8,'TV3P9-RECTO']
+  ]);
+  const plain=plannerCoursePoints(wps,pts.at(-1).d);
+  assert.deepEqual(plain.turns, []);
+  assert.deepEqual(records(plain.cps).map(r=>r[2]), ['Izquierda','Fuente','Derecha','Recto']);
+});
+
+test('MTB · ni los nombres reservados ni un cruce genérico o ambiguo activan flechas', () => {
+  const total=pts.at(-1).d;
+  const wps=[junction(100),junction(500,'INV'), junction(0,'DER'), junction(total,'IZQ'),
+    junction(999.8,'IZQ'),junction(1000.2,'RECTO'),{name:' TV3P9-DÉR ', d:1500, ty:'water'},
+    {...junction(1600,'DER'), name:'TV3P9-IZQ',type:'oficial'}];
+  const {cps,turns} = plannerCoursePoints(wps,total,'3P9');
+  assert.deepEqual(turns,[]);
+  assert.equal(cps.length,wps.length);
+  assert.ok(cps.every(w=>!/^TV3P9-/.test(fitName(w.name)) && ['water','generic'].includes(w.type)));
+});
+
+test('MTB · el simulador excluye giros descartados por distancia y límite FIT', () => {
+  const wps=Array.from({length:249},(_,d)=>({d,ty:'food',name:'Gel'}));
+  const {cps,turns,omitted}=plannerCoursePoints([junction(500,'DER'),junction(-1,'DER'),
+    junction(NaN,'IZQ'),junction(6000,'IZQ'),junction(499,'RECTO'),...wps], pts.at(-1).d, 'ABC');
+  assert.equal(cps.length,250);
+  assert.equal(omitted,4);
+  assert.deepEqual(turns,[{d:499,dir:'RECTO'}]);
+  assert.equal(cps.at(-1).name,'TVABC-RECTO');
+});
+
+test('MTB · proyecta un cruce entre vértices y distingue el regreso por el mismo sitio', () => {
+  const track=[{lat:41,lon:1,d:0},{lat:41,lon:1.01,d:840},{lat:41,lon:1,d:1680}];
+  assert.deepEqual(junctionPasses(track,41,1.0025).sort((a,b)=>a-b), [210,1470]);
+  assert.deepEqual(junctionPasses(track,41,1.01),[840]);
+  assert.deepEqual(junctionPasses([track[0],...track],41,1.005).sort((a,b)=>a-b),[420,1260]);
 });
