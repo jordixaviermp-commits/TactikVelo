@@ -53,6 +53,7 @@ try {
     await hub.locator('.rd-main canvas').waitFor();
     assert.match(await hub.locator('.rd-head').innerText(),/Volta als Secans/);
     await noOverflow();
+    assert.equal(await hub.locator('[data-rd-strategy-state]').getAttribute('data-rd-strategy-state'),'none');
     if(process.env.RD_IMAGES)await page.screenshot({path:process.env.RD_IMAGES+'/inicio-'+width+'.png'});
     await act('race-open');
     const [tv,td]=await codes();
@@ -106,6 +107,7 @@ try {
     await page.reload();
     await open();
     assert.match(await hub.locator('.rd-head').innerText(),/Volta als Secans/);
+    assert.equal(await hub.locator('[data-rd-strategy-state]').getAttribute('data-rd-strategy-state'),'none');
     assert.match(await hub.locator('.rd-review').innerText(),/Revisado/);
     assert.deepEqual(await fit(),original);
     await act('race-open');

@@ -4,13 +4,13 @@ import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} f
 import { setupAppUpdates } from './app-update.js';
 import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
-import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
+import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
 import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
-import { savedRace, storeRace, createRace, removeRace, courseStops } from './race-event.js';
+import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategyReview } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v95';
+const APP_VERSION = 'v97';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1296,6 +1296,7 @@ async function hubChoose(module, choose=false) {
       ${list.length?'':raceInstallGuide()}`:''}</div>`;
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
+  if(isRace)void renderInstallPreview();
 }
 async function hubOpen(id,module,codes=false,pin=false) {
   const r=libraryRoutes().find(x=>x.id===id);
@@ -1376,7 +1377,8 @@ function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
     <div class="rd-head"><div><span class="rd-kicker">${fixed?'Estrategia fijada':'Estrategia guardada'}</span>
     <h4>${esc(route.name)}</h4></div><button class="btn small" data-act="hub-routes" aria-label="Cambiar ruta">Cambiar</button></div>
     <div class="rd-meta">${esc(raceDate(route.start))} · ${referenceLabel(raceMode(plan))}
-      ${fixed?'':'<button class="linkbtn" data-act="rd-pin">Fijar para la carrera</button>'}</div>
+      ${fixed?'':'<button class="linkbtn" data-act="rd-pin">Fijar para la carrera</button>'}
+      ${raceStrategyState(raceSnapshot.strategyReview)}</div>
     <div role="status" data-rd-storage class="warn" ${raceWriteError?'':'hidden'}>${esc(raceWriteError)}</div>
     <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se mantiene la versión guardada.<button class="btn small" data-act="rd-compare">Comparar</button></div>
     <div class="rd-grid"><section class="rd-summary" aria-label="Resumen de la ruta">${eventStats(route,plan)}
@@ -1398,7 +1400,7 @@ function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
       <p>La simulación web utiliza esta estrategia. Para probarla en el propio Garmin, consulta la guía y vuelve al modo Real · GPS antes de salir.</p>
       <button class="btn block" data-act="race-replay">Guía de prueba en el Edge</button>
       ${fixed?'<button class="btn block" data-act="rd-unpin">Dejar de fijar esta estrategia</button>':''}
-      ${raceInstallGuide()}</details></div>`);
+      ${raceInstallGuide(plan)}</details></div>`);
   renderRaceStart();
   showEventMap(route,dialog.querySelector('.rd-map'));
 }
@@ -1484,11 +1486,13 @@ function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
     const previousTurns=raceSnapshot.fit.navigation?.turns||[];
     const {turns}=plannerCoursePoints(exportData().wps,S.track.distance,next.id);
     const turnsChanged=JSON.stringify(previousTurns)!==JSON.stringify(turns);
+    const review=currentRaceReview();
     const box=document.createElement('dialog');
     const line=(t,p,start,effort)=>`<div><b>${t} · TV${p.id}</b><strong>${raceClock(p.total)}</strong>${km(p.distance)} km${workLabel(effort.work,p.distance)}<br>${effort.meals?effort.meals.length+' tomas · ':''}${esc(raceDate(start))}</div>`;
     box.className='rd-diff';
     box.innerHTML=`<div class="dlg"><h3>Comparar versiones</h3><b>${esc(route.name)}</b>
       <div class="rd-compare">${line('Guardada · '+referenceLabel(raceMode(plan)),plan,route.start,route)}${line('Planner · '+referenceLabel(mode),next,S.start,eventWork(tl))}</div>
+      ${!sameStrategyReview(review,raceSnapshot.strategyReview)?`<p class="hint race-info">Revisión guardada: ${raceStrategyState(raceSnapshot.strategyReview)} · Planner: ${raceStrategyState(review)}</p>`:''}
       ${route.reversed!==S.reversed?'<p class="warn">Ha cambiado el sentido del recorrido.</p>':''}
       ${turnsChanged?'<p class="warn">Han cambiado los giros del trayecto. Si aceptas los cambios, vuelve a enviar el FIT y actívalo en el Edge.</p>':''}
       <p>${next.code===plan.code?'El código del plan coincide. Revisa la hora de salida, el trayecto y la pantalla.':'El horario o los controles han cambiado.'} Si actualizas, vuelve a preparar el Garmin y comprueba el trayecto vinculado.</p>
@@ -1498,7 +1502,7 @@ function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
     box.onclose=()=>box.remove();
     box.querySelector('[data-keep]').onclick=()=>box.close();
     box.querySelector('[data-accept]').onclick=()=>{
-      if(!referenceTimeline(mode)||stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))){
+      if(!referenceTimeline(mode)||stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))||!sameStrategyReview(review,currentRaceReview())){
         box.close();return compareEvent(mode);
       }
       box.close();
@@ -1927,7 +1931,7 @@ function showRecent(){
 // ---------- Sincronización privada opcional ----------
 // Solo en Inicio, con sesión y consentimiento explícito; nunca durante la salida.
 const CLOUD_CONFIG=typeof appConfig!=='undefined'?appConfig.SUPABASE_SYNC:null;
-const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0};
+const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0,profileConflict:null};
 function cloudClient(){
   if(!SYNC.client)SYNC.client=createCloudClient(CLOUD_CONFIG);
   return SYNC.client;
@@ -2022,10 +2026,12 @@ function showCloud(){
     `<button class="btn primary block" data-act="cloud-sync" ${disabled}>${SYNC.recovery?'Recuperar copia de nube':SYNC.auto?'Sincronizar ahora':'Activar sincronización'}</button>`}
     ${CLOUD_CONFIG?.pilot===true?`<button class="btn block" data-act="cloud-renew-test" ${disabled}>Comprobar renovación de sesión</button>`:''}
     ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}`}
+    ${user&&!S.track&&SYNC.profileConflict?`<div class="cloud-conflict"><b>Mi perfil y Mi garaje</b><p>Hay dos versiones distintas. No se ha sustituido ninguna.</p><div class="library-actions"><button class="btn small" data-act="cloud-profile-local" ${disabled}>Conservar este equipo</button>${!SYNC.profileConflict.missing?`<button class="btn small" data-act="cloud-profile-remote" ${disabled}>Conservar nube</button>`:''}</div></div>`:''}
     <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(message)}</p>
+    ${user&&!store.get(garageConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Mi perfil y Mi garaje están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':''}
     ${user?`<div class="cloud-capacity">${cloudUsageHtml()}</div>`:''}
     <details class="cloud-info" ${privacyOpen?'open':''}><summary>Qué se sincroniza</summary>
-      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
+      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil y Mi garaje. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
       <p class="hint">Las credenciales, las preferencias del dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
       <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
     </details>
@@ -2081,7 +2087,27 @@ async function cloudApply(before,snapshot){
     if(!S.track){renderHome();refreshAnalyticsHome();}
   }finally{SYNC.applying=false;}
 }
-async function cloudCycle({prefer=null,manual=false,restore=null}={}){
+const garageConsentKey=id=>'tv-garage-consent-v1:'+id;
+const garageBaseKey=id=>'tv-garage-base-v1:'+id;
+async function syncRiderGarage(c,user,{prefer=null,manual=false}={}){
+  if(CLOUD_CONFIG?.pilot===true||!store.get(garageConsentKey(user.id),false))return;
+  const local=store.get(RIDER_KEY,null),base=store.get(garageBaseKey(user.id),null),remote=await c.readGarage();
+  const token=canonical([user.id,local,remote?.revision||null]);
+  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil cambió durante la sincronización. Vuelve a intentarlo.');
+  const validPrefer=manual&&SYNC.profileConflict?.token===token?prefer:null;
+  const {action}=decideGarageSync(local,remote,base,validPrefer);
+  if(action==='conflict'){
+    SYNC.profileConflict={token,missing:!remote};
+    throw Error('Mi perfil y Mi garaje tienen versiones distintas. Elige cuál conservar.');
+  }
+  if(action==='none'){SYNC.profileConflict=null;return;}
+  const result=action==='upload'?await c.writeGarage(remote?.revision||null,local):remote;
+  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil local cambió. Se conserva; vuelve a sincronizar.');
+  if(action==='download'&&!store.set(RIDER_KEY,result.garage))throw Error('No se pudo guardar el perfil recuperado en este dispositivo.');
+  if(!store.set(garageBaseKey(user.id),result))throw Error('No se pudo registrar la copia del perfil.');
+  SYNC.profileConflict=null;
+}
+async function cloudCycle({prefer=null,manual=false,restore=null,profilePrefer=null}={}){
   if(SYNC.busy||!cloudConfigured()||!cloudMayApply())return;
   if(!manual&&(Date.now()<SYNC.retryAt||navigator.onLine===false))return;
   const c=cloudClient(),user=c.who();if(!user||(!manual&&!SYNC.auto))return;
@@ -2092,9 +2118,13 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     // pueda recibir la biblioteca local de un usuario anterior.
     if(c.who()?.id!==user.id)throw Error('La cuenta ha cambiado. Identifícate de nuevo.');
     await routeDB.bindCloudLibrary(user.id);
+    // Independent from route snapshots; a failed profile sync must not stop route backup.
+    let profileError='';
+    try{await syncRiderGarage(c,user,{prefer:profilePrefer,manual});}catch(e){profileError=e.message;}
+    const profileSuffix=profileError?' · Perfil/garaje: '+profileError:'';
     const available=await c.peek();
     if(previous&&(available?.revision||0)===previous.revision&&(available?.generation||null)===(previous.generation||null)&&manifestEqual(before.manifest,previous.manifest)&&!SYNC.conflict&&(!CLOUD_CONFIG.revisionGuard||previous.guarded===CLOUD_CONFIG.revisionGuard)){
-      SYNC.last=previous.at;SYNC.message='Biblioteca al día.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
+      SYNC.last=previous.at;SYNC.message='Biblioteca al día.'+profileSuffix;SYNC.error=!!profileError;SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);return;
     }
     let rev=available,result=knownCloudMerge(previous,available,before,{blocked:!CLOUD_CONFIG.revisionGuard||previous?.guarded!==CLOUD_CONFIG.revisionGuard||!!(SYNC.conflict||SYNC.recovery)});
     const incremental=result; // only the proven common-revision fast path
@@ -2128,7 +2158,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null}={}){
     if(!cloudMayApply()||!manifestEqual(before.manifest,(await cloudCapture()).manifest))throw Error('La biblioteca local cambió. Se conserva; vuelve a sincronizar.');
     if(!manifestEqual(result.manifest,before.manifest))await cloudApply(before,result.snapshot);
     await routeDB.put('syncmeta',{id:user.id,revision:version?.revision||0,generation:version?.generation||null,manifest:result.manifest,guarded:CLOUD_CONFIG.revisionGuard||null,at:Date.now()});
-    SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.';SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);
+    SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=Date.now();SYNC.message='Biblioteca sincronizada.'+profileSuffix;SYNC.error=!!profileError;SYNC.failures=0;SYNC.retryAt=0;cloudConsent(true);
   }catch(e){SYNC.error=true;SYNC.message=e.message;SYNC.retryAt=Date.now()+cloudRetryDelay(++SYNC.failures);if(!c.who()||e.name==='CloudLibraryOwner'){cloudConsent(false,user.id);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;}}
   finally{SYNC.busy=false;cloudRefresh();if(dialog.open&&dialog.querySelector('.cloud-capacity'))void cloudMeasure();}
 }
@@ -2152,11 +2182,20 @@ async function cloudAction(act){
   const c=cloudClient();
   if(act==='cloud-pause'){cloudConsent(false);SYNC.error=false;SYNC.message='Sincronización pausada.';return cloudRefresh();}
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
+  if(act==='cloud-profile-local'||act==='cloud-profile-remote'){
+    const profilePrefer=act==='cloud-profile-local'?'local':'cloud';
+    if(SYNC.profileConflict&&confirm('¿Conservar esa versión de Mi perfil y Mi garaje? La otra versión se sustituirá.'))return cloudCycle({manual:true,profilePrefer,restore:SYNC.recovery});
+    return;
+  }
   if(act==='cloud-sync'){
     if(!SYNC.auto&&!confirm('¿Consientes expresamente sincronizar las rutas, estrategias e informes locales con esta cuenta privada, incluidas las ubicaciones y los datos de actividad o de salud que hayas incorporado? La sincronización es opcional: puedes seguir usando la biblioteca local, pausar o eliminar la copia de nube. La biblioteca local quedará vinculada a esta cuenta; para otra cuenta usa otro perfil de navegador.'))return;
     // La recuperación no depende de un texto de estado ni descarta los
     // metadatos anteriores antes de completar una escritura confirmada.
     if(SYNC.recovery&&!confirm('¿Recuperar la copia en la nube combinando tus datos locales y los de la nube actual? No se borrarán rutas únicamente por faltar en una de las copias.'))return;
+    const user=c.who();
+    if(user&&CLOUD_CONFIG?.pilot!==true&&!store.get(garageConsentKey(user.id),false)&&confirm('¿Guardar también Mi perfil (FTP y masa) y Mi garaje en tu cuenta privada y recuperarlos en otros dispositivos? Puedes seguir usándolos solo en este dispositivo si no aceptas.')){
+      if(!store.set(garageConsentKey(user.id),true))return toast('No se pudo guardar la autorización.',true);
+    }
     return cloudCycle({manual:true,restore:SYNC.recovery});
   }
   if(act==='cloud-local'||act==='cloud-remote'){
@@ -2170,12 +2209,12 @@ async function cloudAction(act){
   SYNC.busy=true;SYNC.error=false;cloudRefresh();
   try{
     if(act==='cloud-code'){if(email!==SYNC.mail)SYNC.sent=false;SYNC.mail=email;await c.sendCode(email);SYNC.sent=true;SYNC.message='Revisa tu correo e introduce el código.';}
-    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. La sincronización es opcional.';}
+    else if(act==='cloud-verify'){const user=await c.verifyCode(email,otp);try{const bound=await routeDB.get('syncmeta','__local_cloud_owner__');if(bound&&bound.owner!==user.id)throw Error('Esta biblioteca pertenece a otra cuenta. Usa otro perfil de navegador. No se ha transferido ningún dato.');}catch(e){await c.logout();throw e;}cloudConsent(false);SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.sent=false;SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.message='Sesión iniciada. La sincronización es opcional.';}
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
-    else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
+    else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
-      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user)await routeDB.remove('syncmeta',user.id);
-      SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca local conservada.';
+      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
+      SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca, perfil y garaje locales conservados.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
   finally{
@@ -2195,6 +2234,7 @@ function cloudBoot(){
   const check=()=>{if(SYNC.auto&&LIB_READY&&!S.track&&!dialog.open&&document.visibilityState==='visible')void cloudCycle();};
   SYNC.timer=setInterval(check,60000);
   window.addEventListener('online',check);
+  dialog.addEventListener('close',check);
   document.addEventListener('visibilitychange',check);
   check();
 }
@@ -6555,9 +6595,9 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
   const id = plan ? 'TV'+esc(plan.id) : 'TVxxx';
   return `<section class="garmin-field" aria-label="Pantalla TactikVelo">
     <div class="garmin-heading">
-      <img class="garmin-device-photo" src="icons/race-display-v53.png" alt="Vista de referencia Simulación de Race Display v53 con trabajo y toma en carrera" width="420" height="600">
-      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small>Simulación de la v53</small>
-        <p class="race-guide-state">${storeUrl ? 'Instálala en un dispositivo compatible para consultar el desfase y los controles.' : '<b>Beta.</b> La ficha pública no está enlazada. Si ya tienes la beta instalada, puedes configurar los códigos compatibles.'}</p>
+      <img class="garmin-device-photo" data-guide-plan="${plan?esc(plan.id):'demo'}" alt="Vista previa del simulador web" width="420" height="600" hidden>
+      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small data-guide-caption role="status">${plan?'Vista previa del plan guardado':'Ejemplo simulado'}</small>
+        <p class="race-guide-state">${storeUrl ? 'Versión pública · Comprueba el modelo y la versión instalada en la ficha de Connect IQ. Las vistas web pueden incluir funciones de prueba.' : '<b>Beta.</b> La ficha pública no está enlazada en esta configuración. Puedes utilizar los códigos compatibles con tu campo instalado.'}</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
@@ -6574,8 +6614,9 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b> en la v50. TD1 y TD2 son alternativas, no dos campos. TD2 añade desnivel y subidas restantes; si solo aparece TD1, usa TD1. Guarda y sincroniza.</li>
+          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b>. TD1 y TD2 son alternativas, no dos campos. TD2 añade desnivel y subidas restantes; si tu versión solo admite TD1, usa TD1. Comprueba los requisitos junto al código. Guarda y sincroniza.</li>
         </ol>
+        <p>La beta de pruebas y la versión pública son instalaciones independientes. Los requisitos de versión indicados junto a los códigos se refieren al campo instalado, no a la versión de la web.</p>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
           <ul class="race-guide-checks">
@@ -6592,6 +6633,32 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
       </div>
     </details>
   </section>`;
+}
+
+async function renderInstallPreview(){
+  const image=dialog.querySelector('[data-guide-plan]');
+  if(!image)return;
+  const caption=dialog.querySelector('[data-guide-caption]');
+  const demo=image.dataset.guidePlan==='demo', snap=raceSnapshot;
+  const transfer=demo?null:snap?.transfer;
+  const key=demo?'demo':snap?.plan?.id===image.dataset.guidePlan?transfer?.code:null;
+  if(!key){image.hidden=true;image.removeAttribute('src');caption.textContent='Vista previa no disponible para esta preparación.';return;}
+  if(image.dataset.guideKey===key)return;
+  image.dataset.guideKey=key;image.hidden=true;
+  const current=()=>image.isConnected&&dialog.open&&image.dataset.guideKey===key&&(demo||raceSnapshot?.plan?.id===image.dataset.guidePlan&&raceSnapshot?.transfer?.code===key);
+  try{
+    const {createEdge850}=await import('./lib/edge850-v50.js');
+    const canvas=document.createElement('canvas');
+    const edge=await createEdge850(canvas,demo?{demo:true}:{planCode:snap.plan.code,displayCode:key,route:snap.route,navigation:snap.fit?.navigation});
+    if(!current())return;
+    if(demo)edge.render(Math.max(1,Math.floor(edge.duration/4)));
+    else edge.render(0,{start:true,status:'VISTA PREVIA'});
+    image.src=canvas.toDataURL('image/png');image.hidden=false;
+    image.alt=demo?'Ejemplo simulado de Race Display':'Vista de salida TV'+edge.id+' · '+canvas.getAttribute('aria-label');
+    caption.textContent=demo?'Ejemplo simulado · no es una ruta real':'Vista del plan TV'+edge.id+' · simulación web';
+  }catch{
+    if(current()){image.hidden=true;image.removeAttribute('src');delete image.dataset.guideKey;caption.textContent='No se ha podido generar la vista previa.';}
+  }
 }
 
 function fitInstructions() {
@@ -6701,11 +6768,18 @@ function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
 }
+function currentRaceReview(){return S.strategyRevision&&strategyRevisionCurrent()?S.strategyRevision:null;}
+function raceStrategyState(review){
+  const state=review?.state;
+  const kind=state==='ready'?'is-ok':state==='conflict'?'is-error':state==='review'?'is-warn':'';
+  const label=state==='ready'?'Cálculo revisado':state==='conflict'?'Conflicto por revisar':state==='review'?'Con avisos pendientes':'Sin revisión registrada';
+  return `<span class="tv-ui"><span class="tv-state ${kind}" data-rd-strategy-state="${esc(state||'none')}">${label}</span></span>`;
+}
 function raceWaterHtml(snap){
   const w=snap.displayData?.waterSummary;
   const review=snap.strategyReview;
-  const reviewHtml=review?'<p class="hint race-info"><b>Estrategia · '+esc(review.stamp.slice(0,8).toUpperCase())+'</b> · '+(review.state==='ready'?'Cálculo revisado':'Con avisos pendientes. Revisa antes de salir.')+'</p>':'';
-  if(!w)return '<p class="notice-transfer warn">Preparación anterior a v84: regenera desde Planner para comprobar los puntos de agua.</p>';
+  const reviewHtml='<p class="hint race-info">'+raceStrategyState(review)+'</p>';
+  if(!w)return reviewHtml+'<p class="notice-transfer warn">Preparación anterior a v84: regenera desde Planner para comprobar los puntos de agua.</p>';
   const pending=w.points.filter(p=>p.status!=='confirmed'),confirmed=w.points.length-pending.length;
   return reviewHtml+`<div class="notice-transfer ${w.state==='deficit'?'bad':w.state==='pending'||pending.length?'warn':''}"><b>Agua · ${esc(w.text)}</b><p>${confirmed} puntos confirmados · ${pending.length} sin confirmar o no disponibles.</p>${pending.length?'<p>Sin aviso de relleno en TD1/TD2 para estos puntos: '+pending.map(p=>'km '+km(p.d)+' ('+(p.status==='unavailable'?'no disponible':'por verificar')+')').join(' · ')+'.</p>':''}<small>Las tomas de bebida mantienen sus avisos. Comprueba el agua antes de salir; la confirmación no garantiza la disponibilidad.</small></div>`;
 }
@@ -6780,7 +6854,7 @@ function refreshRaceStatus() {
   try {
     const current=requireTimeline(mode);
     const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
-    alert.hidden=requestedRaceMode(plan)===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData);
+    alert.hidden=requestedRaceMode(plan)===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
@@ -6814,6 +6888,7 @@ function raceReplayGuide(plan, expanded) {
 // Si cambia el perfil durante la carga de las fuentes, descarta el dibujo anterior.
 async function renderRaceStart() {
   const image=dialog.querySelector('#rd-start-image');if(!image||!raceSnapshot)return;
+  void renderInstallPreview();
   const {plan,transfer}=raceSnapshot;
   const caption=dialog.querySelector('#rd-start-caption');
   const current=()=>image.isConnected&&dialog.open&&raceSnapshot?.transfer===transfer;

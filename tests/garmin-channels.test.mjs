@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { GARMIN_STORE_ID } from '../config.js';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -12,6 +13,8 @@ test('Garmin mantiene identidades beta y pública verificadas',()=>{
  assert.equal(channels.beta.id,'695a242852eb4ed2b639cc1770ce47ac');
  assert.equal(channels.publica.id,'cabd7dafb68046b9846413fcc0d7c790');
  assert.notEqual(channels.beta.id,channels.publica.id);
+ assert.equal(GARMIN_STORE_ID.replaceAll('-',''),channels.publica.id);
+ assert.notEqual(GARMIN_STORE_ID.replaceAll('-',''),channels.beta.id);
  assert.equal(channels.beta.suffix,'BETA');
  assert.equal(channels.publica.suffix,'PUBLICA');
  assert.equal(channels.signingPublicKeySha256,'5CC404D7B06FA0D2F58B1BCF3688F8D59D899B9B44A311DE5AE48FD52982225E');

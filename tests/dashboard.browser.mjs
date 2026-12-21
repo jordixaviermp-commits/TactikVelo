@@ -301,7 +301,10 @@ try {
     assert.equal(await sec1.locator('[data-k="dureza"]').count(),0);
     assert.equal(await top.locator('.pv-board').count(),0);
     const light=sec1.locator('[data-k="luz"]');
-    assert.ok((await light.locator('summary').boundingBox()).height<=60);
+    await light.locator('summary').waitFor({state:'visible'});
+    // Weather refresh can replace a row between navigation and measuring it.
+    const lightBox=await light.locator('summary').evaluate(el=>({height:el.getBoundingClientRect().height}));
+    assert.ok(lightBox.height>0&&lightBox.height<=60);
     assert.ok((await light.locator('summary').textContent()).includes('noche'));
     // Todas las filas usan la misma columna de valores y tipografía, incluso con datos largos.
     const alignmentForPanel=()=>sec1.locator('#s1').evaluate(el=>{
@@ -1230,6 +1233,7 @@ try {
   // cuenta real. Comprobar consentimiento, transferencia y conflicto de edición.
   const cloudOrigin='https://tvtest.supabase.co', cloudCalls=[], cloudErrors=[], cloudFullReads=[];
   let cloudRow=null;
+  const riderRows=new Map();
   async function cloudPage(width,{beta=false,allowed=true,publicRegistration=false}={}){
     const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const p=await ctx.newPage();
@@ -1271,6 +1275,20 @@ try {
         }
         cloudRow={...cloudRow,revision:cloudRow.revision+1,snapshot,updated_at:new Date().toISOString()};
         return reply(200,[{revision:cloudRow.revision,generation:cloudRow.generation}]);
+      }
+      if(u.pathname==='/rest/v1/tactikvelo_rider_v1'){
+        const body=method==='POST'||method==='PATCH'?req.postDataJSON():null;
+        const id=method==='POST'?body.owner:u.searchParams.get('owner')?.slice(3);
+        const row=riderRows.get(id);
+        if(method==='GET')return reply(200,row?[{revision:row.revision,garage:row.garage}]:[]);
+        if(method==='POST'){
+          if(row)return reply(409,{});
+          riderRows.set(id,body);return reply(201,[{revision:body.revision}]);
+        }
+        if(!row||u.searchParams.get('revision')!=='eq.'+row.revision)return reply(200,[]);
+        if(method==='PATCH'){riderRows.set(id,{...row,...body});return reply(200,[{revision:body.revision}]);}
+        if(method==='DELETE'){riderRows.delete(id);return reply(200,[{revision:row.revision}]);}
+        return reply(400,{});
       }
       if(u.pathname!=='/rest/v1/tactikvelo_sync_v1')return reply(401,{});
       if(method==='GET'){
@@ -1413,11 +1431,14 @@ try {
   await beta.p.locator('#backup-file').setInputFiles({name:'proximas.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(scheduledBackup))});
   await beta.p.locator('#dialog .library-count').filter({hasText:'10 rutas guardadas'}).waitFor();
   await beta.p.locator('#dialog [data-act="close"]').click();
+  const garageFixture={rider:{ftp:245,mass:68.5},bikes:[{id:'b-road',name:'Bicicleta prueba',profile:'road_aero',subtype:'Aero',mass:8.1,ftp:null,tires:''}],defaultId:'b-road'};
+  await beta.p.evaluate(g=>localStorage.setItem('tv-rider-garage-v1',JSON.stringify(g)),garageFixture);
   await cloudLogin(beta.p);
   assert.ok(await beta.p.getByText('Beta privada',{exact:true}).isVisible());
   assert.equal(await beta.p.locator('[data-act="cloud-renew-test"]').count(),0);
   await syncNow(beta.p);
   assert.equal(cloudRow.snapshot.routes.length,10);
+  assert.deepEqual(riderRows.get('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')?.garage,garageFixture);
   assert.equal(cloudRow.snapshot.strategies.length,10);
   assert.ok(cloudRow.snapshot.routes.every(r=>r.id!=='tv-pilot-v48-example'));
   const deltaBefore=cloudCalls.filter(x=>x.includes('delta_v3')).length;
@@ -1440,6 +1461,7 @@ try {
   assert.ok(await betaReader.p.getByRole('button',{name:'Descargar copia local',exact:true}).isVisible());
   assert.ok(await betaReader.p.getByRole('link',{name:'Privacidad y solicitud de eliminación de cuenta'}).isVisible());
   await syncNow(betaReader.p);
+  assert.deepEqual(await betaReader.p.evaluate(()=>JSON.parse(localStorage.getItem('tv-rider-garage-v1'))),garageFixture);
   await betaReader.p.waitForFunction(before=>Number(document.querySelector('.cloud-capacity progress')?.value)>before,localBefore);
   assert.match(await capacity.locator('b').innerText(),/\/ 48 MiB$/);
   await betaReader.p.locator('#dialog [data-act="recent"]').click();
@@ -1447,6 +1469,7 @@ try {
   assert.equal(await betaReader.p.locator('#dialog .recent-list > li').count(),10);
   await betaReader.p.locator('#dialog [data-act="close"]').click();
   await betaReader.p.reload();
+  assert.deepEqual(await betaReader.p.evaluate(()=>JSON.parse(localStorage.getItem('tv-rider-garage-v1'))),garageFixture);
   await betaReader.p.locator('[data-act="recent"]').click();
   await betaReader.p.locator('#dialog .library-count').filter({hasText:'10 rutas guardadas'}).waitFor();
   assert.equal(await betaReader.p.locator('#dialog .recent-list > li').count(),10);
