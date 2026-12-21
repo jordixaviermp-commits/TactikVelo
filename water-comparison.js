@@ -2,7 +2,89 @@ import { fluidRange, waterCoverage, distAtTime } from './logic.js';
 
 export const WATER_SWEAT = {low:'Baja',mediumLow:'Media-baja',normal:'Media',mediumHigh:'Media-alta',high:'Alta'};
 
-export function waterScenarios({total,options,refills=[],picks=[],points,times,temp=null,sweat='normal'}) {
+
+const HOUR=3600000;
+// v86: simulación logística por horas de paso, independiente del horario de tomas.
+// Interpola las muestras existentes; nunca extrapola una previsión incompleta.
+export function weatherWaterScenario({total,options,refills=[],picks=[],points,times,along=[],start,sweat='normal',stale=false}){
+  if(stale||!Number.isFinite(start)||!Number.isFinite(total)||total<=0||total>240*HOUR||!points?.length||times?.length!==points.length||
+     !Number.isFinite(options?.mlh)||options.mlh<=0||!Array.isArray(along)||along.length<2||along.some(w=>w.outsideForecast||!Number.isFinite(w.temp)||!Number.isFinite(w.eta)))return null;
+  const samples=along.map(w=>({ms:w.eta-start,temp:w.temp}));
+  if(Math.abs(samples[0].ms)>1000||Math.abs(samples.at(-1).ms-total)>1000||samples.some((s,i)=>i>0&&s.ms<=samples[i-1].ms))return null;
+  samples[0].ms=0;samples.at(-1).ms=total;
+  const tempAt=ms=>{
+    const i=samples.findIndex(s=>s.ms>=ms);
+    if(i<=0)return samples[i===0?0:samples.length-1].temp;
+    const a=samples[i-1],b=samples[i];
+    return a.temp+(b.temp-a.temp)*(ms-a.ms)/(b.ms-a.ms);
+  };
+  // Cada intervalo conserva el modelo térmico existente; integra en horas reales,
+  // incluyendo las paradas del escenario conservador y el último tramo parcial.
+  const cuts=[...new Set([0,total,...samples.map(s=>s.ms),...Array.from({length:Math.min(240,Math.ceil(total/HOUR)-1)},(_,i)=>(i+1)*HOUR)])].sort((a,b)=>a-b);
+  const legs=[];let ml=0;
+  for(let i=1;i<cuts.length;i++){
+    const from=cuts[i-1],to=cuts[i],temp=tempAt((from+to)/2);
+    const rate=fluidRange(temp,sweat).mid,need=(to-from)*rate/HOUR;
+    legs.push({from,to,temp,rate,ml,need});ml+=need;
+  }
+  // Cambio de eje: tiempo equivalente a 1000 ml/h. El simulador de existencias
+  // sigue gestionando los mismos rellenos, recambios, huecos y confirmaciones.
+  const warp=ms=>{
+    if(ms<=0)return 0;if(ms>=total)return ml*3600;
+    const l=legs.find(l=>ms<=l.to);
+    return (l.ml+(ms-l.from)*l.rate/HOUR)*3600;
+  };
+  const unwarp=virtual=>{
+    if(virtual===null)return null;
+    const volume=virtual/3600;
+    if(volume<=0)return 0;if(volume>=ml)return total;
+    const l=legs.find(l=>volume<=l.ml+l.need+1e-9);
+    return Math.min(total,l.from+(volume-l.ml)*HOUR/l.rate);
+  };
+  const event=r=>({...r,ms:Number.isFinite(r.ms)?warp(r.ms):NaN});
+  const opts={...options,mlh:1000,bottles:(options.bottles||[]).map(b=>({...b,pickMs:b.pickMs>0?warp(b.pickMs):b.pickMs}))};
+  const v=waterCoverage(warp(total),opts,refills.map(event),picks.map(event));
+  const baseline=waterCoverage(total,options,refills,picks);
+  const mark=x=>x===null?null:{ms:x,d:distAtTime(points,times,x)};
+  const confirmed=mark(unwarp(v.confirmedRunOut)),planned=mark(unwarp(v.runOut));
+  const rows=[];
+  for(let from=0;from<total;from+=HOUR){
+    const to=Math.min(total,from+HOUR);
+    const temperatures=[tempAt(from),tempAt(to),...samples.filter(s=>s.ms>from&&s.ms<to).map(s=>s.temp)];
+    rows.push({from,to,d0:distAtTime(points,times,from),d1:distAtTime(points,times,to),min:Math.min(...temperatures),max:Math.max(...temperatures),need:(warp(to)-warp(from))/3600});
+  }
+  // Avisa si el escenario climático detecta un problema adicional o un corte anterior.
+  const worse=v.over>baseline.over||(v.state==='deficit'&&baseline.state!=='deficit')||
+    (confirmed!==null&&(baseline.confirmedRunOut===null||confirmed.ms<baseline.confirmedRunOut-60000))||
+    (planned!==null&&(baseline.runOut===null||planned.ms<baseline.runOut-60000));
+  return {rows,need:ml,baselineNeed:options.mlh*total/HOUR,state:v.state,over:v.over,confirmed,planned,worse};
+}
+
+export function weatherWaterNotice(c){
+  if(!c?.worse)return null;
+  const stop=c.planned&&(!c.confirmed||c.planned.ms<c.confirmed.ms)?c.planned:c.confirmed;
+  const location=stop?' desde el km '+(Math.floor(stop.d/100)/10).toLocaleString('es-ES'):'';
+  return {id:'agua-clima-tramos',level:'warn',ref:'agua',d:stop?.d??0,
+    text:'Simulación climática por tramos: posible falta de agua'+location,
+    hint:'Revisa la carga y los suministros confirmados. No reduce ni sustituye los avisos del plan.'};
+}
+
+function weatherWaterHtml(c){
+  if(!c)return '<p class="wa-note">Agua por tramos: necesita una previsión completa y vigente hasta meta.</p>';
+  const n=(v,d=1)=>v.toLocaleString('es-ES',{maximumFractionDigits:d});
+  const duration=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');};
+  const notice=weatherWaterNotice(c);
+  const stop=c.planned&&(!c.confirmed||c.planned.ms<c.confirmed.ms)?c.planned:c.confirmed;
+  return `<details class="setup-details wa-climate" ${notice?'open':''}><summary>Agua por tramos · previsión horaria</summary>
+    <div class="wa-strip"><div>Plan actual<b>${n(c.baselineNeed/1000,2)} L</b></div><div>Simulación climática<b>${n(c.need/1000,2)} L</b></div></div>
+    <div class="wa-result wa-${c.state==='covered'?'review':'bad'}" role="status"><strong>${c.over?'Capacidad superada':stop?'Posible falta de agua · km '+n(Math.floor(stop.d/100)/10):'Sin déficit simulado'}</strong>
+    <p>${c.state==='pending'?'Depende de suministros pendientes de confirmar. ':''}Comprobación independiente con las mismas paradas y bidones. No modifica tu plan.</p></div>
+    <table class="wa-table" aria-label="Simulación climática por horas"><thead><tr><th>Tiempo desde salida</th><th>Km</th><th>Temperatura</th><th>Agua estimada</th></tr></thead><tbody>
+    ${c.rows.map(r=>`<tr><td>${duration(r.from)}–${duration(r.to)}</td><td>${n(r.d0/1000)}–${n(r.d1/1000)}</td><td>${Math.round(r.min)}–${Math.round(r.max)} °C</td><td>${n(r.need/1000,2)} L</td></tr>`).join('')}</tbody></table>
+    <p class="wa-note">Estimación logística interpolada a las horas de paso; no es una pauta personal de bebida ni garantiza disponibilidad de agua. Los avisos y recordatorios del plan actual siguen vigentes.</p></details>`;
+}
+
+export function waterScenarios({total,options,refills=[],picks=[],points,times,temp=null,sweat='normal',climate=null}) {
   if(!Number.isFinite(total)||total<=0||!Number.isFinite(options?.mlh)||options.mlh<=0 ||
      !points?.length||times?.length!==points.length)return null;
   const rate=options.mlh, range=fluidRange(temp,sweat);
@@ -21,7 +103,7 @@ export function waterScenarios({total,options,refills=[],picks=[],points,times,t
     return {mlh,state:v.state,over:v.over,confirmed,planned,need:mlh*total/3600000,
       initialMs:start*3600000/mlh, next:next?.d??null, pending:pending.map(q=>q.d)};
   });
-  return {rate,range,rows,total,start,temp,sweat,hasPending:supplies.some(q=>!q.confirmed)};
+  return {rate,range,rows,total,start,temp,sweat,climate,hasPending:supplies.some(q=>!q.confirmed)};
 }
 
 export function waterPanel(data,{selected,official=false,manual=false,stale=false,automatic=false}={}) {
@@ -77,6 +159,7 @@ export function waterPanel(data,{selected,official=false,manual=false,stale=fals
     <p class="wa-note">Los km marcan el primer punto donde faltaría agua, con el tiempo conservador y las paradas actuales.${hasPending?' La última columna supone que funcionan los puntos pendientes.':''}</p>
     ${testing?`<div class="wa-actions">${range?`<button type="button" class="btn primary" data-act="water-apply" data-v="${row.mlh}">Usar ${row.mlh} ml/h</button>`:''}<button type="button" class="btn" data-act="water-preview" data-v="${rate}">Volver al plan</button></div>${range&&automatic?'<p class="wa-note">Al aplicar, se recalculan los bidones o las paradas automáticas.</p>':''}`:''}
     ${manual&&!official?'<button type="button" class="linkbtn wa-auto" data-act="fluid-auto">Volver al cálculo automático</button>':''}
+    ${weatherWaterHtml(data.climate)}
     <p class="wa-caution">Estimación logística. No reduzcas lo que bebes para que cuadre el recorrido ni fuerces una cantidad. Deja margen para imprevistos.</p>
   </section>`;
 }
