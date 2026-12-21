@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v55';
+const APP_VERSION = 'v56';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4139,8 +4139,6 @@ function displayStudioHtml(){
       ${displayPrefs.fields.map((id,i)=>`<label>Campo ${i+1}<select data-studio-field="${i}">${DISPLAY_FIELDS.map((f,k)=>`<option value="${k}" ${k===5?'disabled':''} ${k===id?'selected':''}>${k===5?'Restante (ya visible)':f}</option>`).join('')}</select></label>`).join('')}
     </div>
     <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
-    <label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
-    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
     <p class="hint race-info">Simulación: NP y potencia real requieren un sensor. La media mostrada se calcula con el tiempo simulado, incluidas las paradas. Añade hasta dos campos opcionales.</p>
   </section>`;
@@ -4209,9 +4207,13 @@ function prepareStudioTransfer(){
     raceSnapshot.transfer={code,decoded:decodeDisplay(code,plan)};
   }catch(e){raceSnapshot.transfer={error:e.message};}
 }
+function studioTerrainHtml(){
+  return `<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
+    <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>`;
+}
 function terrainNote(){
-  if(!raceSnapshot.displayData.terrain)return 'Sin altimetría. El plan usa TD1.';
-  return raceSnapshot.useTerrain?'TD2 requiere una versión de Race Display que admita este formato. Si tu Garmin solo admite TD1, desmarca esta opción.':'TD1 compatible con la beta anterior. Desnivel y subidas solo están disponibles con TD2.';
+  if(!raceSnapshot.displayData.terrain)return 'Ruta sin altimetría disponible: se genera TD1 automáticamente.';
+  return raceSnapshot.useTerrain?'TD2 incluye desnivel y subidas. Desmarca esta opción solo si tu versión de Race Display admite únicamente TD1.':'TD1 compatible con la beta anterior. Desnivel y subidas solo están disponibles con TD2.';
 }
 function studioCodeHtml(){
   const {code,error}=raceSnapshot.transfer;
@@ -4229,8 +4231,8 @@ function studioRefresh(save=true){
   box.querySelector('#studio-theme').value=displayPrefs.theme;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
-  box.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
-  box.querySelector('#studio-terrain-note').textContent=terrainNote();
+  dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
+  dialog.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
   if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Cambios guardados en este dispositivo.':'No se pudo guardar; cambios solo para esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
@@ -4351,7 +4353,7 @@ function prepareRacePair(mode, regenerate=false) {
   if(!tl)throw Error('Horario no disponible');
   const plan=buildRacePlan(S.track.points,tl,mode),fit=exportFIT(mode,plan.id),displayData=currentDisplayData(plan);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
-  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain&&displayData.terrain)};
+  pairedSnapshot={routeId:S.id,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(displayState.terrain!==false&&displayData.terrain)};
   return pairedSnapshot;
 }
 function openFitMenu(regenerate=false) {
@@ -4406,7 +4408,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
   try {
     raceSnapshot=prepareRacePair(mode,regenerate);
     const {plan}=raceSnapshot;
-    raceSnapshot.useTerrain=Boolean(displayState.terrain&&raceSnapshot.displayData.terrain);
+    raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
     prepareStudioTransfer();
     const storeUrl=storeListing(GARMIN_STORE_ID);
     const position=Number(previous?.pos ?? Math.round(plan.distance/2));
@@ -4423,7 +4425,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false) {
         <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
         <details class="race-code-manual"><summary>Ver código completo</summary><label class="race-guide-code">Código TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
       </div>
-      <div class="race-code-tools"><b>Configuración de pantalla</b><div id="studio-transfer">${studioCodeHtml()}</div></div>
+      <div class="race-code-tools"><b>Configuración de pantalla</b><div id="studio-transfer">${studioCodeHtml()}</div>${studioTerrainHtml()}</div>
       <p class="hint race-info">Guarda los ajustes en Connect IQ y sincroniza tu Garmin. No necesitas guardar los códigos como archivos.</p>
       <details class="race-install race-studio-panel"><summary><b>Personalizar pantalla</b>${ic('chevronright')}</summary>${displayStudioHtml()}</details>
       <details class="race-install race-preview-panel"><summary><b>Vista previa y simulación</b>${ic('chevronright')}</summary>
@@ -5472,7 +5474,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-open') openRace();
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
