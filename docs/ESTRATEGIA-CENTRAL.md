@@ -10,5 +10,9 @@ Base: v91. El motor usa los roles, la paleta y las tipografías de la guía de i
 - Los módulos ya existentes de avisos, inventario, hoja de ruta, FIT y Analytics leen el plan guardado. Los códigos de Garmin mantienen los protocolos actuales. La preparación muestra la revisión si se creó desde ese plan; los controles de diferencias y el FIT vinculado siguen vigentes.
 - Se añade un diagnóstico cronológico de calibración con las actividades comparables existentes. Exige tres predicciones posteriores a las tres actividades iniciales para considerar observada una mejora sobre el modelo sin ajuste. No cambia automáticamente el ritmo, el modelo activo ni las referencias congeladas.
 
+## v95 · Datos en carga y avisos
+- La revisión espera las consultas activas de fuentes, firme, previsión y altitud relevantes. Al terminar vuelve a calcular; es posible cerrar el diálogo sin cancelar las consultas o revisar una propuesta provisional. Los servicios cercanos no bloquean la revisión.
+- La campana muestra el origen y estado de cada consulta; una descarga en curso no equivale a un fallo de servidor. Si faltan datos al terminar, el cálculo sigue marcado para revisión y los déficits y riesgos conocidos se conservan. Se muestran también los motivos de la última revisión mientras correspondan a la ruta y los datos actuales.
+
 ## Alcance posterior
 Validar con rutas reales los errores de tiempo por firme y parada; comprobar cobertura de previsiones y consistencia de avisos en dispositivos. Mantener el contrato de exportaciones y las referencias históricas. El sistema no garantiza la disponibilidad de fuentes. La validación no presume que una estimación personal de esfuerzo pueda sustituir los límites y decisiones del ciclista.

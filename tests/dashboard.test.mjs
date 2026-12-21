@@ -26,7 +26,7 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     ...water, ...fit, ...strategy, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -162,6 +162,41 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
       assert.doesNotMatch(html,/toptabs|role="tablist"|data-sec="ritmo3"/);
     }
   }
+});
+
+test('Estrategia espera consultas relevantes, avisa en campana y reanuda sin guardar automáticamente',async()=>{
+  const {S,api,dialog,render}=dashboard();
+  S.fLoading=true; S.sLoading=true; S.svLoading=true;
+  const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
+  const pending=api.tacticaStart();
+  await new Promise(resolve=>setTimeout(resolve,25));
+  assert.match(dialog.innerHTML,/Esperando datos de la ruta/);
+  assert.match(render(),/Cargando: OpenStreetMap: fuentes y puntos de agua/);
+  assert.match(dialog.innerHTML,/OpenStreetMap: fuentes y puntos de agua/);
+  assert.match(dialog.innerHTML,/OpenStreetMap: firme del recorrido/);
+  assert.doesNotMatch(dialog.innerHTML,/data-act="strategy-apply"/);
+  const notices=api.noticeEntries();
+  assert.ok(notices.some(r=>r.id==='data-osm-water'&&r.level==='info'&&r.source==='bidones'));
+  assert.ok(notices.some(r=>r.id==='data-osm-surface'&&r.level==='info'&&r.source==='ruta'));
+  assert.ok(notices.some(r=>r.id==='data-osm-services'&&r.level==='info'));
+  S.fLoading=false; S.sLoading=false;
+  await pending;
+  assert.match(dialog.innerHTML,/data-act="strategy-apply"/);
+  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
+  assert.ok(!api.noticeEntries().some(r=>r.id==='data-osm-water'||r.id==='data-osm-surface'));
+  assert.ok(api.noticeEntries().some(r=>r.id==='strategy-result'));
+  S.svLoading=false; S.fErr='Servidor no disponible';
+  assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'&&r.level==='warn'&&r.hint.includes('Servidor no disponible')));
+});
+test('Cancelar la espera no guarda un plan ni reabre el diálogo',async()=>{
+  const {S,api,dialog}=dashboard();
+  S.fLoading=true;
+  const pending=api.tacticaStart();
+  await new Promise(resolve=>setTimeout(resolve,25));
+  dialog.close(); S.fLoading=false;
+  await pending;
+  assert.equal(dialog.open,false);
+  assert.equal(S.feeding,false);
 });
 
 test('Crear desde portada activa el plan, conserva el modo y ofrece deshacer',async()=>{

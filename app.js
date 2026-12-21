@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v94';
+const APP_VERSION = 'v95';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -734,11 +734,11 @@ async function fetchFountains(force = false, sig = ROUTE_CTL.signal) {
   const id = S.id;
   const cache = store.get(K_FONT, {});
   if (!force && cache[S.id]) { S.fountains = cache[S.id]; return; }
-  S.fLoading = true; S.fErr = ''; if (S.stage === 'plan') renderRest();
+  S.fLoading = true; S.fErr = ''; refreshDataNotices(); if (S.stage === 'plan') renderRest();
   const { json, error, aborted } = await overpass(R.fountainsQuery(S.full.points), 75000, sig);
   if (aborted || sig.aborted || id !== S.id) return; // otra ruta: el resultado no es de esta (y no se guarda con su id)
   S.fLoading = false;
-  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') { renderTop(); renderRest(); } return; }
+  if (!json) { S.fErr = `No se han podido buscar las fuentes en OpenStreetMap. ${error}.`; if (S.stage === 'plan') { refreshDataNotices(); renderRest(); } return; }
   // solo se guarda lo que sirve (agua a ≤ 600 m y nombres a ≤ 1,2 km del track, con las etiquetas justas): así no se llena el móvil
   const elements = R.trimOsm(json.elements || [], S.full.points);
   S.fountains = { at: Date.now(), elements };
@@ -763,7 +763,7 @@ async function fetchServices(force = false, parent = ROUTE_CTL.signal) {
   if (navigator.onLine === false) { S.svErr = have ? 'Sin conexión: se ven los servicios que ya estaban guardados.' : 'Sin conexión: no se pueden buscar servicios ahora.'; return update(); }
   SV_CTL?.abort(); const ctl = childCtl(parent); SV_CTL = ctl; const sig = ctl.signal;
   const keep = have && todo.length < qs.length ? have.items : [], items = [...keep], bad = [];
-  S.svLoading = true; S.svErr = ''; S.svProg = ''; let lastErr = '';
+  S.svLoading = true; S.svErr = ''; S.svProg = ''; let lastErr = ''; refreshDataNotices();
   if (S.stage === 'plan') renderRest(); // para que salga «buscando…» y no «aún no se han buscado»
   for (let j = 0; j < todo.length; j++) {
     if (sig.aborted || id !== S.id) return; // se ha abierto otra ruta: esta búsqueda ya no cuenta
@@ -809,7 +809,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
   const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
   SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
-  S.sLoading = true; S.sErr = ''; S.surf = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] };
+  S.sLoading = true; S.sErr = ''; S.surf = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] }; refreshDataNotices();
   const failed = []; let lastErr = '';
   for (let k = 0; k < chunks.length; k++) {
     if (sig.aborted || key !== surfKey()) return; // se ha cambiado de ruta o de sentido: quien lo cambia ya reinicia el estado
@@ -2697,6 +2697,30 @@ function ensureMud() {
   loadMud(key, ahead);
 }
 window.addEventListener('online', () => { if (S.mudErr) { S.mudErr = null; if (S.track) update(); } });
+let strategyLastCheck=null;
+function strategyDataNotices(){
+  const rows=[];
+  const add=(id,category,loading,error,label,destination,required=true)=>{
+    if(!loading&&!error)return;
+    rows.push({id:'data-'+id,category,level:loading?'info':'warn',
+      text:loading?label+' · descargando datos':label+' · datos no disponibles',
+      hint:loading?(required?'Espera a que termine la descarga; el cálculo se revisará con los datos que lleguen.':'Consulta en curso; no bloquea la estrategia.'):
+        'La consulta ha terminado con datos incompletos. '+String(error)+ ' Revisa los detalles y vuelve a buscar si procede.',
+      destination,loading:!!loading,required});
+  };
+  if(!officialOnly())add('osm-water','agua',S.fLoading,S.fErr,'OpenStreetMap: fuentes y puntos de agua','f-bidones');
+  add('osm-surface','plan',S.sLoading,S.sErr,'OpenStreetMap: firme del recorrido','ruta');
+  add('osm-services','plan',S.svLoading,S.svErr,'OpenStreetMap: servicios cercanos','f-bidones',false);
+  add('weather','clima',S.wxLoading,S.wxErr,'Previsión meteorológica','tiempo');
+  add('elevation','plan',S.demLoading,S.demErr,'Altitud del terreno','ruta');
+  return rows;
+}
+const strategyDataKey=()=>JSON.stringify(strategyDataNotices().filter(r=>r.required).map(r=>[r.id,r.loading]));
+function refreshDataNotices(){
+  if(S.stage!=='plan')return;
+  renderTop();
+  if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
+}
 const NOTICE_PREF='tv-notice-prefs-v1';
 const NOTICE_CATEGORIES={agua:'Bidones y agua',clima:'Tiempo',horarios:'Horarios y luz',avituallamiento:'Comida y sodio',plan:'Ruta'};
 function noticeEntries(list,verdict){
@@ -2709,7 +2733,16 @@ function noticeEntries(list,verdict){
     if(category==='agua'&&risks.some(x=>x.category==='agua'&&x.level===r.level))continue;
     risks.push({...r,id:'verdict-'+category+'-'+i,category});
   }
-  if(S.wxStale||(S.wxErr&&!risks.some(r=>r.category==='clima'&&/previsi[oó]n/i.test(r.text))))risks.push({id:'forecast',category:'clima',level:'warn',text:S.wxErr?'Previsión no disponible':'Previsión guardada, sin actualizar'});
+  if(S.wxStale||(!S.wxLoading&&S.wxErr&&!strategyDataNotices().some(r=>r.id==='data-weather')&&!risks.some(r=>r.category==='clima'&&/previsi[oó]n/i.test(r.text))))risks.push({id:'forecast',category:'clima',level:'warn',text:S.wxErr?'Previsión no disponible':'Previsión guardada, sin actualizar'});
+  const data=strategyDataNotices();
+  risks.push(...data);
+  const recent=strategyLastCheck;
+  if(recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey()&&recent.status.level!=='ready'){
+    const issues=[...new Set([...recent.status.issues,...recent.reasons])];
+    if(issues.length)risks.push({id:'strategy-result',category:'plan',level:recent.status.level==='conflict'?'bad':'warn',
+      text:'Estrategia: '+(recent.status.level==='conflict'?'conflicto':'revisión pendiente')+' · '+issues[0],
+      hint:issues.slice(1).join(' · ')||'Revisa la propuesta antes de utilizarla.',destination:'!strategy'});
+  }
   const w=waterAssessment();
   if(w.state==='incomplete')risks.push({id:'water-incomplete',category:'agua',level:'info',text:'Agua sin calcular',hint:'Prepara las provisiones y comprueba los puntos disponibles.'});
   return R.noticeRows(risks,S.riskOff||{},store.get(NOTICE_PREF,{}));
@@ -2721,6 +2754,7 @@ function pruneNoticeReads(){
 }
 const NOTICE_SOURCES={ruta:'Ruta',tiempo:'Tiempo',bidones:'Bidones',comida:'Comida'};
 function noticeDestination(r){
+  if(r.destination)return [r.destination,r.destination==='!strategy'?'Revisar estrategia':r.destination==='f-bidones'?'Ver fuentes y servicios':r.destination==='tiempo'?'Ver previsión':'Ver datos de ruta'];
   if(r.source==='bidones')return officialOnly()?['f-paradas','Revisar paradas']:['f-bidones','Revisar bidones'];
   if(r.source==='comida')return !S.feeding||officialOnly()?['sec-avit','Revisar nutrición']:['f-totales',r.ref==='sodio'?'Revisar sodio':'Revisar comida'];
   if(r.source==='tiempo'){
@@ -2838,9 +2872,18 @@ function dashboardTacticHtml() {
   const active = S.feeding, reviewed=active&&strategyRevisionCurrent();
   const manual = !reviewed || S.strategyRevision.state!=='ready';
   const label = !active ? 'Crear estrategia' : reviewed&&S.strategyRevision.state==='ready' ? 'Estrategia creada' : 'Actualizar estrategia';
+  const data=strategyDataNotices().filter(r=>r.required);
+  const recent=strategyLastCheck;
+  const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
+  const waiting=data.filter(r=>r.loading);
+  const reason=waiting.length?waiting.map(r=>r.text.split(' · ')[0]).join(' · ') :
+    valid&&recent.status.level==='conflict'?'Conflicto: '+(recent.status.issues[0]||'revisa los motivos') :
+    data[0]?.text||'';
+  const status=waiting.length?'loading':valid&&recent.status.level==='conflict'?'conflict':'review';
+  const detail=reason?'<small class="dash-tac-data '+status+'">'+esc(waiting.length?'Cargando: '+reason:reason)+'</small>':'';
   return `<div class="dash-tactic">
     <div class="dash-tac-bar"><button type="button" class="btn go block dash-tac-btn" data-act="tactica" aria-label="${active ? 'Actualizar estrategia TactikVelo' : label}">
-      ${active && !manual ? svg('check') : svg('bolt')}<span>${label}</span>${active && !manual ? '<small>Actualizar</small>' : ''}
+      ${active && !manual ? svg('check') : svg('bolt')}<span class="dash-tac-copy">${label}${detail}</span>${active && !manual && !detail ? '<small>Actualizar</small>' : ''}
     </button><button type="button" class="dash-tac-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
   </div>`;
 }
@@ -3358,6 +3401,7 @@ function plannerLink(id) {
   }
   if(id==='guide')return plannerGuide();
   if(id==='!notices')return noticeOpen();
+  if(id==='!strategy')return strategyOpen();
   if(officialOnly()&&['!pantry-edit','!work-settings'].includes(id)){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
     return goTo('f-paradas');
@@ -4812,6 +4856,7 @@ function strategyEvaluate(start){
     return {start,total:S.tl.total,slow:planTotal(),moving:S.tl.moving,stable,
       water:water.state,waterReview:!!(!water.integrated&&weatherWaterNotice(water.climate)),
       weather:strategyWeatherComplete(),elevation:!!S.track.hasEle,verdict:v?.level||'warn',
+      dataIssues:strategyDataNotices().filter(r=>r.required).map(r=>r.text),
       reasons:(v?.reasons||[]).map(r=>r.text),controls,
       points:available.map(p=>({d:p.d,name:p.font||p.name||'Recarga',confirmed:!!p.confirmed,unavailable:!!p.unavailable})),
       bottles:fuel().bottles.filter(b=>!b.pick).length,fuel:planCopy(S.fuel),exp:{...S.exp},
@@ -4855,9 +4900,10 @@ function strategyRender(d){
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
-async function strategyOpen(locked=!!S.strategyLock){
+async function strategyOpen(locked=!!S.strategyLock,provisional=false){
   if(!S.track||!S.tl)return;
-  const job=++strategyJob, route=S.id, stamp=strategyStamp();
+  const job=++strategyJob, route=S.id;
+  strategyLastCheck=null;
   strategyDraft=null;
   dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Comprobando recorrido, horarios y paradas…</p></div>';
   if(!dialog.open)dialog.showModal();
@@ -4865,26 +4911,52 @@ async function strategyOpen(locked=!!S.strategyLock){
   const fresh=()=>job===strategyJob && dialog.open && S.id===route && dialog.querySelector('.strategy-dlg');
   await pause();if(!fresh())return;
   try{
+    let lastWaiting='';
+    // Mientras haya consultas relevantes activas no presentar un conflicto
+    // provisional como resultado final. Cerrar el diálogo no cancela la ruta.
+    while(!provisional){
+      const loading=strategyDataNotices().filter(r=>r.loading&&r.required);
+      if(!loading.length)break;
+      const key=loading.map(r=>r.id).join('|');
+      if(lastWaiting!==key){
+        lastWaiting=key;
+        dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
+          '<div class="strategy-status" role="status"><b>Esperando datos de la ruta</b><p>El cálculo se revisará automáticamente cuando terminen estas consultas. Aún pueden existir riesgos con los datos disponibles.</p><ul>'+loading.map(r=>'<li>'+esc(r.text)+'</li>').join('')+'</ul></div>'+
+          '<button type="button" class="btn block" data-act="strategy-provisional" data-locked="'+(locked?'1':'0')+'">Calcular propuesta provisional</button><button type="button" class="btn block" data-act="close">Volver a Planner</button></div>';
+        refreshDataNotices();
+      }
+      await new Promise(resolve=>setTimeout(resolve,300));
+      if(!fresh())return;
+    }
+    if(lastWaiting){
+      dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3><p role="status">Datos recibidos. Calculando la estrategia con los datos disponibles…</p></div>';
+      await pause();if(!fresh())return;
+    }
+    const stamp=strategyStamp(), dataKey=strategyDataKey();
     const current=strategyEvaluate(S.start), candidates=[];
     const starts=departureOptions(current,{earliest:Math.max(startOfDay(S.start),Date.now()),locked,priority:S.priority,max:S.track.points.length>12000?3:8});
     for(const start of starts){
+      const progress=dialog.querySelector('[role="status"]');
+      if(progress)progress.textContent='Comprobando horario alternativo '+(candidates.length+1)+' de '+starts.length+'…';
       await pause();if(!fresh())return;
-      if(strategyStamp()!==stamp)return strategyOpen(locked);
+      if(strategyStamp()!==stamp||strategyDataKey()!==dataKey)return strategyOpen(locked,provisional);
       candidates.push(strategyEvaluate(start));
       if(strategyStatus(candidates.at(-1)).level==='ready')break;
     }
     if(!fresh())return;
-    if(strategyStamp()!==stamp)return strategyOpen(locked);
+    if(strategyStamp()!==stamp||strategyDataKey()!==dataKey)return strategyOpen(locked,provisional);
     const result=selectScenario(current,candidates,{locked});
-    strategyDraft={route,stamp,current,candidates,locked,...result};strategyRender(strategyDraft);
+    strategyDraft={route,stamp,dataKey,current,candidates,locked,provisional,...result};
+    strategyLastCheck={route,stamp,dataKey,status:result.status,reasons:result.selected.reasons};
+    strategyRender(strategyDraft);refreshDataNotices();
   }catch(e){if(fresh()){dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Crear estrategia <button class="linkbtn" data-act="close">×</button></h3><p class="warn">No se pudo calcular la propuesta. Se conserva tu ruta. '+esc(e.message)+'</p><button class="btn block" data-act="close">Volver</button></div>';}}
 }
 function strategyApply(){
   const d=strategyDraft;
-  if(!d||d.route!==S.id||d.stamp!==strategyStamp())return strategyOpen(d?.locked??!!S.strategyLock);
+  if(!d||d.route!==S.id||d.stamp!==strategyStamp()||d.dataKey!==strategyDataKey())return strategyOpen(d?.locked??!!S.strategyLock,d?.provisional??false);
   let selected;
   try{selected=strategyEvaluate(d.selected.start);}catch(e){toast('No se pudo revisar el cálculo. Se conserva tu ruta.',true);return;}
-  if(selected.settings!==d.selected.settings)return strategyOpen(d.locked);
+  if(selected.settings!==d.selected.settings)return strategyOpen(d.locked,d.provisional);
   // Acknowledge and save even a draft with conflicts, without labelling it ready.
   const old={id:S.id,fuel:S.fuel?planCopy(S.fuel):null,feedMode:S.feedMode,feeding:S.feeding,expTomas:S.exp.tomas,
     tacAt:TAC_AT[S.id],what:'strategy',start:S.start,revision:S.strategyRevision||null,lock:!!S.strategyLock};
@@ -4894,6 +4966,7 @@ function strategyApply(){
   TAC_AT[S.id]=Date.now();
   retime();settleRefills();
   S.strategyRevision={stamp:strategyStamp(),at:Date.now(),state:d.status.level};
+  strategyLastCheck={route:S.id,stamp:S.strategyRevision.stamp,dataKey:strategyDataKey(),status:d.status,reasons:selected.reasons};
   old.applied=strategyUndoStamp();SMART_UNDO=old;SMART_SHOWN=S.id;
   strategyDraft=null;dialog.close();update();
   if(!S.fountains&&!S.fLoading)void fetchFountains();
@@ -8371,6 +8444,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'tactica') tacticaStart();
   else if (act === 'smart-all'||act==='strategy-existing') { if(dialog.open)dialog.close();legacyTacticaStart(); }
   else if (act === 'strategy-apply') strategyApply();
+  else if (act === 'strategy-provisional') strategyOpen(b.dataset.locked==='1',true);
   else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {
     if (dialog.open && dialog.querySelector('.tactic-help')) dialog.close();
@@ -8449,7 +8523,7 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
-  if(t.hasAttribute('data-strategy-lock'))return strategyOpen(t.checked);
+  if(t.hasAttribute('data-strategy-lock'))return strategyOpen(t.checked,!!strategyDraft?.provisional);
   if(t.hasAttribute('data-water-sweat')&&Object.hasOwn(WATER_SWEAT,t.value)){
     if(!store.set(K_SWEAT_ML,t.value))toast('No se pudo guardar la sudoración en este dispositivo.',true);
     update();

@@ -6,7 +6,7 @@ export function strategyStatus(s, buffer = 5 * MIN) {
   if (!s || !Number.isFinite(s.start) || !Number.isFinite(s.total) ||
       !Number.isFinite(s.slow) || s.total <= 0 || s.slow < s.total)
     return { level: 'conflict', issues: ['Horario no disponible'] };
-  const hard = [], pending = [];
+  const hard = [], pending = [...(s.dataIssues||[])];
   if (!s.stable) pending.push('Los tiempos de las recargas aún no son estables');
   if (!s.weather) pending.push('Previsión completa y actual pendiente');
   if (!s.elevation) pending.push('Altitud pendiente de confirmar');
