@@ -14,3 +14,4 @@ jobs:
       - run: node tests/dashboard.browser.mjs
       - run: node tests/work-plan.browser.mjs
       - run: node tests/work-sim.browser.mjs
+      - run: node tests/app-update.browser.mjs

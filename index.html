@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="css/water-status.css">
   <link rel="stylesheet" href="css/water-map.css">
   <link rel="stylesheet" href="css/notice-center.css">
+  <link rel="stylesheet" href="css/app-update.css">
 </head>
 <body>
   <header class="top">
@@ -39,6 +40,10 @@
     <button type="button" id="change" class="iconbtn" data-act="llevar" aria-label="Llevar y compartir" hidden></button>
     <button type="button" id="accountbtn" data-act="cloud-open" aria-label="Mi cuenta" aria-haspopup="dialog" aria-controls="dialog" hidden></button>
   </header>
+  <aside id="app-update" class="app-update" aria-label="Actualización de TactikVelo" hidden>
+    <p id="app-update-status" role="status" aria-live="polite">Hay una nueva versión de TactikVelo.</p>
+    <div><button type="button" class="btn" id="app-update-later">Más tarde</button><button type="button" class="btn primary" id="app-update-now">Actualizar ahora</button></div>
+  </aside>
   <div id="menuscrim" hidden></div>
   <nav id="menu" class="menu" aria-label="Menú del plan" hidden></nav>
   <main id="main"><p class="loading">Cargando…</p></main>

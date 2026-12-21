@@ -1,0 +1,8 @@
+/* Actualización: aviso tranquilo, sin recarga automática. */
+.app-update[hidden] { display: none; }
+.app-update { position: fixed; z-index: 99; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: min(390px, calc(100% - 24px)); box-sizing: border-box; padding: 12px; border: 1px solid var(--navy); border-left: 4px solid var(--navy); background: var(--surface); color: var(--text); border-radius: var(--r-xs); font: inherit; }
+.app-update p { font-size: var(--fs-3); font-weight: 600; margin: 0 0 10px; }
+.app-update > div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.app-update button { min-height: 44px; padding: 8px 12px; background: var(--surface); color: var(--navy); border: 1px solid var(--line); border-radius: var(--r-xs); font: inherit; font-size: var(--fs-2); cursor: pointer; }
+.app-update button.primary { background: var(--navy); color: var(--on-accent); border-color: var(--navy); }
+.app-update button:disabled { opacity: .6; cursor: wait; }

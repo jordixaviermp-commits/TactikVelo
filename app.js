@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { setupAppUpdates } from './app-update.js';
 import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
 import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
@@ -28,7 +29,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v89';
+const APP_VERSION = 'v90';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -7756,7 +7757,17 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Sin conexión: la app se guarda para poder abrirla sin cobertura ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* sin service worker la app funciona igual, solo no abre sin red */ }); });
+  window.addEventListener('load', () => {
+    setupAppUpdates({ version: APP_VERSION, beforeReload: async () => {
+      if (S.enruta || S.raceView || document.querySelector('dialog[open]')) return 'Sal de la vista en ruta o cierra la ventana antes de actualizar.';
+      if (SYNC.busy || LIB_LOADING) return 'Espera a que termine la sincronización o la carga de rutas.';
+      if (LIB_UNSAVED) return 'Hay cambios sin guardar. Exporta una copia antes de actualizar.';
+      if (S.id && !saveLast()) return 'No se pudo guardar la estrategia. Exporta una copia antes de actualizar.';
+      await Promise.all([...LIB_PENDING]);
+      if (LIB_UNSAVED || SYNC.busy || S.enruta || S.raceView || document.querySelector('dialog[open]')) return 'Termina la operación actual antes de actualizar.';
+      return null;
+    } });
+  });
 }
 
 // ---------- Eventos ----------
