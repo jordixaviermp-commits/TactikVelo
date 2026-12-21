@@ -2410,11 +2410,11 @@ const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k])
 const detailTab = '<span class="ver">Detalles</span>';
 
 function renderPlan() {
-  closeWaterMap(true);
   plannerPage = '';
   plannerScroll = 0;
   plannerFocus = '';
   fitted = false;
+  closeWaterMap(true);
   pvChecked = S.feeding ? pvTiming() : null;
   planChrome(true);
   windAnimStop();
