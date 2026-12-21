@@ -2883,7 +2883,7 @@ function dashboardTacticHtml() {
   const detail=reason?'<small class="dash-tac-data '+status+'">'+esc(waiting.length?'Cargando: '+reason:reason)+'</small>':'';
   return `<div class="dash-tactic">
     <div class="dash-tac-bar"><button type="button" class="btn go block dash-tac-btn" data-act="tactica" aria-label="${active ? 'Actualizar estrategia TactikVelo' : label}">
-      ${active && !manual ? svg('check') : svg('bolt')}<span class="dash-tac-copy">${label}${detail}</span>${active && !manual && !detail ? '<small>Actualizar</small>' : ''}
+      ${active && !manual ? svg('check') : svg('bolt')}<span class="dash-tac-copy"><span>${label}</span>${detail}</span>${active && !manual && !detail ? '<small>Actualizar</small>' : ''}
     </button><button type="button" class="dash-tac-info" data-act="tactica-info" aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">i</button></div>
   </div>`;
 }
