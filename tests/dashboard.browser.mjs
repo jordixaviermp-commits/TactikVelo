@@ -252,6 +252,7 @@ try {
     assert.match(await bell.innerText(),/Avisos del plan/i);
     assert.ok(Number(await bell.locator('.notice-count').textContent())>0);
     assert.equal(await bell.locator('[data-source]').count(),0);
+    assert.ok(await bell.evaluate(el=>{const box=el.getBoundingClientRect(),symbol=el.querySelector('svg').getBoundingClientRect(),badge=el.querySelector('.notice-count').getBoundingClientRect();return box.height>=30&&box.height<=34&&symbol.width===16&&symbol.height===16&&badge.height===16}),'Campana compacta');
     assert.ok(await bell.evaluate(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)<=1));
     // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();

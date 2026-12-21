@@ -2,13 +2,13 @@
 .pv-board>.notice-bell { grid-column:1/-1; justify-self:end }
 .notice-bell {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  min-height:44px;padding:5px 8px;border:1px solid #CBD5E1;
-  background:var(--surface);color:inherit;font:inherit;font-size:.78rem;
+  min-height:30px;padding:3px 6px;border:1px solid #CBD5E1;
+  background:var(--surface);color:inherit;font:inherit;font-size:.72rem;
   cursor:pointer;border-radius:2px;
 }
 .notice-bell b {
-  background:#B91C1C;color:#fff;min-width:19px;height:19px;padding-inline:4px;
-  display:inline-grid;place-items:center;border-radius:12px;font-size:11px;
+  background:#B91C1C;color:#fff;min-width:16px;height:16px;padding-inline:3px;
+  display:inline-grid;place-items:center;border-radius:12px;font-size:10px;
 }
 .notice-bell.bad { border-color:#B91C1C;color:#B91C1C }
 .notice-bell:hover { background:#f3f8fb }

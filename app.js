@@ -1,6 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
-import { WATER_SWEAT, waterScenarios, waterPanel } from './water-comparison.js';
+import { WATER_SWEAT, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice } from './water-comparison.js';
 import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
@@ -27,7 +27,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v86';
+const APP_VERSION = 'v87';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2522,18 +2522,22 @@ function waterInputs(){
   const picks=picksNow().map(p=>attach({...p,ms:R.timeAt(S.track.points,S.tl.t,p.d)})).filter(r=>r.ms>0&&r.ms<S.tl.total);
   return {total:S.tl.total,options:drinkOptions(),refills,picks};
 }
+function climateWater(inputs){
+  return weatherWaterScenario({...inputs,points:S.track.points,times:S.tl.t,along:S.along||[],start:S.start,sweat:fluidSweat(),stale:!!(S.wxStale||S.wxErr||S.wxLoading)});
+}
 function waterAssessment(){return withPlan(()=>{
   if(!S.track||!S.tl||(!S.feeding&&!officialOnly()))return {state:'incomplete',pending:[],points:[]};
   const {total,options,refills,picks}=waterInputs();
   const result=R.waterCoverage(total,options,refills,picks);
-  return {...result,points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
+  return {...result,climate:climateWater({total,options,refills,picks}),points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
 })}
 
 function waterComparison(){
   return withPlan(()=>{
     const stale=!!(S.wxStale||S.wxErr||S.wxLoading||S.along?.some(w=>w.outsideForecast||!Number.isFinite(w.temp)));
     const temp=stale?null:meanTemp();
-    const data=waterScenarios({...waterInputs(),points:S.track.points,times:S.tl.t,temp,sweat:fluidSweat()});
+    const inputs=waterInputs();
+    const data=waterScenarios({...inputs,points:S.track.points,times:S.tl.t,temp,sweat:fluidSweat(),climate:climateWater(inputs)});
     const official=officialOnly();
     const view={official,manual:!!(official?fuel().officialMlh:fuel().mlh),stale:stale&&!!S.along?.length,
       automatic:!official&&(bottlesSmart()||drinkMode()==='smart')};
@@ -2592,6 +2596,8 @@ function riskListPlan() {
   const w=waterAssessment();
   if(w.state==='deficit'&&!dry.length)all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
   if(w.state==='pending')all.unshift({id:'agua-pendiente',level:'warn',ref:'agua',d:0,text:waterStatusText(w),hint:'Confirma los rellenos previstos antes de salir.'});
+  const climateNotice=weatherWaterNotice(w.climate);
+  if(climateNotice)all.unshift(climateNotice);
   return all;
 }
 // ---------- Veredicto de la salida y riesgo de barro ----------
@@ -2605,6 +2611,11 @@ function verdictData() {
   });
   if(water.state==='pending'){
     const reasons=[...(v?.reasons||[]),{level:'warn',text:waterStatusText(water)}];
+    const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
+  }
+  const climateNotice=weatherWaterNotice(water.climate);
+  if(climateNotice){
+    const reasons=[...(v?.reasons||[]),{level:'warn',text:climateNotice.text}];
     const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
   }
   const missed=cutoffResults().filter(r=>r.margin<0);
@@ -2703,7 +2714,7 @@ function noticeDestination(r){
 }
 function noticeButton(rows){
   const n=rows.filter(r=>r.badge).length,bad=rows.some(r=>r.level==='bad');
-  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
+  return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}<span>Avisos del plan</span></button>`;
 }
 function noticeOpen(){
   const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
