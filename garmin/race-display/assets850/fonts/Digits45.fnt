@@ -1,0 +1,20 @@
+info face="TVDigits45" size=-45 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=1,1 outline=0
+common lineHeight=59 base=46 scaleW=256 scaleH=120 pages=1 packed=0 alphaChnl=1 redChnl=0 greenChnl=0 blueChnl=0
+page id=0 file="Digits45_0.png"
+chars count=15
+char id=43 x=0 y=0 width=31 height=59 xoffset=0 yoffset=0 xadvance=32 page=0 chnl=15
+char id=45 x=32 y=0 width=21 height=59 xoffset=0 yoffset=0 xadvance=22 page=0 chnl=15
+char id=46 x=54 y=0 width=13 height=59 xoffset=0 yoffset=0 xadvance=14 page=0 chnl=15
+char id=44 x=68 y=0 width=14 height=59 xoffset=0 yoffset=0 xadvance=15 page=0 chnl=15
+char id=48 x=83 y=0 width=36 height=59 xoffset=0 yoffset=0 xadvance=37 page=0 chnl=15
+char id=49 x=120 y=0 width=21 height=59 xoffset=0 yoffset=0 xadvance=22 page=0 chnl=15
+char id=50 x=142 y=0 width=33 height=59 xoffset=0 yoffset=0 xadvance=34 page=0 chnl=15
+char id=51 x=176 y=0 width=34 height=59 xoffset=0 yoffset=0 xadvance=35 page=0 chnl=15
+char id=52 x=211 y=0 width=36 height=59 xoffset=0 yoffset=0 xadvance=37 page=0 chnl=15
+char id=53 x=0 y=60 width=33 height=59 xoffset=0 yoffset=0 xadvance=34 page=0 chnl=15
+char id=54 x=34 y=60 width=35 height=59 xoffset=0 yoffset=0 xadvance=36 page=0 chnl=15
+char id=55 x=70 y=60 width=31 height=59 xoffset=0 yoffset=0 xadvance=32 page=0 chnl=15
+char id=56 x=102 y=60 width=35 height=59 xoffset=0 yoffset=0 xadvance=36 page=0 chnl=15
+char id=57 x=138 y=60 width=35 height=59 xoffset=0 yoffset=0 xadvance=36 page=0 chnl=15
+char id=58 x=174 y=60 width=13 height=59 xoffset=0 yoffset=0 xadvance=14 page=0 chnl=15
+kernings count=0

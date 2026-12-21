@@ -63,7 +63,7 @@ def embed_plan(work, code):
 
 def validate_display(display, code):
     """Verificar los mismos códigos de pantalla que el lector del dispositivo."""
-    if not code or not re.fullmatch(r"TD[12][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*", display) or not 13 <= len(display) <= 837:
+    if not code or not 13 <= len(display) <= 837 or not re.fullmatch(r"TD[123][A-Z0-9]{3}[0-7]{2}[DL][01][A-Z0-9]*", display):
         raise ValueError("Configuración de pantalla inválida; hace falta su plan TV1.")
     if display[3:6] != code[-3:] or (display[6] != '0' and display[6] == display[7]):
         raise ValueError("Configuración de otro plan o campos repetidos.")
@@ -75,7 +75,9 @@ def validate_display(display, code):
     i, end = (34 if display[9] == '1' else 10), len(display) - 3
     distance = int(code[-ROW-CHECKSUM:-ROW-CHECKSUM+4], 36)
     last, seen = -1, set()
-    while i < end and display[i] in ('F', 'W'):
+    version = display[:3]
+    kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
+    while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:
             raise ValueError("Longitud incorrecta de los avisos.")
         kind, d = display[i], int(display[i+1:i+5], 36)
@@ -84,36 +86,37 @@ def validate_display(display, code):
         seen.add((kind, d))
         last = d
         i += 5
-    if display.startswith('TD2'):
-        if i+3 > end or display[i] not in ('A', 'B'):
-            raise ValueError("Falta terreno TD2.")
+    if version == 'TD2' or (version == 'TD3' and i < end):
+        tags = ('B',) if version == 'TD3' else ('A', 'B')
+        if i+3 > end or display[i] not in tags:
+            raise ValueError(f"Sección de terreno {version} inválida.")
         adaptive = display[i] == 'B'
         n = int(display[i+1:i+3], 36) if adaptive else 24
         i += 3 if adaptive else 1
         if not 2 <= n <= 56 or i + n*(8 if adaptive else 4) + 3 > end:
-            raise ValueError("Longitud incorrecta de terreno TD2.")
+            raise ValueError(f"Longitud incorrecta de terreno {version}.")
         last_d = last_gain = -1
         for j in range(n):
             if adaptive:
                 d = int(display[i:i+4], 36)
                 if d <= last_d or (j == 0 and d != 0) or (j == n-1 and d != distance):
-                    raise ValueError("Distancia TD2 inválida.")
+                    raise ValueError(f"Distancia {version} inválida.")
                 i += 4
                 last_d = d
             gain = int(display[i:i+4], 36)
             if gain < last_gain or (j == 0 and gain != 0):
-                raise ValueError("Desnivel TD2 inválido.")
+                raise ValueError(f"Desnivel {version} inválido.")
             last_gain = gain
             i += 4
         count = int(display[i+1:i+3], 36)
         if display[i] != 'C' or count > 160 or i+3+count*4 != end:
-            raise ValueError("Número de cimas TD2 inválido.")
+            raise ValueError(f"Número de cimas {version} inválido.")
         i += 3
         last = 0
         for _ in range(count):
             d = int(display[i:i+4], 36)
             if not last < d <= distance:
-                raise ValueError("Cima TD2 inválida.")
+                raise ValueError(f"Cima {version} inválida.")
             last = d
             i += 4
     if i != end:
@@ -129,7 +132,7 @@ def embed_display(work, display):
     view = source.read_text(encoding='utf-8')
     reader = 'Application.Properties.getValue("displayCode")'
     if prop is None or view.count(reader) != 1:
-        raise ValueError("No se pudo fijar la configuración TD1.")
+        raise ValueError("No se pudo fijar la configuración de pantalla.")
     prop.text = display
     settings = tree.find('./settings')
     if settings is not None:
@@ -139,6 +142,31 @@ def embed_display(work, display):
             tree.getroot().remove(settings)
     tree.write(settings_file, encoding='utf-8')
     source.write_text(view.replace(reader, '"' + display + '"'), encoding='utf-8')
+
+
+def embed_replay(work, mode, scenario, speed):
+    """Fijar la prueba solo en la copia USB si el cliente no muestra los ajustes."""
+    xml = work / 'resources/settings/settings.xml'
+    tree = ET.parse(xml)
+    source = work / 'source/RaceView.mc'
+    text = source.read_text(encoding='utf-8')
+    overrides = {'raceMode': {'simulation': 1, 'demo': 2}[mode],
+                 'raceScenario': {'on-time': 0, 'ahead': 1, 'behind': 2}[scenario],
+                 'replaySpeed': speed}
+    settings = tree.find('./settings')
+    for key, value in overrides.items():
+        reader = f'Application.Properties.getValue("{key}")'
+        prop = tree.find(f"./properties/property[@id='{key}']")
+        setting = settings.find(f"./setting[@propertyKey='@Properties.{key}']")
+        if text.count(reader) != 1 or prop is None or setting is None:
+            raise ValueError(f"No se pudo fijar el ajuste de prueba {key}.")
+        text = text.replace(reader, str(value))
+        prop.text = str(value)
+        settings.remove(setting)
+    if not len(settings):
+        tree.getroot().remove(settings)
+    tree.write(xml, encoding='utf-8')
+    source.write_text(text, encoding='utf-8')
 
 
 def build(args, code, display=None):
@@ -155,12 +183,14 @@ def build(args, code, display=None):
         work = Path(temp)
         for name in ('manifest.xml', 'monkey.jungle'):
             shutil.copy2(root / name, work / name)
-        for name in ('source', 'resources'):
+        for name in ('source', 'resources', 'classic', 'source850', 'assets850'):
             shutil.copytree(root / name, work / name)
         if code:
             embed_plan(work, code)
         if display:
             embed_display(work, display)
+        if args.mode:
+            embed_replay(work, args.mode, args.scenario or 'on-time', args.speed or 60)
         prg = work / 'RaceDisplay.prg'
         subprocess.run([str(Path(compiler).absolute()), '-f', str(work / 'monkey.jungle'),
                         '-d', args.device, '-y', str(args.key.resolve()), '-o', str(prg),
@@ -176,7 +206,10 @@ def build(args, code, display=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--code", type=Path, help="Archivo del plan TV1 (.txt). Sin él se compila el campo configurable.")
-    parser.add_argument("--display", type=Path, help="Archivo de configuración TD1 del mismo plan (opcional).")
+    parser.add_argument("--display", type=Path, help="Archivo de configuración TD1, TD2 o TD3 del mismo plan (opcional).")
+    parser.add_argument("--mode", choices=['simulation', 'demo'], help="Fija el modo de prueba en una copia USB. Omitir para usar los ajustes de Connect IQ.")
+    parser.add_argument("--scenario", choices=['on-time', 'ahead', 'behind'], help="Escenario fijo para --mode.")
+    parser.add_argument("--speed", type=int, choices=[10, 30, 60, 120], help="Velocidad fija para --mode.")
     parser.add_argument("--check-only", action="store_true", help="Comprobar el plan sin SDK ni clave de firma.")
     manifest = ET.parse(Path(__file__).resolve().with_name("manifest.xml"))
     devices = [p.attrib["id"] for p in manifest.findall(".//{http://www.garmin.com/xml/connectiq}product")]
@@ -185,6 +218,14 @@ def main():
     parser.add_argument("--key", type=Path, help="Clave privada DER local del desarrollador")
     parser.add_argument("--out", type=Path, help="Archivo .prg de salida")
     args = parser.parse_args()
+    if not args.mode and (args.scenario or args.speed):
+        parser.error("--scenario y --speed requieren --mode.")
+    if args.mode == 'simulation' and not args.code:
+        parser.error("Para fijar la simulación por USB indica un plan TV1 con --code.")
+    if args.mode == 'demo' and (args.code or args.display):
+        parser.error("La demostración USB usa su plan integrado. Omite --code y --display.")
+    if args.mode and args.check_only:
+        parser.error("--mode solo se utiliza al compilar para USB.")
     if args.check_only and not args.code:
         parser.error("Indica el archivo .txt con --code para comprobar el plan.")
     if not args.check_only and not all((args.device, args.monkeyc, args.key, args.out)):

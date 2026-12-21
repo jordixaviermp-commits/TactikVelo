@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
+import { checkRacePreview } from './race-preview.browser.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -22,6 +23,7 @@ const appVersion=(await readFile(resolve(root,'app.js'),'utf8')).match(/const AP
 let browser;
 try {
   browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),headless:true});
+  await checkRacePreview(browser);
   for (const width of [320,390,768]) {
     const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
     const page=await context.newPage();
@@ -261,10 +263,28 @@ try {
     const baseCode=await race.locator('#race-code-text').inputValue();
     const p0=decodeTV1(baseCode);
     const terrainControl=studio.locator('#studio-terrain-format');
+    const splitControl=studio.getByRole('checkbox',{name:'Separar bebida y recarga (TD3)'});
     const terrainLabels=race.locator('.studio-route-metrics b');
     assert.equal(await terrainControl.isChecked(),false);
     assert.deepEqual((await terrainLabels.allTextContents()).slice(1),['—','—']);
     const legacy=await race.locator('#studio-code').inputValue();
+    assert.match(legacy,/^TD1/);
+    assert.equal(await splitControl.isChecked(),false);
+    assert.match(await studio.locator('#studio-split-note').textContent(),/Configuración TD1 \/ TD2 \/ TD3/);
+    await splitControl.check();
+    const splitCode=await race.locator('#studio-code').inputValue();
+    assert.match(splitCode,/^TD3/);
+    assert.ok(await splitControl.evaluate(el=>el===document.activeElement));
+    const split=decodeDisplay(splitCode,p0);
+    assert.equal(split.terrain,undefined);
+    assert.ok(split.cues.every(c=>['F','D','R'].includes(c.type)));
+    assert.deepEqual(await race.locator('.studio-nutrition small').allTextContents(),['COMIDA','BEBIDA','RECARGA']);
+    assert.ok(await race.locator('.studio-nutrition div').evaluateAll(cells=>cells.every(el=>el.scrollWidth<=el.clientWidth+1)));
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-display-studio-v1')).splitCues),true);
+    assert.equal(await race.locator('#race-code-text').inputValue(),baseCode);
+    await splitControl.uncheck();
+    assert.equal(await race.locator('#studio-code').inputValue(),legacy);
+    assert.deepEqual(await race.locator('.studio-nutrition small').allTextContents(),['PRÓX. COMIDA','PRÓX. AGUA']);
     await terrainControl.check();
     assert.ok(await terrainControl.evaluate(el=>el===document.activeElement));
     const withTerrain=await race.locator('#studio-code').inputValue();
@@ -329,6 +349,17 @@ try {
     await planGuide.locator(':scope > summary').click();
     await terrainControl.check();
     const savedTD2=await race.locator('#studio-code').inputValue();
+    await splitControl.check();
+    const savedTD3=await race.locator('#studio-code').inputValue();
+    assert.match(savedTD3,/^TD3/);
+    assert.deepEqual(decodeDisplay(savedTD3,p0).terrain,expanded.terrain);
+    assert.deepEqual(decodeDisplay(savedTD3,p0).cues,split.cues);
+    await race.locator('[data-act="studio-copy"]').click();
+    assert.equal(await page.evaluate(()=>window.tvCopied),savedTD3);
+    if(process.env.STUDIO_SCREENSHOTS){
+      await studio.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/studio-td3-'+width+'.png'});
+      await race.locator('.studio-device').screenshot({path:process.env.STUDIO_SCREENSHOTS+'/device-td3-'+width+'.png'});
+    }
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
     const raceDownload=page.waitForEvent('download');await fitDialog.locator('[data-act="race-fit"]').click();
@@ -337,9 +368,12 @@ try {
     assert.ok(await fitDialog.locator('.garmin-steps').evaluate(el=>el.open && el.scrollWidth<=el.clientWidth+1));
     await fitDialog.locator('[data-act="llevar"]').click();
     await share.locator('[data-act="race-open"]').click();
-    assert.equal(await race.locator('#studio-code').inputValue(),savedTD2);
+    assert.equal(await race.locator('#studio-code').inputValue(),savedTD3);
     await race.locator('.race-studio-panel > summary').click();
     await race.locator('.race-preview-panel > summary').click();
+    assert.equal(await splitControl.isChecked(),true);
+    await splitControl.uncheck();
+    assert.equal(await race.locator('#studio-code').inputValue(),savedTD2);
     await terrainControl.uncheck();
     await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     await race.locator('[data-race-mode]').selectOption('slow');

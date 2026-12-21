@@ -1,8 +1,12 @@
-# TACTIKVELO Race Display · Garmin
+# TactikVelo Race Display v50 · Garmin
 
-Piloto Connect IQ (`datafield`). Comparte la página de actividad con Garmin, sin grabador ni navegador propio. **Pendiente de compilación y prueba con el perfil oficial de cada modelo y de ensayo físico.** La compilación genérica de Monkey C es una comprobación de código, no garantiza compatibilidad con ningún dispositivo. Este repositorio no incluye una aplicación publicada en Connect IQ Store.
+**[Guía del simulador y cambios de la v50](CAMBIOS-v50.md)**
 
-## Usar el trayecto
+En los ajustes de TactikVelo Race Display, abre **Modo de uso**. El modo predeterminado es **Real · GPS**. Para una prueba en casa, elige **Demostración** o **Simulación · Mi plan**, sincroniza y abre el campo con el cronómetro a cero. Deja START sin pulsar. Para ver el diseño en color del Edge 850 utiliza la página de un único campo 1A.
+
+La guía indica qué texto se pega en cada ajuste, cómo reproducir un plan y cómo compilar una prueba por USB. El proyecto conserva la identidad de la beta. La v50 requiere una nueva compilación y distribución.
+
+## Modo real y navegación
 
 Para navegar con las funciones de Garmin, abre una ruta de Planner y entra en **Llevar y compartir → Trayecto FIT**. Descarga el trayecto vinculado si utilizarás Race Display y comprueba su identificador TVxxx. [Importa el trayecto en Garmin Connect](https://support.garmin.com/es-ES/?faq=wKuZXCaZRP4mWPX5aRz5h5) y [envíalo a tu Garmin compatible](https://support.garmin.com/es-ES/?faq=tWx3JQyjlU474jqa91EJs8). Comprueba la duración en el dispositivo tras la importación. La opción de descarga directa admite desactivar Virtual Partner.
 
@@ -31,7 +35,9 @@ Los puntos de comida y agua/recarga se transfieren desde la estrategia que ya ex
 
 La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
 
-**Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Codigo del plan TV1» y el código de Display Studio en «Configuracion TD1 / TD2». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican tras reiniciar la actividad. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
+**Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Código del plan TV1» y el código de Display Studio en «Configuración TD1 / TD2 / TD3». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican al recibir los ajustes fuera de una actividad. Durante una salida real se aplazan hasta el reinicio. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
+
+TD3 es opcional en la v50. Al activar **Separar bebida y recarga**, se conservan las tomas de bebida y los puntos de relleno o recogida por separado. El terreno es opcional en TD3.
 
 TD1 es el formato predeterminado. TD2 es experimental y añade el desnivel positivo estimado y el recuento de cimas pendientes. La vista previa se obtiene del código generado. La versión nueva lee tanto la variante inicial de 24 muestras equidistantes como la de distancias adaptativas. El dibujo del perfil se puede ocultar sin desactivar el cálculo del desnivel. Si el código no cabe, vuelve a TD1 para mantener los avisos.
 
@@ -47,10 +53,10 @@ Para compilar por USB con ambos fijados en la aplicación, añade `--display /ru
 
 1. Revisa el sentido de la ruta, el tramo, el ritmo y las paradas en Planner. En **Race Display** o **Llevar y compartir**, elige **Preparar Race Display**.
 2. Elige la referencia central o conservadora. La previsualización simula la posición y el desfase. El margen indicado corresponde al horario en marcha. Los errores de GPS, navegación y detección de paradas pueden aumentar la diferencia.
-3. Copia los códigos TV1 y TD1/TD2 directamente en los ajustes de Connect IQ. Para el trayecto, vuelve a **Llevar y compartir → Trayecto FIT** y descarga el archivo vinculado `ruta-TVxxx.fit`. El campo conserva el trazado completo aunque se haya elegido simplificar la descarga directa. No es necesario guardar archivos de texto; si necesitas uno para una comprobación técnica, copia el texto completo manualmente.
+3. Copia los códigos TV1 y TD1, TD2 o TD3 directamente en los ajustes de Connect IQ. Para el trayecto, vuelve a **Llevar y compartir → Trayecto FIT** y descarga el archivo vinculado `ruta-TVxxx.fit`. El campo conserva el trazado completo aunque se haya elegido simplificar la descarga directa. No es necesario guardar archivos de texto; si necesitas uno para una comprobación técnica, copia el texto completo manualmente.
 4. Si aparece el aviso de recálculo y quieres usar el nuevo horario, pulsa **Actualizar plan y códigos** y vuelve a copiar los dos códigos y a descargar el FIT vinculado. Hasta entonces se conserva el par anterior. El prefijo TV con tres caracteres identifica el horario de forma abreviada. Verifica también el nombre, el sentido y la distancia del recorrido.
 
-Si guardas manualmente el código en un fichero de texto para una prueba técnica, puedes comprobarlo con Python 3 desde la carpeta de este proyecto, sin SDK ni clave de firma. La comprobación muestra el identificador, escenario, número de controles y duración. No prueba la compatibilidad con el dispositivo.
+Puedes comprobar el fichero de texto con Python 3 desde la carpeta de este proyecto, sin SDK ni clave de firma. La comprobación muestra el identificador, escenario, número de controles y duración. No prueba la compatibilidad con el dispositivo.
 
 ```sh
 python3 build-plan.py --check-only --code /ruta/a/TACTIKVELO-TVxxx.txt
@@ -66,7 +72,7 @@ Para una primera prueba por USB, la variante más fiable a nivel de configuraci�
 python3 build-plan.py --device edge540 --monkeyc /ruta/al/sdk/bin/monkeyc --key /ruta/a/clave.der --code /ruta/a/TACTIKVELO-TVxxx.txt --out /ruta/salida/RaceDisplay.prg
 ```
 
-El argumento `--device` es obligatorio al compilar: no hay un PRG común a todos los modelos. La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Codigo del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
+El argumento `--device` es obligatorio al compilar: no hay un PRG común a todos los modelos. La variante sin `--code` usa los ajustes de Connect IQ. Pega el código entero en «Código del plan TV1» cuando la plataforma permita editar ajustes y configura el campo. Los clientes móviles pueden imponer límites diferentes al texto (máx. 967 caracteres generados). El checksum detecta recortes y errores de copia. Si el campo no aparece en los ajustes de una aplicación instalada por USB, usa la variante compilada con plan.
 
 Conecta el modelo para el que has compilado por USB y copia el `.prg` compatible a `GARMIN/APPS`. El procedimiento de prueba usa `GARMIN/NewFiles` para el FIT original si está accesible. También puedes importarlo en Garmin Connect. Desconecta el Garmin de forma segura.
 

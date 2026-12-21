@@ -1,0 +1,12 @@
+<resources>
+  <fonts>
+    <font id="Digits64" antialias="true" filename="fonts/Digits64.fnt" />
+    <font id="Digits45" antialias="true" filename="fonts/Digits45.fnt" />
+    <font id="Digits35" antialias="true" filename="fonts/Digits35.fnt" />
+    <font id="Digits29" antialias="true" filename="fonts/Digits29.fnt" />
+    <font id="Digits21" antialias="true" filename="fonts/Digits21.fnt" />
+    <font id="Labels" antialias="true" filename="fonts/Labels.fnt" />
+    <font id="Strong" antialias="true" filename="fonts/Strong.fnt" />
+    <font id="Marks" antialias="true" filename="fonts/Marks.fnt" />
+  </fonts>
+</resources>

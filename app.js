@@ -2,7 +2,7 @@
 import * as R from './logic.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
-import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
+import { DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, plannerDisplayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeSplitDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
@@ -17,7 +17,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v52';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4135,8 +4135,10 @@ function displayStudioHtml(){
       ${displayPrefs.fields.map((id,i)=>`<label>Campo ${i+1}<select data-studio-field="${i}">${DISPLAY_FIELDS.map((f,k)=>`<option value="${k}" ${k===5?'disabled':''} ${k===id?'selected':''}>${k===5?'Restante (ya visible)':f}</option>`).join('')}</select></label>`).join('')}
     </div>
     <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
-    <label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
+    <label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas</label>
     <p class="hint race-info" id="studio-terrain-note" role="status">${terrainNote()}</p>
+    <label class="studio-toggle"><input type="checkbox" id="studio-split-cues" aria-describedby="studio-split-note" ${displayState.splitCues===true?'checked':''}> Separar bebida y recarga (TD3)</label>
+    <p class="hint race-info" id="studio-split-note">Requiere Race Display v50 con «Configuración TD1 / TD2 / TD3» en Connect IQ. Bebida indica una toma del plan. Recarga indica dónde rellenar o recoger un bidón.</p>
     <div class="studio-footer"><span id="studio-save-status" role="status">Los cambios se guardan en este dispositivo.</span><button class="btn small" data-act="studio-reset">Restablecer</button></div>
     <p class="hint race-info">Simulación: NP y potencia real requieren un sensor. La media mostrada se calcula con el tiempo simulado, incluidas las paradas. Añade hasta dos campos opcionales.</p>
   </section>`;
@@ -4149,6 +4151,8 @@ function racePreviewHtml(plan, d, delta) {
   // El GPS solo recibe el contenido del código, no el track de alta resolución.
   const display=raceSnapshot?.transfer?.decoded;
   if(!display)return `<p class="warn">${esc(raceSnapshot?.transfer?.error||'Configuración no disponible')}</p>`;
+  const split=raceSnapshot.transfer.code.startsWith('TD3');
+  const reminders=split?[['F','COMIDA'],['D','BEBIDA'],['R','RECARGA']]:[['F','PRÓX. COMIDA'],['W','PRÓX. AGUA']];
   const elev=displayPrefs.profile?display.profile:[];
   const points=elev.map((n,i)=>`${i*100/23},${38-n*0.84}`).join(' ');
   function profileY(pos){
@@ -4186,34 +4190,39 @@ function racePreviewHtml(plan, d, delta) {
       <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
     </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id&&id!==5?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
-    <div class="race-metrics studio-nutrition"><div><small>PRÓX. COMIDA</small><b>${cueText('F')}</b></div><div><small>PRÓX. AGUA</small><b>${cueText('W')}</b></div></div>
+    <div class="race-metrics studio-nutrition${split?' studio-split':''}" aria-label="Distancia al próximo aviso">
+      ${reminders.map(([type,label])=>`<div><small>${label}</small><b>${cueText(type)}</b></div>`).join('')}
+    </div>
     <div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>
   </div>`;
 }
 function currentDisplayData(plan){
-  const cues=S.feeding?[
-    ...feeding().filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
-    ...usedWaterNow().map(q=>({type:'W',d:q.d})),
-    ...picksNow().map(q=>({type:'W',d:q.d}))
-  ]:[];
-  return {profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  const marks=S.feeding?plannerDisplayCues(feeding(),usedWaterNow(),picksNow(),plan.distance):{cues:[],splitCues:[]};
+  return {profile:displayProfile(S.track.points,S.track.hasEle),...marks,terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function prepareStudioTransfer(){
   const {plan,displayData,useTerrain}=raceSnapshot;
   try{
-    const code=useTerrain?encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,displayData.terrain):encodeDisplay(plan,displayPrefs,displayData.profile,displayData.cues);
+    const terrain=useTerrain?displayData.terrain:null;
+    const code=displayState.splitCues===true
+      ?encodeSplitDisplay(plan,displayPrefs,displayData.profile,displayData.splitCues,terrain)
+      :encodeTerrainDisplay(plan,displayPrefs,displayData.profile,displayData.cues,terrain);
     raceSnapshot.transfer={code,decoded:decodeDisplay(code,plan)};
   }catch(e){raceSnapshot.transfer={error:e.message};}
 }
 function terrainNote(){
+  if(displayState.splitCues===true){
+    if(!raceSnapshot.displayData.terrain)return 'Sin altimetría. TD3 incluye los avisos del plan sin datos de terreno.';
+    return raceSnapshot.useTerrain?'TD3 incluye el desnivel y las subidas.':'TD3 sin datos de terreno.';
+  }
   if(!raceSnapshot.displayData.terrain)return 'Sin altimetría. El plan usa TD1.';
-  return raceSnapshot.useTerrain?'TD2 requiere una versión de Race Display que admita este formato. Si tu Garmin solo admite TD1, desmarca esta opción.':'TD1 compatible con la beta anterior. Desnivel y subidas solo están disponibles con TD2.';
+  return raceSnapshot.useTerrain?'TD2 requiere una versión de Race Display que admita este formato. Si tu Garmin solo admite TD1, desmarca esta opción.':'TD1 compatible con la beta anterior. Activa el terreno para usar TD2.';
 }
 function studioCodeHtml(){
   const {code,error}=raceSnapshot.transfer;
   if(!code)return `<p class="warn">${esc(error)} El código TV1 sigue disponible.</p>`;
   const format=code.slice(0,3);
-  return `<p class="hint race-info">En Connect IQ → TactikVelo → Ajustes, pega en <b>${format==='TD2'?'Configuracion TD1 / TD2':'Configuracion TD1 (o TD1 / TD2)'}</b>.</p>
+  return `<p class="hint race-info">En Connect IQ → TactikVelo → Ajustes, pega en <b>${format==='TD3'?'Configuración TD1 / TD2 / TD3':format==='TD2'?'Configuracion TD1 / TD2':'Configuracion TD1 (o TD1 / TD2)'}</b>.</p>
     <button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar configuración ${format}</button>
     <p id="studio-code-status" role="status" class="hint" hidden></p>
     <details><summary>Ver configuración completa</summary><label class="race-guide-code">Código ${format}<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>`;
@@ -4226,6 +4235,7 @@ function studioRefresh(save=true){
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
   box.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
+  box.querySelector('#studio-split-cues').checked=displayState.splitCues===true;
   box.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
   if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Cambios guardados en este dispositivo.':'No se pudo guardar; cambios solo para esta sesión.';
@@ -4251,8 +4261,8 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
   const id = plan ? 'TV'+esc(plan.id) : 'TVxxx';
   return `<section class="garmin-field" aria-label="Pantalla TactikVelo">
     <div class="garmin-heading">
-      <img class="garmin-device-photo" src="icons/race-display-v49.png" alt="Vista de referencia Race Display v49 en carrera" width="420" height="600">
-      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small>Vista de referencia v49</small>
+      <img class="garmin-device-photo" src="icons/race-display-v50.png" alt="Vista de referencia Race Display v50 en la salida de la ruta de demostración" width="420" height="600">
+      <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small>Salida de ejemplo · v50</small>
         <p class="race-guide-state">${storeUrl ? 'Instálala en un dispositivo compatible para consultar el desfase y los controles.' : '<b>Beta.</b> La ficha pública no está enlazada. Si ya tienes la beta instalada, puedes configurar los códigos compatibles.'}</p>
       </div>
     </div>
@@ -4270,7 +4280,8 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en <b>Configuracion TD1</b> o <b>Configuracion TD1 / TD2</b>. Si solo aparece TD1, deja desactivada la opción de terreno. Guarda y sincroniza.</li>
+          <li>En la v50, abre <b>Modo de uso</b>. Elige <b>Real · GPS</b> para salir. Para probar en casa, elige <b>Simulación · Mi plan</b> o <b>Demostración</b> y abre la pantalla con el cronómetro a cero, sin pulsar START.</li>
+          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Codigo del plan TV1</b> y el de Display Studio en el campo de configuración correspondiente. Si solo aparece TD1, desactiva el terreno. Activa la separación de bebida y recarga solo si aparece TD3. Guarda y sincroniza.</li>
         </ol>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
         <details class="race-guide-part"><summary>Comprobar el plan y resolver avisos</summary>
@@ -5468,7 +5479,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-open') openRace();
   else if (act === 'fit-menu') openFitMenu();
   else if (act === 'race-fit-refresh') openFitMenu(true);
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);raceSnapshot.useTerrain=false;displayState.terrain=false;displayState.splitCues=false;studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await studioCopy();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(snap.plan.mode,'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
@@ -5908,6 +5919,7 @@ document.addEventListener('change', (e) => {
     displaySlot=t.value;displayPrefs=normalizeDisplay(displayState.profiles?.[displaySlot]||DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);studioRefresh();
   }
   else if(t.id==='studio-terrain-format'&&raceSnapshot){raceSnapshot.useTerrain=Boolean(t.checked&&raceSnapshot.displayData.terrain);displayState.terrain=raceSnapshot.useTerrain;studioRefresh();}
+  else if(t.id==='studio-split-cues'&&raceSnapshot){displayState.splitCues=t.checked;studioRefresh();}
   else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}
   else if(t.id==='studio-profile'){displayPrefs={...displayPrefs,profile:t.checked};studioRefresh();}
   else if(t.hasAttribute('data-studio-field')){

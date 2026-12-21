@@ -57,10 +57,10 @@ test('el modo conservador vinculado no modifica la descarga normal ni la prefere
   assert.equal(c.raceSnapshot.useTerrain,true);
   assert.equal(c.raceSnapshot.plan.mode,'slow');
 });
-test('se muestra la imagen v49 y existe en la caché sin conexión',()=>{
-  assert.match(source,/src="icons\/race-display-v49\.png"/);
-  assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'icons\/race-display-v49\.png'/);
-  const png=readFileSync(new URL('../icons/race-display-v49.png',import.meta.url));
+test('se muestra la imagen v50 y existe en la caché sin conexión',()=>{
+  assert.match(source,/src="icons\/race-display-v50\.png"/);
+  assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'icons\/race-display-v50\.png'/);
+  const png=readFileSync(new URL('../icons/race-display-v50.png',import.meta.url));
   assert.equal(png.readUInt32BE(16),420);
   assert.equal(png.readUInt32BE(20),600);
 });

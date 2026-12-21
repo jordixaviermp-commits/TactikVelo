@@ -1766,3 +1766,7 @@ details.sec > summary.sechead { box-sizing: border-box; gap: .55rem; margin-bott
 .studio-dark .studio-nutrition > div:first-child { background:#241b0e; }
 .studio-dark .studio-nutrition > div:first-child small { color:#ffc66b; }
 .studio-dark .studio-nutrition > div:nth-child(2) { background:#092333; }
+.studio-device .studio-split { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.studio-device .studio-split b { font-size:clamp(.95rem,4.6vw,1.22rem); overflow-wrap:normal; }
+.studio-dark .studio-split > div:last-child { background:#0d281e; }
+.studio-dark .studio-split > div:last-child small { color:#82e6b0; }
