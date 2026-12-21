@@ -1,4 +1,4 @@
-import { analyzeRide, calibrationCandidate, clock, delta, planPower, pointAt, stopScenario } from './analytics.js';
+import { analyzeRide, calibrationCandidate, clock, delta, pointAt, stopScenario } from './analytics.js';
 import * as db from './analytics-store.js';
 import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES } from './logic.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -149,18 +149,28 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     }finally{processing=false;controlsBusy(false);}
   }
   const metrics=(label,value,extra='',cls='')=>`<div><small>${label}</small><strong class="num ${cls}">${value}</strong>${extra?'<small>'+extra+'</small>':''}</div>`;
+  function powerSummary(r){
+    const q=r.powerComparison;
+    if(!q)return '<section class="an-chart an-power"><h4>Potencia</h4><p class="hint">Este informe se creó antes de incorporar la comparación de potencia por tramo. Media registrada: '+watts(r.watts)+'.</p></section>';
+    if(!Number.isFinite(q.measured)||!Number.isFinite(q.planned))return '<section class="an-chart an-power"><h4>Potencia</h4><p class="hint">Sin muestras de potencia comparables con el plan en el recorrido reconocido.</p></section>';
+    const diff=Math.round(q.measured)-Math.round(q.planned),signed=(diff>0?'+':'')+diff+' W';
+    return `<section class="an-chart an-power"><h4>Potencia en tramos comunes</h4>
+      <div class="an-power-values">${metrics('Prevista',watts(q.planned))}${metrics('Registrada',watts(q.measured))}${metrics('Diferencia',signed)}</div>
+      <p class="hint">${pct(q.coverage)} del tiempo de marcha reconocido con potencia comparable · ${clock(q.matchedMs)}. Medias ponderadas por tiempo en los mismos tramos. Se excluyen pausas y huecos del sensor.</p></section>`;
+  }
   function summary(){
     const r=report,p=plan,prev=r.reference+r.plannedStop,actual=r.moving+r.stopped,diff=actual-prev;
     return `<div class="an-results">${metrics('Plan común',clock(prev))}${metrics('Registrado',clock(actual))}${metrics('Diferencia',delta(diff),'',tone(diff))}</div>
     <div class="an-breakdown"><div><span>Desfase en movimiento</span><b class="num">${delta(r.moving-r.reference)}</b></div><div><span>Desfase en paradas</span><b class="num">${delta(r.stopped-r.plannedStop)}</b></div>${r.unknown?'<div><span>Sin clasificar (actividad)</span><b class="num">'+clock(r.unknown)+'</b></div>':''}</div>
     <p class="hint">Tiempo del tramo común; excluye los huecos sin clasificar. Total del archivo: <span class="num">${clock(r.elapsed)}</span>.</p>
+    ${powerSummary(r)}
     <section class="an-chart"><h4>Desfase acumulado</h4><div id="an-chart">${chartHtml(p,r,position)}</div><p class="an-legend"><span>━━ Total registrado</span> <span class="ok">━━ Movimiento</span></p>${locationPicker()}</section>
     <section class="an-chart"><h4>Recorrido</h4><div id="an-map">${mapHtml(p,r,position)}</div><p class="hint">Trazado esquemático · segmentos reconocidos / discontinuos</p></section>`;
   }
   function locationPicker(){return `<label class="an-position"><span>KM <output id="an-km" class="num">${km(position)}</output></span><input id="an-position" type="range" min="0" max="${plan.points.at(-1).d}" step="10" value="${position}" aria-label="Kilómetro del recorrido"></label><p class="hint" id="an-position-detail">${positionDetail()}</p>`;}
   function positionDetail(){const q=report.graph.filter(q=>!q.gap&&q.d<=position).at(-1);return q&&report.ranges.some(v=>position>=v.a&&position<=v.b)?'Desfase acumulado hasta este punto: '+delta(q.total):'Sin referencia fiable en este punto.';}
   function tableRows(rows,label){
-    return rows.length?`<div class="an-table"><div class="an-tablehead"><span>${label}</span><span>Plan</span><span>Real</span></div>${rows.map(s=>`<button class="an-tr" data-an="position" data-d="${s.start??s.firstD??0}"><span><b>${esc(s.name||s.label)}</b><small>${km(s.distance)} km comunes · ${watts(s.watts)} reales${s.start!==undefined?' · '+watts(planPower(plan,s.start,s.end))+' previstos':''}</small></span><span class="num">${clock(s.plan)}</span><span class="num ${tone(s.real-s.plan)}">${clock(s.real)}<small>${delta(s.real-s.plan)}</small></span></button>`).join('')}</div>`:'<p class="hint">Sin tramos reconocidos de este tipo.</p>';
+    return rows.length?`<div class="an-table"><div class="an-tablehead"><span>${label}</span><span>Plan</span><span>Real</span></div>${rows.map(s=>`<button class="an-tr" data-an="position" data-d="${s.start??s.firstD??0}"><span><b>${esc(s.name||s.label)}</b><small>${km(s.distance)} km comunes · ${Number.isFinite(s.powerComparison?.measured)?watts(s.powerComparison.measured)+' reales · '+watts(s.powerComparison.planned)+' previstos · '+pct(s.powerComparison.coverage)+' comparable':watts(s.watts)+' reales'}</small></span><span class="num">${clock(s.plan)}</span><span class="num ${tone(s.real-s.plan)}">${clock(s.real)}<small>${delta(s.real-s.plan)}</small></span></button>`).join('')}</div>`:'<p class="hint">Sin tramos reconocidos de este tipo.</p>';
   }
   function segments(){return `<section class="an-chart"><h4>Perfil y firme</h4><div id="an-profile">${profileHtml(plan,position)}</div>${locationPicker()}<div id="an-map">${mapHtml(plan,report,position)}</div></section><h4>Por superficie</h4>${tableRows(report.surfaceRows,'Firme')}<p class="hint">Desglose de movimiento estimado. El firme procede del plan original.</p><h4>Subidas</h4>${tableRows(report.sections,'Tramo')}<p class="hint">Potencia medida disponible: ${watts(report.watts)} de media en intervalos en marcha con sensor. Sin sensor se muestra —.</p>`;}
   function scenarioHtml(){

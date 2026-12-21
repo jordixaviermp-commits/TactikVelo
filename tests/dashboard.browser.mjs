@@ -630,6 +630,8 @@ try {
       const pace={profile:'road_endurance',intent:'z2',ftp:250,rider:72,bike:8};
       const planWithStop=freezePlan({routeId:'test-scenario',name:'Prueba de paradas',start:stamp,mode:'central',points,baseline:tl,timeline:R.timeline(points,{...R.paceTimeline(pace,[],{surfaces:[]}),dwells:[{d:mid,min:2}]}),pace,stops:[{d:mid,name:'Parada prevista'}]});
       const reportWithStop=analyzeRide(planWithStop,points.map((q,i)=>({...q,t:stamp+86400000+Math.round(tl.t[i]*1.02)})),{name:'Prueba de paradas'});
+      // Informe de ejemplo con potencia comparable y sin modificar el motor de paradas.
+      reportWithStop.powerComparison={measured:200,planned:195,coverage:.85,matchedMs:900000};
       assert.ok(reportWithStop.plannedStop>0);
       await page.evaluate(async({plan,report})=>{const db=await import('/analytics-store.js');await db.put('plans',plan);await db.put('reports',report);},{plan:planWithStop,report:reportWithStop});
       await refresh.click();
@@ -637,6 +639,9 @@ try {
       await analytics.locator('[data-an="report"][data-id="'+reportWithStop.id+'"]').click();
       await analytics.locator('.an-results').waitFor();
       const recorded=await analytics.locator('.an-results').textContent();
+      const power=analytics.locator('.an-power');
+      assert.match(await power.textContent(),/195 W.*200 W.*\+5 W.*85 %/s);
+      assert.ok(await power.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       assert.equal(await analytics.locator('.an-stop-scenario').count(),0);
       await analytics.locator('[data-an="tab"][data-i="2"]').click();
       const simDetails=analytics.locator('.an-stop-scenario');

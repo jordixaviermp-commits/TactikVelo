@@ -104,3 +104,26 @@ test('copia de una referencia e informe reales, con calibración y anotaciones',
   assert.throws(()=>R.readProjectBackup(JSON.stringify(invalid2)));
   assert.throws(()=>R.readProjectBackup(JSON.stringify({...backup,strategies:backup.strategies.concat(backup.strategies)})));
 });
+
+test('potencia comparable usa solo intervalos con datos y conserva los ceros',()=>{
+  const {plan,ride}=fixture();
+  const p={...plan,watts:plan.points.slice(1).map((_,i)=>i<250?200:300)};
+  const firstHalf=ride({stop:0}).map((q,i)=>({...q,w:i<=250?0:null}));
+  const r=analyzeRide(p,firstHalf);
+  assert.equal(r.powerComparison.measured,0);
+  assert.ok(Math.abs(r.powerComparison.planned-200)<1e-8);
+  assert.ok(r.powerComparison.coverage>.4&&r.powerComparison.coverage<.6);
+  assert.ok(r.powerComparison.matchedMs>0);
+  assert.equal(r.sections[0].powerComparison.measured,null);
+  const none=analyzeRide(p,firstHalf.map(q=>({...q,w:null})));
+  assert.deepEqual(none.powerComparison,{measured:null,planned:null,coverage:0,matchedMs:0});
+  assert.equal(analyzeRide({...p,watts:[]},firstHalf).powerComparison.planned,null);
+});
+test('subida parcialmente recorrida compara solo la potencia de su parte reconocida',()=>{
+  const {plan,ride}=fixture();
+  const p={...plan,watts:plan.points.slice(1).map((_,i)=>i<350?200:350)};
+  const r=analyzeRide(p,ride({stop:0,limit:340}));
+  const q=r.sections[0].powerComparison;
+  assert.equal(q.measured,150);assert.ok(Math.abs(q.planned-200)<1e-8);
+  assert.ok(q.coverage>.95);assert.ok(r.coverage<.75);
+});
