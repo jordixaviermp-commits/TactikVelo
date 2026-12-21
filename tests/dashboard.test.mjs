@@ -170,7 +170,7 @@ test('Pacing disponible de inmediato con consultas OSM pendientes; la campana ma
   const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
   await api.tacticaStart();
   assert.match(dialog.innerHTML,/Pacing calculado/);
-  assert.match(render(),/Datos cargando · puedes calcular: OpenStreetMap: fuentes y puntos de agua/);
+  assert.match(render(),/Actualizando datos de la ruta…/);
   assert.match(dialog.innerHTML,/OpenStreetMap: fuentes y puntos de agua/);
   assert.match(dialog.innerHTML,/OpenStreetMap: firme del recorrido/);
   assert.match(dialog.innerHTML,/data-act="strategy-apply" >Guardar estrategia de pacing/);
@@ -700,4 +700,25 @@ test('El contador general muestra lo destacado y cada aviso abre su apartado',()
   }
   api.noticeOpen();
   assert.match(dialog.innerHTML,/data-source="ruta"[\s\S]*?Ruta · Crítico[\s\S]*?data-to="!deadlines"/);
+});
+
+test('v100: el botón de estrategia no contiene estados de carga ni textos de proveedores',()=>{
+ const {S,api,render}=dashboard();
+ const get=html=>html.match(/<div class="tv-ui tv-strategy-bar">([\s\S]*?)<\/div>/)?.[1];
+ const before=get(render());
+ assert.ok(before);
+ assert.match(before,/data-act="tactica" aria-label="Crear estrategia"/);
+ assert.match(before,/tv-strategy-info/);
+ assert.doesNotMatch(before,/OpenStreetMap|Cargando|Actualizando datos de la ruta/);
+ S.fLoading=true; S.sLoading=true; S.wxLoading=true;
+ const html=render();
+ assert.equal(get(html),before);
+ assert.match(html,/class="tv-strategy-status [^"]*" role="status"/);
+ assert.match(html,/Actualizando datos de la ruta…/);
+ assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'));
+ S.fLoading=false;S.sLoading=false;S.wxLoading=false;S.fErr='Error de proveedor muy largo '+ 'x'.repeat(100);
+ const failed=render();
+ assert.equal(get(failed),before);
+ assert.match(failed,/Datos pendientes · consulta la campana/);
+ assert.doesNotMatch(get(failed),/Error de proveedor/);
 });

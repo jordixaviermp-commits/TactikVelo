@@ -92,6 +92,18 @@ try {
       await enlarged.evaluate(el => el.remove());
     }
     await goto('planner', 'planner', '#app ');
+    const strategy=page.locator('.tv-strategy-bar');
+    const before=await strategy.boundingBox();
+    assert.ok(before.height>=48&&before.height<=56,width+' px: botón compacto');
+    assert.equal(await strategy.locator('svg').first().evaluate(el=>el.getBoundingClientRect().height),20);
+    assert.ok(await page.locator('.tv-strategy-status').isVisible());
+    await strategy.locator('[data-go="strategy-info"]').click();
+    await page.locator('#sheet [data-go="close"]').click();
+    await strategy.locator('[data-go="strategy"]').click();
+    await page.locator('[data-go="save-pacing"]').click();
+    assert.equal(await page.locator('.tv-strategy-status').count(),0);
+    const after=await strategy.boundingBox();
+    assert.equal(after.height,before.height,width+' px: el estado no cambia la altura');
     await goto('water', 'water', '#app ');
     const warning = page.locator('#bell [data-count]');
     await warning.first().waitFor({ state: 'visible' });

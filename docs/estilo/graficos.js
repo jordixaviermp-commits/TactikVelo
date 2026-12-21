@@ -1,6 +1,7 @@
 // Gráficos sintéticos. Ninguna consulta externa ni acceso a trazas personales.
 const { I, terrain, profile, deviation } = (() => {
 const sym={
+ bolt:'M13 2L4 14h7l-1 8 9-12h-7z',
  book:'M12 5Q8 2 2 4v15q6-2 10 1 4-3 10-1V4q-6-2-10 1v15',
  close:'M5 5l14 14M19 5 5 19',
  reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
