@@ -1,4 +1,6 @@
 import Toybox.Activity;
+import Toybox.Application;
+import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Test;
@@ -746,5 +748,60 @@ function raceDeferredInitialLoad(logger as Test.Logger) as Boolean {
     Test.assert(!v.initialLoadPending);
     var reopened=new RaceView();
     Test.assert(reopened.initialLoadPending && reopened.plan==null);
+    return true;
+}
+
+// Reproducir la reentrada con TV1 y TD2/K1 ya guardados. La vista pequeña
+// obliga al Edge 850 a pasar por la ruta genérica de la traza de v57.
+(:test)
+function raceProfileReentry(logger as Test.Logger) as Boolean {
+    var oldPlan=Application.Properties.getValue("planCode");
+    var oldDisplay=Application.Properties.getValue("displayCode");
+    var oldMode=Application.Properties.getValue("raceMode");
+    try {
+        Application.Properties.setValue("raceMode",0);
+        Application.Properties.setValue("planCode","TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77");
+        Application.Properties.setValue("displayCode","TD2X7700D0M013K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104W02BCB030000000003UW008C0FFK008CC0103UWOW3");
+        var image=Graphics.createBufferedBitmap({:width=>180,:height=>80}).get();
+        var dc=image.getDc();
+        var info=new Activity.Info();
+        info.timerState=Activity.TIMER_STATE_OFF;
+        info.elapsedTime=0;
+        for(var i=0;i<5;i++){
+            var view=new DeviceRaceView();
+            Test.assert(view.initialLoadPending);
+            if(i%2==1){view.compute(info);}
+            view.onLayout(dc);
+            view.onUpdate(dc);
+            Test.assert(!view.initialLoadPending && !view.studioInvalid && view.plan!=null);
+            Test.assert(view.studio.work!=null && view.studio.summits.size()==1);
+            var original=view.studio;
+            view.onTimerStart();
+            view.onLayout(dc);
+            Test.assert(view.studio==original && view.started);
+            view.reload();
+            Test.assert(view.changed && view.studio==original);
+            view.onTimerReset();
+            Test.assert(!view.started && !view.changed && view.studio.work!=null);
+        }
+        var active=new DeviceRaceView();
+        active.onTimerStart();
+        active.onLayout(dc);
+        Test.assert(active.started && active.studio.work!=null);
+        var pending=new DeviceRaceView();
+        Application.Properties.setValue("displayCode","");
+        pending.onLayout(dc);
+        Test.assert(pending.plan!=null && !pending.studioInvalid && pending.studio.work==null);
+        Application.Properties.setValue("displayCode","TD2INVALIDO");
+        pending.reload();
+        Test.assert(pending.studioInvalid && pending.plan!=null);
+        Application.Properties.setValue("displayCode","TD1X7780D06YJ");
+        pending.reload();
+        Test.assert(!pending.studioInvalid && pending.studio.fields[0]==8);
+    } finally {
+        Application.Properties.setValue("planCode",oldPlan==null?"":oldPlan);
+        Application.Properties.setValue("displayCode",oldDisplay==null?"":oldDisplay);
+        Application.Properties.setValue("raceMode",oldMode==null?0:oldMode);
+    }
     return true;
 }

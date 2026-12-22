@@ -593,8 +593,10 @@ class DeviceRaceView extends RaceView {
             RaceView.onUpdate(dc);
             return;
         }
-        if(initialLoadPending){loadMode(true);}
         advanceReplay(System.getTimer());
+        draw850(dc);
+    }
+    private function draw850(dc as Graphics.Dc) as Void {
         prepareFonts();
         paintTheme();
         var r=plan;
