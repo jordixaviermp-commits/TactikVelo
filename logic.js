@@ -1,5 +1,6 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
+import { normalizeHabits } from './rider-profile.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 const rad = (d) => (d * Math.PI) / 180;
@@ -888,7 +889,7 @@ export function shiftForTerrain(points, t, times, { shiftMin = 8, minGapMin = 15
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
  * Devuelve [{ ms, d, moved, items: [{ id, n }] }].
  */
-export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road', naTarget = null, autoCadence = true } = {}) {
+export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road', naTarget = null, autoCadence = true, fullDrinkCredit = false } = {}) {
   const total = t[t.length - 1];
   // con «mi hora tipo» las tomas y sus alimentos son los tuyos, repetidos cada hora: no se elige comida ni se añaden sales o cafeína
   const every = Math.max(20, Math.min(60, Math.round(+pattern?.every) || 60)), ids = new Set(foods.map((f) => f.id));
@@ -901,10 +902,14 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
   // con unidades grandes la cadencia se ajusta para que cada toma lleve un número entero de unidades
   const eat0 = foods.filter((f) => (f.kind === 'gel' || f.kind === 'solido') && f.hc > 0 && (!stock || (stock[f.id] || 0) > 0));
   const unitHc = eat0.length ? eat0.reduce((a, f) => a + f.hc, 0) / eat0.length : 0;
-  // lo que da la bebida, de media en toda la salida (los bidones de salida llevan polvo y los rellenos suelen ser agua)
-  // la bebida resta de lo que toca comer, pero como mucho la mitad del objetivo: si no, unos bidones muy cargados dejan horas sin comida
-  // aunque el objetivo se cumpla en el total (y al final, cuando más falta hace, nada). Lo que pase de ahí se avisa en pantalla.
-  const drinkCredit = (ms) => (drink ? Math.min(drink.hcAt(ms), (0.5 * gph * ms) / 3600000) : 0);
+  // Con la carga fijada, descontar solo los gramos que se prevé beber hasta
+  // este instante, incluidos los cambios de mezcla al rellenar. En automático
+  // se reserva al menos la mitad del objetivo para repartir comida en ruta.
+  const drinkCredit = (ms) => {
+    if (!drink) return 0;
+    const hc = drink.hcAt(ms);
+    return fullDrinkCredit ? hc : Math.min(hc, (0.5 * gph * ms) / 3600000);
+  };
   const drinkGph = total > 0 ? drinkCredit(total) / (total / 3600000) : 0;
   const E = smart && !usePat && autoCadence ? unitCadence(gph - drinkGph, everyMin, unitHc) : everyMin;
   const times = stationTomas(usePat ? patTimes : feedingPlan(points, t, { gph, everyMin: E, smart, stations, terrain }), stations);
@@ -2470,17 +2475,20 @@ export function planSummary({ gph, hrs, totHc, drinkHc, tomas = [], need = 0, ca
  * Cuántos bidones salen contigo y qué lleva cada uno, según el agua que necesitas, el calor y tus objetivos.
  * Orientativo: parte de un 35 % de los hidratos en bebida (un 50 % con 25 °C o más, que cuesta más comer), con tope
  * de 80 g/L (60 si bebes poco), y de un sodio de hasta 800 mg/L; lo que falte lo ponen las tomas y las pastillas.
+ * bottleHc fija los gramos por bidón completo sin cambiar el cálculo de agua ni el de sodio.
  */
-export function smartBottles({ totalMs, mlh, gph, naTarget = null, holders = 2, ml = 600, tempC = null }) {
+export function smartBottles({ totalMs, mlh, gph, naTarget = null, holders = 2, ml = 600, tempC = null, bottleHc = null }) {
   const rate = mlh > 0 ? mlh : 500, size = ml > 0 ? ml : 600, hrs = Math.max(0, totalMs) / 3600000, need = rate * hrs;
   const n = Math.max(1, Math.min(Math.max(1, holders), Math.ceil(need / size)));
   const share = Math.min(0.6, typeof tempC === 'number' && tempC >= 25 ? 0.5 : 0.35), hcRate = (gph > 0 ? gph : 0) * share;
-  const hcPerMl = Math.min(hcRate / rate, rate < 400 ? 0.06 : 0.08);
+  const fixed = Number.isInteger(bottleHc) && bottleHc >= 0 && bottleHc <= 250;
+  const hcPerMl = fixed ? bottleHc / size : Math.min(hcRate / rate, rate < 400 ? 0.06 : 0.08);
+  const fraction = fixed ? (gph > 0 ? hcPerMl * rate / gph : 0) : hcRate / (gph || 1);
   const naPerMl = naTarget > 0 ? Math.min(naTarget / rate, 0.8) : 0;
   const hc = Math.round(hcPerMl * size), na = Math.round((naPerMl * size) / 10) * 10;
   return {
     bottles: Array.from({ length: n }, () => ({ ml: size, hc, na, auto: false })),
-    why: { n, ml: size, mlh: rate, need, durMin: (size / rate) * 60, hcL: hcPerMl * 1000, naL: naPerMl * 1000, share: hcRate / (gph || 1), hcH: hcPerMl * rate, naH: naPerMl * rate },
+    why: { n, ml: size, mlh: rate, need, durMin: (size / rate) * 60, hcL: hcPerMl * 1000, naL: naPerMl * 1000, share: fraction, hcH: hcPerMl * rate, naH: naPerMl * rate },
   };
 }
 
@@ -3277,7 +3285,7 @@ export function readProjectBackup(text){
     typeof c.enabled==='boolean'&&typeof c.live==='boolean'&&
     (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay'])&&
     Object.entries(workRanges).every(([k,[min,max]])=>Number.isInteger(c[k])&&c[k]>=min&&c[k]<=max);
-  const validFuel=f=>object(f)&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
+  const validFuel=f=>object(f)&&(f.habits==null||!!normalizeHabits(f.habits))&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&
     optionalNum(f,['bottleSize','mlh','holders','naTarget','officialMlh','officialGph','officialCapacity'])&&
     (f.stock==null||object(f.stock)&&Object.values(f.stock).every(finite))&&

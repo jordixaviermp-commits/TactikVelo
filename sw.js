@@ -1,12 +1,12 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v110';
+const CACHE = 'tv-v111';
 const PRECACHE = [
   'strategy-engine.js', 'css/strategy.css',
   'strategy-step.js', 'strategy-editors.js', 'strategy-config.js', 'css/strategy-step.css',
   'app-update.js', 'css/app-update.css', 'water-map.js', 'css/water-map.css', 'water-comparison.js', 'css/water-status.css', 'css/notice-center.css',
-  'rider-profile.js', 'css/setup.css',
+  'rider-profile.js', 'nutrition-habits.js', 'css/setup.css',
   'precision-engine.js', 'work-settings.js', 'work-plan.js', 'work-fuel.js', 'route-reminders.js', 'hydration-reminders.js', 'css/work-settings.css', 'css/work-plan.css',
   './', 'index.html', 'privacy.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/identidad.css', 'css/base.css', 'css/app.css', 'css/estilo.css', 'css/analytics.css', 'css/race-event.css', 'css/race-prepare.css', 'css/race-sim.css', 'css/race-mobile.css',

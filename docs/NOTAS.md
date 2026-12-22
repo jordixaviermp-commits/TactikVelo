@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v111 · Bidón y geles habituales
+
+- Entre Nueva ruta y Crear estrategia, **Bidón y geles** reúne el tamaño del bidón de salida, sus gramos de hidratos y hasta tres geles con nombre y gramos por unidad. Los nombres de la despensa se pueden reutilizar. Marca los que entran hoy en el reparto. Deja el campo del bidón vacío para calcular la mezcla automáticamente o escribe 0 para salir sin hidratos en la bebida.
+- En Sencilla, **Usar en Rápida** activa la nutrición. Rápida y Completa aplican los habituales al crear una ruta nueva. **Guardar también en mi perfil** se confirma al crear o actualizar la estrategia. Volver atrás descarta el borrador. Con un perfil ya guardado, los cambios afectan solo a esa ruta salvo que vuelvas a marcar la casilla.
+- Las nuevas rutas GPX y FIT reciben una copia de los valores del perfil. Las rutas guardadas conservan su propia configuración. En el Planner se puede editar en **Nutrición → Existencias → Bidón y geles** o volver a los ajustes de estrategia. El perfil se sincroniza con el permiso de Mi perfil y Mi garaje.
+- Los bidones automáticos adaptan la cantidad de agua a la ruta y mantienen la carga elegida por unidad. El reparto descuenta solo los hidratos que se prevé beber hasta cada toma, incluido un relleno de agua sin hidratos. Las tomas manuales, la hora tipo, las existencias limitadas, los bidones manuales y los puestos oficiales conservan sus ajustes. El Brífing muestra los productos y las cantidades del plan.
+- Race Display y el FIT reciben las tomas recalculadas por el flujo habitual. Se mantienen los formatos de transferencia y la versión de Connect IQ. Las preparaciones ya fijadas se conservan hasta que se actualicen.
+
 ## v110 · Brífing de salida
 
 - El Brífing separa la bebida de salida del consumo previsto hasta el primer suministro y en toda la ruta. Respeta las fuentes pendientes, el cálculo conservador, las decisiones manuales y los puestos oficiales.

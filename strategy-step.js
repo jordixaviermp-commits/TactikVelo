@@ -12,6 +12,7 @@ const icons = {
   manual: 'm15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
   save: 'M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8',
   pace: 'M3 17h3l4-12 4 14 3-9 2 4h3',
+  habits: 'M9 2h6v4l3 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10l3-4zM9 6h6M6 11h12M6 18h12',
   nutrition: 'M3 3v5a4 4 0 0 0 8 0V3M7 3v18M20 21V3c-4 1-5 7-5 11h5',
   logistics: 'M12 2C10 6 4 11 4 15a8 7 0 0 0 16 0c0-4-6-9-8-13zM8 15q0 3 3 3',
   data: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
@@ -106,7 +107,8 @@ function settings(m, mode) {
   </div>
   <div class="tv-panel">
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
-    ${mode[0] !== 'sencilla' ? row('nutrition', 'Nutrición y bidones', m.nutrition) : ''}
+    ${m.habits ? row('habits', 'Bidón y geles', m.habits, mode[0]==='sencilla'?'Opcional':m.habitScope) : ''}
+    ${mode[0] !== 'sencilla' ? row('nutrition', 'Objetivo y avisos', m.nutrition) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
     ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
     ${row('scenarios', 'Motores y escenarios', 'Central · Conservador · Motor 2.0', m.scenario)}
