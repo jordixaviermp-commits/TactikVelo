@@ -2,13 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v113 · En ruta desde el móvil
+## v114 · En ruta desde el móvil
 
 - **Planner → En ruta**, **Mis rutas → En ruta** en las rutas con estrategia y **Race Display → En ruta con el móvil** abren la misma pantalla. Consulta es la vista inicial. Cambiar a Navegación mantiene la posición, la suscripción al GPS y las tomas marcadas en esta sesión. El acceso desde Planner o Mis rutas funciona sin Garmin.
 - En **Consulta**, el mapa y el perfil permiten inspeccionar puntos de la estrategia. La chuleta tacha los kilómetros pasados y destaca el próximo punto. Pasar por una toma no la confirma. Toca una fila para consultarla, verla en el mapa o marcar una toma que ya tocaba. Usa **Volver a mi km** para recuperar el seguimiento.
 - En **Navegación**, el mapa se orienta y ajusta el zoom según la marcha. Los giros de Planner son los que ha confirmado el ciclista. Una curva deducida de la geometría se identifica con «GPX». La app sigue el trazado y avisa de desvíos, sin recalcular el itinerario. Desliza la chuleta hacia arriba o tócala para ver el listado.
 - **Seguir GPS** pide permiso al navegador. Si faltan lecturas fiables o te desvías, el plan se queda en el último km conocido. En los cruces con varias pasadas puedes indicar el km aproximado en Ajustes. Allí también puedes consultar la precisión y copiar las coordenadas. Al ocultar la app se pausa el GPS. El sonido y la pantalla siempre encendida dependen del dispositivo y sus permisos.
 - **Antes de salir**, abre la web con conexión y conserva la estrategia en el móvil. En Ajustes puedes preparar caminos y comprobar el resultado con **Usar solo el mapa local**. Si falta el fondo de mapa, quedan el track, el perfil, la chuleta y las vías cercanas que se hayan podido guardar. Los caminos se obtienen de las consultas de firme o de la preparación explícita. El esquema tiene cobertura parcial y depende de que el navegador conserve los datos del sitio.
+- Las rutas MTB conservan el filtro de precisión de la v113 y la estimación de llegada por terreno similar en los tres accesos. La estrategia de alimentación sigue el horario elegido.
 - Esta entrega afecta a la web. Conserva los códigos y el formato de transferencia de Race Display.
 
 ## v112 · Planificación automática o personalizada
@@ -234,7 +235,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Vista histórica de capas del Planner
 
-Desde v113 esta vista se abre desde los ajustes de En ruta en Planner con el seguimiento detenido. Las notas siguientes documentan el funcionamiento anterior.
+Desde v114 esta vista se abre desde los ajustes de En ruta en Planner con el seguimiento detenido. Las notas siguientes documentan el funcionamiento anterior.
 
 - Entrada: menú de la cabecera → «En ruta», o el botón «En ruta · mapa y panel» bajo «Vista rápida». Salida: botón «Salir», Escape o «atrás» (se añade una entrada de historial al entrar). No se guarda: al recargar se vuelve a la página.
 - **La página de secciones no cambia.** El mapa Leaflet (`#mapwrap`) se **mueve** a `#er-map` y vuelve a su sitio con un marcador de comentario (`ER.ph`); después se llama a `invalidateSize()`, `windAnimToggle()` y `windCanvasReset()`. Las gráficas y la hoja de ruta **no se mueven**: se pintan otra vez en `#er-charts` y `#er-road` (ids únicos; las gráficas se identifican por clase, `.wroot`, y `chartCursorUpdate` actualiza todas las que haya).
@@ -732,3 +733,13 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 - **Salida y exportación.** El Roadbook prioriza los filtros, el equipo muestra el material pendiente y los controles de descarga preceden al listado de waypoints. El acceso desde Analytics abre la comparación rápida.
 
 **Race Display.** La reorganización web conserva el campo y los formatos de transferencia. Simular o cerrar el comparador mantiene el plan. Si se aplican ajustes que cambian las tomas o los horarios de una ruta ya enviada, revisa los códigos actualizados en Compartir.
+
+## v113 · Motor MTB en paralelo
+
+- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB · en prueba** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
+- La simulación conserva las pausas y parte del horario central. Si el GPX tiene altitud y suficientes muestras, busca rampas breves y estima cambios de esfuerzo, frenadas y relanzamientos. Con vatios personalizados respeta los límites del plan. Las curvas y los cruces conectados en el mapa son indicios. La dificultad real del sendero sigue sin verificarse.
+- Los márgenes de terreno son provisionales. Se suma el 4 %, 11 % o 20 % del tiempo en marcha por sector según la confianza alta, media o baja. El margen de navegación requiere tres salidas comparables de longitud similar y al menos dos con desvíos. Ningún margen genera trabajo mecánico.
+- En **Race Display → En ruta** del móvil, la estimación de llegada usa el horario elegido y solo traslada el ritmo observado a terreno similar con suficientes datos. Una posición dudosa interrumpe el ajuste y conserva el último punto fiable. El campo Connect IQ se mantiene sin cambios.
+- Guarda la referencia antes de salir. Al importar la actividad en **Analytics**, el tiempo de desvíos reconocidos con regreso cuenta en el total y se separa de la marcha en el recorrido. Los dos motores se comparan sobre los mismos metros fiables. Las pérdidas de señal no se interpretan automáticamente como errores de navegación.
+- En **Calibrar**, el ciclista puede incluir o retirar una salida individual comparable. El ajuste personal por terreno solo se activa si mejora el error en al menos tres comprobaciones cronológicas en conjunto y no empeora el peor caso. Se limita al 10 % en cada sentido. La calibración general queda separada.
+- Las pruebas sintéticas cubren una rampa de 50 m al 15 %, curvas enlazadas, señal irregular, paradas y dos desvíos con regreso a 120 y 240 m del trazado. Queda por contrastar el error de ambos motores con salidas reales de MTB.

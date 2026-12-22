@@ -1,8 +1,9 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo guarda la aplicación. Los caminos locales se gestionan en IndexedDB, sin precargar teselas.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v113';
+const CACHE = 'tv-v114';
 const PRECACHE = [
+  'mtb-planner.js', 'mtb-engine.js', 'mtb-history.js', 'mtb-route.js', 'mtb-navigation.js',
   'strategy-engine.js', 'css/strategy.css',
   'strategy-step.js', 'strategy-editors.js', 'strategy-config.js', 'css/strategy-step.css',
   'app-update.js', 'css/app-update.css', 'water-map.js', 'css/water-map.css', 'water-comparison.js', 'css/water-status.css', 'css/notice-center.css',

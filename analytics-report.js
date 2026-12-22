@@ -44,7 +44,7 @@ function workOverview(r){
     w.missingMs?'Faltan '+compact(w.missingMs)+' de potencia. Se muestra únicamente el subtotal medido.':'';
   const plan=finite(w.planKj)?'':'El plan no incluye potencia por tramo.';
   return `<section class="an-work" aria-label="Trabajo mecánico">
-    <div><h3>Trabajo mecánico${partial(r)?' · tramo común':''}</h3><span>${coverage}</span></div>
+    <div><h3>Trabajo mecánico${partial(r)||r.navigation?.detourMs?' · tramo común':''}</h3><span>${coverage}</span></div>
     ${metrics('Plan',kilojoules(w.planKj))}
     ${metrics(w.missingMs&&finite(w.realKj)?'Medido parcial':'Medido',kilojoules(w.realKj))}
     ${metrics('Diferencia',kilojoules(w.deltaKj,true))}
@@ -59,11 +59,11 @@ export function previousRide(r,reports){
 }
 export function rideComparison(r,previous){
   if(!previous)return '';
-  const elapsed=x=>x.moving+x.stopped;
+  const elapsed=x=>x.moving+x.stopped+(x.navigation?.detourMs||0);
   const date=new Date(previous.at).toLocaleDateString('es-ES');
   return `<section class="an-card an-repeated"><h3>Mismo recorrido · ${date}</h3>
     <p>Frente a la salida anterior con potencia completa, la diferencia fue de
-    <b>${kilojoules(r.work.realKj-previous.work.realKj,true)}</b> y <b>${signed(elapsed(r)-elapsed(previous))}</b> en tiempo total.</p>
+    <b>${kilojoules(r.work.realKj-previous.work.realKj,true)}</b>${r.navigation?.detourMs||previous.navigation?.detourMs?' en el trazado':''} y <b>${signed(elapsed(r)-elapsed(previous))}</b> en tiempo total.</p>
     <p class="hint">El viento, las paradas o el grupo pueden cambiar el resultado. Una salida por sí sola no indica una mejora de eficiencia.</p>
     <button type="button" class="btn small" data-an="report" data-id="${esc(previous.id)}">Ver salida anterior</button></section>`;
 }
@@ -121,18 +121,43 @@ function diagnosis(r){
     ${finite(r.work?.deltaKj)?`<p>En marcha, ${kilojoules(r.work.deltaKj,true)} y ${signed(moving)} frente al plan. La diferencia de trabajo no explica por sí sola el tiempo ganado o perdido.</p>`:''}
     ${sessionFacts(r)}</section>`;
 }
+export function mtbOverview(r){
+  const m=r.mtb,nav=r.navigation;
+  if(!m&&!nav)return '';
+  const delay=nav?.detourMs||0;
+  const subtitle=delay?'Desvíos · '+clock(delay):m?.distance?km(m.distance)+' km comparables':'Sin tramos comparables';
+  const a=m?.baseMs-m?.realMs,b=m?.predictedMs-m?.realMs;
+  const row=(name,base,mtb)=>`<tr><th scope="row">${name}</th><td class="num">${base}</td><td class="num">${mtb}</td></tr>`;
+  return `<details class="planner-detail" data-mtb-report>
+    <summary><b>Motor MTB · en prueba</b><small class="planner-note">${subtitle}</small><span>Detalles</span></summary>
+    <div class="precision-body">
+      ${delay?`<p class="hint">Archivo ${clock(r.elapsed)} · En el trazado ${clock(r.moving)} · Paradas ${clock(r.stopped)} · Desvíos estimados ${clock(delay)}${r.unknown?' · Sin clasificar '+clock(r.unknown):''}.</p>
+      <p class="hint">${finite(nav.workKj)?'Trabajo '+(nav.workMs<delay?'parcial ':'')+'medido durante los desvíos · '+kilojoules(nav.workKj)+'.':'Desvíos sin potencia medida.'} La gráfica y los parciales comparan solo el trazado.</p>`:''}
+      ${m?.unknownMs?`<p class="hint">Sin usar para aprender · ${clock(m.unknownMs)} con posición dudosa o sin señal.</p>`:''}
+      ${m?.rows?.length?`<p class="hint">Mismos ${km(m.distance)} km de marcha fiable · Real ${clock(m.realMs)}</p>
+      <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>MTB</th></tr></thead><tbody>
+      ${row('Marcha',clock(m.baseMs),clock(m.predictedMs))}
+      ${row('Error absoluto',clock(Math.abs(a)),clock(Math.abs(b)))}
+      </tbody></table>
+      <table class="precision-table"><thead><tr><th>Terreno</th><th>MTB</th><th>Real</th></tr></thead><tbody>
+      ${m.rows.map(q=>row(esc(q.label),clock(q.predictedMs),clock(q.realMs))).join('')}</tbody></table>`:'<p class="hint">Faltan sectores completos con firme y pendiente fiables para comparar los dos cálculos.</p>'}
+      ${m?.eligible?button('mtb-review',m.approved?'Revisar el aprendizaje MTB':'Valorar esta salida en Calibrar','small'):''}
+    </div></details>`;
+}
+
 export function overview(r,ic){
-  const prev=r.reference+r.plannedStop,actual=r.moving+r.stopped,diff=actual-prev;
+  const prev=r.reference+r.plannedStop,actual=r.moving+r.stopped+(r.navigation?.detourMs||0),diff=actual-prev;
   const move=r.moving-r.reference,stops=r.stopped-r.plannedStop,limited=partial(r);
   const direction=tone(diff)==='bad'?'Por detrás del plan':tone(diff)==='ok'?'Por delante del plan':'En el tiempo previsto';
   return `<div class="an-results an-summary">
     ${metrics(limited?'Desfase común':'Desfase final',signed(diff),direction,tone(diff))}
     ${metrics(limited?'Plan común':'Objetivo',clock(prev),r.plannedStop?'Incluye '+compact(r.plannedStop)+' de paradas':'Sin paradas previstas')}
-    ${metrics('Registrado',clock(actual),r.stopped?'Incluye '+compact(r.stopped)+' de paradas':'Sin pausas detectadas')}
+    ${metrics('Registrado',clock(actual),r.navigation?.detourMs?'Con '+compact(r.navigation.detourMs)+' de desvíos':r.stopped?'Incluye '+compact(r.stopped)+' de paradas':'Sin pausas detectadas')}
     ${metrics('En marcha',signed(move),clock(r.moving)+' en movimiento',tone(move))}
     ${metrics('En paradas',signed(stops),'Frente a lo previsto',tone(stops))}
   </div>
   ${limited?`<p class="an-caution"><b>Comparación parcial.</b> Solo se comparan ${km(r.distance)} km comunes. Total del archivo · ${clock(r.elapsed)}.${r.unknown?' Sin clasificar · '+clock(r.unknown)+'.':''}</p>`:''}
+  ${mtbOverview(r)}
   ${workOverview(r)}
   ${featured(r,ic)}`;
 }
@@ -144,7 +169,7 @@ export function chartHeader(r,motion,work){
         ${finite(r.work.realKj)?'<span><i></i>Medido</span>':''}
         ${finite(r.work.planKj)?'<span><i class="an-blue"></i>Plan</span>':''}
         ${r.work.missingMs&&finite(r.work.realKj)?'<span>Medido hasta el primer corte de potencia</span>':''}</div>`:
-      `<div class="an-legend"><span><i></i>Total</span>
+      `<div class="an-legend"><span><i></i>${r.navigation?.detourMs?'En el trazado':'Total'}</span>
       <button type="button" data-an="motion" aria-pressed="${motion}"><i class="an-blue"></i>En marcha</button>
       ${pauses?'<span><i class="an-dot"></i>Paradas</span>':''}
       <span>+ retraso / − ventaja</span></div>`}`;

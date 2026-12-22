@@ -1,5 +1,7 @@
 // Una sola sesión de recorrido por diálogo. Las pestañas cambian la
 // distribución, no la suscripción GPS, la distancia o el estado de las tomas.
+import {mtbArrival} from './mtb-route.js';
+import {mtbPositionOK} from './mtb-navigation.js';
 import {arrivalForecast} from './precision-engine.js';
 import {pointAt,timeAt} from './logic.js';
 import {workAt} from './work-plan.js';
@@ -34,6 +36,8 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   const bends=routeTurns(points);
   const raw=route.timeline?.t,dw=route.timeline?.dw;
   const times=raw&&!raw.dw&&dw?.length?Object.assign(Array.from(raw),{dw}):raw;
+  // La ventana de ritmo es de 10 min. Una parada planificada puede ser más larga.
+  const memory=route.mtb?(times?.dw||[]).reduce((max,q)=>Math.max(max,q.ms+30000),600000):600000;
   const planned=d=>times?.length===points.length&&Number.isFinite(route.start)?clock(route.start+timeAt(points,times,d)):'';
   const clamp=d=>Math.min(total,Math.max(0,d));
   const life=new AbortController(),{signal}=life;
@@ -112,10 +116,12 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
     if(times?.length!==points.length)return;
     const now=Date.now();
     if(!observations.length||now-observations.at(-1).t>=10000)observations.push({d,t:now});
-    observations=observations.filter(o=>now-o.t<=600000);
-    const f=arrivalForecast(points,times,d,now,observations,timestamp);
+    observations=observations.filter(o=>now-o.t<=memory);
+    const terrain=route.mtb?.sectors?.length;
+    const f=terrain?mtbArrival(points,times,route.mtb.sectors,d,now,observations,timestamp)
+      :arrivalForecast(points,times,d,now,observations,timestamp);
     eta.hidden=!f;
-    if(f)eta.textContent='Llegada orientativa '+clock(f.eta)+' · '+clock(f.lower)+'–'+clock(f.upper)+(f.adapted?' · según tramo observado':' · según horario pendiente');
+    if(f)eta.textContent='Llegada orientativa '+clock(f.eta)+' · '+clock(f.lower)+'–'+clock(f.upper)+(f.adapted?(terrain?' · según terreno similar':' · según tramo observado'):' · según horario pendiente');
   }
   function suspend(){
     clearTimeout(staleTimer);clearTimeout(reminderTimer);
@@ -335,8 +341,13 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
     if(!Number.isFinite(timestamp)||now-timestamp>30000||!Number.isFinite(coords.accuracy)||coords.accuracy>80||coords.accuracy<0){
       signalLost('Señal GPS imprecisa');return;
     }
-    const pos=matchFix(points,coords,{prevD:previous,dtMs:lastFix==null?0:now-lastFix,hintD});
+    const dtMs=lastFix==null?0:now-lastFix;
+    const pos=matchFix(points,coords,{prevD:previous,dtMs,hintD});
     if(!pos){signalLost('Sin posición fiable');return}
+    if(route.mtb&&!pos.outside&&!pos.ambiguous&&!mtbPositionOK(points,coords,pos,previous,dtMs)){
+      signalLost('Posición MTB dudosa');return;
+    }
+    if(route.mtb&&dtMs>30000)observations=[];
     const wasOff=off;
     latest=fix;nearD=pos.nearestD??null;stale=false;off=pos.outside;uncertain=pos.ambiguous;
     clearTimeout(staleTimer);

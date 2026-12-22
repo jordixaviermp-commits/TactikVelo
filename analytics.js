@@ -1,5 +1,7 @@
 // Analytics: referencia congelada, comparación de intervalos reconocidos y
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
+import { mtbDeviations } from './mtb-navigation.js';
+import { mtbComparison } from './mtb-history.js';
 import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
 
@@ -23,7 +25,7 @@ function movement(points,tl) {
   // timeAt en el punto exacto de una parada devuelve la llegada.
   return points.map(p=>timeAt(points,tl.t,p.d)-stops.reduce((s,w)=>s+(w.d<p.d?w.ms:0),0));
 }
-export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0,nutrition=null}) {
+export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0,nutrition=null,mtb=null}) {
   if(!points?.length||!timeline?.t||!baseline?.t||!finite(timeline.total)||timeline.total<=0) throw Error('Horario no disponible');
   const p=points.map(q=>({lat:q.lat,lon:q.lon,d:q.d,es:hasEle&&finite(q.es)?q.es:null}));
   const stopMap=new Map();
@@ -33,7 +35,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
   }
   const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
-    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{})};
+    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{})};
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
 }
 const at=(p,values,d)=>timeAt(p,values,d);
@@ -264,6 +266,12 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   // matchRide proyecta ya sobre el segmento, con continuidad de recorrido.
   const projected=m.pts,windowMs=powerWindow(ride);
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
+  const deviations=plan.pace?.profile==='mtb'?mtbDeviations(p,ride,{matched:m,powerWindowMs:windowMs,stationary:flags}):null;
+  const detours=deviations?.events.filter(e=>e.type==='detour')||[];
+  // El reloj incluye las excursiones reconocidas una vez. Los parciales,
+  // el trabajo sobre la ruta y el perfil técnico usan solo el trazado común.
+  knownMs+=deviations?.detourMs||0;
+  let excursion=0;
   const intervals=[],pauses=[],ranges=[];
   const stopRows=plan.stops.map(s=>({...s,covered:false,actual:0})).sort((a,b)=>a.d-b.d);
   const offFrac=m.off/m.n;
@@ -272,6 +280,11 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   // son consecutivos en el registro, el salto es verosímil y no hay hueco GPS.
   for(let i=1;i<projected.length;i++){
     const a=projected[i-1],b=projected[i],dt=b.t-a.t,dd=b.d-a.d,k=idx.get(b.t),gap=dt>60e3||k!==idx.get(a.t)+1||dd>Math.max(180,dt/1000*35+50);
+    while(excursion<detours.length&&detours[excursion].end<=a.t)excursion++;
+    if(excursion<detours.length&&detours[excursion].start<b.t){
+      if(ranges.at(-1)?.b!==b.d)afterGap=true;
+      continue;
+    }
     if(gap){afterGap=true;continue;}
     const pause=!!flags[k]&&dd<=30, realMove=pause?0:dt, realStop=pause?dt:0;
     knownMs+=dt;moving+=realMove;stopped+=realStop;
@@ -286,7 +299,7 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
       s.covered=s.d>=a.d;
     }
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1)});
+    intervals.push({a:a.d,b:b.d,t0:a.t,t1:b.t,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1)});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
@@ -320,21 +333,33 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   }
   if(coverage<.98)warn.push('Comparación parcial del recorrido reconocido.');
   if(offFrac>.1)warn.push('Hay puntos fuera del recorrido planificado.');
+  if(deviations?.detourMs)warn.push('Desvíos con regreso estimados · '+clock(deviations.detourMs)+' fuera del tiempo de marcha del trazado.');
+  if(deviations?.uncertainMs)warn.push('GPS dudoso en algunos tramos. Se excluyen del aprendizaje MTB.');
   if(unknown>0)warn.push('Tiempo sin clasificar por huecos o tramos fuera de la ruta.');
   if(plan.source==='reconstruido')warn.push('Referencia reconstruida con los ajustes actuales.');
   const c={coverage,offFrac,planMoving:base,realMoving:moving,t0:ride[0].t,warn:warn.slice()};
-  return {version:1,id:fingerprint([ride[0].t,ride.at(-1).t,ride.length,ride.filter((_,i)=>i%Math.max(1,Math.floor(ride.length/50))===0).map(q=>[q.lat,q.lon,q.t])]),
+  const report={version:1,id:fingerprint([ride[0].t,ride.at(-1).t,ride.length,ride.filter((_,i)=>i%Math.max(1,Math.floor(ride.length/50))===0).map(q=>[q.lat,q.lon,q.t])]),
     planId:plan.id,name,at:ride[0].t,createdAt:Date.now(),routeName:plan.name,elapsed,coverage,offFrac,distance,unknown,moving,stopped,reference,plannedStop,
     watts:wTime?wSum/wTime:null,...(input.session?{session:copy(input.session)}:{}),...details,ranges,stopRows:[...stopRows,...pauseRows].sort((a,b)=>a.d-b.d),warn,c};
+  if(deviations?.events.length){
+    const {detourMs,uncertainMs,workKj,workMs}=deviations;
+    report.navigation={detourMs,uncertainMs,workKj,workMs};
+  }
+  if(plan.mtb&&deviations){
+    const mtb=mtbComparison(plan,report,intervals,deviations);
+    if(mtb)report.mtb=mtb;
+  }
+  return report;
 }
 /** Comparación hipotética de las pausas, siempre dentro del tramo común. */
 export function stopScenario(report){
   if(!(report.plannedStop>0))return null;
-  const recorded=report.moving+report.stopped,simulated=report.moving+report.plannedStop;
+  const riding=report.moving+(report.navigation?.detourMs||0);
+  const recorded=riding+report.stopped,simulated=riding+report.plannedStop;
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  if(report.navigation?.detourMs||report.navigation?.uncertainMs||plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
   // La previsión congelada corresponde a un horario concreto.
   if(!Number.isFinite(plan.start)||!Number.isFinite(report.c?.t0)||Math.abs(report.c.t0-plan.start)>30*60000)return null;
   const sample=timeCalibrationSample(report.c,plan.pace,{comparable,group});

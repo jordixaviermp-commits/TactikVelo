@@ -107,6 +107,9 @@ async function checkModes(page,width) {
   await options.click();
   const consultHeight = await layout();
   await gps.click();
+  // El umbral adicional de precisión solo se aplica al perfil MTB.
+  await fix({d:1000,accuracy:40});
+  assert.match(await km.textContent(),/1,0/);
   await fix({d:1000});
   assert.match(await km.textContent(),/1,0/);
   assert.match((await passed.allTextContents()).join(' '),/gel/i);
@@ -212,6 +215,54 @@ async function checkEntries(page) {
   await visit(hub.locator('[data-act="hub-enruta"]'));
 }
 
+async function checkMtbEntries(page) {
+  // Crear la estrategia real para detectar la pérdida de sectores MTB al
+  // abrir una ruta sin haber preparado nunca un dispositivo Garmin.
+  const track=Array.from({length:301},(_,i)=>
+    '<trkpt lat="'+(41+i*10/111200)+'" lon="1"><ele>'+(100+i*.2)+'</ele></trkpt>').join('');
+  const xml='<gpx version="1.1"><trk><name>MTB GPS</name><trkseg>'+track+'</trkseg></trk></gpx>';
+  await page.locator('#file').setInputFiles({name:'MTB.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(xml)});
+  const advanced=page.locator('[data-sec="setup-advanced"]');
+  await advanced.locator('summary').first().click();
+  await advanced.locator('[data-profile=mtb]').click();
+  await page.locator('[data-act=go]').click();
+  const plan=await confirmStrategy(page,{mode:'completa'});
+  const modal=page.locator('#race-mobile[open]');
+  const km=modal.locator('.rm-km'), eta=modal.locator('.rm-arrival');
+  const fix=data=>page.evaluate(p=>window.gpsTest.send(p),data);
+  async function visit(trigger) {
+    await trigger.click();
+    await modal.locator('[data-rm-gps]').click();
+    await fix({d:1040});
+    assert.equal(await km.textContent(),'1,0');
+    assert.equal(await eta.evaluate(el=>el.hidden),false);
+    const next=await modal.locator('.rm-point.is-next').textContent();
+    await modal.locator('[data-rm-mode=nav]').click();
+    // Los 20 m de avance son plausibles. Solo la precisión de la primera
+    // lectura impide pasar al km 1,1 y actualizar la llegada.
+    await fix({d:1060,accuracy:40});
+    assert.match(await modal.locator('.rm-status').textContent(),/posición MTB dudosa/i);
+    assert.equal(await km.textContent(),'1,0');
+    assert.ok(await eta.evaluate(el=>el.hidden));
+    assert.equal(await modal.locator('.rm-point.is-next').textContent(),next);
+    await fix({d:1060,accuracy:4});
+    await modal.locator('[data-rm-mode=consult]').click();
+    assert.equal(await modal.locator('.rm-status').getAttribute('data-state'),'active');
+    assert.equal(await km.textContent(),'1,1');
+    assert.equal(await eta.evaluate(el=>el.hidden),false);
+    await modal.locator('[data-rm-back]').click();
+    await modal.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).strategyRevision.stamp),plan.strategyRevision.stamp);
+  }
+  await visit(page.locator('.pv-board [data-act="er-open"]'));
+  await page.locator('#homebtn').click();
+  await page.locator('.welcome [data-act="recent"]').click();
+  await visit(page.locator('#dialog[open] [data-act="lib-enruta"]').first());
+  await page.locator('#dialog[open] [data-act=close]').click();
+  await page.locator('.welcome [data-act="hub-race"]').click();
+  await visit(page.locator('#dialog[open] [data-act="hub-enruta"]'));
+}
+
 try {
   for (const width of [320,390,1280]) {
     const page = await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -225,6 +276,15 @@ try {
     await page.close();
     console.log('En ruta · Consulta y Navegación verificadas a '+width+' px');
   }
+  const mtb=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  mtb.setDefaultTimeout(7500);
+  const errors=[];
+  mtb.on('pageerror',e=>errors.push(e.message));
+  await prepare(mtb);
+  await checkMtbEntries(mtb);
+  assert.deepEqual(errors,[]);
+  await mtb.close();
+  console.log('En ruta · precisión GPS y recuperación MTB desde Planner, Mis rutas y Race Display');
 } finally {
   await browser.close();
 }

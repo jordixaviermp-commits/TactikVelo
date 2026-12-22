@@ -16,7 +16,7 @@ const icons=['panel','route','pin','clockmenu'];
 const filePicker=id=>`<input type="file" id="${id}" accept=".fit,.gpx" hidden>`;
 const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p>';
 
-export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,homeRefresh,ic,version}){
+export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,onMtb,homeRefresh,ic,version}){
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let active=false,processing=false,refreshing=false,view='list';
   let chart=null,map=null,selection=null,sorted=false,motion=true,work=false,previous=null;
@@ -73,7 +73,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   function reportList(reports){
     if(!reports.length)return '<p class="hint">Aquí aparecerá tu primera salida al comparar el archivo grabado con un plan.</p>';
     return reports.sort((a,b)=>b.at-a.at).map((r,i)=>{
-      const diff=r.moving+r.stopped-r.reference-r.plannedStop;
+      const diff=r.moving+r.stopped+(r.navigation?.detourMs||0)-r.reference-r.plannedStop;
       return `<button type="button" class="an-list" data-an="report" data-id="${esc(r.id)}">
         <span>${i===0?'<span class="an-kicker">Última salida</span>':''}<b>${esc(r.routeName)}</b>
         <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small>
@@ -274,6 +274,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   function calibrationReason(r,p,sample,saved){
     if(saved)return 'Ya registrada para calibración.';
     if(p.source==='reconstruido')return 'La referencia se reconstruyó después de la salida.';
+    if(r.navigation?.detourMs||r.navigation?.uncertainMs)return 'El ajuste general excluye los desvíos y las posiciones dudosas.';
     if(r.unknown>0||r.coverage<.98||r.offFrac>.1)return 'El recorrido tiene huecos o tramos sin reconocer.';
     if(p.calibrationModel!==4)return 'Falta una referencia compatible con previsión meteorológica completa.';
     if(p.head>15)return 'El viento de cara supera el límite del modelo.';
@@ -282,6 +283,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(!comparable)return 'Confirma si las condiciones son comparables.';
     if(!sample)return 'El resultado queda fuera de los límites válidos de calibración.';
     return '';
+  }
+  function mtbConsent(r){
+    const m=r.mtb;
+    if(!m)return '';
+    const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
+      !m.eligible?'<p class="hint">Se necesita una referencia previa con previsión completa, hora de salida comparable y suficientes tramos fiables.</p>':
+      comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'<p class="hint">Confirma que las condiciones son comparables y que saliste en solitario.</p>';
+    return `<h3>Aprendizaje MTB</h3>
+      <p class="hint">${m.approved?'Salida incluida. ':''}Solo afecta a la comparación en prueba. ${m.distance?km(m.distance)+' km de sectores comparables. ':''}${m.navEligible?'La navegación se evalúa por separado.':''} Los ajustes por terreno necesitan varias salidas y una mejora en pruebas posteriores.</p>${action}`;
   }
   function calibrate(){
     const r=report,p=plan,rows=calRows(),sample=calibrationCandidate(r,p,{group,comparable}),saved=rows.some(x=>x.id===String(r.c.t0)&&x.key===keyOf(p.pace));
@@ -299,7 +309,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       </section><section class="an-card"><h3>Valorar esta salida</h3>
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint">${reason||'Factor previsto tras registrar · '+next.factor.toFixed(3)}</p>
-      ${saved?button('undo','Retirar esta salida de la calibración','block'):sample?button('cal-save','Confirmar registro para calibrar','primary block'):''}</section></div>`;
+      ${saved?button('undo','Retirar esta salida de la calibración','block'):sample?button('cal-save','Confirmar registro para calibrar','primary block'):''}
+      ${mtbConsent(r)}</section></div>`;
   }
   function render(){
     view='report';
@@ -395,6 +406,23 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       revealExplorer();
       return;
     }
+    if(act==='mtb-review')return changeTab(3);
+    if(act==='mtb-approve'||act==='mtb-remove'){
+      const enable=act==='mtb-approve',id=report.id;
+      if(enable&&(!comparable||group||!report.mtb?.eligible))return;
+      processing=true;
+      try{
+        await noteWrites;
+        const saved=await db.setMtbApproval(id,enable);
+        await onMtb?.();
+        if(active&&report?.id===id){
+          report=saved;render();
+          notify(enable?'Salida incluida en la prueba MTB.':'Salida retirada de la prueba MTB.');
+        }
+      }catch{notify('No se pudo actualizar el aprendizaje MTB.',true);}
+      finally{processing=false;}
+      return;
+    }
     if(act==='cal-save'){
       const sample=calibrationCandidate(report,plan,{comparable,group});if(!sample)return;
       const rows=calRows();if(!rows.some(x=>x.key===sample.key&&x.id===sample.id)){
@@ -406,8 +434,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       if(!writeCal(calRows().filter(x=>!(x.id===String(report.c.t0)&&x.key===keyOf(plan.pace)))))return notify('No se pudo guardar.',true);
       onCal();notify('Salida retirada de la calibración.');render();
     }
-    if(act==='delete'&&confirm('¿Borrar este informe? Las referencias y calibraciones ya aplicadas se conservan.')){
-      try{await noteWrites;await db.remove('reports',report.id);homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}
+    if(act==='delete'&&confirm('¿Borrar este informe? Las referencias y la calibración general se conservan. Se retirará su aportación al motor MTB.')){
+      try{await noteWrites;await db.remove('reports',report.id);await onMtb?.();homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}
     }
   });
   return {open,history,savePlan,saveComparison,legacy,openReport:async id=>{active=true;await selectReport(id);}};
