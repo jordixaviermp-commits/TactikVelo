@@ -62,12 +62,12 @@ test('reparte una observación que cruza dos sectores sin duplicar tiempos',()=>
   assert.deepEqual(r.rows.map(row=>row.realMs),[200000,200000,200000]);
 });
 
-test('sólo optan referencias MTB comparables y anteriores, incluidas las abiertas sin previsión como diagnóstico',()=>{
+test('MTB aprovecha sectores sin hora o previsión coincidentes; navegación solo con plan previo',()=>{
   assert.equal(mtbComparison({...plan,mtb:undefined},base,ride()),null);
   assert.equal(mtbComparison({...plan,pace:{profile:'gravel'}},base,ride()),null);
   for(const p of [{source:'reconstruido'},{calibrationModel:0},{start:start-1800001},{head:16}]){
     const r=mtbComparison({...plan,...p},base,ride());
-    assert.equal(r.eligible,false);assert.equal(r.navEligible,false);assert.equal(r.rows.length,3);
+    assert.equal(r.eligible,true);assert.equal(r.navEligible,p.source!=='reconstruido');assert.equal(r.rows.length,3);
   }
   assert.equal(mtbComparison({...plan,pace:{profile:'mtb'}},base,ride()).eligible,false);
   assert.equal(mtbProfile([sample(0,{approved:false})],pace,opts).n,0);
@@ -103,10 +103,10 @@ test('revisa informes MTB antiguos sin alterar la referencia ni aceptar datos de
   assert.deepEqual(reviewed.mtb.rows,old.mtb.rows);
   assert.equal(reviewMtb(report,p),report);
   assert.equal(reviewMtb({...reviewed,mtb:{...m,approved:true}},p).mtb.approved,true);
-  for(const patch of [{id:'otro'},{mtb:null},{pace:{...pace,bike:11}},{head:16},{calibrationModel:0},
-    {start:start+1860000},{source:'reconstruido'}]){
+  for(const patch of [{id:'otro'},{mtb:null},{pace:{...pace,bike:11}}]){
     assert.equal(reviewMtb(reviewed,{...p,...patch}).mtb.eligible,false);
   }
+  for(const patch of [{head:16},{calibrationModel:0},{start:start+1860000},{source:'reconstruido'}])assert.equal(reviewMtb(reviewed,{...p,...patch}).mtb.eligible,true);
   assert.equal(reviewMtb({...old,at:start+1814000},p).mtb.eligible,true);
 });
 

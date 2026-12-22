@@ -17,7 +17,7 @@ import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
 import { scheduleFuel, effectiveWorkConfig } from '../work-fuel.js';
-import {freezePlan,analyzeRide,calibrationCandidate,fingerprint,delta as analyticsDelta} from '../analytics.js';
+import {freezePlan,analyzeRide,calibrationCandidate,calibrationReview,fingerprint,delta as analyticsDelta} from '../analytics.js';
 import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayTerrain } from "../display-studio.js";
 import * as fit from '../fit.js';
 import { buildRacePlan, decodeRacePlan } from '../race-plan.js';
@@ -34,7 +34,7 @@ function dashboard(view='completa') {
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -636,21 +636,20 @@ test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si ha
 test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
   const {S,api}=dashboard(), X={c:{coverage:1,offFrac:0,warn:[],planMoving:3600000,realMoving:3672000,t0:Date.UTC(2026,0,1)},baselinePace:{...S.pace},head:null,group:false,comparable:false};
   X.calibrationPlan={calibrationModel:4,pace:X.baselinePace,source:'guardado',start:X.c.t0};
-  X.calibrationReport={c:X.c,unknown:0};
+  X.calibrationReport={c:X.c,unknown:0,coverage:1,at:X.c.t0,distance:10000};
   S.cmp=X;
   assert.match(api.timeRegistration(X).reason,/Confirma/);
   assert.equal(api.registerTimeActivity(),false);
   X.comparable=true;
   X.group=true;assert.match(api.timeRegistration(X).reason,/grupo/);X.group=false;
-  X.c.coverage=.97;assert.match(api.timeRegistration(X).reason,/98 %/);X.c.coverage=1;
-  X.head=20;assert.match(api.timeRegistration(X).reason,/viento/);X.head=null;
+  X.c.coverage=.97;X.calibrationReport.coverage=.97;assert.match(api.timeRegistration(X).reason,/firme/);X.c.coverage=1;X.calibrationReport.coverage=1;
   assert.ok(api.timeRegistration(X).sample);
   assert.equal(api.registerTimeActivity(),true);
   assert.equal(api.timeRegistration(X).saved,true);
   assert.equal(api.registerTimeActivity(),false);
   assert.equal(api.store.get('tv-tiempo-cal-v1',[]).length,1);
   X.calibrationReport.unknown=600000;
-  assert.match(api.timeRegistration(X).reason,/fiable/);
+  assert.match(api.timeRegistration(X).reason,/firme/);
 });
 
 
@@ -752,7 +751,7 @@ test('Analytics: tres actividades iguales al horario con viento no alteran la cu
     assert.ok(Math.abs(sample.ratio-1)<.00001);
     rows.push(sample);
     assert.equal(calibrationCandidate(report,{...p,calibrationModel:undefined},{comparable:true}),null);
-    assert.equal(calibrationCandidate(report,{...p,start:p.start+3600000},{comparable:true}),null);
+    assert.ok(calibrationCandidate(report,{...p,start:p.start+3600000},{comparable:true}));
   }
   assert.ok(Math.abs(R.timeCalibration(rows,S.pace).factor-1)<.00001);
   const legacy=rows.map(r=>({...r,key:JSON.stringify(JSON.parse(r.key).slice(1))}));

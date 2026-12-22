@@ -237,12 +237,11 @@ try {
     await compare.locator('#cmpcomparable').waitFor();
     assert.ok(await compare.isVisible());
     assert.equal(await top.locator('#view').count(),0);
-    // El archivo histórico se puede consultar, pero sin previsión congelada
-    // de su salida no puede modificar la calibración del modelo v40.
-    assert.match(await compare.locator('.time-registration-state').textContent(),/previsión completa/);
+    // El archivo histórico sin firmes confirmados no aporta una muestra parcial.
+    assert.match(await compare.locator('.time-registration-state').textContent(),/firme/);
     await compare.locator('#cmpcomparable').check();
     await compare.locator('[data-act="time-cal-save"]').click();
-    assert.match(await page.locator('#toast').textContent(),/previsión completa/);
+    assert.match(await page.locator('#toast').textContent(),/firme/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-tiempo-cal-v1')||'[]').length),0);
     await page.locator('#menubtn').click();
     assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');

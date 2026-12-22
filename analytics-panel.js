@@ -17,7 +17,7 @@ function validationRow(label,v){
 }
 export function activityStatus(e){
   if(e.copy)return badge('Posible duplicado','is-warn');
-  if(e.saved||e.r.mtb?.approved)return badge('Incluida','is-ok');
+  if(e.saved||e.r.mtb?.approved)return badge(e.saved&&!e.sample.key.startsWith('terrain:')?'Incluida':'Incluida por tramos','is-ok');
   if(e.canSave||e.canApprove)return badge('Pendiente de confirmar','is-warn');
   return badge('Solo análisis');
 }
@@ -35,7 +35,7 @@ export function progressPanel(history,selected,{focus=null,overview=false}={}){
   const counters=overview?'<div class="an-learning-counts">'+[
     ['Informes',rides.length],['Salidas distintas',unique.length],['Posibles copias',copies],['Incluidas',registered],['Por confirmar',pending.length]
   ].map(([label,n])=>'<div><small>'+label+'</small><b class="tv-value">'+n+'</b></div>').join('')+'</div>':'';
-  if(!p)return '<section class="an-card tv-ui" data-learning>'+header+counters+'<p class="hint">Importa una actividad con su estrategia original para iniciar el aprendizaje.</p></section>';
+  if(!p)return '<section class="an-card tv-ui" data-learning>'+header+counters+'<p class="hint">Importa una actividad y una referencia de su recorrido para iniciar el aprendizaje.</p></section>';
   const {current,terrain,validation,mtb,plan}=p;
   const selector=overview?'<label class="an-select">Perfil de aprendizaje<select id="an-profile">'+[...profiles].map(([key,v])=>'<option value="'+esc(key)+'" '+(key===selected?'selected':'')+'>'+esc(profileLabel(v.plan.pace))+'</option>').join('')+'</select></label>':'<p class="hint">'+esc(profileLabel(plan.pace))+'</p>';
   const navigation=mtb?'<div class="an-learn-row"><span><b>Navegación</b><small>'+mtb.navN+' salidas de longitud similar · requiere 3 y al menos 2 con desvíos</small></span>'+badge(mtb.navMs!=null?'Margen estimado '+Math.ceil(mtb.navMs/60000)+' min':'En observación',mtb.navMs!=null?'is-ok':'')+'</div>':'';

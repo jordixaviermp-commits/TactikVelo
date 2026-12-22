@@ -75,18 +75,23 @@ test('los parciales no sustituyen muestras generales, ni cuentan varias veces, n
   assert.ok(Math.abs(together.terrain.sendero-1)<.001);
   assert.ok(together.terrain.pista<1.002);
 });
-test('mantiene condiciones comparables, protege el minuto 30 y descarta muestras anómalas',()=>{
+test('admite horarios y meteorología distintos, mantiene autorización y descarta muestras anómalas',()=>{
   const {plan:p,report:r}=fixture();
   for(const opt of [{},{group:true,comparable:true}])assert.equal(calibrationReview(r,p,opt).sample,null);
-  for(const patch of [{source:'reconstruido'},{calibrationModel:0},{head:16},{id:'otro'},{start:start-1860000}]){
-    assert.equal(calibrationReview(r,{...p,...patch},ok).sample,null);
+  for(const patch of [{source:'reconstruido'},{calibrationModel:0},{head:16},{start:start-7200000}]){
+    assert.equal(calibrationReview(r,{...p,...patch},ok).sample.key,terrainCalibrationKey(pace));
   }
+  assert.equal(calibrationReview(r,{...p,id:'otro'},ok).sample,null);
   const late=start+1859000;
   assert.ok(calibrationReview({...r,at:late,c:{...r.c,t0:late}},p,ok).sample);
   assert.equal(calibrationReview({...r,reliableSurfaces:r.reliableSurfaces.map(q=>({...q,real:2*q.base}))},p,ok).sample,null);
   const clean=analyzeRide(p,p.points.map((q,i)=>({...q,t:start+Math.round(p.base[i])})));
   assert.equal(calibrationReview(clean,p,ok).sample.key,timeCalibrationKey(pace));
   assert.equal(calibrationReview(clean,p,ok).bySurface,false);
+  assert.equal(calibrationReview(clean,{...p,start:start-7200000},ok).sample.key,timeCalibrationKey(pace));
+  for(const patch of [{source:'reconstruido'},{calibrationModel:0},{head:16}]){
+    assert.equal(calibrationReview(clean,{...p,...patch},ok).sample.key,terrainCalibrationKey(pace));
+  }
 });
 
 test('circular iniciada a mitad del track: rescata sólo la vuelta fiable anterior al primer metro comparado',()=>{

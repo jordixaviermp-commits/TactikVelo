@@ -43,7 +43,7 @@ export function latestMenu(p,r,ic,date){
 export function compactLearning(history,profile,ic){
   const p=learningProgress(history,profile);
   if(!p)return '<p class="an-menu-note">Importa una actividad para iniciar el aprendizaje.</p>';
-  const {current,terrain,plan}=p;
+  const {current,terrain,plan,mtb}=p;
   const waiting=[...history.entries.values()].filter(e=>e.profile===profile&&!e.copy&&(e.canSave||e.canApprove));
   const included=Object.keys(current.terrain||{});
   const learning=Object.keys(terrain).filter(k=>terrain[k]>0);
@@ -52,9 +52,12 @@ export function compactLearning(history,profile,ic){
   const row=(name,n)=>'<div class="an-menu-meter"><b>'+name+'</b><span class="an-menu-steps" aria-hidden="true">'+[0,1,2].map(i=>'<i class="'+(n>i?'filled':'')+'"></i>').join('')+'</span><span class="num">'+n+'/3</span></div>';
   const title=current.n>=3?'Ajuste de tiempo activo':included.length?'Ajuste por firme activo':learning.length?'Aprendiendo de '+learning.map(k=>labels[k].toLowerCase()).join(' y '):'Recogiendo muestras';
   const msg=current.n>=3?'Factor '+current.factor.toFixed(3).replace('.',',')+' · marcha del perfil':waiting.length?waiting.length+(waiting.length===1?' salida por confirmar':' salidas por confirmar'):learning.length?'El ajuste necesita tres muestras por firme.':'Faltan '+(3-current.n)+' salidas completas comparables.';
-  return '<div class="an-menu-context">'+esc(BIKE_PROFILES[plan.pace.profile]?.label||plan.pace.profile)+' · '+esc(INTENTS[plan.pace.intent]?.short||plan.pace.intent||'Perfil guardado')+'</div><div class="an-menu-status">'+ic('clockmenu')+'<div><b>'+title+'</b><small>'+msg+'</small></div></div>'+
-    '<div class="an-menu-meters">'+Object.entries(labels).filter(([k])=>terrain[k]>0||candidates.has(k)).map(([k,l])=>row(l,terrain[k]||0)).join('')+row('Tiempo total',current.n)+'</div>'+
-    (p.report?.coverage<.98?'<div class="an-menu-note">'+Math.round(p.report.coverage*100)+' % reconocido en la salida de referencia · mínimo del 98 % para el ajuste general.</div>':'')+
+  const scoped=[...history.entries.values()].filter(e=>e.profile===profile);
+  const activityN=predicate=>new Set(scoped.filter(predicate).map(e=>e.primary.id)).size;
+  const counts='<p class="an-menu-note">'+activityN(()=>true)+' salidas distintas · '+activityN(e=>e.saved||e.r.mtb?.approved)+' incluidas · '+activityN(e=>e.canSave||e.canApprove)+' por confirmar</p>';
+  return '<div class="an-menu-context">'+esc(BIKE_PROFILES[plan.pace.profile]?.label||plan.pace.profile)+' · '+esc(INTENTS[plan.pace.intent]?.short||plan.pace.intent||'Perfil guardado')+'</div><div class="an-menu-status">'+ic('clockmenu')+'<div><b>'+title+'</b><small>'+msg+'</small></div></div>'+counts+
+    '<div class="an-menu-meters">'+Object.entries(labels).filter(([k])=>terrain[k]>0||candidates.has(k)).map(([k,l])=>row(l,terrain[k]||0)).join('')+row('Tiempo total',current.n)+'</div>'+(mtb?'<p class="an-menu-note">MTB · '+mtb.n+' salidas incluidas · '+Object.entries(mtb.checks).map(([k,v])=>({carretera:'Asfalto',pista:'Pista',fluido:'Sendero continuo',ratonero:'Curvas',subida:'Subidas',bajada:'Bajadas'}[k]||k)+' '+v.n+' muestras').join(' · ')+'</p>':'')+
+    (p.report?.coverage<.98?'<div class="an-menu-note">'+Math.round(p.report.coverage*100)+' % reconocido · los tramos fiables pueden calibrar el firme y MTB sin esperar a completar la ruta.</div>':'')+
     (waiting.length?'<button class="tv-action an-menu-cta" data-an="pending-review" data-id="'+esc(waiting[0].r.id)+'">Revisar aportación pendiente '+ic('chevronright')+'</button>':'');
 }
 export function groupedHistory(history,reports,render){

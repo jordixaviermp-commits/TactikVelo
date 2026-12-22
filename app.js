@@ -24,7 +24,7 @@ import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
-import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
+import { freezePlan, analyzeRide, calibrationReview, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { approvedMtb } from './analytics-learning.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
@@ -39,7 +39,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v118';
+const APP_VERSION = 'v119';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -8257,15 +8257,11 @@ function shareTextForTimeline() {
 /** El mismo criterio para explicar y guardar: ninguna actividad se acepta por error. */
 function timeRegistration(X) {
   if (!X) return { reason:'Sube primero una actividad FIT o GPX con horas.' };
-  if (X.group) return {reason:'No se registra una actividad en grupo para calibrar tiempo.'};
-  if (X.head>15) return {reason:'Demasiado viento de cara para una comparación fiable.'};
-  if (X.c.coverage<.98 || X.c.offFrac>.1) return {reason:'Debe reconocerse al menos el 98 % del recorrido y no más del 10 % fuera de ruta.'};
-  if (!X.calibrationPlan || !X.calibrationReport || X.calibrationPlan.calibrationModel!==4 || X.calibrationPlan.source==='reconstruido') return {reason:'Se necesita una referencia nueva con previsión completa para calibrar tiempo.'};
-  if (X.c.warn?.length) return {reason:'Revisa los avisos de la comparación.'};
-  const sample=calibrationCandidate(X.calibrationReport,X.calibrationPlan,{comparable:true});
-  if (!sample) return {reason:'Los tiempos de la actividad no permiten una calibración fiable.'};
-  if (!X.comparable) return {reason:'Confirma que la bici, el ritmo y las condiciones son comparables.'};
-  const saved=timeRows().some(r=>r.key===sample.key&&r.id===sample.id);
+  if (!X.calibrationPlan || !X.calibrationReport) return {reason:'Falta una referencia de la actividad.'};
+  const review=calibrationReview(X.calibrationReport,X.calibrationPlan,{comparable:X.comparable,group:X.group});
+  const sample=review.sample;
+  if (!sample) return {reason:review.reason};
+  const saved=timeRows().some(r=>r.id===sample.id&&(r.key===sample.key||r.reportId===sample.reportId&&sample.reportId!=null));
   return {sample,saved};
 }
 function registerTimeActivity() {
@@ -8282,11 +8278,11 @@ function cmpHtml() {
   const diff=c.moving-c.reference;
   return `<div class="cmp">
     <p><b>${esc(X.name)}</b> · ${dayShort(c.at)} · ${km(c.distance)} km reconocidos</p>
-    <p class="hint">${X.calibrationPlan.source==='reconstruido'?'Referencia reconstruida: comparación orientativa, sin calibración.':'Referencia del plan actual con previsión a la hora de paso.'}</p>
+    <p class="hint">${X.calibrationPlan.source==='reconstruido'?'Referencia reconstruida: puede aportar datos por firme, no al tiempo global.':'Referencia del plan actual con previsión a la hora de paso.'}</p>
     <div class="facts"><div><small>Plan común</small><b>${dur(c.reference)}</b></div><div><small>Real en movimiento</small><b>${dur(c.moving)}</b></div><div><small>Desfase</small><b>${analyticsDelta(diff)}</b></div></div>
     <p class="hint">Paradas reconocidas: <b>${dur(c.stopped)}</b> · Sin clasificar: <b>${dur(c.unknown)}</b></p>
     ${c.warn.map(w=>`<p class="warn">${esc(w)}</p>`).join('')}
-    <label class="check"><input type="checkbox" id="cmpcomparable" ${X.comparable?'checked':''}> Misma bici, ritmo y condiciones comparables; actividad sin ayudas externas</label>
+    <label class="check"><input type="checkbox" id="cmpcomparable" ${X.comparable?'checked':''}> Misma bicicleta y esfuerzo comparable; actividad sin ayudas externas</label>
     <label class="check"><input type="checkbox" id="cmpgroup" ${X.group?'checked':''}> Fue en grupo</label>
     <div class="time-registration">
       <p class="hint">Calibra el tiempo con el mismo método que Analytics. No modifica FTP ni vatios.</p>

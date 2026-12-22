@@ -1,7 +1,7 @@
 // Analytics: referencia congelada, comparación de intervalos reconocidos y
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { mtbDeviations } from './mtb-navigation.js';
-import { comparableStart, mtbComparison } from './mtb-history.js';
+import { mtbComparison } from './mtb-history.js';
 import { matchRide, timeAt, pointAt, timeCalibrationSample, terrainCalibrationKey, indexAt, validMtbReference } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
 
@@ -426,9 +426,7 @@ export function stopScenario(report){
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(report.navigation?.detourMs||report.navigation?.uncertainMs||plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||report.coverage<.98||plan.head>15)return null;
-  // La previsión congelada corresponde a un horario concreto.
-  if(!comparableStart(plan.start,report.c?.t0,false))return null;
+  if(report.notes?.activityGroup==='yes'||report.navigation?.detourMs||report.navigation?.uncertainMs||plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||report.coverage<.98||plan.head>15)return null;
   const sample=timeCalibrationSample(report.c,plan.pace,{comparable,group});
   if(!sample)return null;
   const terrain={};
@@ -443,14 +441,16 @@ export function calibrationCandidate(report,plan,{comparable=false,group=false}=
 // Las dos vías son excluyentes. Un parcial nunca es una muestra del ritmo
 // general, ni siquiera en versiones anteriores que lean la misma copia.
 export function calibrationReview(r,p,{comparable=false,group=false}={}){
-  const bySurface=!!(r.unknown>0||r.coverage<.98||r.offFrac>.1||r.navigation?.detourMs||r.navigation?.uncertainMs);
+  // La falta de contexto meteorológico o de una referencia previa limita
+  // el alcance del ajuste, pero no invalida los tramos observados.
+  const contextual= p.source==='reconstruido'||p.calibrationModel!==4||p.head>15;
+  const bySurface=!!(contextual||r.unknown>0||r.coverage<.98||r.offFrac>.1||r.navigation?.detourMs||r.navigation?.uncertainMs);
   const result={bySurface,rows:[],distance:0,returned:0,sample:null,reason:'',needsFile:false};
   const reject=reason=>({...result,reason});
-  if(p.source==='reconstruido')return reject('La referencia se reconstruyó después de la salida.');
-  if(p.calibrationModel!==4)return reject('Falta una referencia compatible con previsión meteorológica completa.');
-  if(p.head>15)return reject('El viento de cara supera el límite del modelo.');
   const start=r.c?.t0;
-  if(!comparableStart(p.start,start,bySurface))return reject('La salida difiere en más de 30 minutos de la hora prevista.');
+  if(group||r.notes?.activityGroup==='yes')return reject('Las actividades en grupo se excluyen del ajuste individual.');
+  if(!finite(start))return reject('Falta la hora real registrada.');
+  if(r.planId&&r.planId!==p.id)return reject('La actividad no coincide con la referencia.');
   if(bySurface){
     if(r.planId!==p.id||r.at!==start||!finite(r.distance)||!(r.distance>0)||!(r.coverage>0&&r.coverage<=1))
       return reject('La actividad no coincide con la referencia.');
@@ -476,8 +476,7 @@ export function calibrationReview(r,p,{comparable=false,group=false}={}){
        new Set(result.rows.map(q=>q.cls)).size!==result.rows.length)
       return reject('Los kilómetros por firme no coinciden con la actividad.');
   }
-  if(group)return reject('Las actividades en grupo se excluyen del ajuste individual.');
-  if(!comparable)return reject('Confirma si las condiciones son comparables.');
+  if(!comparable)return reject('Confirma que la bicicleta y el esfuerzo son comparables.');
   if(bySurface){
     const sum=k=>result.rows.reduce((s,q)=>s+q[k],0);
     result.sample={key:terrainCalibrationKey(p.pace),id:String(start),at:Date.now(),

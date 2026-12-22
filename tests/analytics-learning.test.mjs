@@ -42,3 +42,20 @@ test('el desglose del informe identifica los firmes y no inventa pendientes en e
   assert.match(html,/Pista/);
   assert.match(routeBalance({...full,splits:undefined}),/Sin datos reconocidos suficientes/);
 });
+
+test('revisa el histórico con una salida fuera de hora, sin previsión y marcada en grupo',()=>{
+  const {plan,partial}=fixture();
+  const oldPlan={...plan,calibrationModel:0,start:plan.start-7200000};
+  const history=learningHistory([oldPlan],[partial],[]);
+  const entry=history.entries.get(partial.id);
+  assert.equal(entry.canSave,true);
+  assert.equal(entry.candidate.key,terrainCalibrationKey(pace));
+  const registered=learningHistory([oldPlan],[partial],[entry.candidate]);
+  const progress=learningProgress(registered,entry.profile);
+  assert.equal(progress.current.n,0);
+  assert.equal(progress.terrain.pista,1);
+  const group={...partial,notes:{activityGroup:'yes'}};
+  const excluded=learningHistory([oldPlan],[group],[]);
+  assert.equal(excluded.entries.get(group.id).canSave,false);
+  assert.match(excluded.entries.get(group.id).issues[0],/grupo/);
+});

@@ -170,7 +170,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       // Solo cuentan los senderos observados en el recorrido común.
       if(replay&&r.surfaceRows?.some(q=>q.cls==='sendero'&&q.distance>0))replay.trailPace=p.pace;
       replayRoute=replay?.trailPace?route:null;
-      if(!preserve){tab=review?3:0;position=lastPoint(r);group=false;comparable=!!state.entries.get(r.id)?.saved||!!report.mtb?.approved;selection=null;sorted=false;motion=true;work=false;}
+      if(!preserve){tab=review?3:0;position=lastPoint(r);group=r.notes?.activityGroup==='yes';comparable=!!state.entries.get(r.id)?.saved||!!report.mtb?.approved;selection=null;sorted=false;motion=true;work=false;}
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
       if(preserve){
@@ -337,14 +337,14 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${usable.length?`<table class="precision-table"><thead><tr><th>Firme</th><th>Marcha</th><th>vs. base</th></tr></thead>
       <tbody>${usable.map(q=>`<tr><th scope="row">${label[q.cls]} · ${km(q.distance)} km</th><td class="num">${clock(q.real)}</td><td class="num">${signed(q.real-q.base)}</td></tr>`).join('')}</tbody></table>
       <p class="hint">Salidas guardadas por firme · ${usable.map(q=>label[q.cls]+' '+current.terrainCounts[q.cls]).join(' · ')}</p>`:''}
-      <p class="hint">Solo se ajusta cada firme confirmado. Se excluyen paradas, desvíos y huecos del GPS. El factor general se mantiene.</p>
+      <p class="hint">Las diferencias de hora, meteorología incompleta o referencia reconstruida no impiden aprovechar los tramos fiables. Solo se ajusta cada firme confirmado. Se excluyen paradas, desvíos y huecos del GPS. El factor general se mantiene.</p>
       <details class="an-legacy"><summary>¿Qué tramos cuentan?</summary><p class="hint">Por firme se suman al menos 2 km y 10 minutos previstos de marcha fiable. El tiempo real debe estar entre el 60 % y el 180 % de la previsión base. El ajuste se aplica a partir de tres salidas comparables en ese firme.</p></details>`:'';
     const state=saved?(saved.key===terrainCalibrationKey(p.pace)?'Tramos registrados por firme.':'Salida registrada para calibración.'):
       (entry.issues[0]||reason)||(bySurface?'El ajuste se activa con tres salidas por firme.':'Factor previsto tras registrar · '+next.factor.toFixed(3).replace('.',','));
     const progress=learningProgress(learning,entry.profile,{plan:entry.plan,report:entry.r});
     return `${contributionPanel(entry,progress)}<div class="an-pair"><section class="an-card"><h3>${bySurface?'Calibración por tramos':'Valorar esta salida'}</h3>
       ${detail}
-      <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
+      <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bicicleta y esfuerzo comparable (no importa la hora exacta)</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint" role="status">${state}</p>
       ${saved?button('undo','Retirar esta salida de la calibración','block'):
         needsFile?button('complete','Elegir actividad original','block')+filePicker('an-complete-file'):
@@ -352,7 +352,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${mtbConsent(r)}</section>
       <section class="an-card"><h3>Ajuste general de Planner</h3>
       <div class="an-results two">${metrics('Muestra válida',String(current.n),'Salidas completas')}${metrics('Factor actual',current.factor.toFixed(3).replace('.',','))}</div>
-      <p class="hint">El ajuste general requiere un 98 % del trazado sin huecos ni desvíos. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
+      <p class="hint">Para el factor global se necesita una comparación prácticamente completa; las demás salidas pueden aportar por firme o al motor MTB. La hora prevista no es un requisito. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
       ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste · <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>.</p>`:''}
       ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor específico <b class="num">${f.toFixed(3).replace('.',',')}</b></p>`).join('')}
       <details class="an-legacy"><summary>Motor 2.0 · validación cronológica</summary>
@@ -411,7 +411,31 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
     else if(t.matches('[data-mtb-report] select[name="mtbTrail"]'))simulateTrail(t);
     else if(t.id==='an-complete-file'&&t.files[0]){const f=t.files[0];t.value='';await importFile(f,plan.id,true);}
-    else if(t.id==='an-comparable'||t.id==='an-group'){if(t.id==='an-comparable')comparable=t.checked;else group=t.checked;dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();}
+    else if(t.id==='an-comparable'||t.id==='an-group'){
+      if(t.id==='an-comparable')comparable=t.checked;
+      else {
+        const id=report.id,checked=t.checked;
+        processing=true;group=checked;
+        dialog.querySelector('#an-panel').innerHTML=calibrate();
+        find('#an-group').disabled=true;
+        try{
+          await noteWrites;
+          const state=await readLearning(),entry=state.entries.get(id);
+          const copies=[...state.entries.values()].filter(x=>x.primary.id===entry.primary.id);
+          const samples=copies.filter(x=>x.saved).map(x=>x.sample);
+          if(checked&&samples.length){
+            if(!writeCal(calRows().filter(x=>!samples.some(s=>s.key===x.key&&s.id===x.id))))throw Error('No se pudo retirar la muestra individual.');
+            onCal();
+          }
+          for(const copy of copies)await db.setReportNote(copy.r.id,'activityGroup',checked?'yes':'no');
+          learning=await readLearning();
+          report=reviewMtb(await db.get('reports',id),plan);group=checked;
+          await onMtb?.();homeRefresh();
+        }catch(e){group=report.notes?.activityGroup==='yes';notify(e.message,true);}
+        finally{processing=false;}
+      }
+      dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();
+    }
     else if(t.matches('.an-note')&&report){
       const id=report.id,i=t.dataset.i,value=t.value;
       noteWrites=noteWrites.then(async()=>{
