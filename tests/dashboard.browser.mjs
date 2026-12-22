@@ -10,6 +10,7 @@ import { freezePlan, analyzeRide } from '../analytics.js';
 await import('./weather-consistency.browser.mjs');
 await import('./strategy-step.browser.mjs');
 await import('./mtb-planner.browser.mjs');
+await import('./work-app.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
@@ -1631,7 +1632,6 @@ await import('./race-event.browser.mjs');
 await import('./mtb-simulator.browser.mjs');
 await import('./analytics.browser.mjs');
 await import('./work-plan.browser.mjs');
-await import('./work-app.browser.mjs');
 await import('./work-sim.browser.mjs');
 await import('./work-analytics.browser.mjs');
 await import('./race-layout.browser.mjs');
