@@ -795,3 +795,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Importación, historial agrupado por posibles copias y detalle de calibración se desplegan desde el menú. Se conserva la confirmación de las muestras y el borrado individual de informes.
 - El resumen de calibración sigue el perfil seleccionado, muestra muestras reales por firme y el progreso general. Los detalles de cada motor y los motivos de exclusión siguen accesibles.
 - La ficha tiene pestañas de balance, tramos, paradas, calibración y nutrición. Las observaciones de tomas permanecen voluntarias; los kJ son trabajo mecánico, no comida consumida.
+
+## v119 · Aprendizaje por evidencia disponible
+
+- Analytics vuelve a evaluar los informes guardados con los nuevos criterios. La hora prevista ya no excluye una salida. Una referencia reconstruida, sin previsión compatible o con viento fuerte permite calibrar los firmes fiables, sin alterar el factor global; MTB admite sus sectores fiables. La navegación requiere una referencia previa y cobertura casi completa sin cortes.
+- Se conserva la confirmación de bicicleta/esfuerzo, la exclusión de actividades en grupo y la identificación de copias. Marcar grupo conserva la decisión en el informe y retira sus aportaciones individuales. La portada muestra salidas distintas, incluidas y pendientes, y las muestras MTB por tipo.
+- Se conservan los mínimos de distancia/tiempo, los límites robustos y las pruebas de mejora cronológica. No se infiere potencia ni pulso no registrados, no se modifica FTP ni los planes guardados.

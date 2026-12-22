@@ -78,8 +78,7 @@ export function learningHistory(plans,reports,rows){
       const issues=entry.mtbIssues;
       if(!m)issues.push('El informe no incluye una comparación del motor MTB.');
       else if(!m.eligible){
-        if(plan.calibrationModel!==4)issues.push('Falta previsión meteorológica completa.');
-        if(plan.source==='reconstruido')issues.push('La referencia fue reconstruida.');
+        if(r.notes?.activityGroup==='yes')issues.push('Actividad en grupo: no ajusta el perfil individual.');
         if(!m.key)issues.push('Falta un perfil MTB compatible.');
         if(!issues.length)issues.push('Faltan sectores fiables o una navegación completa.');
       }else if(!r.work?.trackId)issues.push('Falta el identificador del trazado.');

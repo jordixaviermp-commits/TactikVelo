@@ -107,8 +107,10 @@ try{
     assert.equal(await toggle.count(),0);
     await dialog.locator('#an-comparable').check();
     await dialog.locator('#an-group').check();
+    await dialog.locator('#an-group:not(:disabled)').waitFor();
     assert.equal(await toggle.count(),0);
     await dialog.locator('#an-group').uncheck();
+    await dialog.locator('#an-group:not(:disabled)').waitFor();
     assert.equal(await dialog.locator('[data-an=cal-save]').count(),0);
     await toggle.click();
     await dialog.locator('[data-an=mtb-remove]').click();

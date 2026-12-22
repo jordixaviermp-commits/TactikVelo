@@ -90,7 +90,7 @@ try{
     await action('review',partial).click();
     await ui.locator('#an-comparable').check();
     assert.match(await ui.innerText(),/60\s*%/);
-    assert.match(await ui.innerText(),/98\s*%/);
+    assert.match(await ui.innerText(),/hora prevista no es un requisito/);
     await action('terrain-save').click();
     await action('undo').waitFor();
     assert.match((await samples())[0].key,/^terrain:/);

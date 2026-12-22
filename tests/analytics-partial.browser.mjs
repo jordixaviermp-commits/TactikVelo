@@ -89,8 +89,10 @@ try{
     assert.equal(await btn('terrain-save').count(),0);
     await ui.locator('#an-comparable').check();
     await ui.locator('#an-group').check();
+    await ui.locator('#an-group:not(:disabled)').waitFor();
     assert.equal(await btn('terrain-save').count(),0);
     await ui.locator('#an-group').uncheck();
+    await ui.locator('#an-group:not(:disabled)').waitFor();
     assert.equal(await btn('cal-save').count(),0);
     if(process.env.AN_PREVIEW)await page.screenshot({path:process.env.AN_PREVIEW+width+'.png'});
     await btn('terrain-save').click();

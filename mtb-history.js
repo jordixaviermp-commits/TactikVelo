@@ -68,11 +68,11 @@ export function comparableStart(start,at,partial){
   return partial?Math.abs(Math.floor(start/60000)-Math.floor(at/60000))<=30:Math.abs(start-at)<=1800000;
 }
 function eligibility(plan,report,{key,rows,unknownMs}){
-  const partial=report.coverage<.98||unknownMs>0;
-  const comparable=!!key && plan.calibrationModel===4 && plan.source!=='reconstruido' &&
-    comparableStart(plan.start,report.at,partial) &&
-    !(plan.head>15) && positive(report.coverage) && report.coverage<=1;
-  const navEligible=comparable && report.coverage>=.98 && unknownMs===0;
+  // La hora real y el clima no impiden observar los sectores recorridos.
+  const comparable=report.notes?.activityGroup!=='yes' && !!key && positive(report.coverage) && report.coverage<=1;
+  // No extrapolar un margen de navegación ni evaluar retrospectivamente
+  // una ruta que no estaba planificada antes de salir.
+  const navEligible=comparable && plan.source!=='reconstruido' && report.coverage>=.98 && unknownMs===0;
   return {eligible:navEligible || (comparable && rows.some(usableMtbRow)),navEligible};
 }
 

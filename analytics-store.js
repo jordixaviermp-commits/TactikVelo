@@ -213,7 +213,7 @@ export async function setReportNote(id,key,value){
     req.onsuccess=()=>{
       if(!req.result){tx.abort();return;}
       const r=req.result;
-      next={...r,notes:{...r.notes,[key]:value}};
+      next={...r,notes:{...r.notes,[key]:value},...(key==='activityGroup'&&value==='yes'&&r.mtb?{mtb:{...r.mtb,approved:false}}:{})};
       store.put(next);
     };
   });
