@@ -180,18 +180,46 @@ function racePowerWindows(logger as Test.Logger) as Boolean {
     Test.assertEqual("200",v.normalizedPower());
     // Un callback duplicado no añade una muestra extra.
     v.sampleTimedPower(400,671010,600000);
+    v.sampleTimedPower(null,671015,600000);
     Test.assertEqual(571,v.npWindows);
+    Test.assert(!v.npIncomplete && v.actual==200);
     v.sampleTimedPower(null,672000,601000);
     Test.assert(v.npIncomplete && v.actual==null);
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual("200",v.normalizedPower());
     for(var k=602;k<=630;k++){v.sampleTimedPower(200,71000+k*1000,k*1000);}
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual(571,v.npWindows);
+    Test.assertEqual("200",v.normalizedPower());
     v.sampleTimedPower(200,702000,631000);
     Test.assertEqual(572,v.npWindows);
     Test.assertEqual("200",v.normalizedPower());
     Test.assert(v.npIncomplete);
     v.onTimerReset();
     Test.assert(!v.npIncomplete && v.npWindows==0 && v.npSize==0);
+    return true;
+}
+
+(:test)
+function raceNpDescent61(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.initialLoadPending=false;
+    v.onTimerStart();
+    for(var i=1;i<=600;i++){v.samplePower(240,i*1000);}
+    Test.assertEqual("240",v.normalizedPower());
+    // Dos minutos de bajada a rueda libre. 691 ventanas en toda la salida.
+    for(var j=601;j<=720;j++){v.samplePower(0,j*1000);}
+    Test.assertEqual(0,v.actual);
+    Test.assertEqual(691,v.npWindows);
+    Test.assertEqual("229",v.normalizedPower());
+    v.onTimerPause();
+    v.samplePower(null,745000);
+    Test.assert(!v.npIncomplete && v.normalizedPower().equals("229"));
+    v.onTimerResume();
+    v.samplePower(0,746000);
+    Test.assertEqual(692,v.npWindows);
+    v.samplePower(null,747000);
+    Test.assert(v.npIncomplete && v.normalizedPower().equals("229"));
+    v.resetMeasures();
+    Test.assert(v.normalizedPower().equals("--") && !v.npIncomplete);
     return true;
 }
 
@@ -205,7 +233,7 @@ function raceZeroAndGap(logger as Test.Logger) as Boolean {
     Test.assert(!v.npIncomplete);
     v.samplePower(100,604000);
     Test.assert(v.npIncomplete && v.npSize==1 && v.actual==null);
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual("0",v.normalizedPower());
     v.onTimerReset();
     v.onTimerStart();
     v.samplePower(100,10000);
@@ -568,7 +596,7 @@ function raceProfileStops59(logger as Test.Logger) as Boolean {
     Test.assert(s.stops.size()==4 && s.cues.size()==4);
     Test.assert(s.stops[0][0]==27 && s.stops[1][0]==28 && s.stops[0][1]==3000);
     Test.assert(s.stops[2][0]==25 && s.stops[3][0]==33);
-    Test.assert(s.profileDrink(0.0)==1000 && s.profileDrink(1001.0)==8000);
+    Test.assert(s.profileDrink(0.0,p.rows)==1000 && s.profileDrink(1001.0,p.rows)==8000);
     Test.assert(s.nextCue(32,0.0)==3000 && s.nextCue(32,3001.0)==null);
     Test.assert(v.profileFood(p,0.0)==4100 && v.profileFood(p,4101.0)==null);
     Test.assert(s.load("TD2X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW0B030000000003UW008C0FFK008CC0103UWO8N",p));
@@ -578,7 +606,7 @@ function raceProfileStops59(logger as Test.Logger) as Boolean {
     Test.assert(!s.load("TD1X7700D0X0FFK8Y8",p));
     Test.assert(s.stops.size()==4 && s.summits.size()==1);
     Test.assert(s.load("TD1X7700D0M013W02BC0S2",p) && s.stops.size()==0);
-    Test.assert(s.profileDrink(0.0)==3000);
+    Test.assert(s.profileDrink(0.0,p.rows)==3000);
     return true;
 }
 
@@ -935,5 +963,33 @@ function raceOffCourseIntake60(logger as Test.Logger) as Boolean {
     info.timerState=Activity.TIMER_STATE_ON;v.onTimerResume();
     info.elapsedTime=5000000;info.timerTime=4800000;info.elapsedDistance=22000.0;v.compute(info);
     Test.assert(v.estimated && v.progress<20000 && v.finishTime==null);
+    return true;
+}
+
+(:test)
+function profile61(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D20P0123456789ABCDEFGHIJKLMNOQ04MOS07PSQ1W",p));
+    Test.assert(!v.studio.load("TD1X7700D20O000000000000000000000000B8K",p));
+    Test.assert(!v.studio.load("TD1X7700D25DVCK",p));
+    Test.assert(!v.studio.load("TD1X7700D25C00002R7",p));
+    Test.assert(!v.studio.load("TD3X7700D20P11111111111111111111111119WU",p));
+    Test.assert(v.studio.profile.size()==25 && v.studio.profile[24]==24);
+    Test.assert(v.studio.profileDrink(0.0,p.rows)==6000);
+    v.setProfileWindow(p,4000.0,false);
+    v.collectFlags(p,4000.0,false,400);
+    Test.assert(v.flagCount==1 && v.profileFlags[0]==10000);
+    Test.assert(v.profileHeight(p,10000.0)==12.0);
+    p.distance=230000;
+    v.setProfileWindow(p,80000.0,false);
+    Test.assert(v.profileLeft==76000.0 && v.profileRight==96000.0);
+    Test.assert(v.profileX(80000.0,400)==80);
+    v.setProfileWindow(p,228000.0,false);
+    Test.assert(v.profileLeft==210000.0 && v.profileRight==230000.0);
+    v.setProfileWindow(p,230000.0,false);
+    Test.assert(v.profileLeft==0.0 && v.profileRight==230000.0);
     return true;
 }

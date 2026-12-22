@@ -112,7 +112,7 @@ try {
         assert.match(text, warning);
         assert.doesNotMatch(text, /IZQUIERDA|DERECHA|RECTO|DESFASE|AQUI|ADELANTADO|RETRASADO|EN TIEMPO/);
         assert.match(text, view===map ? /EST\. .*POT\. 3 s W.*km EST\./ :
-          /VS\. PLAN ESTIMADO.*POTENCIA 3 s.*COMIDA.*BEBIDA.*RECARGA.*Recarga km/);
+          /VS\. PLAN ESTIMADO.*POTENCIA 3 s.*COMIDA.*BEBIDA.*RECARGA.*Parada km/);
         assert.ok(await sim.locator('[data-sim-turn]').isHidden());
       }
       await signal.selectOption('ok');

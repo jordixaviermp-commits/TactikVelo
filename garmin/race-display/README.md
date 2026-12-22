@@ -1,4 +1,6 @@
-# TactikVelo Race Display v60 · Garmin
+# TactikVelo Race Display v61 · Garmin
+
+**[Perfil móvil, paradas del plan y NP de ruta](CAMBIOS-v61.md)**
 
 **[Desvíos, recuperación automática y puntos en el perfil](CAMBIOS-v60.md)**
 
@@ -48,11 +50,11 @@ El formato compacto de página completa prioriza el desfase, la potencia, los co
 
 ## Display Studio · v48
 
-La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
+La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación (24 muestras en formato clásico y hasta 192 con el perfil detallado de la v61).
 
-En **Personalizar**, activa **Puestos y recargas en el perfil · v59+** para enviar los puntos de la estrategia a un campo v59 o posterior. La posición prevista de la siguiente comida por tiempo o kJ se ajusta durante la marcha. Las referencias de consumo se basan en la estrategia y los avisos no confirman la ingesta. Los puntos fijos corresponden a la logística del plan. Una fuente sin confirmar se distingue de una recarga confirmada.
+En **Personalizar**, activa **Perfil detallado · v61** para incluir las paradas del plan y más alturas. Los campos v59 y v60 admiten **Paradas y avituallamientos · v59+** con el perfil clásico. La v61 desplaza el perfil al avanzar y reúne en una sola bandera las paradas próximas. La gota azul y el gel naranja marcan la siguiente bebida y la siguiente comida. Su posición por tiempo o kJ es orientativa. Los avisos no confirman la ingesta.
 
-La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal del potenciómetro interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
+La velocidad media incluye las paradas. La estimación **NP RUTA** incorpora las ventanas válidas de 30 segundos desde la salida y aparece tras unos diez minutos de datos. Una bajada medida a 0 W cuenta en el cálculo. En un corte, **NP PARC.** conserva la última cifra disponible. Se incorporan nuevas ventanas cuando vuelven a llegar 30 muestras seguidas. Las pausas del cronómetro conservan el acumulado.
 
 **Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Código del plan TV1» y el código de Display Studio en «Configuración TD1 / TD2 / TD3». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican al recibir los ajustes fuera de una actividad. Durante una salida real se aplazan hasta el reinicio. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
 

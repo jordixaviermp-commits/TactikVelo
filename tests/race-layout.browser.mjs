@@ -61,7 +61,7 @@ try{
  const {editableSlots:originalSlots,...originalState}=manualOriginal;
  assert.deepEqual(kjState,originalState);
  assert.deepEqual(kjSlots,[]);
- assert.deepEqual(originalSlots,[{index:0,x:0,y:517,w:210,h:39},{index:1,x:210,y:517,w:210,h:39}]);
+ assert.deepEqual(originalSlots,[{index:0,x:0,y:526,w:210,h:30},{index:1,x:210,y:526,w:210,h:30}]);
  assert.deepEqual(climb.editableSlots,[]);
  await at(1500);assert.match(await label(),/SUBIDA AUTOMATICA/);
  await at(3500,{layout:'climb'});assert.match(await label(),/SUBIDA AUTOMATICA/);
@@ -93,7 +93,7 @@ try{
  await at(3500);assert.match(await label(),/RACE kJ/);
  // La posición del campo único sigue al dibujo real cuando el otro se oculta.
  await load({fields:[0,3]});
- assert.deepEqual((await at(1500)).editableSlots,[{index:1,x:0,y:517,w:420,h:39}]);
+ assert.deepEqual((await at(1500)).editableSlots,[{index:1,x:0,y:526,w:420,h:30}]);
  await load({fields:[0,0]});
  assert.deepEqual((await at(1500)).editableSlots,[]);
  // Comparar sin K1 ni rangos en el código no crea una configuración nueva.
@@ -125,6 +125,58 @@ try{
  await at(18995);assert.match(await label(),/SUBIDA AUTOMATICA/);
  await at(19185);assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);assert.match(await label(),/RACE kJ/);
  await at(18995,{map:true});assert.match(await label(),/ESQUEMA/);
+ // Comprobar el dibujo real en la zona del perfil. Las cimas conservan sus
+ // cifras, pero una lista de cimas distinta no añade triángulos al gráfico.
+ const ride=[{d:0,es:0,lat:41,lon:2},{d:300000,es:100,lat:42,lon:2}];
+ const ultra=buildRacePlan(ride,{t:Object.assign([0,54000000],{dw:[]})});
+ const heights=Array.from({length:192},(_,i)=>(i*11)%36);
+ const info={gain:2400,samples:[{d:0,gain:0},{d:300000,gain:2400}],summits:[41500,46500]};
+ const events=[{type:'F',d:40500},{type:'F',d:51000},{type:'W',d:42000},
+   {type:'W',d:42500},{type:'W',d:43000},{type:'W',d:44000},{type:'Q',d:45000},{type:'H',d:56001},{type:'W',d:110000}];
+ const stations=[{type:'S',d:42000},{type:'R',d:42000},{type:'P',d:42500},{type:'X',d:43000},
+   ...[44000,46000,49000,52000,55000,59000,92000,120000,172000,226000,295000].map(d=>({type:'S',d}))];
+ const ultraCode=(terrain=info,profile=heights)=>encodeTerrainDisplay(ultra,{fields:[6,8]},profile,events,terrain,null,[],stations);
+ const prepare=displayCode=>load({},'plan',{planCode:ultra.code,displayCode,navigation:{points:ride,turns:[]}});
+ const strip=()=>canvas.evaluate(c=>Array.from(c.getContext('2d').getImageData(0,385,420,58).data));
+ await prepare(ultraCode());
+ await at(0,{start:true});
+ assert.match(await label(),/Parada km 295,0/);
+ for(const layout of ['original','kj','climb']){
+   await at(40000,{layout});
+   const text=await label();
+   assert.match(text,/36,0 56,0 km/);
+   assert.match(text,/Comida km 40,5 · Bebida km 45,0 · Parada km 42,0 · Parada km 44,0 · Parada km 46,0 · Parada km 49,0$/);
+   assert.doesNotMatch(text,/Parada km (?:42,5|43,0|52,0|55,0|59,0)/);
+   if(process.env.STUDIO_SCREENSHOTS)await canvas.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/perfil-300km-'+layout+'.png'});
+ }
+ await at(40000);
+ const before=await strip();
+ await prepare(ultraCode({...info,summits:[]}));
+ await at(40000);
+ assert.ok(Buffer.from(before).equals(Buffer.from(await strip())),'Sin triángulos de cimas');
+ await at(40200);
+ assert.match(await label(),/36,2 56,2 km/);
+ assert.ok(!Buffer.from(before).equals(Buffer.from(await strip())),'El relieve avanza a medida que se pedalea');
+ await at(47000);
+ assert.match(await label(),/43,0 63,0 km.*Comida km 51,0 · Bebida km 56,0 · Parada km 49,0/);
+ // Una W sin parada asociada es una bebida. Entra por el borde de la
+ // ventana, sin dibujar un icono pegado al margen antes de tiempo.
+ await at(93900);
+ assert.doesNotMatch(await label(),/Bebida km/);
+ await at(94000);
+ assert.match(await label(),/Bebida km 110,0$/);
+ await at(120000);
+ assert.match(await label(),/116,0 136,0 km.*Parada km 120,0$/);
+ await at(298000);
+ assert.match(await label(),/280,0 300,0 km/);
+ await at(300000);
+ assert.match(await label(),/TRAYECTO COMPLETADO/);
+ assert.doesNotMatch(await label(),/Parada km|Bebida km|Comida km/);
+ await prepare(ultraCode(null,profile));
+ await at(40000);
+ assert.match(await label(),/36,0 56,0 km.*Bebida km 45,0/);
+ await at(94000);
+ assert.match(await label(),/Bebida km 110,0$/);
  assert.deepEqual(errors,[]);
  console.log('Race Original, Race kJ, entrada y salida de subida, mapa y sensor verificados');
 }finally{await browser.close();}

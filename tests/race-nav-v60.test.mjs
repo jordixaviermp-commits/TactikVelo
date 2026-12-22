@@ -36,15 +36,15 @@ function adapt(name,file=name) {
 const Activity={TIMER_STATE_ON:1,TIMER_STATE_PAUSED:2,TIMER_STATE_STOPPED:3,TIMER_STATE_OFF:0};
 const Position={QUALITY_USABLE:3,QUALITY_GOOD:4,QUALITY_POOR:2};
 // Los métodos simulados de Toybox solo existen en este contexto de prueba.
-const {RacePlan,RaceView,WorkPlan}=runInNewContext(`
+const {RacePlan,RaceView,WorkPlan,DisplayDecoder}=runInNewContext(`
   String.prototype.equals=function(s){return String(this)===s;};
   String.prototype.toUtf8Array=function(){return Array.from(this,c=>c.charCodeAt(0));};
   Number.prototype.toNumber=function(){return Math.trunc(this);};
   Number.prototype.toFloat=function(){return Number(this);};
   Number.prototype.format=function(fmt){return fmt==='%.0f'?this.toFixed(0):String(Math.trunc(this));};
   ${adapt('IntakeTracker')} ${adapt('RacePlan')} ${adapt('WorkPlan','DisplaySettings')}
-  ${adapt('DisplaySettings')} ${adapt('RaceView')}
-  ({RacePlan,RaceView,WorkPlan})
+  ${adapt('DisplaySettings')} ${adapt('DisplayDecoder','DisplaySettings')} ${adapt('RaceView')}
+  ({RacePlan,RaceView,WorkPlan,DisplayDecoder})
 `,{Activity,Position});
 
 function ride(mode=1) {
@@ -225,6 +225,65 @@ test('Dentro de los primeros 150 m, el reenganche en marcha también necesita tr
   v.resetMeasures();tick(0,0,noGPS);
   tick(1,0,{currentSpeed:0});assert.equal(v.estimated,false);assert.equal(v.verified,true);assert.equal(v.lastProgress,0);
 });
+
+// Referencia independiente. Recalcular cada ventana íntegra permite detectar
+// pérdidas de historial, errores del anillo y ceros introducidos en huecos.
+function referenceNP(samples) {
+  let fourth=0, windows=0;
+  for(let i=29;i<samples.length;i++){
+    const window=samples.slice(i-29,i+1);
+    if(window.includes(null))continue;
+    fourth+=(window.reduce((a,b)=>a+b,0)/30)**4;
+    windows++;
+  }
+  return {windows,np:windows<571?'--':String(Math.round((fourth/windows)**.25))};
+}
+
+test('NP de 15 h · ventanas de toda la ruta, bajada a 0 W, pausa y reinicio',()=>{
+  const {v}=ride(),samples=[];
+  v.onTimerStart();
+  for(let t=1;t<=54000;t++){
+    const power=t<=7200?240:t<=7800?0:180;
+    samples.push(power);
+    if(t===7801){
+      v.onTimerPause();
+      v.sampleTimedPower(null,7860000,7800000);
+      assert.equal(v.normalizedPower(),'235');
+      v.onTimerResume();
+    }
+    v.sampleTimedPower(power,(t+(t>7800?60:0))*1000,t*1000);
+    if([599,600,7200,7800,7801,54000].includes(t)){
+      const {np,windows}=referenceNP(samples);
+      assert.equal(v.normalizedPower(),np);assert.equal(v.npWindows,windows);
+      assert.equal(v.npIncomplete,false);
+    }
+    if(t===7800)assert.equal(v.actual,0);
+  }
+  assert.equal(v.normalizedPower(),'191');assert.equal(v.npSamples.length,30);
+  v.resetMeasures();assert.equal(v.normalizedPower(),'--');assert.equal(v.npWindows,0);
+  v.onTimerStart();for(let t=1;t<=600;t++)v.samplePower(0,t*1000);
+  assert.equal(v.normalizedPower(),'0');assert.equal(v.npIncomplete,false);
+});
+
+test('NP parcial · un corte real conserva la cifra y se descartan ventanas que crucen el hueco',()=>{
+  const {v}=ride(),samples=[];
+  v.onTimerStart();
+  for(let t=1;t<=1800;t++){
+    const power=t<=900?320:t<=940?null:100;
+    samples.push(power);v.sampleTimedPower(power,t*1000,t*1000);
+    if(t===900){
+      v.sampleTimedPower(null,t*1000+15,t*1000);
+      assert.equal(v.npIncomplete,false,'El duplicado no es una pérdida de señal');
+    }
+    if([900,901,940,969,970,1800].includes(t)){
+      const {np,windows}=referenceNP(samples);
+      assert.equal(v.normalizedPower(),np);assert.equal(v.npWindows,windows);
+      assert.equal(v.npIncomplete,t>900);
+    }
+    if(t>900 && t<970)assert.equal(v.normalizedPower(),'320');
+  }
+  assert.equal(v.npWindows,1702);
+});
 test('Destino sin prefijo TV · el rodeo inicial no obliga a alcanzar de nuevo los km de la actividad',()=>{
   const {v,tick}=ride();
   const cfg={nameOfDestination:null};
@@ -264,4 +323,65 @@ test('Al dar media vuelta se anulan los giros hasta retomar el sentido correcto'
   assert.equal(v.lastProgress,29950);assert.ok(v.estimated);assert.equal(v.turnKind(),0);
   for(let t=6101;t<=6104;t++)tick(t,t*5,{distanceToDestination:70500-5*(t-6100)});
   confirmed(v,29520);
+});
+
+test('Perfil v61 del campo · ventana por distancia y extremos de una ultra de 230 km',()=>{
+  const {v,plan}=ride();
+  plan.distance=230000;
+  v.studio.profile=[0,20,30,10,35];
+  v.setProfileWindow(plan,0,true);
+  assert.deepEqual([v.profileLeft,v.profileRight],[0,230000]);
+  for(const d of [0,4000,4000.5,118000,214000,229999.5]){
+    v.setProfileWindow(plan,d,false);
+    assert.equal(v.profileRight-v.profileLeft,20000);
+    assert.equal(v.profileX(v.profileLeft,400),0);
+    assert.equal(v.profileX(v.profileRight,400),400);
+    if(d>=4000&&d<=214000)assert.equal(v.profileX(d,400),80);
+    assert.ok(v.profileLeft<=d&&d<=v.profileRight);
+  }
+  assert.equal(v.profileHeight(plan,0),0);
+  assert.equal(v.profileHeight(plan,86250),25);
+  assert.equal(v.profileHeight(plan,230000),35);
+  v.setProfileWindow(plan,230000,false);
+  assert.deepEqual([v.profileLeft,v.profileRight],[0,230000]);
+});
+
+test('Perfil v61 del campo · fusiona TV1 y TD, agrupa cercanas y excluye las fuentes P y X',()=>{
+  const {v,plan}=ride();
+  v.studio.stops=[[28,31000],[25,45500],[33,47000],[27,48000],[28,48050],[28,50000],
+    [27,50000],[28,52700],[28,56000],[28,58200],[28,62500],[28,81500]];
+  v.studio.cues=[[32,45500],[32,47000],[32,48000],[32,50000],[17,52500]];
+  assert.equal(v.studio.profileDrink(45000,plan.rows),52500);
+  function visible(d,pre=false){
+    v.setProfileWindow(plan,d,pre);
+    v.collectFlags(plan,d,pre,400);
+    return Array.from(v.profileFlags.slice(0,v.flagCount));
+  }
+  assert.deepEqual(visible(45000),[48000,50000,52700,56000]);
+  assert.deepEqual(visible(50001),[52700,56000,58200,62500]);
+  assert.deepEqual(visible(90000),[]);
+  assert.deepEqual(visible(0,true),[31000,48000,56000,81500]);
+  v.studio.stops=[];
+  assert.deepEqual(visible(45000),[50000]);
+  assert.equal(v.studio.profileDrink(49000,plan.rows),52500);
+  v.studio.splitWater=true;
+  v.studio.cues=[[13,46000],[27,49900],[15,54000],[27,64000]];
+  assert.deepEqual(visible(45000),[49900]);
+  assert.equal(v.studio.profileDrink(45000,plan.rows),46000);
+});
+
+test('Lector del campo · TD1 ampliado, longitud declarada y compatibilidad TD3',()=>{
+  const route=new RacePlan();
+  assert.ok(route.load('TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77'));
+  const dec=new DisplayDecoder();
+  assert.ok(dec.header('TD1X7700D20P0123456789ABCDEFGHIJKLMNOQ04MOS07PSQ1W',route));
+  assert.ok(dec.climbs()&&dec.strategy()&&dec.reminders()&&dec.terrain()&&dec.peaks());
+  assert.equal(dec.data.profile.length,25);
+  assert.equal(dec.data.profile[24],24);
+  assert.equal(dec.data.stops[0][1],10000);
+  assert.equal(dec.data.profileDrink(0,route.rows),6000);
+  for(const bad of ['TD1X7700D20O000000000000000000000000B8K','TD1X7700D25DVCK',
+    'TD1X7700D25C00002R7','TD3X7700D20P11111111111111111111111119WU']){
+    assert.equal(new DisplayDecoder().header(bad,route),false);
+  }
 });

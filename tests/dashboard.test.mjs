@@ -988,13 +988,16 @@ test('Previsión desactivada, guardada o incompleta nunca figura como favorable'
   assert.equal(api.noticeEntries().filter(r=>r.weatherEvent).length,0);
 });
 
-test('Race Display v59 distingue puestos, recargas, recogidas y fuentes de los avisos',()=>{
+test('Race Display v61 solo lleva paradas y recogidas elegidas, sin duplicados ni fuentes incidentales',()=>{
   const {api,S,F}=briefingFixture();
   S.wps=[{type:'avit',d:1000,water:false,name:'Puesto sin agua'},
     {type:'oficial',d:2500,water:true,name:'Avituallamiento'},
     {type:'oficial',d:3900,water:false,name:'Puesto'},
     {type:'oficial',d:6900,water:false,name:'Café',poi:{category:'cafe',id:'8'}},
-    {type:'fuente',d:8300,water:false,name:'Fuente seca',poi:{category:'water',id:'9'}}];
+    {type:'fuente',d:8300,water:false,name:'Fuente seca',poi:{category:'water',id:'9'}},
+    {type:'oficial',d:8500,water:false,name:'Referencia',poi:{category:'water',id:'10'}},
+    {type:'oficial',d:8800,water:false,name:'Pausa programada',stop:3,poi:{category:'water',id:'11'}},
+    {type:'reagrupa',d:9100,name:'Reagrupar'}];
   api.store.set('tv-fuentes-verificadas-v1',{
     [api.waterPointInfo(2500).key]:{status:'working',at:Date.now()-1},
     9:{status:'dry',at:Date.now()-1}
@@ -1006,10 +1009,15 @@ test('Race Display v59 distingue puestos, recargas, recogidas y fuentes de los a
   const old=api.studioTransfer(pair,prefs,false), live=api.studioTransfer(pair,prefs,true);
   assert.equal(old.decoded.stops,undefined);
   assert.equal(live.decoded.requiredVersion,59);
-  assert.deepEqual(live.decoded.stops.map(x=>x.type+x.d),['S1000','R2500','S2500','S3900','P4500','P7300','X8300']);
+  assert.deepEqual(live.decoded.stops.map(x=>x.type+x.d),['S1000','R2500','S3900','S4500','S7300','S8800','S9100']);
   assert.deepEqual(live.decoded.cues,old.decoded.cues);
   assert.deepEqual(live.decoded.cues.filter(c=>c.type==='W').map(c=>c.d),[2500]);
   assert.equal(api.studioTransfer(pair,{...prefs,profile:false},true).decoded.stops,undefined);
+  const detail=api.studioTransfer(pair,prefs,true,true).decoded;
+  assert.equal(detail.requiredVersion,61);
+  assert.ok(detail.profile.length>24);
+  assert.deepEqual(detail.stops,live.decoded.stops);
+  assert.deepEqual(detail.cues,old.decoded.cues);
   delete pair.displayData.profileStops;
   assert.equal(api.studioTransfer(pair,prefs,true).code,old.code);
 });

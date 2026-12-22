@@ -128,15 +128,16 @@ class DisplaySettings {
     }
 
     // El aviso AGUA de un relleno sigue en la banda, sin duplicar la gota.
-    function profileDrink(d as Float) as Number? {
-        var j=0;
+    function profileDrink(d as Float,rows as Array<Array<Number>>) as Number? {
+        var j=0,k=0;
         for(var i=0;i<cues.size();i++){
             var c=cues[i];
             if(c[1]<d || c[0]==15 || c[0]==27){continue;}
             if(c[0]==32){
-                while(j<stops.size() && (stops[j][1]<c[1] ||
-                      (stops[j][1]==c[1] && stops[j][0]!=27))){j++;}
+                while(j<stops.size() && stops[j][1]<c[1]){j++;}
                 if(j<stops.size() && stops[j][1]==c[1]){continue;}
+                while(k<rows.size() && rows[k][0]<c[1]){k++;}
+                if(k<rows.size() && rows[k][0]==c[1] && rows[k][2]>0){continue;}
             }
             return c[1];
         }
@@ -174,15 +175,21 @@ class DisplayDecoder {
             if(i<n-3){sum=(sum*31+c)%46656;}
         }
         if(value(chars,n-3,3)!=sum || chars[6]>8 || chars[7]>8 ||
-            (chars[6]!=0 && chars[6]==chars[7]) || (chars[8]!=13 && chars[8]!=21) || chars[9]>1){return false;}
+            (chars[6]!=0 && chars[6]==chars[7]) || (chars[8]!=13 && chars[8]!=21) || chars[9]>2){return false;}
         distance=route.distance;
         start=chars[9]==1?34:10;
         end=n-3;
+        if(chars[9]==2){
+            if(td3 || end<12){return false;}
+            var count=value(chars,10,2);
+            if(count<25 || count>192){return false;}
+            start=12+count;
+        }
         if(end<start){return false;}
         data.splitWater=td3;
         data.fields=[chars[6],chars[7]];
         data.dark=chars[8]==13;
-        for(var j=10;j<start;j++){data.profile.add(chars[j]);}
+        for(var j=(chars[9]==2?12:10);j<start;j++){data.profile.add(chars[j]);}
         if(start<end && chars[start]==22){
             if(td3 || start+4>end){return false;}
             var band=[chars[start+1],chars[start+2],chars[start+3]];

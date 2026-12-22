@@ -14,6 +14,12 @@ const plan = buildRacePlan(points,{t});
 const work = {samples:points.map(({d},i)=>({d,kj:[0,150,270,390,390][i]})),total:390};
 const terrain = {samples:points.map(({d},i)=>({d,gain:i?220:0})),gain:220,summits:[3000]};
 const profile = Array.from({length:24},(_,i)=>Math.min(30,i*5));
+
+// 2 h a 240 W, 10 min de bajada a 0 W y después 180 W hasta las 15 h.
+const ultraPoints=[0,36000,39000,270000].map(d=>({d,lat:41+d/150000,lon:2,es:250}));
+const ultra=buildRacePlan(ultraPoints,{t:[0,7200000,7800000,54000000]});
+const ultraWork={samples:ultraPoints.map(({d},i)=>({d,kj:[0,1728,1728,10044][i]})),total:10044};
+
 function fixture(mode='kj', device=true, drinks=false) {
   const strategy = {enabled:true,mode,firstKj:180,everyKj:50,firstMin:12,everyMin:11,
     backupMin:20,budget:410,reserve:0,live:device};
@@ -43,6 +49,24 @@ try {
       return r.fulfill({path:f});
     });
     await page.goto(base);
+    const np=await page.evaluate(async opts=>{
+      const {createEdge850}=await import('./lib/edge850-v50.js');
+      const canvas=document.createElement('canvas');
+      const regular=await createEdge850(canvas,opts);
+      const gap=await createEdge850(canvas,{...opts,effort:'gap'});
+      const frame=(engine,second)=>{
+        const {npWatts,npLabel,watts}=engine.render(second,{layout:'original'});
+        return {npWatts,npLabel,watts,text:canvas.getAttribute('aria-label')};
+      };
+      return [frame(regular,599),frame(regular,7200),frame(regular,7800),frame(regular,54000),
+        frame(regular,600),frame(gap,326),frame(gap,900)];
+    },{planCode:ultra.code,route:{work:ultraWork},dark:width===320});
+    assert.deepEqual(np.map(v=>v.npWatts),[null,240,235,191,240,null,240]);
+    assert.match(np[0].text,/NP RUTA CALCULANDO/);
+    assert.equal(np[2].watts,0);assert.match(np[2].text,/NP RUTA 235 W/);
+    assert.match(np[3].text,/NP RUTA 191 W/);
+    assert.match(np[5].text,/NP PARC\. SIN POTENCIA/);
+    assert.equal(np[6].npLabel,'NP PARC.');assert.match(np[6].text,/NP PARC\. 240 W/);
     const sim = page.locator('#race-simulator');
     const el = key => sim.locator('[data-sim-'+key+']');
     const txt = key => el(key).innerText();

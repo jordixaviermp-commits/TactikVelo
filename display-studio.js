@@ -21,10 +21,11 @@ export function normalizeDisplay(value, preserveLegacy=false) {
   const mapFields=mapSlots(value);
   return {...(value?.layout==='kj'?{layout:'kj'}:{}),...(value?.autoClimb===true?{autoClimb:true}:{}),...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
 }
-export function displayProfile(points, hasEle) {
+export function displayProfile(points, hasEle, count=24) {
+  if(!Number.isInteger(count)||count<24||count>192)throw Error("Resolución de perfil inválida");
   if(!hasEle||points.length<2)return [];
   const distance=points.at(-1).d;
-  const elevations=Array.from({length:24},(_,i)=>pointAt(points,distance*i/23).es);
+  const elevations=Array.from({length:count},(_,i)=>pointAt(points,distance*i/(count-1)).es);
   if(!elevations.every(Number.isFinite))return [];
   const min=Math.min(...elevations),span=Math.max(1,Math.max(...elevations)-min);
   return elevations.map(e=>Math.round((e-min)/span*35));
@@ -205,14 +206,15 @@ export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=
   return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops);
 }
 export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[]){
-  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
+  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length>=24&&profile.length<=192?profile:[];
   const ordered=displayCues(cues,plan.distance).concat(displayStops(stops,plan.distance)).sort(pointOrder);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
   if(new Set(ordered.map(c=>pointKey(c.type,c.d))).size!==ordered.length)throw Error('Estados de agua incompatibles en el mismo punto');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
   const view=(p.layout==='kj'?1:0)+(p.autoClimb?2:0);
   const climbs=view?sortedRanges(ranges,plan.distance):[];
-  const headerBase=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'');
+  const prefix=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L');
+  const band=(p.mapFields?'M'+p.mapFields.join(''):'');
   const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
   let settings='',summits=[];
@@ -225,14 +227,16 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance).sort((a,b)=>a-b);
     curves.push({key:'gain',points:ascentPoints(terrain,plan.distance),limit:56,tolerance:2});
   }
-  const base=headerBase.length+settings.length+marks.length+(terrain?1:0)+2*curves.length+3;
+  // Reservar primero el perfil clásico. La resolución adicional ocupa solo
+  // espacio libre tras reservar avisos, paradas, cimas y nudos de trabajo.
+  const base=prefix.length+band.length+1+(nums.length?24:0)+settings.length+marks.length+(terrain?1:0)+2*curves.length+3;
   const minKnots=2*curves.length;
   // Dejar sitio para una curva útil; no duplicar cimas ya codificadas en V.
   const desiredKnots=curves.reduce((sum,c)=>sum+Math.min(8,c.points.length),0);
   const candidate=(presentation,peaks)=>{
     if(presentation==null||peaks==null)return null;
     const fixed=base+presentation.length+peaks.length;
-    return fixed>DISPLAY_LIMIT?null:{presentation,peaks,capacity:Math.floor((DISPLAY_LIMIT-fixed)/8)};
+    return fixed>DISPLAY_LIMIT?null:{presentation,peaks,fixed,capacity:Math.floor((DISPLAY_LIMIT-fixed)/8)};
   };
   const legacy=climbs.length<=40&&summits.length<=160?candidate(
     view?'V'+view+enc(climbs.length,2)+climbs.map(c=>enc(c.start,4)+enc(c.end,4)).join(''):'',
@@ -262,16 +266,26 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     if(terrain)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
     throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   }
-  const header=headerBase+chosen.presentation,peaks=chosen.peaks;
-  const knots=encodeCurves(curves,chosen.capacity);
+  const free=DISPLAY_LIMIT-chosen.fixed-8*desiredKnots;
+  const count=nums.length<=24?nums.length:Math.min(nums.length,Math.max(24,22+free));
+  const trace=count===nums.length?nums:Array.from({length:count},(_,i)=>{
+    const at=i*(nums.length-1)/(count-1),lo=Math.floor(at);
+    return Math.round(nums[lo]+(at-lo)*((nums[lo+1]??nums[lo])-nums[lo]));
+  });
+  const tag=count>24?'2'+enc(count,2):count?'1':'0';
+  const header=prefix+tag+trace.map(n=>enc(n,1)).join('')+band+chosen.presentation,peaks=chosen.peaks;
+  const knots=encodeCurves(curves,Math.floor((DISPLAY_LIMIT-chosen.fixed-(count>24?count-22:0))/8));
   const body=header+(work?settings+knots.kj:'')+marks+(terrain?'B'+knots.gain+peaks:'');
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>DISPLAY_LIMIT||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][012][A-Z0-9]*$/.test(code)||code.length>DISPLAY_LIMIT||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
-  const profileEnd=code[9]==='1'?34:10, end=code.length-3;
+  const detail=code[9]==='2', end=code.length-3;
+  const count=detail?parseInt(code.slice(10,12),36):code[9]==='1'?24:0;
+  const profileStart=detail?12:10, profileEnd=profileStart+count;
+  if(profileEnd>end||(detail&&(count<25||count>192)))throw Error('Perfil de elevación inválido');
   let start=profileEnd,mapFields,work,view,positionResolution=0;
   if(start<end&&code[start]==='M'){
     const band=code.slice(start+1,start+4);
@@ -357,7 +371,7 @@ export function decodeDisplay(code,plan) {
     terrain={samples,gain:samples.at(-1).gain,summits};
   }
   if(cueEnd<start||(cueEnd-start)%5||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
-  const profile=profileEnd===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
+  const profile=[...code.slice(profileStart,profileEnd)].map(x=>parseInt(x,36));
   const cues=[],stops=[],seen=new Set();
   let last=-1;
   for(let i=start;i<cueEnd;i+=5){
@@ -367,7 +381,7 @@ export function decodeDisplay(code,plan) {
     last=d;
     (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
-  const requiredVersion=stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  const requiredVersion=detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
   return {fields,...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
     ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
     ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};

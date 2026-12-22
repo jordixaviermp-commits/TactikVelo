@@ -111,6 +111,43 @@ test('El validador Python admite las marcas TD1/TD2 y mantiene el significado de
       const result=spawnSync('python3',[cli,'--code',route,'--display',screen,'--check-only'],{encoding:'utf8'});
       assert.equal(result.status,status,code+' '+result.stderr);
     }
-    for(const code of [td1,td2,checked('TD1X7700D0Q0001H0002'),checked('TD3X7700D0D0001R0002')])check(code,0);
-    for(const code of [...invalid,checked('TD3X7700D0S0001')])check(code,2);
+    for(const code of [td1,td2,encodeTerrainDisplay(plan,prefs,Array(192).fill(25),cues,terrain,null,[],stops),checked('TD1X7700D0Q0001H0002'),checked('TD3X7700D0D0001R0002')])check(code,0);
+    for(const code of [...invalid,checked('TD1X7700D25C1234'),checked('TD1X7700D20O'+'0'.repeat(24)),checked('TD3X7700D20P'+'1'.repeat(25)),checked('TD3X7700D0S0001')])check(code,2);
   });
+
+test('Perfil v61 · TD1 y TD2 entre 25 y 192 alturas, con banda, curvas y paradas',()=>{
+  const vector=encodeDisplay(plan,prefs,Array.from({length:25},(_,i)=>i),[{type:'Q',d:6000}],null,[],[{type:'S',d:10000}]);
+  assert.equal(vector,'TD1X7700D20P0123456789ABCDEFGHIJKLMNOQ04MOS07PSQ1W');
+  for(const length of [25,31,96,191,192]){
+    const profile=Array.from({length},(_,i)=>i%36);
+    for(const relief of [null,terrain]){
+      const config={...prefs,mapFields:[2,4,0],autoClimb:true};
+      const code=encodeTerrainDisplay(plan,config,profile,cues,relief,null,[{start:3000,end:5000}],stops);
+      const data=decodeDisplay(code,plan);
+      assert.equal(data.requiredVersion,61);
+      assert.deepEqual(data.profile,profile);
+      assert.deepEqual(data.mapFields,config.mapFields);
+      assert.deepEqual(data.view.climbs,[{start:3000,end:5000}]);
+      assert.deepEqual(data.cues,cues);
+      assert.deepEqual(data.stops,stops);
+      assert.deepEqual(data.terrain,relief??undefined);
+    }
+  }
+  for(const bad of ['0O'+'0'.repeat(24),'5D'+'0'.repeat(193),'5C1234','']){
+    assert.throws(()=>decodeDisplay(checked('TD1X7700D2'+bad),plan));
+  }
+});
+
+test('Perfil v61 · 837 caracteres, las paradas y los avisos se conservan antes de ampliar',()=>{
+  const profile=Array.from({length:192},(_,i)=>i%36);
+  for(const length of [120,140,155,156]){
+    const flags=Array.from({length},(_,i)=>({type:'S',d:100*i}));
+    const code=encodeDisplay(plan,prefs,profile,cues,null,[],flags);
+    const data=decodeDisplay(code,plan);
+    assert.ok(code.length<=837);
+    assert.equal(data.profile.length,length===156?24:Math.min(192,802-5*length));
+    assert.equal(data.profile.at(-1),profile.at(-1));
+    assert.deepEqual(data.cues,cues);
+    assert.deepEqual(data.stops,flags);
+  }
+});
