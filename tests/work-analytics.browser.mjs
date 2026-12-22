@@ -45,6 +45,7 @@ try{
     await page.locator('[data-act="hub-analytics"]').click();
     const ui=page.locator('#dialog .analytics-dlg');
     const open=async r=>{
+      await ui.locator("#an-history-menu").evaluate(d=>d.open=true);
       await ui.locator(`[data-an="report"][data-id="${r.id}"]`).click();
       await ui.locator('[data-chart-cursor]').waitFor();
       assert.ok(await ui.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Anchura '+width);

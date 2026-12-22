@@ -861,6 +861,7 @@ try {
       await welcome.locator('[data-act="hub-analytics"]').click();
       // Las exportaciones anteriores han congelado horarios independientes.
       const analytics=page.locator('#dialog .analytics-dlg');
+      await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-reference').waitFor();
       assert.equal(await analytics.locator('.an-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
       assert.ok(await analytics.locator('#an-reference option').count()>=2);
@@ -945,6 +946,7 @@ try {
       await analytics.locator('#an-file').setInputFiles({name:'renombrada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
       await analytics.locator('.an-results').waitFor();
       await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('#an-history-menu').evaluate(d=>d.open=true);
       await analytics.locator('[data-an="report"]').first().waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1,'Sin duplicar la actividad');
       // Caso positivo independiente del plan real de la prueba: una parada prevista de dos minutos.

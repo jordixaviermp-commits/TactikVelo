@@ -46,6 +46,8 @@ try{
     });
     const open=async()=>{
       await page.locator('.welcome [data-act="hub-analytics"]').click();
+      await ui.locator('#an-history-menu').waitFor();
+      await ui.locator('#an-history-menu').evaluate(d=>d.open=true);
       await btn('report').first().click();
       await ui.locator('[data-mtb-report] summary').click();
       assert.match(await ui.locator('[data-mtb-report]').textContent(),/Simulación posterior/);
@@ -101,7 +103,8 @@ try{
     await btn('undo').click();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage['tv-tiempo-cal-v1'])),[]);
     await btn('back').click();
-    await ui.locator('#an-reference').waitFor();
+    await ui.locator('#an-history-menu').waitFor();
+    await ui.locator('#an-history-menu').evaluate(d=>d.open=true);
     const [saved]=await page.evaluate(async()=>await(await import('./analytics-store.js')).all('reports'));
     assert.equal(saved.notes.nutrition,'anotación anterior');
     assert.deepEqual(saved.ranges,report.ranges);
@@ -115,7 +118,8 @@ try{
     assert.equal(await ui.locator('[data-mtb-replay]').count(),1);
     assert.equal(await ui.locator('[name=mtbTrail]').count(),0);
     await btn('back').click();
-    await ui.locator('#an-reference').waitFor();
+    await ui.locator('#an-history-menu').waitFor();
+    await ui.locator('#an-history-menu').evaluate(d=>d.open=true);
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Analytics parcial · '+width+' px · simulación, revisión, confirmación y retirada');
