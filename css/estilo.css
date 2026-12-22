@@ -1268,19 +1268,124 @@ details:is(.tv-work,[data-sec="briefing-work"]) > summary > b .num { font:700 .8
 /* Tres pestañas de igual peso; brífing usa las filas del inventario, sin repetir gráficas. */
 .brief .toptabs button { flex:1 1 0; min-width:0; gap:.3rem; padding:0 .25rem; font-size:clamp(.75rem,3.3vw,.88rem); }
 .brief .toptabs button:first-child { flex:1 1 0; }
-.briefing, .briefing-empty { border:1px solid var(--line); border-radius:2px; background:var(--surface); padding:0 .65rem; }
-.briefing-empty { padding:.65rem; }
-.briefing-empty p { margin:.3rem 0 0; }
-.briefing-head { display:flex; align-items:center; justify-content:space-between; gap:.4rem; padding:.55rem 0; }
-.briefing-head h3 { margin:0; font:700 .94rem/1.3 var(--font-display); text-transform:uppercase; }
-.briefing-head [data-briefing-progress] { color:var(--muted); font-size:.8rem; }
-.briefing-group { border-top:1px solid var(--line); padding:.4rem 0 .1rem; }
-.briefing-group h4 { margin:0; font:700 .77rem/1.25 var(--font-display); text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+/* Brífing. En el móvil el material va antes del desglose en ruta. */
+.briefing, .briefing * { min-width:0; }
+.briefing {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start;
+  gap:var(--tv-gap); overflow-wrap:anywhere; color:var(--navy);
+  font:500 var(--tv-label)/1.35 var(--font); font-variant-numeric:tabular-nums;
+}
+#main .briefing { border:0; background:none; padding:0; }
+.briefing-empty, .br-official-plan {
+  background:var(--surface); padding:var(--tv-gap); border:1px solid var(--line); border-radius:var(--tv-radius);
+}
+.briefing-empty p { margin:var(--tv-step) 0 var(--tv-gap); }
+.br-route, .br-plan-title, .briefing-head, .briefing-group h4 {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+.br-route { grid-column:1/-1; overflow-wrap:anywhere; }
+.br-route .pv-ico { flex:none; color:var(--meteo); }
+.br-route b { flex:1; font:660 var(--tv-label)/1.25 var(--font); }
+.br-route span, .br-plan-title small, .br-count, .briefing-group h4 small {
+  color:var(--muted); font:550 var(--tv-meta)/1.3 var(--font); text-transform:none; letter-spacing:0;
+}
+.br-route span { text-align:right; max-width:52%; }
+.briefing-empty .br-route { margin-bottom:var(--tv-gap); }
+.br-start, .br-more { display:grid; gap:8px; }
+.briefing .tv-panel, .br-loaded, .br-more .briefing-totals {
+  border:1px solid var(--line); background:var(--surface); border-radius:var(--tv-radius);
+}
+.br-water-main {
+  display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+  align-items:stretch; background:var(--navy); color:var(--surface);
+  padding:var(--tv-pad); gap:var(--tv-gap); border-radius:var(--tv-radius) var(--tv-radius) 0 0;
+}
+.br-load, .br-demand { display:grid; align-content:center; gap:6px; }
+.br-load > span, .br-plan-title b, .briefing-group h4 {
+  font:760 1rem/1.2 var(--font-display); font-stretch:var(--tv-condensed);
+  letter-spacing:.03em; text-transform:uppercase;
+}
+.br-load > div { display:flex; align-items:center; gap:10px; }
+.br-bottle { height:46px; width:23px; flex:none; color:var(--cyan); }
+.br-load strong { color:var(--volt); font:750 clamp(1.75rem,8vw,2.25rem)/1.15 var(--mono); letter-spacing:-.05em; }
+.br-load small { font:600 var(--tv-label)/1.3 var(--mono); }
+.br-demand { border-left:1px solid var(--line-strong); padding-left:var(--tv-gap); gap:9px; }
+.br-demand span { display:block; font-size:var(--tv-meta); color:var(--line); }
+.br-demand b { display:block; font:660 1.15rem/1.25 var(--mono); letter-spacing:-.035em; }
+.briefing .br-refill { display:flex; width:100%; align-items:center; text-align:left; gap:9px; padding:9px var(--tv-gap); }
+.br-refill .ic:first-child, .br-actions .ic, .br-actions .pv-ico { color:var(--meteo); }
+.br-refill span { flex:1; }
+.br-refill b { display:block; font:660 var(--tv-label)/1.3 var(--font); }
+.br-refill small, .br-stops small, .briefing-group .gl small {
+  display:block; font:500 var(--tv-meta)/1.35 var(--font); color:var(--muted); margin-top:2px;
+}
+.briefing .ic, .br-actions .pv-ico { width:19px; height:19px; flex:none; }
+.br-notice, .br-water-warning {
+  display:flex; gap:6px; align-items:center; padding:8px var(--tv-gap); color:var(--tv-warn);
+  background:var(--warn-bg); font-size:var(--tv-meta); margin:0; font-weight:580;
+}
+.br-water-warning span { flex:1; }
+.br-water-warning.is-deficit { color:var(--bad); background:var(--tv-error-bg); }
+.br-text { min-height:var(--tv-hit); color:inherit; border:0; background:none; text-decoration:underline; font:620 var(--tv-meta)/1.3 var(--font); padding:0; cursor:pointer; }
+.br-water-warning .br-text { max-width:33%; }
+.br-loaded { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.br-loaded > div { display:flex; flex-direction:column; padding:10px 6px; align-items:center; justify-content:space-between; text-align:center; gap:3px; }
+.br-loaded > div+div { border-left:1px solid var(--line); }
+.br-loaded span, .br-more .briefing-totals .eyebrow {
+  font:560 var(--tv-meta)/1.2 var(--font); color:var(--muted); text-transform:none; letter-spacing:0;
+}
+.br-loaded strong, .br-more .briefing-totals b, .br-qty {
+  font:700 1.25rem/1.2 var(--mono); letter-spacing:-.05em;
+}
+.br-loaded strong small, .br-more .briefing-totals b small { font:600 var(--tv-meta)/1 var(--font); letter-spacing:0; color:var(--muted); }
+.briefing-head { padding:var(--tv-gap); flex-wrap:wrap; }
+.briefing-head h3, .br-official-plan h3 { margin:0; font:760 var(--tv-section)/1.15 var(--font-display); font-stretch:var(--tv-condensed); text-transform:uppercase; }
+.br-count { display:flex; align-items:center; gap:5px; }
+.br-count b { font:700 var(--tv-label)/1 var(--mono); color:var(--navy); }
+.briefing-pack progress { display:block; width:100%; height:4px; background:var(--line); appearance:none; border:none; accent-color:var(--meteo); }
+.briefing-pack progress::-webkit-progress-bar { background:var(--line); }
+.briefing-pack progress::-webkit-progress-value { background:var(--meteo); }
+.briefing-pack progress::-moz-progress-bar { background:var(--meteo); }
+.briefing-pack:has(progress):not(:has(input:not(:checked))) .br-count { color:var(--tv-ok); }
+.briefing-group h4 { padding:7px var(--tv-gap); margin:0; color:var(--slate); background:var(--bg); flex-wrap:wrap; }
 .briefing-group .gear { margin:0; padding:0; border:0; background:none; }
-.briefing-group .gear .grow { border-bottom:1px solid var(--line); padding:.1rem 0; }
-.briefing-group .gear .grow:last-child { border-bottom:0; }
-.briefing-group .check { min-height:36px; margin:0; }
-.briefing-group .gl { overflow-wrap:anywhere; }
+.briefing-group .gear .grow { padding:0; }
+.briefing-group .gear label.check { min-height:var(--tv-hit); padding:7px var(--tv-gap); gap:10px; font-size:var(--tv-label); color:var(--navy); cursor:pointer; }
+.briefing-group .gear input[type=checkbox] { width:18px; height:18px; padding:0; }
+.briefing-group .gear input:focus-visible { outline:2px solid var(--meteo); outline-offset:3px; }
+.briefing-group .gl { flex:1; overflow-wrap:anywhere; }
+.briefing-group .gear .grow input[type=checkbox]:checked + .gl { text-decoration:none; }
+.briefing-group .gear .grow input:checked ~ .br-qty { color:var(--muted); }
+.br-qty { font-size:1.05rem; flex:none; }
+.br-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--line); }
+.br-actions .pv-btn { font-size:var(--tv-meta); padding:var(--tv-step); gap:4px; }
+.br-actions .pv-btn + .pv-btn { border-left:1px solid var(--line); }
+.briefing-pack > .hint { margin:var(--tv-gap); }
+.br-plan-title { padding:5px 0 0; }
+.br-more .briefing-totals, .br-more details { margin:0; }
+.br-more .briefing-totals > div { padding:9px var(--tv-gap); }
+.br-more .briefing-totals b { margin-top:3px; }
+.br-more details > summary { min-height:var(--tv-hit); gap:2px 6px; }
+.br-more details > summary > .planner-note { font-size:var(--tv-meta); }
+.br-stops { padding:0; margin:0; list-style:none; }
+.br-stops li { padding:7px 0; border-bottom:1px solid var(--line); }
+.br-stops b { display:block; }
+.br-official { grid-template-columns:minmax(0,1fr); }
+@media (min-width:740px) {
+  .briefing:not(.br-official) { grid-template-columns:minmax(0,1fr) minmax(0,1.06fr); }
+  .briefing-pack { grid-column:2; grid-row:2 / span 2; }
+  .br-more { grid-column:1; grid-row:3; }
+}
+@media (max-width:380px) {
+  .br-water-main { padding:var(--tv-gap); gap:8px; }
+  .br-bottle { width:17px; height:34px; }
+  .br-load > div { gap:6px; }
+  .br-actions .pv-btn { flex-direction:column; padding-block:6px; }
+  .br-loaded > div { padding-inline:4px; }
+  .br-loaded strong { font-size:1.075rem; }
+  .br-count [data-briefing-label] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+
 
 /* Calendario explícito, independiente del selector nativo del móvil. */
 button.k-edit { background:var(--surface); border-radius:0; border-right:0; border-bottom:0; font:inherit; text-align:left; cursor:pointer; }

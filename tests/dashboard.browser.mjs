@@ -660,6 +660,11 @@ try {
     await board.locator('[data-pv="briefing"]').click();
     const briefing=top.locator('#tp-briefing');
     await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
+    for(const field of ['load','need']){
+      const amount=briefing.locator('[data-briefing-'+field+']');
+      assert.ok(await amount.isVisible(), 'Volumen visible en Brífing · '+field);
+      assert.match(await amount.innerText(), /\d\s*(?:ml|l)\b/i);
+    }
     assert.ok(await briefing.locator('.briefing-totals').isVisible());
     assert.equal(await top.locator('.verdict-compact').count(),0);
     assert.ok(await briefing.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -670,14 +675,32 @@ try {
       assert.ok(await breakdown.locator('.briefing-parts').isVisible());
       await breakdown.locator('summary').click();
     }
-    const item=briefing.locator('input[data-inv]').first();
+    const pack=briefing.locator('.briefing-pack');
+    assert.ok(await pack.isVisible());
+    const packRows=pack.locator('input[data-inv]');
+    const packTotal=await packRows.count();
+    assert.ok(packTotal>0);
+    assert.ok(await packRows.evaluateAll(rows=>rows.every(box=>
+      box.getClientRects().length>0 && box.closest('label')?.getBoundingClientRect().height>=44
+    )), 'Casillas de salida visibles con una fila pulsable de al menos 44 px a '+width+' px');
+    const packProgress=briefing.locator('[data-briefing-progress]');
+    const prepared=()=>pack.locator('input[data-inv]:checked').count();
+    const progressText=async()=>(await packProgress.innerText()).replace(/\s/g,'');
+    assert.ok(await packProgress.isVisible());
+    const packedBefore=await prepared();
+    assert.equal(await progressText(),packedBefore+'/'+packTotal);
+    const id=await pack.locator('input[data-inv]:not(:checked)').first().getAttribute('data-inv');
+    const item=pack.locator('input[data-inv="'+id+'"]');
     await item.check();
-    const id=await item.getAttribute('data-inv');
+    assert.equal(await prepared(),packedBefore+1);
+    assert.equal(await progressText(),(packedBefore+1)+'/'+packTotal);
     await top.locator('.pv-back').press('Escape');
     await board.waitFor();
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
     await board.locator('[data-pv="briefing"]').press('Enter');
     assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
+    assert.equal(await prepared(),packedBefore+1);
+    assert.equal(await progressText(),(packedBefore+1)+'/'+packTotal);
     await back();
     assert.equal(await top.locator('.dash-tac-summary,.dash-tac-status,[data-act="smart-undo"]').count(),0);
     for(const mode of ['sencilla','rapida','completa']) {

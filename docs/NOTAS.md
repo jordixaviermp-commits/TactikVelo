@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v110 · Brífing de salida
+
+- El Brífing separa la bebida de salida del consumo previsto hasta el primer suministro y en toda la ruta. Respeta las fuentes pendientes, el cálculo conservador, las decisiones manuales y los puestos oficiales.
+- La lista agrupa bidones, comida y sobres. Comparte las marcas con Nutrición y deja las recogidas de camino fuera del contador de preparación. Una cantidad modificada vuelve a quedar pendiente.
+- Los hidratos y el sodio al salir corresponden a los bidones llenos y a la comida del maillot. El consumo en ruta se calcula con el plan existente. Se mantienen los códigos, las exportaciones y Race Display.
+
 ## v107 · Previsión y avisos del Planner
 
 - El resumen identifica el horario elegido y muestra aire, sensación mínima, viento sostenido máximo y rachas máximas. En Tiempo → Por km se pueden comparar horarios sin cambiar la estrategia.
