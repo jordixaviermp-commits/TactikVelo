@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.5** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.6** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -21,6 +21,10 @@ En Inicio pulsa «Continuar estrategia» y luego «Revisar bidones». Compara A 
 Para cada pestaña y subpestaña que se toque, revisa también su cabecera, filtros, selector de pestaña, estados de carga y error, diálogos y vuelta a la pantalla de origen. Aplica la misma jerarquía al bloque entero. Conserva los datos y las acciones propias de cada módulo. En Bidones el mapa permite elegir una parada. En Analytics los gráficos permiten comprobar dónde cambia el tiempo.
 
 Desde v91, `index.html` carga `css/identidad.css` para toda la web. Los selectores de adaptación conectan las clases que ya existen con los roles de esta guía. Se conservan distribución, funciones, navegación y las representaciones del dispositivo. Las notas históricas de cada módulo siguen explicando su funcionamiento. Si se modifica un criterio compartido, actualiza en el mismo cambio la versión de esta guía, los componentes, los ejemplos y sus pruebas.
+
+### Continuidad de diálogos y subpestañas
+
+Los títulos principales de los diálogos, incluidos perfil y garaje, usan el mismo rol que el título del Planner. Las secciones plegables y la calibración del menú comparten el rol de sección; las etiquetas de estado y los controles conservan Inter. El cierre y el regreso de los diálogos usan botones cuadrados de 44 px como mínimo, con una única tipografía y borde. No se aplica esta regla a mapas, gráficos, indicadores circulares ni a la representación del propio Garmin. Los carruseles de subidas conservan su desplazamiento horizontal intencionado.
 
 ### Jerarquía y tipografía
 
@@ -92,6 +96,7 @@ Desde la raíz, ejecuta las pruebas de identidad y marca, y después la prueba d
 ```sh
 node --test tests/identidad.test.mjs tests/coherencia-css.test.mjs tests/marca.test.mjs
 node tests/identidad.browser.mjs
+node tests/visual-continuity.browser.mjs
 ```
 
 Las pruebas comprueban familias, medidas, contraste y navegación. También detectan si aumentan las excepciones de color o tipografía en las hojas de `css/`. Las excepciones corresponden a estilos previos a esta guía. Los colores de datos y los diseños del dispositivo conservan sus significados específicos. Al eliminarlas, reduce su límite en la prueba. Para incorporar un color con un significado nuevo, defínelo en la paleta compartida.

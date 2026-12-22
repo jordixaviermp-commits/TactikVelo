@@ -193,7 +193,7 @@
 #main .setup-title h2, #main .hub-copy h2, #main .welcome-head h2,
 #main .hub .welcome-route-name, #main .pv-intro h2,
 #main .pv-pagehead h2, #main .title-row h2,
-#dialog .dlg > h3, #dialog .rd-head h4, #dialog .an-heading h2 {
+#dialog .dlg > h3, #dialog .setup-dialog > h3, #dialog .rd-head h4, #dialog .an-heading h2 {
   font-family: var(--font-display);
   font-stretch: var(--tv-condensed);
   font-size: var(--tv-title-fit);
@@ -208,7 +208,8 @@
 #main .wm-route h3, #main .water-v83-head > b, #main .wa-panel .wa-head strong,
 #dialog .rd-prep-grid .rd-section, #dialog .rd-wizard-panel h4,
 #dialog .library-share-dlg h4, #dialog .an-card h3, #dialog .an-head h3,
-#dialog .setup-dialog > h3, #qv .qv-head h3 {
+#menu .menu-cal-head h3, #main details.fsub > summary h3,
+#dialog .garmin-heading h4, #qv .qv-head h3 {
   font-family: var(--font-display);
   font-stretch: var(--tv-condensed);
   font-size: var(--tv-section-fit);
@@ -223,7 +224,7 @@
 #main .facts small, #main .wa-panel .wa-head span,
 #dialog .rd-stats dt, #dialog .an-results > div > small:first-child,
 #dialog .an-sensors small, #dialog .an-focus small,
-#dialog .library-code-buttons > div span, #dialog .menu-cal-status {
+#dialog .library-code-buttons > div span, #menu .menu-cal-status {
   font-family: var(--font);
   font-stretch: normal;
   letter-spacing: 0;
@@ -263,3 +264,36 @@
   border-radius: var(--tv-radius);
   box-shadow: none;
 }
+
+/* Auditoría de continuidad: encabezados y controles de cierre heredados.
+   Conserva el contenido de cada diálogo, y las filas de pestañas y datos compactas. */
+#dialog :is(.dlg,.setup-dialog) > h3 .linkbtn,
+#dialog .rd-head .linkbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: var(--tv-hit);
+  min-height: var(--tv-hit);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tv-radius);
+  padding: 0 var(--tv-step);
+  background: var(--surface);
+  color: var(--navy);
+  font: 650 var(--tv-label)/1.2 var(--font);
+  font-stretch: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: none;
+}
+#dialog :is(.dlg,.setup-dialog) > h3 .linkbtn svg,
+#dialog .rd-head .linkbtn svg { margin: 0; width: 20px; height: 20px; }
+#dialog :is(.dlg,.setup-dialog) > h3 .linkbtn:focus-visible,
+#dialog .rd-head .linkbtn:focus-visible { outline: 2px solid var(--meteo); outline-offset: 2px; }
+#main details.fsub > summary h3 { min-width: 0; }
+#main details.fsub > summary h3:has(> .info-trigger) { padding-inline-end: 5px; }
+#main details.fsub > summary h3 .fsum { font-family: var(--font); font-stretch: normal; }
+#menu .menu-cal-head h3 { min-width: 0; }
+#dialog .garmin-heading h4 { text-transform: none; }
+
+#dialog :is(.dlg,.setup-dialog) > h3 .linkbtn:is([aria-label="Cerrar"],[aria-label="Volver"]):not(:has(svg)) { font-size: 20px; }
