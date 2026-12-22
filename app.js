@@ -33,7 +33,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v109';
+const APP_VERSION = 'v110';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -515,7 +515,7 @@ function invRows(inv) {
   inv.bike.bottles.forEach((g) => rows.push({ id: g.id, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
   inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>) · ${x.hc ? `<span class="num">${x.hc} g</span> de hidratos` : 'agua sola'}${x.na ? ` · <span class="num">${x.na} mg</span> de sodio` : ''}` }));
   inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
-  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'recarga', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de polvo para rellenar (<span class="num">${int(inv.bike.sachets.hc)} g</span> de hidratos y <span class="num">${int(inv.bike.sachets.na)} mg</span> de sodio)` });
+  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'recarga', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de recarga · ${briefingSachets(inv.bike)}` });
   return rows;
 }
 /** Agua necesaria entre puntos de abastecimiento en el mismo eje conservador del inventario. */
@@ -551,7 +551,7 @@ function waterLegsHtml() {
 }
 function invHtml(inv, compact = false) {
   if (officialOnly()) return officialLegsHtml();
-  const rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
+  const rows = invRows(inv), st = inventoryState(rows);
   const zone = (z, title, sub) => { const l = rows.filter((r) => (Array.isArray(z) ? z : [z]).includes(r.zone)); return l.length ? `<section class="invcard"><h4>${title}${sub ? `<small class="num">${sub}</small>` : ''}</h4><ul class="gear">${l.map((r) => `<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id] ? 'checked' : ''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : ''; };
   const t = inv.totals, bd = R.inventoryBreakdown(t), h = (n) => (n > 0 ? `${int(n)} g` : '0 g');
   const third = bd.gap ? ['Sin cubrir', h(bd.gap), 'no lo llevan tomas ni bidones', ' gap'] : bd.extra ? ['Te sobran', h(bd.extra), 'más que el objetivo', ''] : ['Sin cubrir', '0 g', 'todo cuadra', ''];
@@ -573,34 +573,158 @@ function briefingTotalsHtml(inv) {
   const note=totals.gap ? 'Faltan '+int(totals.gap)+' g para el objetivo'
     : totals.extra ? int(totals.extra)+' g sobre el objetivo'
     : t.objective ? 'Objetivo de '+int(t.objective)+' g' : 'Sin objetivo fijado';
-  return `<div class="briefing-totals" role="group" aria-label="Resumen del inventario">
-    <div><span class="eyebrow">Hidratos del inventario</span><b class="num">${int(t.hc)} <small>g</small></b></div>
-    <div><span class="eyebrow">Sodio del inventario</span><b class="num">${int(t.na)} <small>mg</small></b></div>
+  return `<div class="br-plan-title"><b>Consumo en ruta</b><small>${t.stopHc?'Sin incluir paradas':'Plan conservador'}</small></div><div class="briefing-totals" role="group" aria-label="Consumo previsto en ruta, sin aportes de las paradas">
+    <div><span class="eyebrow">Hidratos previstos</span><b class="num">${int(t.hc)} <small>g</small></b></div>
+    <div><span class="eyebrow">Sodio previsto</span><b class="num">${int(t.na)} <small>mg</small></b></div>
   </div>${parts.length? `<details class="briefing-breakdown" data-sec="briefing-breakdown" ${isOpen('briefing-breakdown',false)?'open':''}><summary><b>Desglose de hidratos</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
-    <ul class="briefing-parts">${parts.map(p=>`<li><span><i class="ib-${p.key}"></i>${esc(p.label)}</span><b class="num">${int(p.g)} g</b></li>`).join('')}</ul></details>`:''}`;
+    <ul class="briefing-parts">${parts.map(p=>`<li><span><i class="ib-${p.key}"></i>${esc(p.label)}</span><b class="num">${int(p.g)} g</b></li>`).join('')}</ul>${totals.drinkNote?'<p class="hint">'+esc(totals.drinkNote)+'</p>':''}</details>`:''}`;
 }
-/** Brífing de salida: mismas filas y marcas que el inventario existente, sin otro cálculo ni lista paralela. */
-function briefingHtml() {
-  if (officialOnly()) return '<section class="briefing pv-priority"><h3>Inventario de salida</h3>'+waterStatusHtml(false)+officialLegsHtml()+'</section>';
-  if (!S.feeding) return '<div class="briefing-empty pv-priority"><b>Inventario de salida</b><p class="hint">Crea tu TactikVelo en el Planner para ver aquí el material previsto.</p></div>';
-  const inv = invData(), rows = invRows(inv), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay());
-  const group = (z, title) => {
-    const list = rows.filter(r=>r.zone===z);
-    return list.length ? `<section class="briefing-group"><h4>${esc(title)}</h4><ul class="gear">${list.map(r=>`<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id]?'checked':''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : '';
-  };
-  return `<section class="briefing" aria-label="Inventario de salida"><div class="briefing-head pv-priority"><h3>Inventario de salida</h3><span class="num" data-briefing-progress>${rows.filter(r=>st.done[r.id]).length}/${rows.length}</span></div>
-    ${waterStatusHtml(false)}
-    ${briefingTotalsHtml(inv)}
-    ${workSummary(true)}
-    ${S.climbs.length?'<b>Última subida</b>'+climbWork(S.climbs.at(-1)):''}
-    ${group('bici','En la bici')}
-    ${inv.pockets.map(pk=>group(pk.key,pk.label)).join('')}
-    ${group('recarga','Sobres de recarga')}
-    ${group('coger','Recogidas en ruta')}
-    ${!rows.length?'<p class="hint">El plan no contiene material de avituallamiento.</p>':''}
-    ${inv.warn ? `<p class="bad">${esc(inv.warn)}</p>` : ''}
+// El plan conservador alimenta tanto Bidones como el Brífing. Nunca sumar el
+// líquido que se recoge en ruta a los bidones que se preparan en casa.
+function briefingWater(inv) {
+  return withPlan(()=>{
+    const official=officialOnly(), assessment=waterAssessment();
+    const profile=assessment.integrated?waterProfileNow():null;
+    const rate=mlPerHour(), total=S.tl.total;
+    const load=official?officialCapacity():inv.bike.bottles.reduce((v,b)=>v+b.n*b.ml,0);
+    const points=assessment.points.filter(p=>!p.unavailable);
+    const first=points[0], until=first?.ms??total;
+    const demand=ms=>Math.max(rate*ms/3600000,profileIntervalDemand(profile,0,ms)??0);
+    const leg=official?R.officialLegs(S.track.points,S.tl.t,total,stations(),rate,officialGph())[0]:null;
+    return {official,assessment,points,load,first,rate,total,
+      need:demand(total), firstNeed:leg?.ml??demand(until), firstD:leg?.waterUntilD??first?.d,
+      autonomy:assessment.over?null:initialAutonomyMs(load,rate,profile)};
+  });
+}
+function briefingVolume(ml) {
+  if(!Number.isFinite(ml))return '—';
+  const rounded=Math.ceil(ml);
+  return rounded<1000 ? rounded+' ml' : (rounded/1000).toLocaleString('es-ES',{maximumFractionDigits:3})+' L';
+}
+// Las cantidades de preparación son exactas. El consumo es una previsión.
+function briefingEstimate(ml) {
+  return briefingVolume(Math.ceil(ml/10)*10);
+}
+function briefingWaterHtml(m,inv) {
+  const {official,assessment:w,load,need,first,firstNeed,firstD}=m;
+  const bottles=inv?.bike.bottles||[], count=bottles.reduce((s,b)=>s+b.n,0);
+  const sizes=new Map();
+  for(const b of bottles)sizes.set(b.ml,(sizes.get(b.ml)||0)+b.n);
+  const packed=Array.from(sizes,([ml,n])=>n+' × '+ml+' ml').join(' + ');
+  const next=firstD!=null&&firstD<S.track.distance?'Hasta el km '+km(firstD):'Hasta meta';
+  const label=official?'Capacidad prevista':'Bebida de salida';
+  const sub=official?'Puestos oficiales':packed||'Sin bidones';
+  const target=official?'f-paradas':'f-bidones';
+  const icon=`<svg class="br-bottle" viewBox="0 0 32 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 7V2h8v5M6 13V7h20v6M6 13h20l3 6v8l-3 4v6l3 4v16q0 5-5 5H8q-5 0-5-5V41l3-4v-6l-3-4v-8z"/><path d="M8 45h16v12H8zM8 21h16v4H8z" fill="currentColor" stroke="none"/><path d="M11 31h10m-10 5h10"/></svg>`;
+  const destination=first?[(first.ml!=null?'Recogida':'Recarga'),first.name||first.font].filter(Boolean).join(' · '):'Sin recargas previstas';
+  const info=first?'km '+km(first.d)+' · '+hm(S.start+first.ms)+' · '+(first.confirmed?'Agua registrada':'Sin confirmar'):
+    m.autonomy==null?'Revisar capacidad':'Autonomía estimada · '+dur(m.autonomy);
+  const problem=w.over?'Hay más bidones que soportes disponibles.':waterStatusText(w);
+  const warn=w.state!=='covered'?`<div class="br-water-warning ${w.state==='deficit'?'is-deficit':''}" role="status">${ic('warn')}<span>${esc(problem)}</span>${fuel().waterAck===waterAckKey(w)?'':`<button type="button" class="br-text" data-act="water-ack">Marcar leído</button>`}</div>`:'';
+  return `<section class="br-water tv-panel pv-priority" aria-label="Bebida del plan">
+    <div class="br-water-main"><div class="br-load"><span>${label}</span>
+      <div>${official||!count?'':icon}<strong data-briefing-load>${briefingVolume(load)}</strong></div>
+      <small>${esc(sub)}</small></div>
+      <div class="br-demand">${first?`<div><span>${next}</span><b data-briefing-leg>${official?briefingVolume(firstNeed):briefingEstimate(firstNeed)}</b></div>`:''}
+      <div><span>${first?'Total en ruta':'Previsto hasta meta'}</span><b data-briefing-need>${briefingEstimate(need)}</b></div></div>
+    </div>
+    ${plannerButton(target,ic(first?'pin':'drop')+`<span><b>${esc(destination)}</b><small>${esc(info)}</small></span>`+ic('chevronright'),'br-refill')}
+    ${warn}
   </section>`;
 }
+
+// Reutiliza las marcas de Nutrición. Al variar el número de unidades, no se
+// arrastran los checks de la versión anterior de esa línea del inventario.
+function inventoryState(rows) {
+  const previous=store.get(K_INV(S.id),null);
+  const state=R.mergeGear(previous,rows,gearDay());
+  state.lines=Object.fromEntries(rows.map(r=>[r.id,r.text.replace(/<[^>]+>/g,'')]));
+  for(const key of Object.keys(state.done)){
+    if(previous?.lines&&previous.lines[key]!==state.lines[key])delete state.done[key];
+  }
+  return state;
+}
+function briefingProgress(rows,done){
+  const home=rows.filter(r=>r.zone!=='coger');
+  const prepared=home.filter(r=>done[r.id]).length;
+  return {count:home.length,prepared,text:prepared+'/'+home.length,complete:home.length>0&&prepared===home.length};
+}
+function briefingMix(g) {
+  const parts=[g.hc?int(g.hc)+' g de hidratos':'',g.na?int(g.na)+' mg de sodio':''].filter(Boolean);
+  return parts.join(' · ')||'Solo agua';
+}
+function briefingSachets({bottles,sachets}) {
+  return bottles.length===1 ? briefingMix(sachets)+' por sobre' : 'Repite la mezcla de cada bidón';
+}
+function briefingGroup(title,items,st,detail='') {
+  if(!items.length)return '';
+  return `<section class="briefing-group"><h4>${esc(title)}${detail?`<small>${esc(detail)}</small>`:''}</h4>
+    <ul class="gear">${items.map(i=>`<li class="grow"><label class="check">
+    <input type="checkbox" data-inv="${esc(i.id)}" ${st.done[i.id]?'checked':''}>
+    <span class="gl">${esc(i.name)}${i.info?`<small>${esc(i.info)}</small>`:''}</span>
+    <b class="br-qty">×${esc(i.n)}</b></label></li>`).join('')}</ul></section>`;
+}
+function briefingPackHtml(inv,st,p) {
+  const {bottles,sachets}=inv.bike;
+  const bike=bottles.map(g=>({id:g.id,n:g.n,name:'Bidón de '+g.ml+' ml',
+    info:briefingMix(g)+(g.n>1&&(g.hc||g.na)?' por bidón':'')}));
+  const pockets=inv.pockets.map(pk=>briefingGroup(pk.label.split(' · ')[0],pk.items.map(it=>({
+    ...it,id:'p-'+pk.key+'-'+it.id})),st,pk.label.split(' · ')[1])).join('');
+  const mix=sachets?briefingSachets(inv.bike):'';
+  return `<section class="briefing-pack tv-panel">
+    <div class="briefing-head"><h3>Inventario de salida</h3>
+      ${p.count?`<span class="br-count" aria-live="polite"><span data-briefing-label>${p.complete?'Preparado':'Preparación'}</span> <b class="num" data-briefing-progress>${p.text}</b></span>`:''}
+    </div>
+    ${p.count?`<progress aria-label="Líneas preparadas" max="${p.count}" value="${p.prepared}"></progress>`:'<p class="hint">No hay material de salida en este plan.</p>'}
+    ${briefingGroup('En la bici',bike,st,inv.totals.bikeLoaded+' g de hidratos')}
+    ${pockets}
+    ${sachets?briefingGroup('Para rellenar',[{id:'sobres',name:'Sobre de recarga',n:sachets.n,info:mix}],st):''}
+    <div class="br-actions">${plannerButton('f-bidones',ic('bottle')+'Bidones')}${plannerButton('sec-avit',plannerIcon('food')+'Nutrición')}
+    ${p.count?`<button type="button" class="pv-btn" data-act="pack-copy">${ic('clip')}Copiar lista</button>`:''}</div>
+  </section>`;
+}
+
+function briefingRouteHtml(inv,m,st) {
+  const picks=inv.bike.picks.map((x,i)=>({x,i})).sort((a,b)=>a.x.d-b.x.d);
+  const stops=m.points.filter(p=>p.ml==null);
+  const served=inv.totals.stopHc;
+  const lines=stops.map(p=>`<li><b>km ${km(p.d)} · ${hm(S.start+p.ms)}</b> ${esc(p.name||p.font||'Recarga')}<small>${esc(refillName())} · ${p.confirmed?'Agua registrada':'Sin confirmar'}</small></li>`).join('');
+  const supplies=picks.map(({x,i})=>({id:'k-'+i,n:1,name:`km ${km(x.d)} · Bidón de ${x.ml} ml`,
+    info:[x.name,briefingMix(x),m.assessment.points.find(p=>p.k===x.k)?.unavailable?'Sin agua':''].filter(Boolean).join(' · ')}));
+  const schedule=[stops.length?stops.length+(stops.length===1?' recarga':' recargas'):'',
+    picks.length?picks.length+(picks.length===1?' recogida':' recogidas'):'',served?int(served)+' g en paradas':''].filter(Boolean);
+  const review=schedule.length?`<details class="planner-detail" data-sec="briefing-stops" ${isOpen('briefing-stops')?'open':''}>
+    <summary><b>En ruta</b><small class="planner-note">${schedule.join(' · ')}</small><span>Detalles</span></summary>
+    ${lines?`<ul class="br-stops">${lines}</ul>`:''}${briefingGroup('Recogidas en ruta',supplies,st)}
+    ${served?`<p class="hint">En las paradas se cuentan aparte ${int(served)} g de hidratos.</p>`:''}
+    ${plannerButton('f-paradas','Revisar paradas','br-text')}
+  </details>`:'';
+  const work=workSummary(true);
+  return `<div class="br-more">${review}${briefingTotalsHtml(inv)}${work}
+    ${S.climbs.length?`<details class="planner-detail"><summary><b>Última subida</b><span>Detalles</span></summary>${climbWork(S.climbs.at(-1))}</details>`:''}</div>`;
+}
+function briefingHtml() {
+  const route=`<div class="br-route">${plannerIcon('route')}<b>${esc(S.name)}</b><span>${km(S.track.distance)} km · ${hm(S.start)}</span></div>`;
+  if(!S.feeding&&!officialOnly())return `<div class="briefing-empty pv-priority">${route}<b>Inventario de salida</b>
+    <p class="hint">Crea tu TactikVelo en modo Rápida o Completa para ver los bidones y la comida de esta ruta.</p>
+    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div>`;
+  const inv=officialOnly()?null:invData(), m=briefingWater(inv);
+  const top=briefingWaterHtml(m,inv);
+  if(m.official)return `<section class="briefing br-official">${route}${top}<div class="tv-panel br-official-plan">
+    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></section>`;
+  const rows=invRows(inv), st=inventoryState(rows), p=briefingProgress(rows,st.done);
+  const t=inv.totals, sodium=inv.bike.bottles.reduce((n,b)=>n+b.n*b.na,0)+inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n*i.na,0),0);
+  const units=inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n,0),0);
+  const summary=`<div class="br-loaded" aria-label="Contenido al salir">
+    <div><span>En el maillot</span><strong>${units} <small>${units===1?'ud.':'uds.'}</small></strong></div>
+    <div><span>Hidratos al salir</span><strong>${int(t.bikeLoaded+t.pocketHc)} <small>g</small></strong></div>
+    <div><span>Sodio al salir</span><strong>${int(sodium)} <small>mg</small></strong></div>
+  </div>`;
+  return `<section class="briefing" aria-label="Preparación de la salida">${route}
+    <div class="br-start">${top}${summary}${inv.warn?`<p class="br-notice">${esc(inv.warn)}</p>`:''}</div>
+    ${briefingPackHtml(inv,st,p)}${briefingRouteHtml(inv,m,st)}</section>`;
+}
+
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
 const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
 const gearDay = () => new Date(S.start).toLocaleDateString('sv-SE');
@@ -9175,9 +9299,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'refill-del') { drinkToManual(); const r=refillsNow()[+b.dataset.i]; if(r) fuel().refills.splice(r.manualIndex, 1); update(); }
   else if (act === 'pack-copy') {
     const inv = invData(), strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-    const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Que coges', central: 'Bolsillo central', recarga: 'Sobres de recarga' };
-    const out = [`Inventario de salida · ${S.name}`, `Total del plan: ${inv.totals.hc} g CHO · ${inv.totals.na} mg Na | Objetivo ruta: ${inv.totals.objective} g CHO`];
-    for (const z of ['bici', 'coger', ...inv.pockets.map((pk) => pk.key), 'recarga']) {
+    const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Recogidas en ruta', central: 'Bolsillo central', recarga: 'Sobres de recarga' };
+    const water=briefingWater(inv);
+    const out = [`Inventario de salida · ${S.name}`, `Bebida al salir · ${briefingVolume(water.load)}`, `Consumo previsto en ruta · ${briefingEstimate(water.need)} · ${inv.totals.hc} g de hidratos · ${inv.totals.na} mg de sodio`];
+    for (const z of ['bici', ...inv.pockets.map((pk) => pk.key), 'recarga', 'coger']) {
       const l = rows.filter((r) => r.zone === z); if (!l.length) continue;
       const pk = inv.pockets.find((q) => q.key === z); out.push(`${pk ? pk.label : zn[z]}:`, ...l.map((r) => `- ${strip(r.text)}`));
     }
@@ -9398,9 +9523,12 @@ document.addEventListener('change', (e) => {
   }
   else if (t.id === 'feedmap') { S.feedOnMap = t.checked; saveLast(); renderProfile(); }
   else if (t.dataset.invPockets !== undefined) { store.set(K_POCKETS, t.checked); update(); }
-  else if (t.dataset.inv) { const rows = invRows(invData()), st = R.mergeGear(store.get(K_INV(S.id), null), rows, gearDay()); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; store.set(K_INV(S.id), st);
+  else if (t.dataset.inv) { const rows = invRows(invData()), st = inventoryState(rows); if (t.checked) st.done[t.dataset.inv] = true; else delete st.done[t.dataset.inv]; if(!store.set(K_INV(S.id), st))toast('No se pudo guardar la marca en este dispositivo.',true);
     document.querySelectorAll('input[data-inv]').forEach(x=>{if(x.dataset.inv===t.dataset.inv)x.checked=t.checked;});
-    document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=rows.filter(r=>st.done[r.id]).length+'/'+rows.length;});
+    const p=briefingProgress(rows,st.done);
+    document.querySelectorAll('[data-briefing-progress]').forEach(x=>{x.textContent=p.text;});
+    document.querySelectorAll('[data-briefing-label]').forEach(x=>{x.textContent=p.complete?'Preparado':'Preparación';});
+    document.querySelectorAll('.briefing-pack progress').forEach(x=>{x.value=p.prepared;});
   }
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if (t.id==='studio-slot'&&Object.hasOwn(displayNames,t.value)){

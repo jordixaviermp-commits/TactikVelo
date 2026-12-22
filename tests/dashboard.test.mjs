@@ -27,7 +27,7 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -435,6 +435,101 @@ test('Brífing utiliza exactamente el inventario de la estrategia y no genera ot
   assert.equal((html.match(/data-inv="/g)||[]).length,inv.length);
   api.setPanel('ruta');
   assert.doesNotMatch(render(),/data-briefing-progress/);
+});
+
+// Dos horas en el horario conservador. La mitad del trazado es exactamente la primera hora.
+function briefingFixture(){
+  const {S,api}=dashboard();
+  S.feeding=true;
+  const total=7200000, points=S.track.points;
+  const mid=points.length>>1;
+  S.tlSlow={...S.tlSlow,total,t:points.map((_,i)=>total*i/(points.length-1))};
+  const half=points[mid].d;
+  const food={id:'bar',name:'Barrita de prueba',kind:'solido',hc:20,na:50};
+  const F=Object.assign(api.fuel(),{
+    bottlesMode:'manual',drinkMode:'manual',refillWith:'agua',mlh:500,holders:2,
+    bottles:[{ml:625,hc:25,na:125},{ml:625,hc:25,na:125}],refills:[],
+    tomas:[{ms:1200000,items:[{id:food.id,n:2,food}]}]
+  });
+  return {S,api,F,half};
+}
+
+test('Brífing separa la carga exacta de salida del consumo conservador hasta meta',()=>{
+  const {api,S,F}=briefingFixture();
+  const before=JSON.stringify(F), original=S.tl;
+  const html=api.briefingHtml();
+  assert.match(html,/data-briefing-load>1,25 L</);
+  assert.match(html,/2 × 625 ml/);
+  assert.match(html,/data-briefing-need>1 L</);
+  assert.doesNotMatch(html,/data-briefing-leg|data-sec="briefing-stops"/);
+  assert.match(html,/Hidratos al salir<\/span><strong>90 /);
+  assert.match(html,/Sodio al salir<\/span><strong>350 /);
+  assert.match(html,/Hidratos previstos<\/span><b class="num">80 /);
+  assert.match(html,/Sodio previsto<\/span><b class="num">300 /);
+  assert.equal(S.tl,original);
+  assert.equal(JSON.stringify(F),before);
+});
+
+test('Brífing separa la recogida de la preparación en casa y avisa si no está confirmada',()=>{
+  const {api,F,half}=briefingFixture();
+  F.bottles=[{ml:500,hc:30,na:100},{ml:600,hc:60,na:360,pick:{d:half}}];
+  const water=api.briefingWater(api.invData()), html=api.briefingHtml();
+  assert.equal(water.assessment.state,'pending');
+  assert.equal(water.firstD,half);
+  assert.match(html,/data-briefing-load>500 ml</);
+  assert.match(html,/data-briefing-leg>500 ml</);
+  assert.match(html,/data-briefing-need>1 L</);
+  assert.match(html,/Sin confirmar/);
+  assert.match(html,/Hidratos al salir<\/span><strong>70 /);
+  assert.match(html,/Sodio al salir<\/span><strong>200 /);
+  assert.match(html,/data-briefing-progress>0\/2</);
+  assert.match(html,/data-sec="briefing-stops"[\s\S]*1 recogida[\s\S]*data-inv="k-0"[\s\S]*Bidón de 600 ml/);
+  assert.doesNotMatch(html.split('data-sec="briefing-stops"')[0],/data-inv="k-0"/);
+});
+
+test('Brífing restaura las marcas por ruta y día e invalida solo las cantidades modificadas',()=>{
+  const {api,S,F,half}=briefingFixture();
+  F.bottles.push({ml:400,hc:0,na:0,pick:{d:half}});
+  const rows=api.invRows(api.invData()), st=api.inventoryState(rows);
+  for(const row of rows) if(row.zone!=='coger')st.done[row.id]=true;
+  api.store.set(api.K_INV(S.id),st);
+  const reopened=api.briefingHtml();
+  assert.match(reopened,/data-briefing-label>Preparado</);
+  assert.match(reopened,/data-briefing-progress>2\/2</);
+  assert.doesNotMatch(reopened,/data-inv="k-0" checked/);
+  F.tomas[0].items[0].n++;
+  const changed=api.briefingHtml();
+  assert.match(changed,/data-briefing-progress>1\/2</);
+  assert.match(changed,/data-inv="b-[^"]+" checked/);
+  assert.doesNotMatch(changed,/data-inv="p-[^"]+" checked/);
+  S.id='otra-ruta';
+  assert.match(api.briefingHtml(),/data-briefing-progress>0\/2</);
+  S.id='test';S.start+=86400000;
+  assert.match(api.briefingHtml(),/data-briefing-progress>0\/2</);
+});
+
+test('Brífing calcula hasta el primer puesto oficial con agua y omite el inventario personal',()=>{
+  const {api,S,F,half}=briefingFixture();
+  Object.assign(F,{officialOnly:true,officialMlh:600,officialCapacity:750,officialGph:65});
+  S.wps=[{type:'oficial',name:'Paso seco',d:half/2,water:false},
+         {type:'oficial',name:'Puesto con agua',d:half,water:true}];
+  const html=api.briefingHtml();
+  assert.match(html,/Capacidad prevista/);
+  assert.match(html,/data-briefing-load>750 ml</);
+  assert.match(html,/data-briefing-leg>600 ml</);
+  assert.match(html,/data-briefing-need>1,2 L</);
+  assert.match(html,/Hidratos del plan · 130 g/);
+  assert.match(html,/Puesto con agua/);
+  assert.doesNotMatch(html,/data-inv=|data-briefing-progress|Barrita de prueba/);
+});
+
+test('Brífing sin alimentación ofrece configurar la estrategia sin mostrar cantidades de otro plan',()=>{
+  const {api,S}=briefingFixture();
+  S.feeding=false;
+  const html=api.briefingHtml();
+  assert.match(html,/data-act="step-configure"/);
+  assert.doesNotMatch(html,/data-briefing-(load|leg|need|progress)|data-inv=|Barrita de prueba/);
+  assert.equal(S.feeding,false);
 });
 
 test('Calendario mensual empieza en lunes, selecciona fecha y acepta hora escrita',()=>{
