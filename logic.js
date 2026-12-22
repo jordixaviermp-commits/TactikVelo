@@ -1,6 +1,6 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
-import { validMtbSnapshot, validMtbComparison } from './mtb-history.js';
+import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { normalizeHabits } from './rider-profile.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
@@ -1811,6 +1811,8 @@ export function migratePace(old) {
   const bp = BIKE_PROFILES[profile], rider = clampN(o.rider, 30, 150, 72), bike = clampN(o.bike, 5, 30, 8);
   const drift = { on: !!o.drift?.on, afterH: clampN(o.drift?.afterH, 0.5, 24, 4), afterKm: clampN(o.drift?.afterKm, 10, 1000, 100), pct: clampN(o.drift?.pct, 1, 30, 5) };
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
+  const trail = profile === 'mtb' && mtbTrailKey(o);
+  if (trail) base.mtbTrail = trail;
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
@@ -3066,8 +3068,14 @@ export function startReasons(a, b) {
 // Calibración del tiempo, independiente de la estimación de FTP.
 export function timeCalibrationKey(pace) {
   const w = paceWatts(pace);
-  return JSON.stringify([4,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null]);
+  const trail = mtbBike(pace) && mtbTrailKey(pace);
+  const fields = [4,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null];
+  if (trail) fields.push(trail);
+  return JSON.stringify(fields);
 }
+// Mantener el formato de las copias v1. Un cliente antiguo ignorará esta
+// clave, sin confundir el cociente de los firmes con el de la ruta entera.
+export const terrainCalibrationKey=pace=>'terrain:'+timeCalibrationKey(pace);
 export function timeCalibrationSample(c, pace, { group=false, comparable=false } = {}) {
   if (group || !comparable || c.warn?.length || c.coverage < .9 || c.offFrac > .1 ||
       !(c.planMoving > 0) || !(c.realMoving > 0) || !Number.isFinite(c.t0)) return null;
@@ -3076,16 +3084,29 @@ export function timeCalibrationSample(c, pace, { group=false, comparable=false }
   return { key:timeCalibrationKey(pace), id:String(c.t0), ratio, at:Date.now() };
 }
 export function timeCalibration(rows, pace) {
-  const key=timeCalibrationKey(pace), unique=new Map();
-  for(const r of rows || []) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
+  const key=timeCalibrationKey(pace), partial=terrainCalibrationKey(pace), unique=new Map(), surfaces=new Map();
+  for(const r of rows || []){
+    if((r?.key!==key&&r?.key!==partial)||typeof r.id!=='string'||!Number.isFinite(r.ratio)||r.ratio<.6||r.ratio>1.8)continue;
+    if(r.key===key)unique.set(r.id,r);
+    if(r.key===key||!unique.has(r.id))surfaces.set(r.id,r);
+  }
   const recent=[...unique.values()].slice(-5), n=recent.length;
-  const terrain={};
+  const factor=n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio))));
+  const terrain={},terrainCounts={};
   for(const k of ['carretera','pista','sendero']){
-    const ratios=recent.map(r=>r.terrain?.[k]).filter(x=>Number.isFinite(x)&&x>=.6&&x<=1.8);
+    // Los parciales miden real/base por firme. El factor general ya se
+    // aplica en el horario y no se debe contar dos veces.
+    const ratios=[];
+    for(const r of surfaces.values()){
+      const value=r.terrain?.[k];
+      if(Number.isFinite(value)&&value>=.6&&value<=1.8)ratios.push(r.key===partial?value/factor:value);
+    }
+    if(ratios.length>5)ratios.splice(0,ratios.length-5);
+    terrainCounts[k]=ratios.length;
     if(ratios.length>=3)terrain[k]=Math.max(.9,Math.min(1.1,1+(medianOf(ratios)-1)/2));
   }
   const accuracy=n>=3?{medianAbs:medianOf(recent.map(r=>Math.abs(r.ratio-1))),bias:medianOf(recent.map(r=>r.ratio-1))}:null;
-  return { n, factor:n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio)))),terrain,accuracy };
+  return { n, factor,terrain,terrainCounts,accuracy };
 }
 export function estimationConfidence({ coverage=0, hasEle=false, noise=0, meteo=[], stale=false, calibrated=0, confirmed=false }={}) {
   const weatherCoverage = meteo.length ? meteo.filter(w=>!w.outsideForecast && w.windFrom !== null && [w.wind,w.gust,w.rainProb,w.code].every(Number.isFinite)).length/meteo.length : 0;
@@ -3351,7 +3372,15 @@ export function readProjectBackup(text){
     ['start','end','distance','plan','real','reference','moving','plannedStop','stopped'].every(k=>finite(s[k])&&s[k]>=0)&&
     s.end>=s.start&&(!i||s.start>=rows[i-1].end)&&optionalNum(s,['watts','planWatts'])&&
     ['pista','sendero','carretera',''].includes(s.cls)&&['subida','bajada','llano','tramo'].includes(s.type);
+  const validSurfaceRows=(rows,maxDistance,maxTime)=>array(rows,3)&&
+    rows.every(q=>object(q)&&['carretera','pista','sendero'].includes(q.cls)&&
+      ['distance','base','real'].every(k=>finite(q[k])&&q[k]>0))&&
+    new Set(rows.map(q=>q.cls)).size===rows.length&&
+    rows.reduce((s,q)=>s+q.distance,0)<=maxDistance+.01&&rows.reduce((s,q)=>s+q.real,0)<=maxTime+.01;
   for(const r of x.reports){
+    if(r?.reliableSurfaces!=null&&!validSurfaceRows(r.reliableSurfaces,r.distance,r.moving)||
+       r?.returnSurfaces!=null&&(!r.reliableSurfaces||!validSurfaceRows(r.returnSurfaces,r.ranges?.[0]?.a,r.unknown)))
+      throw Error('Datos de calibración por firme no válidos.');
     if(!validMtbComparison(r?.mtb,r?.elapsed)||r?.navigation!=null&&(!object(r.navigation)||
        !['detourMs','uncertainMs','workMs'].every(k=>finite(r.navigation[k])&&r.navigation[k]>=0)||
        !nonnegative(r.navigation.workKj)||r.navigation.detourMs>r.elapsed))throw Error('Informe MTB no válido.');

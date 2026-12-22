@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mtbComparison,mtbProfile,validMtbSnapshot,validMtbComparison} from '../mtb-history.js';
+import {mtbComparison,mtbProfile,mtbTrailKey,reviewMtb,usableMtbRow,validMtbSnapshot,validMtbComparison} from '../mtb-history.js';
+import {canAddSurfaces} from '../analytics-store.js';
 
 const start=Date.UTC(2026,0,1), day=86400000;
 const pace={profile:'mtb',terrain:'mtb',intent:'z2',ftp:305,rider:70,bike:12};
@@ -17,9 +18,9 @@ function ride(ratios=[1,1.08,1]){
     return {a:i*100,b:(i+1)*100,ms,stop:0,t0,t1:t};
   });
 }
-function sample(i,{track=i,ratio=1.08,detourMs=0,approved=true}={}){
+function sample(i,{track=i,ratio=1.08,detourMs=0,approved=true,settings=pace}={}){
   const events=detourMs?[{type:'detour',start:start+base.elapsed,end:start+base.elapsed+detourMs}]:[];
-  const result=mtbComparison(plan,base,ride([1,ratio,1]),{events,detourMs});
+  const result=mtbComparison({...plan,pace:settings},base,ride([1,ratio,1]),{events,detourMs});
   return {at:start+i*day,work:{trackId:String(track)},elapsed:result.realMs+detourMs,mtb:{...result,approved}};
 }
 const opts={distance:3000,before:start+15*day};
@@ -68,9 +69,57 @@ test('sólo optan referencias MTB comparables y anteriores, incluidas las abiert
     const r=mtbComparison({...plan,...p},base,ride());
     assert.equal(r.eligible,false);assert.equal(r.navEligible,false);assert.equal(r.rows.length,3);
   }
-  assert.equal(mtbComparison(plan,{...base,coverage:.79},ride()).eligible,false);
   assert.equal(mtbComparison({...plan,pace:{profile:'mtb'}},base,ride()).eligible,false);
   assert.equal(mtbProfile([sample(0,{approved:false})],pace,opts).n,0);
+});
+
+test('60 % reconocido con huecos solo aporta el terreno fiable tras confirmación',()=>{
+  const report={...base,coverage:.6,unknown:240000,work:{trackId:'parcial'}};
+  const intervals=ride().filter(it=>it.b<=400 || it.a>=1000&&it.b<=2000 || it.a>=2600);
+  const m=mtbComparison(plan,report,intervals);
+  assert.equal(m.eligible,true);assert.equal(m.navEligible,false);assert.equal(m.approved,false);
+  assert.deepEqual(m.rows.filter(usableMtbRow).map(q=>[q.kind,q.distance,q.realMs]),[['ratonero',1000,216000]]);
+  assert.equal(mtbProfile([{...report,mtb:m}],pace,opts).n,0);
+  const approved={...report,mtb:{...m,approved:true}};
+  const profile=mtbProfile([approved],pace,opts);
+  assert.equal(profile.n,1);assert.equal(profile.navN,0);
+  assert.deepEqual(Object.keys(profile.checks),['ratonero']);
+  assert.deepEqual(profile.factors,{});
+  const doubt=intervals[7];
+  const rejected=mtbComparison(plan,report,intervals,{events:[{start:doubt.t0,end:doubt.t1,type:'uncertain'}]});
+  assert.equal(rejected.rows.length,0);assert.equal(rejected.eligible,false);
+  const extreme=mtbComparison(plan,report,ride([2,1,1]).slice(0,18));
+  assert.equal(extreme.eligible,false);
+});
+
+test('revisa informes MTB antiguos sin alterar la referencia ni aceptar datos de otro plan',()=>{
+  const p={...plan,id:'previo'};
+  const report={...base,planId:p.id,coverage:.6,unknown:0};
+  const m=mtbComparison(p,report,ride().slice(0,18));
+  const old={...report,mtb:{...m,eligible:false}};
+  const reviewed=reviewMtb(old,p);
+  assert.equal(reviewed.mtb.eligible,true);assert.equal(reviewed.mtb.navEligible,false);
+  assert.equal(reviewed.mtb.approved,false);assert.equal(old.mtb.eligible,false);
+  assert.deepEqual(reviewed.mtb.rows,old.mtb.rows);
+  assert.equal(reviewMtb(report,p),report);
+  assert.equal(reviewMtb({...reviewed,mtb:{...m,approved:true}},p).mtb.approved,true);
+  for(const patch of [{id:'otro'},{mtb:null},{pace:{...pace,bike:11}},{head:16},{calibrationModel:0},
+    {start:start+1860000},{source:'reconstruido'}]){
+    assert.equal(reviewMtb(reviewed,{...p,...patch}).mtb.eligible,false);
+  }
+  assert.equal(reviewMtb({...old,at:start+1814000},p).mtb.eligible,true);
+});
+
+test('solo completa los firmes dudosos del mismo informe y la misma referencia una vez',()=>{
+  const saved={id:'salida',planId:'previo',navigation:{uncertainMs:25000}};
+  const result={...saved,reliableSurfaces:[{cls:'pista',distance:1000}]};
+  assert.equal(canAddSurfaces(saved,result),true);
+  assert.equal(canAddSurfaces(saved,{...result,reliableSurfaces:[]}),true);
+  assert.equal(canAddSurfaces(saved,{...result,id:'otra'}),false);
+  assert.equal(canAddSurfaces(saved,{...result,planId:'otro'}),false);
+  assert.equal(canAddSurfaces({...saved,navigation:{uncertainMs:0}},result),false);
+  assert.equal(canAddSurfaces(result,result),false);
+  assert.equal(canAddSurfaces(saved,saved),false);
 });
 
 test('valida por subconjuntos cronológicos y sólo corrige la clase con mejora, usando la previsión sin ajuste personal',()=>{
@@ -97,6 +146,34 @@ test('no aprende del mismo trayecto repetido, de un deterioro extremo ni de una 
   assert.deepEqual(mtbProfile(conflicting,pace,opts).factors,{});
   const high=Array.from({length:6},(_,i)=>sample(i,{ratio:1.4}));
   assert.deepEqual(mtbProfile(high,pace,opts).factors,{ratonero:1.1});
+});
+
+test('el ajuste MTB respeta la dificultad elegida y el automático mantiene las referencias anteriores',()=>{
+  const previous=sample(0).mtb;
+  assert.equal(previous.key,'z2:70:12:305');
+  assert.equal(mtbTrailKey(pace),'');
+  assert.equal(mtbTrailKey({...pace,mtbTrail:'auto'}),'');
+  const variants=[['auto',1.08],['flow',.94],['technical',1.04],['veryTechnical',1.1]];
+  const history=variants.flatMap(([mtbTrail,ratio])=>Array.from({length:6},(_,i)=>
+    sample(i,{ratio,settings:mtbTrail==='auto'?pace:{...pace,mtbTrail}})));
+  for(const [mtbTrail,ratio] of variants){
+    const settings={...pace,mtbTrail};
+    const profile=mtbProfile(history,settings,opts);
+    assert.equal(profile.n,6);
+    assert.deepEqual(profile.factors,{ratonero:ratio});
+    const r=sample(0,{settings}).mtb;
+    assert.ok(validMtbComparison(JSON.parse(JSON.stringify(r))));
+    assert.equal(r.key,previous.key+(mtbTrail==='auto'?'':':'+mtbTrail.toLowerCase()));
+    assert.equal(reviewMtb({...base,mtb:r},plan).mtb.approved,mtbTrail==='auto');
+  }
+  assert.deepEqual(mtbProfile(history,pace,opts).factors,{ratonero:1.08});
+  assert.equal(validMtbComparison({...previous,key:previous.key+':veryTechnical'}),false);
+  for(const mtbTrail of ['verytechnical','unknown',42,['flow']]){
+    const settings={...pace,mtbTrail};
+    assert.equal(mtbTrailKey(settings),null);
+    assert.equal(mtbComparison({...plan,pace:settings},base,ride()).eligible,false);
+    assert.equal(mtbProfile(history,settings,opts).n,0);
+  }
 });
 
 test('la navegación requiere desvíos repetidos y recorridos de longitud similar, con prioridad para rutas conocidas',()=>{
@@ -134,7 +211,7 @@ test('9 km con regreso al mismo cruce a 120 o 240 m conserva las mismas muestras
   const tl=predictScenarios(points,pace,{surfaces}).tl;
   const mtb={version:1,sectors:mtbStudy({points,tl,pace,surfaces}).sectors};
   const frozen=freezePlan({timeline:tl,baseline:tl,name:'Prueba',start,points,source:'guardado',pace,calibrationModel:4,surfaces,mtb});
-  function run(metres){
+  function run(metres,reference=frozen){
     const records=[];
     const append=(lon,lat=0)=>records.push({lon,lat,t:start+5000*records.length,w:195});
     for(let i=0;i<points.length;i+=5){
@@ -142,7 +219,7 @@ test('9 km con regreso al mismo cruce a 120 o 240 m conserva las mismas muestras
       append(q.lon);
       if(metres && i===900)for(let k=1;k<=24;k++)append(q.lon,unit*metres*(1-Math.abs(12-k)/12));
     }
-    return analyzeRide(frozen,records);
+    return analyzeRide(reference,records);
   }
   const clean=run(0);
   assert.equal(clean.mtb.realMs,1800000);assert.equal(clean.mtb.rows.length,1);
@@ -158,4 +235,14 @@ test('9 km con regreso al mismo cruce a 120 o 240 m conserva las mismas muestras
     report.mtb.rows[0].realMs+=1;
     assert.throws(()=>readProjectBackup(JSON.stringify(backup)),/MTB/);
   }
+  const technical={...pace,mtbTrail:'veryTechnical'};
+  const study=mtbStudy({points,tl,pace:technical,surfaces});
+  const reference=freezePlan({timeline:study.timeline,baseline:tl,name:'Técnica',start,points,mode:'mtb',pace:technical,
+    calibrationModel:4,surfaces,mtb:{version:1,sectors:study.sectors}});
+  const report=run(0,reference);
+  const saved=readProjectBackup(JSON.stringify({format:'tactikvelo-backup',version:1,routes:[],strategies:[],
+    plans:[reference],reports:[report],calibration:[]}));
+  assert.equal(saved.plans[0].pace.mtbTrail,'veryTechnical');
+  assert.equal(saved.reports[0].mtb.key,clean.mtb.key+':verytechnical');
+  assert.equal(reviewMtb(saved.reports[0],saved.plans[0]).mtb.eligible,true);
 });

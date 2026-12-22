@@ -2,6 +2,7 @@
 import { clock, delta, planPower } from './analytics.js';
 import { readPoint } from './analytics-chart.js';
 import { indexAt, pointAt } from './logic.js';
+import { mtbTrailSelector } from './mtb-planner.js';
 
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const km=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:1,minimumFractionDigits:1});
@@ -121,31 +122,41 @@ function diagnosis(r){
     ${finite(r.work?.deltaKj)?`<p>En marcha, ${kilojoules(r.work.deltaKj,true)} y ${signed(moving)} frente al plan. La diferencia de trabajo no explica por sí sola el tiempo ganado o perdido.</p>`:''}
     ${sessionFacts(r)}</section>`;
 }
-export function mtbOverview(r){
+const mtbRow=(name,base,mtb)=>`<tr><th scope="row">${name}</th><td class="num">${base}</td><td class="num">${mtb}</td></tr>`;
+export const replayCaption=replay=>'Simulación · '+clock(replay.movingMs);
+export function replayRows(r,replay){
+  return mtbRow('Marcha',clock(r.reference),clock(replay.movingMs))+
+    mtbRow('Error absoluto',clock(Math.abs(r.moving-r.reference)),clock(Math.abs(r.moving-replay.movingMs)));
+}
+export function mtbOverview(r,replay,mode){
   const m=r.mtb,nav=r.navigation;
-  if(!m&&!nav)return '';
+  if(!m&&!nav&&!replay)return '';
   const delay=nav?.detourMs||0;
-  const subtitle=delay?'Desvíos · '+clock(delay):m?.distance?km(m.distance)+' km comparables':'Sin tramos comparables';
+  const subtitle=replay?replayCaption(replay):delay?'Desvíos · '+clock(delay):m?.distance?km(m.distance)+' km comparables':'Sin tramos comparables';
   const a=m?.baseMs-m?.realMs,b=m?.predictedMs-m?.realMs;
-  const row=(name,base,mtb)=>`<tr><th scope="row">${name}</th><td class="num">${base}</td><td class="num">${mtb}</td></tr>`;
   return `<details class="planner-detail" data-mtb-report>
     <summary><b>Motor MTB · en prueba</b><small class="planner-note">${subtitle}</small><span>Detalles</span></summary>
     <div class="precision-body">
       ${delay?`<p class="hint">Archivo ${clock(r.elapsed)} · En el trazado ${clock(r.moving)} · Paradas ${clock(r.stopped)} · Desvíos estimados ${clock(delay)}${r.unknown?' · Sin clasificar '+clock(r.unknown):''}.</p>
       <p class="hint">${finite(nav.workKj)?'Trabajo '+(nav.workMs<delay?'parcial ':'')+'medido durante los desvíos · '+kilojoules(nav.workKj)+'.':'Desvíos sin potencia medida.'} La gráfica y los parciales comparan solo el trazado.</p>`:''}
       ${m?.unknownMs?`<p class="hint">Sin usar para aprender · ${clock(m.unknownMs)} con posición dudosa o sin señal.</p>`:''}
-      ${m?.rows?.length?`<p class="hint">Mismos ${km(m.distance)} km de marcha fiable · Real ${clock(m.realMs)}</p>
+      ${replay?`<p class="hint"><b>Simulación posterior</b> · ${km(replay.distance)} km comunes · Real en marcha ${clock(r.moving)}</p>
+      ${replay.trailPace?mtbTrailSelector(replay.trailPace,true):''}
+      <table class="precision-table"><thead><tr><th>Estimación</th><th>${esc(mode)}</th><th>MTB</th></tr></thead>
+      <tbody data-mtb-replay aria-live="polite" aria-atomic="true">${replayRows(r,replay)}</tbody></table>
+      <p class="hint">Este plan se guardó sin previsión MTB. La simulación usa el horario base. No se guarda ni modifica la calibración.${replay.gradeReliable?'':' El track no permite verificar todas las rampas cortas.'}</p>`:
+      m?.rows?.length?`<p class="hint">Mismos ${km(m.distance)} km de marcha fiable · Real ${clock(m.realMs)}</p>
       <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>MTB</th></tr></thead><tbody>
-      ${row('Marcha',clock(m.baseMs),clock(m.predictedMs))}
-      ${row('Error absoluto',clock(Math.abs(a)),clock(Math.abs(b)))}
+      ${mtbRow('Marcha',clock(m.baseMs),clock(m.predictedMs))}
+      ${mtbRow('Error absoluto',clock(Math.abs(a)),clock(Math.abs(b)))}
       </tbody></table>
       <table class="precision-table"><thead><tr><th>Terreno</th><th>MTB</th><th>Real</th></tr></thead><tbody>
-      ${m.rows.map(q=>row(esc(q.label),clock(q.predictedMs),clock(q.realMs))).join('')}</tbody></table>`:'<p class="hint">Faltan sectores completos con firme y pendiente fiables para comparar los dos cálculos.</p>'}
-      ${m?.eligible?button('mtb-review',m.approved?'Revisar el aprendizaje MTB':'Valorar esta salida en Calibrar','small'):''}
+      ${m.rows.map(q=>mtbRow(esc(q.label),clock(q.predictedMs),clock(q.realMs))).join('')}</tbody></table>`:'<p class="hint">Faltan sectores completos con firme y pendiente fiables para comparar los dos cálculos.</p>'}
+      ${m?.eligible||replay?button('mtb-review',m?.approved?'Revisar el aprendizaje MTB':'Valorar esta salida en Calibrar','small'):''}
     </div></details>`;
 }
 
-export function overview(r,ic){
+export function overview(r,ic,replay,mode){
   const prev=r.reference+r.plannedStop,actual=r.moving+r.stopped+(r.navigation?.detourMs||0),diff=actual-prev;
   const move=r.moving-r.reference,stops=r.stopped-r.plannedStop,limited=partial(r);
   const direction=tone(diff)==='bad'?'Por detrás del plan':tone(diff)==='ok'?'Por delante del plan':'En el tiempo previsto';
@@ -157,7 +168,7 @@ export function overview(r,ic){
     ${metrics('En paradas',signed(stops),'Frente a lo previsto',tone(stops))}
   </div>
   ${limited?`<p class="an-caution"><b>Comparación parcial.</b> Solo se comparan ${km(r.distance)} km comunes. Total del archivo · ${clock(r.elapsed)}.${r.unknown?' Sin clasificar · '+clock(r.unknown)+'.':''}</p>`:''}
-  ${mtbOverview(r)}
+  ${mtbOverview(r,replay,mode)}
   ${workOverview(r)}
   ${featured(r,ic)}`;
 }

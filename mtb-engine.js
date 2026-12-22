@@ -1,10 +1,10 @@
 // Cálculo MTB derivado del central. Conserva viento, desgaste y calibración.
 // Puede compararse o elegirse como motor para esta ruta.
 // Distancias en metros, tiempos en ms. La incertidumbre nunca genera trabajo.
-import { bearing, cleanElevation, gradeAt, haversine, pointAt, speedFor,
-  surfaceModel, windingFactors } from './lib/track.js';
+import { bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
+  surfaceModel, timeAt, windingFactors } from './lib/track.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
-import { mtbLabels as labels } from './mtb-history.js';
+import { mtbLabels as labels, mtbTrailKey } from './mtb-history.js';
 
 const finite = Number.isFinite;
 // Márgenes de sensibilidad, sin interpretación estadística.
@@ -134,6 +134,97 @@ function corner(turn, offset, speed, watts, grade, mass, burst) {
   return {factor,watts:watts+Math.min(burst,watts*.35,energy/seconds*2*shape)};
 }
 
+// La pendiente de 200 m oculta parte de los repechos. Cuando no se puede
+// resolver una rampa de 30 m, contrastar las cotas suavizadas en dos escalas.
+// No se crea una rampa local, ni se vuelve a sumar desnivel al perfil.
+function effortGrade(points,i,g,oldG,mid) {
+  if (g!==oldG) return g;
+  if (g<.04 || points[i+1].d-points[i].d>90) return 0;
+  const left=points[i-1],right=points[i+2];
+  const support=left && points[i].d-left.d<=90 && finite(left.ele) ||
+    right && right.d-points[i+1].d<=90 && finite(right.ele);
+  if (!support || !finite(points[i].ele) || !finite(points[i+1].ele)) return 0;
+  const slope=gradeAt(points,mid,50);
+  return slope>=.04 && slope<=.35 ? Math.min(slope,g+.05) : 0;
+}
+
+// Esfuerzo estimado. Los primeros segundos de un muro admiten más potencia
+// que una subida sostenida. El alivio entre repechos recupera margen poco a
+// poco. La respuesta se expresa respecto al FTP, sin guardar vatios del FIT.
+function surge(watts,ftp,grade,seconds) {
+  const intensity=clamp((grade-.04)/.09,0,1);
+  const duration=1/(1+(seconds/100)**2);
+  return Math.max(0,1.1*ftp-watts)*Math.sqrt(intensity)*duration;
+}
+
+// Las curvas aisladas también afectan a la marcha. Tomar vértices reales
+// separados al menos 10 m. Un hueco de señal no acredita que exista un giro.
+function cornerSpeeds(points,mass) {
+  const speed=new Float64Array(points.length).fill(Infinity);
+  const turns=[];
+  let a=0,b=0;
+  for(let c=1;c<points.length;c++){
+    const length=points[c].d-points[b].d;
+    if(length<10)continue;
+    if(a!==b && length<=90 && points[b].d-points[a].d<=90){
+      const p=points[a],q=points[b],r=points[c];
+      const incoming=bearing(p.lat,p.lon,q.lat,q.lon),outgoing=bearing(q.lat,q.lon,r.lat,r.lon);
+      const angle=Math.abs(((outgoing-incoming+540)%360)-180);
+      if(angle>=15 && haversine(p.lat,p.lon,q.lat,q.lon)>=6 && haversine(q.lat,q.lon,r.lat,r.lon)>=6){
+        turns.push({d:q.d,angle});
+        // Radio orientativo de un arco de 10 m. Limitar el cálculo a la
+        // vecindad del vértice, sin imponer esa velocidad a todo el tramo.
+        if(angle>=40)speed[b]=Math.sqrt(2.5*10/(angle*Math.PI/180));
+      }
+    }
+    a=b;b=c;
+  }
+  // Propagar los límites a ambos lados según v² = v0² + 2 a d.
+  const accel=clamp(60/mass,.45,1),brake=1.6;
+  for(let i=1;i<points.length;i++){
+    speed[i]=Math.min(speed[i],Math.sqrt(speed[i-1]**2+2*accel*(points[i].d-points[i-1].d)));
+  }
+  for(let i=points.length-2;i>=0;i--){
+    speed[i]=Math.min(speed[i],Math.sqrt(speed[i+1]**2+2*brake*(points[i+1].d-points[i].d)));
+  }
+  // Cambios seguidos de dirección impiden recuperar la velocidad de crucero,
+  // incluso sin una etiqueta de firme. Una horquilla aislada no basta.
+  const cruising=new Float64Array(points.length-1).fill(Infinity);
+  let lo=0,hi=0,angle=0;
+  for(let i=0;i<cruising.length;i++){
+    const mid=(points[i].d+points[i+1].d)/2;
+    while(hi<turns.length && turns[hi].d<=mid+75)angle+=turns[hi++].angle;
+    while(lo<hi && turns[lo].d<mid-75)angle-=turns[lo++].angle;
+    if(hi-lo>=3 && angle>=90 && points[i+1].d-points[i].d<=90){
+      cruising[i]=(32-14*clamp((angle-90)/135,0,1))/3.6;
+    }
+  }
+  return {speed,accel,brake,cruising};
+}
+
+// Dos fases y un posible tramo a velocidad libre entre ellas. Si se solapan,
+// resolver el punto donde termina el relanzamiento y empieza la frenada.
+function cornerTime(curve,i,len,ms) {
+  const {speed,accel,brake}=curve;
+  const v=len*1000/ms, entry=Math.min(v,speed[i]),exit=Math.min(v,speed[i+1]);
+  if(entry===v && exit===v)return null;
+  const top=Math.min(v,Math.sqrt((2*len*accel*brake+entry**2*brake+exit**2*accel)/(accel+brake)));
+  const up=Math.max(0,(top-entry)/accel),down=Math.max(0,(top-exit)/brake);
+  const cruise=Math.max(0,len-(entry+top)*up/2-(exit+top)*down/2)/v;
+  return {seconds:up+down+cruise,up,down,top,entry};
+}
+
+// El selector solo actúa en metros identificados como sendero. La dificultad
+// declarada afecta al control de la bajada. Una subida lenta no recibe otra
+// penalización y un sendero fluido solo facilita rodar si no hay ratoneo.
+function trailLimit(trail,g,winding) {
+  if (!winding && g>=-.02) return Infinity;
+  const steep=clamp((-g-.02)/.10,0,1);
+  if (trail==='veryTechnical') return (21-5*steep-(winding?2:0))/3.6;
+  if (trail==='technical') return (22-3*steep-(winding?1:0))/3.6;
+  return Infinity;
+}
+
 function sectorType(surface, g, winding, broad, reliable) {
   const kind=g>=.08 ? 'subida' : g<=-.08 ? 'bajada' : winding ? 'ratonero'
     : surface==='sendero' ? 'fluido' : surface || 'desconocido';
@@ -196,11 +287,23 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
   const turns=bends.some(b=>b<1)?apexes(points):[];
   const known=(surfaces || []).filter(s=>s && ['pista','carretera','sendero'].includes(s.cls) &&
     finite(s.d0) && finite(s.d1) && s.d1>s.d0).sort((a,b)=>a.d0-b.d0);
+  // Igual que surfaceModel: una etiqueta solapada no puede contar dos veces.
+  let edge=0;
+  for(let i=0;i<known.length;i++){
+    const s=known[i];
+    known[i]={...s,d0:Math.max(edge,s.d0)};
+    edge=Math.max(edge,s.d1);
+  }
   const model=surfaceModel(distance,known,'mtb');
+  const difficulty=mtbTrailKey(pace);
+  const trail={metres:0,ms:0},walls={metres:0,ms:0,watts:0};
   const power=paceWatts(pace);
   const mass=clamp(pace.rider || 72,30,150)+clamp(pace.bike || 8,5,30);
   const ftp=clamp(pace.ftp || 250,80,600);
   const auto=pace.intent!=='custom' && Object.hasOwn(INTENTS,pace.intent);
+  const curves=cornerSpeeds(points,mass);
+  const canSurge=auto && finite(pace.ftp) && pace.ftp>=80 && pace.ftp<=600;
+  let uphillSeconds=0,wallWork=0;
   const target=g=>power.flat+(power.climb-power.flat)*clamp((g-.005)/.035,0,1);
   const t=new Float64Array(n+1), dt=new Float64Array(n), w=new Float32Array(n);
   const movingAt=tl.movingAt?new Float64Array(n+1):null;
@@ -213,31 +316,51 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
     if (!finite(baseMs) || baseMs<0 || (baseMs===0)!==(len===0) ||
         !finite(baseW) || baseW<0) return null;
     if (!len) {t[i+1]=tl.t[i+1]+moving-reference; if (movingAt) movingAt[i+1]=moving; continue;}
-    while (si<known.length && known[si].d1<=mid) si++;
+    while (si<known.length && known[si].d1<=a+1e-5) si++;
     while (ti+1<turns.length && Math.abs(turns[ti+1].d-mid)<Math.abs(turns[ti].d-mid)) ti++;
     while (ri<profile.ramps.length && profile.ramps[ri].b<=mid) ri++;
     const surface=known[si]?.d0<=a+1e-5 && known[si].d1>=b-1e-5 ? known[si].cls : '';
+    // Recortar en los límites del firme aunque caigan entre dos puntos.
+    let trailM=0;
+    for(let j=si;j<known.length && known[j].d0<b;j++){
+      if(known[j].cls==='sendero')trailM+=Math.max(0,Math.min(b,known[j].d1)-Math.max(a,known[j].d0));
+    }
     const reliable=!!profile.local && len<=15 &&
       finite(profile.local[clamp(Math.round(mid/5),3,profile.local.length-4)]);
     const g=local[i], oldG=grades[i], ramp=profile.ramps[ri], winding=bends[i]<1;
     let watts=baseW, rawMs=baseMs;
     const physics=model.at(a,b);
+    const linked=surface!=='carretera' && finite(curves.cruising[i]);
     const maxSpeed=physics.vmax/3.6;
-    if (usable && (g!==oldG || (ramp && mid>=ramp.a && g>=.10))) {
+    const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]) : maxSpeed;
+    const uphill=usable ? effortGrade(points,i,g,oldG,mid) : 0;
+    const exposure=baseMs/1000;
+    const extraW=canSurge && surface!=='carretera' && uphill>.04 && baseW>0 ?
+      surge(baseW,ftp,uphill,uphillSeconds+exposure/2) : 0;
+    // Tras una subida larga también se puede volver a acelerar. Acotar la
+    // memoria del repecho y disiparla durante el alivio, sin borrar la deriva.
+    uphillSeconds=uphill>.04 ? Math.min(300,uphillSeconds+exposure) : uphillSeconds*Math.exp(-exposure/60);
+
+    if (usable && (g!==oldG || extraW || (ramp && mid>=ramp.a && g>=.10))) {
       // Cociente de velocidades para conservar viento, fatiga y calibración
       // ya presentes en el tramo. En muros se admite avanzar a menos de 5 km/h.
       const options={mass,cda:BIKE_PROFILES.mtb.cda,crr:physics.crr};
       const speed=(p,slope,min)=>Math.min(maxSpeed,Math.max(min,speedFor(.97*p,slope,options))*physics.speedMultiplier);
       const effort=target(g)/target(oldG);
       watts*=auto?effort:Math.min(1,effort);
-      if (auto && ramp && mid>=ramp.a && g>=.10) {
-        // Hipótesis de un esfuerzo breve que decae con la longitud.
-        // No se prescribe una zona ni se cambia el ritmo guardado.
-        const duration=clamp(120/(ramp.b-ramp.a),.15,1);
-        watts+=Math.min(.16*ftp,watts*.25)*duration*clamp((g-.10)/.05,0,1);
-      }
-      if (auto) watts=Math.min(watts,ftp*1.1);
-      rawMs*=speed(baseW,oldG,5/3.6)/speed(watts,g,2.5/3.6);
+      const steady=watts;
+      if (auto) watts=Math.min(watts+extraW,ftp*1.1);
+      // Parte del esfuerzo en firme irregular se dedica a la tracción y
+      // los cambios de ritmo. Solo una fracción mejora la velocidad media.
+      const drive=steady+(watts-steady)*(surface==='sendero' ? .25 : .4);
+      rawMs*=speed(baseW,oldG,5/3.6)/speed(drive,g,2.5/3.6);
+    }
+    if (trailM && usable && !winding && !linked){
+      // La resistencia del sendero ya está en la física. En subida se
+      // atenúa parte de la reducción fija de velocidad si se puede pedalear.
+      const pedalling=clamp((g-.015)/.05,0,1);
+      const relief=difficulty==='flow' && g>-.03 ? .08 : .06*pedalling;
+      rawMs*=1-(trailM/len)*relief;
     }
     if (winding) {
       windingM+=len;
@@ -249,14 +372,52 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
         watts=phase.watts;
       }
     }
-    const type=sectorType(surface,g,winding,usable && len<=20.00001,reliable);
-    rawMs=Math.max(rawMs, len*1000/maxSpeed);
+    if (surface!=='carretera' && (!winding || len>15)){
+      // El central ya penaliza las curvas enlazadas. Comparar ambos tiempos
+      // sobre la marcha libre y conservar solo la restricción dominante.
+      const phase=cornerTime(curves,i,len,rawMs*(tl.surface?bends[i]:1));
+      if(phase && phase.seconds*1000>rawMs){
+        const {seconds,up,down,top,entry}=phase;
+        // El pedaleo al salir depende de la energía que falta tras descontar
+        // gravedad e inercia. En pendiente favorable puede bastar con rodar.
+        let launch=watts;
+        if(canSurge && usable && up>0){
+          const peak=Math.min(top,cruiseSpeed,trailM===len?trailLimit(difficulty,g,winding||linked):Infinity);
+          const mean=(entry+peak)/2;
+          const resistance=powerFor(mean,g,{mass,cda:BIKE_PROFILES.mtb.cda,crr:physics.crr});
+          const need=(resistance+mass*curves.accel*mean)/.97;
+          const fraction=clamp((peak-entry)/(top-entry),0,1);
+          launch+=fraction*(clamp(need,watts,Math.max(watts,.95*ftp))-watts);
+        }
+        watts=(watts*Math.max(0,seconds-down-up)+launch*up)/seconds;
+        rawMs=seconds*1000;
+      }
+    }
+    if(linked && !winding)windingM+=len;
+    const type=sectorType(surface,g,winding || linked,usable && len<=20.00001,reliable);
+    // Las frenadas ya incluidas cuentan para el límite. Un ajuste histórico
+    // tampoco puede eludirlo. El prorrateo conserva los metros mixtos.
+    const freeMs=Math.max(rawMs,len*1000/cruiseSpeed);
+    if(freeMs>rawMs && g<-.02)watts*=rawMs/freeMs;
+    const capMs=1000/trailLimit(difficulty,g,winding || linked);
+    const extraTrail=ms=>trailM*Math.max(0,capMs-ms/len);
+    rawMs=freeMs+extraTrail(freeMs);
     // Solo factores residuales validados fuera de este módulo.
     const learned=factors?.[type.kind];
     const factor=type.level!=='baja' && finite(learned) && learned>0 ? clamp(learned,.9,1.1) : 1;
-    dt[i]=Math.max(rawMs*factor,len*1000/maxSpeed);
+    const adjusted=Math.max(freeMs*factor,len*1000/cruiseSpeed);
+    const trailDelay=extraTrail(adjusted);
+    dt[i]=adjusted+trailDelay;
+    if(trailDelay && g<-.02) watts*=adjusted/dt[i];
     if (factor!==1 && dt[i]!==rawMs) appliedFactors[type.kind]=factor;
     w[i]=auto ? Math.min(watts, Math.max(baseW,ftp*1.1)) : Math.min(watts,baseW);
+    if(trailM>0){
+      trail.metres+=trailM;
+      trail.ms+=trailDelay+adjusted*trailM/len;
+    }
+    if(uphill>=.10){
+      walls.metres+=len;walls.ms+=dt[i];wallWork+=w[i]*dt[i];
+    }
     reference+=baseMs;
     moving+=dt[i];
     // Mantiene pausas exactas y minutos repartidos, fuera de seg.dt.
@@ -275,6 +436,61 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
   const timeline={...tl,mtb:true,t,total:t[n],moving,seg:{...tl.seg,dt,w},
     ...(movingAt?{movingAt}:{}),...(tl.surface?{surface:{...tl.surface}}:{})};
   if (tl.seg.tired) timeline.seg.tired=tl.seg.tired.slice();
-  return {timeline,sectors:compact(sectors),ramps:profile.ramps,gradeReliable:!!profile.reliable,
+  if(walls.ms>0)walls.watts=wallWork/walls.ms;
+  return {timeline,trail,walls,sectors:compact(sectors),ramps:profile.ramps,gradeReliable:!!profile.reliable,
     windingM,uncertaintyMs,appliedFactors};
+}
+
+// Las referencias antiguas guardan la altitud suavizada. Para recuperar las
+// rampas cortas deben coincidir el trazado y el suavizado de las cotas originales.
+function originalProfile(plan,route) {
+  const {points}=plan;
+  if (!Array.isArray(route?.pts) || (route.id!=null && route.id!==plan.routeId)) return null;
+  const raw=[];
+  for (const q of route.pts) {
+    if (!Array.isArray(q) || !finite(q[2])) return null;
+    const [lat,lon,ele]=q, prev=raw.at(-1);
+    if (prev && prev.lat===lat && prev.lon===lon) continue;
+    raw.push({lat,lon,ele});
+  }
+  if (raw.length!==points.length) return null;
+  const samePoint=(q,i)=>q.lat===points[i].lat && q.lon===points[i].lon;
+  if (!raw.every(samePoint) && !raw.reverse().every(samePoint)) return null;
+  const track=buildTrack(raw);
+  return track.points.every((q,i)=>finite(points[i].es) && Math.abs(q.es-points[i].es)<.001 &&
+    Math.abs(q.d-points[i].d)<.001) ? track : null;
+}
+
+// Simulación retrospectiva sobre los metros comunes, sin pausas ni factores
+// aprendidos después de la salida. No crea una referencia ni muestras de ajuste.
+export function mtbReplay(plan,report,route) {
+  if (!plan?.id || plan.id!==report?.planId || plan.mtb!=null || plan.pace?.profile!=='mtb') return null;
+  const {points,base,moving,watts,surfaces,pace}=plan, {ranges,distance,reference}=report;
+  if (![points,base,moving,watts,surfaces,ranges].every(Array.isArray) || !ranges.length ||
+      points.length<2 || base.length!==points.length || moving.length!==points.length ||
+      watts.length!==points.length-1 || base[0]!==0 || moving[0]!==0 || points[0]?.d!==0 ||
+      ![distance,reference,report.moving].every(x=>finite(x) && x>0) ||
+      !points.every((p,i)=>p && [p.lat,p.lon,p.d,base[i],moving[i]].every(finite) &&
+        (!i || (p.d>points[i-1].d && base[i]>base[i-1] && moving[i]>moving[i-1])))) return null;
+  let end=0, metres=0;
+  for (const q of ranges) {
+    if (!finite(q?.a) || !finite(q.b) || q.a<end || q.b<q.a || q.b>points.at(-1).d) return null;
+    metres+=q.b-q.a;
+    end=q.b;
+  }
+  const common=t=>ranges.reduce((ms,{a,b})=>ms+(timeAt(points,t,b)-timeAt(points,t,a)),0);
+  const baseMs=common(base);
+  if (Math.abs(metres-distance)>.001 || Math.abs(common(moving)-reference)>.01 ||
+      (report.c?.planMoving!=null && (!finite(report.c.planMoving) || Math.abs(baseMs-report.c.planMoving)>.01))) return null;
+
+  const track=originalProfile(plan,route);
+  const profile=points.map(({lat,lon,d,es},i)=>({lat,lon,d,es,ele:track?.points[i].ele}));
+  // La base del Planner ya incluye la penalización de las curvas. La
+  // presencia de surface indica a mtbStudy que debe sustituirla una sola vez.
+  const tl={t:base,total:base.at(-1),moving:base.at(-1),surface:{},
+    seg:{dt:base.slice(1).map((v,i)=>v-base[i]),w:watts}};
+  const study=mtbStudy({points:profile,tl,pace,surfaces,hasEle:profile.every(p=>finite(p.es)),noise:track?.quality.noise});
+  if (!study) return null;
+  const movingMs=common(study.timeline.t);
+  return finite(movingMs) && movingMs>0 ? {movingMs,gradeReliable:study.gradeReliable,baseMs,distance} : null;
 }

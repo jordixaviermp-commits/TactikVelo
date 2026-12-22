@@ -1,6 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
-import { parallelMtb, mtbPanel, mtbSnapshot } from './mtb-planner.js';
+import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
 import * as Wizard from './strategy-config.js';
@@ -38,7 +38,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v115';
+const APP_VERSION = 'v116';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -485,6 +485,7 @@ function applyTimelines(pair,validWx){
   Object.assign(S,{tl,etas,along});
 }
 function retime() {
+  if(S.pace.profile!=='mtb' && S.pace.mtbTrail)S.pace=withMtbTrail(S.pace,'auto');
   const P = S.track.points, base = dwellsNow(), validWx = S.wx && S.wxKey === wxKeyNow();
   const calculate = dwells => R.predictScenarios(P,S.pace,{dwells,surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,
     samples:S.samples,response:validWx?S.wx:null,start:S.start});
@@ -1942,6 +1943,8 @@ async function readFile(file) {
 function loadRouteInputs(name,points,settings,preserveStart,raceView) {
   const pts = Array.isArray(points[0]) ? points : points.map(p=>[p.lat,p.lon,p.ele??null]);
   const id = settings?.id || `r${Date.now().toString(36)}`;
+  // Se puede reutilizar el ritmo al abrir otro track, pero no su dificultad.
+  if(!settings?.pace)S.pace=withMtbTrail(S.pace,'auto');
   Object.assign(S, { id, name, raw: pts, sources:Wizard.preferences(settings?.sources), view:'sencilla',
     stepSession:null, pendingSurface:null, surfaceAttempted:false, routeFormat:settings?.routeFormat==='FIT'?'FIT':'GPX', exp: exportSettings(settings?.exp), simpCache: null,
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
@@ -2756,24 +2759,37 @@ function stepDiagnostics(){
   const {name,rows}=plannerWeather();
   return Wizard.diagnostics({...S,along:rows,weatherLabel:name},rawSurfaceSegments(),timeCal().n,paceQ().allOk);
 }
-function stepScenarios(){
+function stepScenarios(trail=S.pace.mtbTrail){
   const models=availableModes().map(key=>{
     let tl=referenceTimeline(key);
+    const pace=key==='mtb'?withMtbTrail(S.pace,trail):S.pace;
     // Si hay rellenos automáticos, las paradas pueden cambiar con el motor.
     // Previsualizar con una copia, sin modificar los bidones de la ruta.
-    if(tl&&S.feeding&&S.pace.refillMin>0&&drinkMode()==='smart'&&S.exp.engine!==key){
-      const preview=strategyEvaluate(S.start,key,true);
+    if(tl&&(pace!==S.pace || S.feeding&&S.pace.refillMin>0&&drinkMode()==='smart'&&S.exp.engine!==key)){
+      const preview=strategyEvaluate(S.start,key,true,pace);
       tl=preview.engine===key?preview.timeline:null;
     }
     return {key,name:REFERENCES[key],...stepMetrics(tl)};
   });
   return Wizard.scenariosHtml(models,S.exp.engine||'');
 }
+// Al llegar datos de firme o tiempo se conserva la selección en curso.
+// El desplegable nativo sigue montado y mantiene el foco de teclado.
+function refreshScenarios(form){
+  const choice=form.elements.scenario.value;
+  const group=form.querySelector('.step-scenarios');
+  const focused=group.contains(document.activeElement);
+  const next=document.createElement('template');
+  next.innerHTML=stepScenarios(form.elements.mtbTrail?.value);
+  group.replaceWith(next.content.querySelector('.step-scenarios'));
+  if(choice)form.elements.scenario.value=choice;
+  if(focused)form.querySelector('[name=scenario]:checked')?.focus({preventScroll:true});
+}
 // Desde la ruta guardada hay una sola confirmación. Se evalúa sobre una
 // copia y solo se publica si el horario sigue disponible con la bici actual.
-function applyEngine(key){
+function applyEngine(key,pace){
   const before=planCopy(stepSnapshot());
-  const selected=strategyEvaluate(S.start,key);
+  const selected=strategyEvaluate(S.start,key,false,pace);
   if((selected.exp.engine||'')!==key)return false;
   const status=strategyStatus(selected);
   if(!status.canSave)return false;
@@ -2810,12 +2826,7 @@ function renderStrategyStep(){
   if(!['data','weather','confidence','scenarios'].includes(kind))return;
   const body=panel.querySelector('.step-body');
   if(kind==='confidence'){body.innerHTML=Wizard.statusHtml(d,kind);return;}
-  if(kind==='scenarios'){
-    const selected=panel.elements.scenario.value;
-    body.innerHTML=stepScenarios();
-    if(selected)panel.elements.scenario.value=selected;
-    return;
-  }
+  if(kind==='scenarios')return refreshScenarios(panel);
   const doc=document.createElement('div');doc.innerHTML=Wizard.statusHtml(d,kind);
   for(const selector of ['.step-list','[role="status"]','.step-label + .step-note']){
     const next=doc.querySelector(selector);
@@ -2903,7 +2914,7 @@ function stepPanel(kind){
   const sources=kind==='data'||kind==='weather';
   if(kind==='nutrition')fuel();
   const content=sources||kind==='confidence'?Wizard.statusHtml(stepDiagnostics(),kind):
-    kind==='scenarios'?stepScenarios():editorHtml(kind,S);
+    kind==='scenarios'?stepScenarios()+mtbTrailSelector(S.pace,S.exp.engine==='mtb'):editorHtml(kind,S);
   dialog.innerHTML=`<form class="dlg tv-ui step-dialog" data-step-panel="${kind}">
     <h3>${titles[kind]}<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="step-body">${content}</div><p role="alert" class="bad" hidden></p>
@@ -2911,6 +2922,11 @@ function stepPanel(kind){
     ${kind==='scenarios'&&S.exp.engine?'<button type="submit" class="linkbtn" name="automatic" value="yes">Volver al modo automático</button>':''}</form>`;
   const form=dialog.querySelector('form');
   bindEditor(kind,form);
+  const trailField=form.querySelector('[data-mtb-trail]');
+  if(trailField)form.addEventListener('change',e=>{
+    if(e.target.name==='scenario')trailField.hidden=form.elements.scenario.value!=='mtb';
+    if(e.target.name==='mtbTrail')refreshScenarios(form);
+  });
   form.addEventListener('submit',e=>{
     e.preventDefault();
     if(S.stage!==(direct?'plan':'strategy')||S.id!==route||SYNC.applying)return;
@@ -2919,11 +2935,12 @@ function stepPanel(kind){
     if(sources)applyStepSources(form,data);
     else if(kind==='scenarios'){
       const key=e.submitter?.name==='automatic'?'':data.get('scenario');
+      const pace=key==='mtb'?withMtbTrail(S.pace,data.get('mtbTrail')):S.pace;
       if(key!==''&&(!availableModes().includes(key)||!referenceTimeline(key)))error='Elige un motor disponible.';
       else if(direct){
-        if(applyEngine(key))return;
+        if(applyEngine(key,pace))return;
         error='La ruta ha cambiado. Revisa la bici y el motor elegido.';
-      }else selectEngine(S.exp,key);
+      }else {S.pace=pace;selectEngine(S.exp,key);}
     }else error=applyEditor(kind,S,data);
     if(error){const el=form.querySelector('[role="alert"]');el.textContent=error;el.hidden=false;return;}
     if(kind==='manual')S.stepSession.personalized=true;
@@ -5850,12 +5867,12 @@ function strategyWeatherComplete(){
     scenarios.every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast&&
       [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
 }
-function strategyEvaluate(start,engine,preview=false){
+function strategyEvaluate(start,engine,preview=false,pace=S.pace){
   const original=S, caches=[WMEMO,BKEY,BWHY,TMEMO,precisionMemo];
   try{
     // Private copy of mutable route settings. The track/forecast are read-only.
     const feeding=original.view!=='sencilla'||original.feeding||officialOnly();
-    S={...original,start,evaluating:true,fuel:planCopy(original.fuel||FUEL_DEF()),exp:{...original.exp},feeding,open:{...original.open}};
+    S={...original,start,pace,evaluating:true,fuel:planCopy(original.fuel||FUEL_DEF()),exp:{...original.exp},feeding,open:{...original.open}};
     if(engine!==undefined)selectEngine(S.exp,engine);
     if(!original.feeding)S.exp.tomas=feeding;
     WMEMO=null;BKEY=null;BWHY=null;TMEMO=null;
@@ -5868,7 +5885,7 @@ function strategyEvaluate(start,engine,preview=false){
     if(preview)return {engine:S.exp.engine,timeline:S.tl};
     const water=feeding?waterAssessment():{state:"covered"}, v=verdictData(), controls=cutoffResults();
     const available=water.points||[];
-    return {start,feeding,total:S.tl.total,slow:planTotal(),moving:S.tl.moving,stable,avgW:S.load?.avgW,np:S.load?.np,kj:routeWork()?.total,
+    return {start,pace:S.pace,feeding,total:S.tl.total,slow:planTotal(),moving:S.tl.moving,stable,avgW:S.load?.avgW,np:S.load?.np,kj:routeWork()?.total,
       water:water.state,waterReview:!!(feeding&&!water.integrated&&weatherWaterNotice(water.climate)),
       weather:strategyWeatherComplete(),elevation:!!S.track.hasEle,verdict:v?.level||'warn',
       dataIssues:strategyDataNotices().filter(r=>r.required).map(r=>r.text),
@@ -5971,7 +5988,7 @@ function commitStrategy(selected,status,locked=true,closeReview=false){
   const old={id:S.id,fuel:S.fuel?planCopy(S.fuel):null,feedMode:S.feedMode,feeding:S.feeding,expTomas:S.exp.tomas,
     tacAt:TAC_AT[S.id],what:'strategy',start:S.start,revision:S.strategyRevision||null,lock:!!S.strategyLock};
   const prevStart=S.start;
-  S.start=selected.start;S.fuel=selected.fuel;S.exp=selected.exp;S.feeding=selected.feeding;S.strategyLock=locked;
+  S.start=selected.start;S.pace=selected.pace;S.fuel=selected.fuel;S.exp=selected.exp;S.feeding=selected.feeding;S.strategyLock=locked;
   S.open['f-plan']=false;S.open.avit=S.feeding&&S.view!=='sencilla';BKEY=null;WMEMO=null;pvChecked=null;
   TAC_AT[S.id]=Date.now();
   retime();settleRefills();

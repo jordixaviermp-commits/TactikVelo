@@ -1,3 +1,5 @@
+import { reviewMtb } from './mtb-history.js';
+
 // IndexedDB mantiene informes y planes separados de la caché de rutas.
 // No se elimina ninguna actividad por falta de espacio.
 const DB='tv-analytics-v2';
@@ -90,6 +92,10 @@ export async function bindCloudLibrary(owner){
 export function canAddPower(saved,result){
   return !!saved?.work && saved.work.realKj==null && result?.work?.coverage>0 && Number.isFinite(result.work.realKj);
 }
+export function canAddSurfaces(saved,result){
+  return saved?.navigation?.uncertainMs>0 && saved.reliableSurfaces===undefined &&
+    saved.id===result?.id && saved.planId===result?.planId && Array.isArray(result?.reliableSurfaces);
+}
 export async function completeReport(result){
   const d=await db();
   return new Promise((resolve,reject)=>{
@@ -99,8 +105,8 @@ export async function completeReport(result){
     tx.onabort=()=>reject(reason||tx.error||Error('No se pudo completar el informe.'));
     const req=store.get(result.id);
     req.onsuccess=()=>{
-      const saved=req.result;
-      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work&&!canAddPower(saved,result))||
+      const saved=req.result,addPower=canAddPower(saved,result),addSurfaces=canAddSurfaces(saved,result);
+      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work&&!addPower&&!addSurfaces)||
           (Number.isFinite(saved.watts)&&(!Number.isFinite(result.watts)||Math.abs(saved.watts-result.watts)>.001))||
           !['at','elapsed','reference','moving','stopped','plannedStop','unknown','distance'].every(k=>Math.abs(saved[k]-result[k])<.01)){
         reason=Error('El registro no coincide con el informe original o ya se ha completado.');
@@ -132,8 +138,19 @@ export async function completeReport(result){
           return 'planKj' in q?{...r,planKj:q.planKj,realKj:q.realKj}:r;
         });
       }
+      if(addSurfaces){
+        extra.reliableSurfaces=result.reliableSurfaces;
+        if(result.returnSurfaces)extra.returnSurfaces=result.returnSurfaces;
+        // Si ya hay parciales y trabajo, conservarlos exactamente al añadir
+        // los agregados sin posiciones dudosas, incluidas las notas recientes.
+        if(saved.splits&&saved.work&&!addPower){
+          store.put({...saved,reliableSurfaces:extra.reliableSurfaces,
+            ...(extra.returnSurfaces?{returnSurfaces:extra.returnSurfaces}:{})});
+          return;
+        }
+      }
       const details=saved.splits?{}:{splits,graph,ranges,sections,...(session?{session}:{})};
-      const supplement=canAddPower(saved,result)?{watts:result.watts,...(session&&!saved.session?{session}:{})}:{};
+      const supplement=addPower?{watts:result.watts,...(session&&!saved.session?{session}:{})}:{};
       if(result.navigation&&saved.navigation)extra.navigation=result.navigation;
       store.put({...saved,...details,...extra,...supplement,work});
     };
@@ -145,16 +162,25 @@ export async function completeReport(result){
 export async function setMtbApproval(id,approved){
   const d=await db();
   return new Promise((resolve,reject)=>{
-    const tx=d.transaction('reports','readwrite'), store=tx.objectStore('reports');
+    const tx=d.transaction(['reports','plans'],'readwrite'), store=tx.objectStore('reports');
     let next;
     tx.oncomplete=()=>resolve(next);
     tx.onabort=()=>reject(tx.error||Error('Informe MTB no disponible.'));
+    function save(r){
+      next={...r,mtb:{...r.mtb,approved:approved===true}};
+      store.put(next);
+    }
     const req=store.get(id);
     req.onsuccess=()=>{
       const r=req.result;
-      if(!r?.mtb||(approved&&!r.mtb.eligible)){tx.abort();return;}
-      next={...r,mtb:{...r.mtb,approved:approved===true}};
-      store.put(next);
+      if(!r?.mtb){tx.abort();return;}
+      if(!approved)return save(r);
+      const readPlan=tx.objectStore('plans').get(r.planId);
+      readPlan.onsuccess=()=>{
+        const reviewed=reviewMtb(r,readPlan.result);
+        if(!reviewed.mtb.eligible){tx.abort();return;}
+        save(reviewed);
+      };
     };
   });
 }

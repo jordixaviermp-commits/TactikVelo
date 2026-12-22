@@ -2,7 +2,7 @@
 // Seleccionar la estrategia es responsabilidad del Planner.
 import { rideLoad } from './logic.js';
 import { mtbStudy } from './mtb-engine.js';
-import { mtbProfile } from './mtb-history.js';
+import { mtbProfile, mtbTrailKey } from './mtb-history.js';
 import { fingerprint, clock, delta } from './analytics.js';
 
 const trackIds=new WeakMap();
@@ -11,11 +11,35 @@ const km=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:2});
 const n=x=>Math.round(x).toLocaleString('es-ES');
 const plus=ms=>ms>0&&ms<60000?'&lt;1 min':'+'+Math.ceil(ms/60000)+' min';
 const peak=values=>values.reduce((a,b)=>a>b?a:b,0);
+const trailLabels={auto:'Auto',flow:'Fluido',technical:'Técnico',veryTechnical:'Muy técnico'};
+
+export function mtbTrailSelector(pace,active){
+  if(pace.profile!=='mtb')return '';
+  const selected=mtbTrailKey(pace)||'auto';
+  return `<div data-mtb-trail ${active?'':'hidden'}>
+    <label class="step-label">Dificultad de los senderos
+      <select name="mtbTrail" aria-describedby="mtb-trail-hint">${Object.entries(trailLabels).map(([key,label])=>
+        `<option value="${key}"${key===selected?' selected':''}>${label}</option>`).join('')}</select>
+    </label>
+    <p class="step-note" id="mtb-trail-hint">Elige la dificultad predominante de los senderos identificados. Cada nivel tiene su propio historial de calibración.</p>
+  </div>`;
+}
+
+// La selección pertenece a la ruta. Auto mantiene el formato de los planes
+// anteriores y cada vista previa conserva la configuración original.
+export function withMtbTrail(pace,choice){
+  const trail=pace.profile==='mtb' && mtbTrailKey({mtbTrail:choice});
+  if((trail||undefined)===pace.mtbTrail)return pace;
+  const next={...pace};
+  if(trail)next.mtbTrail=trail;
+  else delete next.mtbTrail;
+  return next;
+}
 
 export function parallelMtb({track,tl,pace,start,surfaces,reports}){
   if(pace?.profile!=='mtb'||!tl||!track)return null;
-  const cached=studies.get(tl);
-  if(cached?.reports===reports&&cached.start===start)return cached.study;
+  const cached=studies.get(tl),trail=mtbTrailKey(pace)||'auto';
+  if(cached && cached.reports===reports && cached.start===start && cached.trail===trail)return cached.study;
   if(!trackIds.has(track))trackIds.set(track,fingerprint(track.points.map(q=>[q.lat,q.lon,q.d])));
   const profile=mtbProfile(reports,pace,{before:Math.min(start,Date.now()),distance:track.distance,trackId:trackIds.get(track)});
   const study=mtbStudy({points:track.points,tl,pace,surfaces,hasEle:track.hasEle,noise:track.quality?.noise,factors:profile.factors});
@@ -24,9 +48,10 @@ export function parallelMtb({track,tl,pace,start,surfaces,reports}){
   study.load=rideLoad(study.timeline.seg,pace.ftp);
   study.baseLoad=rideLoad(tl.seg,pace.ftp);
   study.base=tl;
+  study.trailLabel=trailLabels[trail];
   study.manual=pace.intent==='custom';
   study.margin=study.uncertaintyMs+(profile.navMs||0);
-  studies.set(tl,{reports,start,study});
+  studies.set(tl,{reports,start,trail,study});
   return study;
 }
 
@@ -39,7 +64,7 @@ export function mtbSnapshot(study){
 }
 export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0}){
   if(!study)return '';
-  const {sectors,profile,ramps,base,timeline,baseLoad,load,margin}=study;
+  const {sectors,profile,ramps,base,timeline,baseLoad,load,margin,trail,walls}=study;
   const diff=timeline.total-base.total;
   const peakRamp=ramps.reduce((best,q)=>!best||q.grade>best.grade?q:best,null);
   const local=sectors.reduce((best,q)=>q.uncertaintyMs>best.uncertaintyMs?q:best);
@@ -64,8 +89,14 @@ export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0}
       ${stat('Trabajo',n(baseLoad.kJ)+' kJ',n(load.kJ)+' kJ')}
       ${stat('Potencia NP',n(baseLoad.np)+' W',n(load.np)+' W')}
       </tbody></table>
+      <div class="precision-choice" data-mtb-terrain>
+        <b>Senderos · ${study.trailLabel}</b>
+        <small>${trail?.metres>0?`${km(trail.metres)} km · ${clock(trail.ms)} de marcha prevista, incluidas subidas y bajadas.`:'Sin senderos identificados en el recorrido.'}</small>
+        ${walls?.metres>0?`<b>Muros · pendiente estimada ≥10 %</b>
+        <small>${n(walls.metres)} m · ${clock(walls.ms)} de marcha prevista${Number.isFinite(walls.watts)?' · '+n(walls.watts)+' W de media':''}. Pueden coincidir con los senderos.</small>`:''}
+      </div>
       <p class="hint">${Math.round(diff/1000)===0?'Misma duración':delta(diff)+' frente al central'}. ${active?'Motor activo para esta estrategia.':'Puedes elegir MTB como motor de la estrategia.'}</p>
-      ${active?'':'<button type="button" class="btn block" data-act="step-engine">Elegir motor de estrategia</button>'}
+      <button type="button" class="btn block" data-act="step-engine">${active?'Ajustar senderos':'Elegir motor de estrategia'}</button>
       <div class="precision-choice"><b>Con margen · ${arrival(timeline.total+margin)}</b>
       <small>Terreno ${plus(study.uncertaintyMs)} · ${navigation}</small>
       <small>Mayor margen local · ${location}</small>
