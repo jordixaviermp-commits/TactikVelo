@@ -2277,7 +2277,7 @@ test('airEnv: el resultado no cambia por memoizar y la previsión parcial repite
   const env = R.airEnv(samples, resp, T0), a = env(100, 3600000, 90, 100), b = env(100, 3600000, 90, 100);
   assert.deepEqual(a, b);
   const tarde = env(100, 30 * 3600000, 90, 100);   // mucho después de la última hora de la previsión
-  assert.ok(Math.abs(tarde.wind - a.wind) < 1e-9, 'repite el último valor, como weatherAlong');
+  assert.ok(Math.abs(tarde.wind - a.wind) < 1e-9, 'airEnv conserva el último valor en el cálculo físico');
   assert.ok(Math.abs(a.wind - (20 / 3.6) * R.WIND_AT_RIDER) < 0.05);
   assert.ok(Number.isFinite(R.airEnv(samples, [{ hourly: { time: hours } }], T0)(100, 0, 90, 100).rho), 'sin viento en la previsión no revienta');
   assert.equal(R.airEnv(samples, [{}], T0)(100, 0, 90, 100).wind, 0);

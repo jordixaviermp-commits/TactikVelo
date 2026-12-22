@@ -2087,10 +2087,16 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-plot{min-width:0}.pv-arrival{max-width:62%;text-align:right}
 .pv-bottom{border-top:1px solid var(--pv-line);padding-block:3px}
 .pv-bottom .pv-arrival small{font-family:var(--mono);letter-spacing:-.4px}
-.pv-board .pv-weather{display:grid;grid-template-columns:1.1fr .93fr 1.05fr 1fr}
+.pv-board .pv-weather{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .pv-weather strong{font-size:clamp(14px,4cqw,18px);letter-spacing:-.6px}
-.pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(2) strong{font:650 13px/1.16 var(--font);letter-spacing:-.3px;overflow-wrap:anywhere}
-.pv-board .pv-weather .pv-stat{padding-inline:7px 1px}
+.pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(4) strong{font:650 13px/1.16 var(--font);letter-spacing:-.3px;overflow-wrap:anywhere}
+.pv-board .pv-weather .pv-stat{padding-inline:7px 1px;min-width:0}
+.pv-board .pv-weather .pv-stat:nth-child(4){border-left:0}
+.pv-board .pv-weather .pv-stat:nth-child(n+4){border-top:1px solid var(--line)}
+.pv-weather .pv-stat small{white-space:normal;overflow-wrap:anywhere}
+.wx-evidence{display:block;white-space:pre-line;font:500 .8rem/1.5 var(--font);margin-top:.2rem}
+#sec-tiempo .wrap-x{max-width:100%;overflow-x:auto}
+#sec-tiempo table.wx td{white-space:nowrap}
 .pv-board .pv-split{padding-block:4px;min-height:40px}
 .pv-board .pv-split b{display:inline-block}
 .pv-board>section{display:flex;flex-direction:column;overflow:clip}
@@ -2163,9 +2169,8 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-bottom .pv-arrival{flex-direction:row;align-items:center;gap:15px;padding-left:22px;font-size:14px}
  .pv-bottom .pv-arrival strong{font-size:22px;margin-left:5px}
  .pv-bottom .pv-arrival small{font-size:14px}
- .pv-board .pv-weather{grid-template-columns:repeat(4,minmax(0,1fr))}
  .pv-board .pv-weather .pv-stat{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(2) strong{font-size:17px}
+ .pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(4) strong{font-size:17px}
  .pv-weather .pv-stat strong{font-size:19px}
  #top .pv-new .pv-board .pv-weather .pv-stat{min-height:49px;padding:8px 13px}
  .pv-board .pv-split{min-height:44px;padding-inline:14px;font-size:14px}

@@ -29,3 +29,8 @@
 @media(max-width:420px) {
   .notice-summary { align-items:flex-start; flex-direction:column }
 }
+
+.notice-item[data-weather-event] > small{white-space:pre-line;line-height:1.5}
+.notice-weather summary{cursor:pointer;font-size:.86rem;font-weight:600;padding-block:.4rem}
+.notice-weather [data-weather-event]{padding-block:.55rem;border-top:1px solid var(--line);font-size:.86rem}
+.notice-weather .wx-evidence{overflow-wrap:anywhere}

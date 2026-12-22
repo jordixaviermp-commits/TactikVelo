@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
+await import('./weather-consistency.browser.mjs');
 await import('./strategy-step.browser.mjs');
 await import('./mtb-planner.browser.mjs');
 
@@ -275,7 +276,11 @@ try {
     const risk=top.locator('#tp-tiempo .verdict-compact');
     await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
     assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
-    assert.ok((await risk.boundingBox()).height<=44);
+    // La previsión puede actualizar el nodo entre la apertura y la medición.
+    assert.ok(await risk.evaluate(el=>{
+      const height=el.getBoundingClientRect().height;
+      return height>0&&height<=44;
+    }));
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();

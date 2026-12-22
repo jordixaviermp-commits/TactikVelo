@@ -931,11 +931,12 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
   const sun=R.routeSun(P,response,st);
   let verdict=R.planVerdict({start:st,end:st+slow.total,sun,central:wx,slow:sa,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
   if(R.cutoffRows(P,slow.t,st,activeCutoffs()).some(r=>r.margin<0))verdict={...verdict,level:'bad',label:'NO-GO // RIESGO'};
-  const valid=!!(wx?.length&&sa?.length)&&!(response===S.wx&&S.wxStale)&&[...(wx||[]),...(sa||[])].every(w=>!w.outsideForecast && [w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
+  const valid=S.sources?.weather!==false&&!!(wx?.length&&sa?.length)&&!(response===S.wx&&S.wxStale)&&[...wx,...sa].every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
   const dark=sun?Math.max(0,sun.rise-st)/60000+Math.max(0,st+slow.total-sun.set)/60000:0;
   return {st,total:tl.total,slow:slow.total,schedule:slow,wx,w:wx?.[0],verdict,valid,score:R.departureScore(wx||[],dark),dark};
 }
 function bestOfDay(day) {
+  if(S.sources?.weather===false||S.wxStale||S.wxErr||S.wxLoading||!S.wx||S.wxKey!==wxKeyNow())return null;
   const k=[day,S.id,S.start,S.tl.total,planTotal(),wxKeyNow(),S.stopsKey,S.wxStale,JSON.stringify(S.pace),JSON.stringify(activeCutoffs())].join('|');
   if(BOD.k===k&&BOD.wx===S.wx)return BOD.v;
   const first=Array.isArray(S.wx)?S.wx[0]:S.wx, last=first?.hourly?.time?.at(-1)*1000;
@@ -958,11 +959,22 @@ function bestOfDay(day) {
 // ---------- Mejor día de los próximos 7 ----------
 // Una sola petición ligera (12 puntos, 8 días, pocas variables) por ruta; se guarda 45 min y se vuelve a calcular sola si cambia el ritmo.
 const WEEK = { json: null, samples: null, at: 0, key: '', loading: false, err: '', memo: null };
+let weekCtl=null, mudCtl=null;
+function cancelWeatherTools(){
+  weekCtl?.abort();mudCtl?.abort();
+  S.mudLoading=false;
+  Object.assign(WEEK,{json:null,samples:null,at:0,key:'',loading:false,err:'',memo:null});
+  BOD={};BHS={};
+  BEST.sel=null;BEST.previewDay=null;
+}
 const weekKey = () => `${surfKey()}|${S.range?.join('-') || 'full'}|${new Date().toDateString()}`;
 async function fetchWeek() {
-  if (WEEK.loading || !S.track) return;
-  const key = weekKey(), { signal } = ROUTE_CTL;
+  if (S.sources?.weather===false || WEEK.loading || !S.track || ROUTE_CTL.signal.aborted) return;
+  const key = weekKey();
   if (WEEK.json && WEEK.key === key && Date.now() - WEEK.at < 45 * 60000) return;
+  weekCtl?.abort();
+  weekCtl=childCtl(ROUTE_CTL.signal);
+  const {signal}=weekCtl;
   WEEK.loading = true; WEEK.err = ''; if (BEST.open && dialog.open) renderBest();
   try {
     const samples = R.samplePoints(S.track.points, { max: 12, minStep: 3000 });
@@ -974,7 +986,7 @@ async function fetchWeek() {
   WEEK.loading = false; if (BEST.open && dialog.open) renderBest();
 }
 function weekDays() {
-  if (!WEEK.json || WEEK.key !== weekKey()) return null;
+  if (S.sources?.weather===false || WEEK.err || WEEK.loading || !WEEK.json || WEEK.key !== weekKey()) return null;
   const k = WEEK.at;
   if (WEEK.memo?.k !== k || WEEK.memo?.timeline !== planTime()) {
     const P = S.track.points, offsets = WEEK.samples.map((q) => R.timeAt(P, planTime(), q.d));
@@ -985,6 +997,7 @@ function weekDays() {
   return WEEK.memo.days;
 }
 function weekHtml() {
+  if (S.sources?.weather===false) return '';
   let inner;
   if (WEEK.err) inner = `<p class="warn">${esc(WEEK.err)} <button class="linkbtn" data-act="week-retry">Reintentar</button></p>`;
   else if (WEEK.loading || !WEEK.json || WEEK.key !== weekKey()) inner = '<p class="hint">Mirando los próximos días…</p>';
@@ -994,12 +1007,12 @@ function weekHtml() {
     const bestI = cand.length ? cand.reduce((b, x) => (x.d.score < b.d.score ? x : b)).i : -1;
     const label = (d, i) => (i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : dayShort(d.day));
     inner = `<div class="weekstrip">${days.map((d, i) => (d.none
-      ? `<div class="daycard none"><b>${label(d, i)}</b><small>sin salida posible</small></div>`
+      ? `<div class="daycard none"><b>${label(d, i)}</b><small>Sin franja verificada</small></div>`
       : `<button class="daycard${i === bestI ? ' best' : ''}${startOfDay(S.start) === d.day ? ' cur' : ''}"${startOfDay(S.start) === d.day ? ' aria-current="date"' : ''} data-act="best-apply" data-st="${d.st}">
         <b>${label(d, i)}</b>${i === bestI ? '<em>Mejor día</em>' : ''}<span class="dc-wx">${R.weatherLabel(d.code)[1] || ''}</span>
         <span class="dc-h">Salir ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
-        <small>${d.headShare >= 0.1 ? `de cara ${int(d.headShare * 100)} %` : 'sin viento de cara'} · hasta ${int(d.maxWind)} km/h</small>
-        <small>${d.rain >= 10 ? `lluvia ${int(d.rain)} %` : 'sin lluvia'}</small>${d.darkMin > 15 ? `<small class="bad">${ic('warn')} ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
+        <small>De cara ${int(d.headShare * 100)} % · hasta ${int(d.maxWind)} km/h</small>
+        <small>Lluvia ${int(d.rain)} %</small>${d.darkMin > 15 ? `<small class="bad">${ic('warn')} ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
       <p class="hint info" data-info="semana">Franjas filtradas por viento, lluvia y luz en ambos horarios. Previsión semanal con menos puntos: comprueba la logística y el detalle al aplicar.</p>`;
   }
   return `<div class="weekbox"><div><b>Próximos días</b><span data-info-anchor="semana"></span></div>${inner}</div>`;
@@ -1012,7 +1025,10 @@ function windCands(day) {
   for (let st = Math.max(day, Math.ceil(Date.now() / 3600000) * 3600000); st < day + 86400000; st += 3600000) {
     if (st + planTotal() > last) break;
     if (darkMinutes(st, st + planTotal()) > 15) continue;
-    out.push({ st, ...R.windKm(ds, R.weatherAlong(S.samples, etasFor(st), S.wx), total) });
+    const wx=R.weatherAlong(S.samples,etasFor(st),S.wx);
+    if(!wx.every(w=>Number.isFinite(w.wind)&&Number.isFinite(w.windFrom)))continue;
+    const gusts=wx.map(w=>w.gust).filter(Number.isFinite);
+    out.push({st,...R.windKm(ds,wx,total),gust:gusts.length?Math.max(...gusts):null,partial:gusts.length<wx.length});
   }
   return out;
 }
@@ -1031,7 +1047,8 @@ const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label=
  *  Se guarda entera por clave para no recalcular 96 salidas en cada repintado; la clave incluye los puntos (sentido y tramo), el ritmo y la previsión. */
 let BHS = { k: '', wx: null, v: null };
 function bestHourState() {
-  if (S.wxErr) return { s: 'error' };
+  if (S.sources?.weather===false || S.wxErr || S.wxStale) return { s: 'error' };
+  if (S.wxLoading) return { s: 'loading' };
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
   if (!first?.hourly?.time?.length || !S.samples || !S.tl) return { s: 'loading' };
   const times = first.hourly.time, last = times[times.length - 1] * 1000, day = startOfDay(S.start);
@@ -1069,20 +1086,38 @@ function windBlock(day) {
   const ins = pre ? R.windInsight([base, windOfReal(pre.st)], base) : null;
   const minHead = Math.min(...cands.map((c) => c.head)), k1 = (m) => int(m / 1000);
   const top = ins ? `<div class="windins" role="note"><b>OPTIMIZACIÓN DE VIENTO</b><p>Si sales a las <span class="num">${hm(ins.st)}</span> en vez de a las <span class="num">${hm(base.st)}</span>, ${ins.saveKm >= 1 ? `te ahorras <span class="num">${k1(ins.saveKm * 1000)} km</span> de viento en contra` : `bajas <span class="num">${int(ins.savePenalty)} km/h</span> la media de viento de cara`}.</p><button class="btn small" data-act="best-apply" data-st="${ins.st}">Aplicar hora recomendada (${hm(ins.st)})</button></div>` : '';
-  const row = (c) => `<button type="button" class="wrow${c.head === minHead ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${int(c.gust)} km/h</span>${c.gust >= 65 ? `<em class="rbadge ${c.gust >= 80 ? 'bad' : 'warn'}">RIESGO RACHAS</em>` : ''}</button>`;
+  const row = (c) => {
+    const alert=gustBadge(c.gust);
+    const gust=c.gust===null?'—':esc(R.weatherNumber(c.gust))+' km/h'+(c.partial?' · parcial':'');
+    return `<button type="button" class="wrow${c.head === minHead && !alert && !c.partial ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${gust}</span>${alert}</button>`;
+  };
   return { top, table: `<div class="wtable" role="group" aria-label="Viento por hora de salida"><div class="lbl">Viento según la hora de salida</div>${cands.map(row).join('')}</div>` };
 }
-function openBest() {
-  if(S.stage==='plan'&&S.sources?.weather===false){
-    if(dialog.open)dialog.close();
-    return goTo('tiempo');
-  }
-  BEST.open = true; BEST.sel = null; BEST.previewDay=null;
-  renderBest();
-  if (!dialog.open) dialog.showModal();
-  fetchWeek();
+function gustBadge(gust){
+  if(!Number.isFinite(gust)||gust<=R.VERDICT_LIMITS.gustWarn)return '';
+  return gust>R.VERDICT_LIMITS.gustBad?'<em class="rbadge bad">PELIGRO POR RACHAS</em>':'<em class="rbadge warn">AVISO DE RACHAS</em>';
 }
+function bestReadout(h,sel){
+  if(sel===null||!h?.time?.length)return '';
+  const v=R.weatherAlong([S.samples[0]],[sel],{hourly:h})[0];
+  const gust=R.gustAt(h.time,h.wind_gusts_10m,sel);
+  const unit=(n,u)=>Number.isFinite(n)?int(n)+' '+u:'—';
+  return `<p class="readout"><b>En la salida · ${hm(sel)}</b> · ${unit(v.temp,'°C')} · Viento ${unit(v.wind,'km/h')} · Rachas ${unit(gust,'km/h')} · Lluvia ${unit(v.rainProb,'%')} ${gustBadge(gust)}</p>`;
+}
+function bestPickWarning(samples,response){
+  if(BEST.sel===null)return '';
+  const v=departureCandidate(BEST.sel,samples,response);
+  if(v.verdict?.level==='bad')return '<p class="bad">NO-GO · '+esc(v.verdict.reasons?.find(r=>r.level==='bad')?.text||'Fuera del horario límite')+'</p>';
+  if(!v.valid)return '<p class="warn">La previsión no cubre toda la ruta a esta hora.</p>';
+  return v.verdict?.level==='warn'?'<p class="warn">'+esc(v.verdict.line)+'</p>':'';
+}
+function openBest() { BEST.open = true; BEST.sel = null; BEST.previewDay=null; renderBest(); if (!dialog.open) dialog.showModal(); fetchWeek(); }
 function renderBest() {
+  const title='<h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>';
+  if(S.sources?.weather===false){
+    dialog.innerHTML='<div class="dlg best">'+title+'<p class="hint">Previsión desactivada para esta ruta.</p><button class="btn" type="button" data-act="best-enable">Activar previsión de Open-Meteo</button></div>';
+    return;
+  }
   const day = BEST.previewDay??startOfDay(S.start), today = startOfDay(Date.now());
   const label = day === today ? 'Hoy' : day === today + 86400000 ? 'Mañana' : dayShort(day);
   let body, wb = { top: '', table: '' };
@@ -1091,27 +1126,30 @@ function renderBest() {
     const sel=BEST.sel??(row&&!row.none?row.st:null);
     body=!row?'<p class="hint">Previsión semanal no disponible para este día.</p>':
       `${row.none?'<p class="warn">No hay una franja sin avisos con la previsión disponible.</p>':`<div class="tip"><small class="eyebrow">Recomendación orientativa</small><b>${hm(row.st)}</b> · Comprueba la previsión detallada y la logística al aplicar.</div>`}
-      ${h?dayChart(day,h,sel):''}${sel!==null?`<button class="btn primary block" data-act="best-apply" data-st="${sel}">Aplicar esta salida · ${hm(sel)}</button>`:''}`;
+      ${h?.time?dayChart(day,h,sel):''}${bestReadout(h,sel)}${bestPickWarning(WEEK.samples,WEEK.json)}
+      ${sel!==null?`<button class="btn primary block" data-act="best-apply" data-st="${sel}">Aplicar esta salida · ${hm(sel)}</button>`:''}`;
   }
   else if (S.wxErr) body = `<p class="warn">${esc(S.wxErr)}</p>`;
-  else if (!S.wx || S.wxLoading) body = '<p class="hint">Cargando la previsión…</p>';
+  else if (S.wxLoading) body = '<p class="hint">Cargando la previsión…</p>';
+  else if (S.wxStale) body = '<p class="warn">La previsión guardada no permite recomendar una hora.</p><button class="btn" data-act="retry">Actualizar previsión</button>';
+  else if (S.wxKey!==wxKeyNow()||!(Array.isArray(S.wx)?S.wx[0]:S.wx)?.hourly?.time?.length) body='<p class="hint">Sin previsión para este día.</p>';
   else {
     wb = windBlock(day);
     const best = bestOfDay(day);
     const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, h = first.hourly;
-    const hourAt = (k, ms) => R.interpHourly(h.time, h[k], ms);
     const sel = BEST.sel ?? best?.st ?? null;
     body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small>Según meteo y luz (comprueba la logística al aplicar): <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
         <br><button class="btn small" data-act="best-apply" data-st="${best.st}">Salir a las ${hm(best.st)}</button></div>`
       : '<p class="warn">No hay una franja sin avisos con la previsión disponible.</p>'}
       ${wb.table}
-      ${sel !== null ? `<p class="readout"><b>${hm(sel)}</b>: ${int(hourAt('temperature_2m', sel))} °C, viento ${int(hourAt('wind_speed_10m', sel))} km/h (rachas ${int(hourAt('wind_gusts_10m', sel))} km/h), lluvia ${int(hourAt('precipitation_probability', sel) ?? 0)} %</p>` : ''}
+      ${bestReadout(h,sel)}
       ${dayChart(day, h, sel)}
+      ${bestPickWarning(S.samples,S.wx)}
       ${sel !== null ? `<button class="btn primary block" data-act="best-apply" data-st="${sel}">Salir a las ${hm(sel)}</button>` : ''}
       <div class="legend"><span><i style="background:var(--k-temp)"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--k-viento)"></i>Viento (km/h, eje derecho)</span><span><i style="background:var(--k-lluvia)"></i>Lluvia (probabilidad)</span><span><i style="background:var(--k-luz)"></i>Luz del día</span></div>
       <p class="hint">Toca la gráfica para elegir otra hora.</p>`;
   }
-  dialog.innerHTML = `<div class="dlg best"><h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>
+  dialog.innerHTML = `<div class="dlg best">${title}
     ${wb.top}${weekHtml()}<div class="daynav"><button class="btn small" data-act="best-day" data-n="-1" ${day <= today ? 'disabled' : ''} aria-label="Día anterior">‹</button><b>${label}</b>
       <button class="btn small" data-act="best-day" data-n="1" ${day >= today + 14 * 86400000 ? 'disabled' : ''} aria-label="Día siguiente">›</button></div>${body}</div>`;
 }
@@ -1120,21 +1158,30 @@ function dayChart(day, h, sel) {
   const xs = (ms) => DP.l + ((ms - day) / 86400000) * (DW - DP.l - DP.r);
   const idx = h.time.map((t, i) => [t * 1000, i]).filter(([ms]) => ms >= day && ms <= day + 86400000);
   if (!idx.length) return '';
-  const temps = idx.map(([, i]) => h.temperature_2m[i]), winds = idx.map(([, i]) => h.wind_speed_10m[i]);
-  const tLo = Math.floor(Math.min(...temps) / 5) * 5, tHi = Math.ceil((Math.max(...temps) + 0.1) / 5) * 5;
-  const wHi = Math.max(10, Math.ceil(Math.max(...winds) / 10) * 10);
+  const temps = idx.map(([, i]) => h.temperature_2m?.[i]), winds = idx.map(([, i]) => h.wind_speed_10m?.[i]);
+  const t=temps.filter(Number.isFinite),w=winds.filter(Number.isFinite);
+  const tLo = t.length?Math.floor(Math.min(...t)/5)*5:0, tHi = t.length?Math.ceil((Math.max(...t)+.1)/5)*5:5;
+  const wHi = Math.max(10, Math.ceil(Math.max(...w) / 10) * 10);
   const yT = (v) => DP.t + (1 - (v - tLo) / (tHi - tLo || 1)) * (DH - DP.t - DP.b);
   const yW = (v) => DP.t + (1 - v / wHi) * (DH - DP.t - DP.b);
   const base = DH - DP.b;
   const bars = idx.map(([ms, i]) => { const p = h.precipitation_probability?.[i] ?? 0; const hgt = (p / 100) * (base - DP.t) * 0.45; return p ? `<rect x="${xs(ms) - 3}" y="${base - hgt}" width="6" height="${hgt}" fill="var(--k-lluvia)"/>` : ''; }).join('');
   const sun = sunTimes(day + 12 * 3600000);
   const light = sun ? `<rect x="${xs(sun.rise)}" y="${DP.t - 8}" width="${xs(sun.set) - xs(sun.rise)}" height="4" fill="var(--k-luz)"/>` : '';
-  const line = (vals, y, color) => `<polyline points="${idx.map(([ms], k) => `${xs(ms).toFixed(1)},${y(vals[k]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
+  const line = (vals,y,color) => {
+    let path='',last=null;
+    for (const [k,[ms]] of idx.entries()){
+      if(!Number.isFinite(vals[k])){last=null;continue;}
+      path+=(last!==null&&ms-last<=3600000?'L':'M')+xs(ms).toFixed(1)+','+y(vals[k]).toFixed(1);
+      last=ms;
+    }
+    return path?`<path d="${path}" fill="none" stroke="${color}" stroke-width="2"/>`:'';
+  };
   const ticks = [0, 6, 12, 18].map((hh) => `<text x="${xs(day + hh * 3600000)}" y="${DH - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}:00</text><line x1="${xs(day + hh * 3600000)}" x2="${xs(day + hh * 3600000)}" y1="${DP.t}" y2="${base}" stroke="var(--line)"/>`).join('');
   const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:var(--k-temp-txt)">${int(v)}°</text>`).join('');
   const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento-txt)">${int(v)}</text>`).join('');
   const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
-  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento-txt)')}${lt}${rt}${cur}</svg>`;
+  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día en la salida">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento-txt)')}${t.length?lt:''}${w.length?rt:''}${cur}</svg>`;
 }
 function dayPick(ev) {
   const svg = ev.target.closest('#daychart'), r = svg.getBoundingClientRect(), day = +svg.dataset.day;
@@ -2310,6 +2357,7 @@ function stepSnapshot(){
 function syncStepSources(){
   if(!S.sources.weather){
     weatherCtl?.abort();
+    cancelWeatherTools();
     Object.assign(S,{wx:null,wxLoading:false,wxStale:null,wxKey:'',wxErr:'',mud:null,mudErr:null});
   }
   if(!S.sources.surface){
@@ -2392,7 +2440,8 @@ function finishStep(save){
   main.querySelector(S.stage==='plan'?'[data-act="step-configure"]':'[data-act="go"]')?.focus({preventScroll:true});
 }
 function stepDiagnostics(){
-  return Wizard.diagnostics(S,rawSurfaceSegments(),timeCal().n,paceQ().allOk);
+  const {name,rows}=plannerWeather();
+  return Wizard.diagnostics({...S,along:rows,weatherLabel:name},rawSurfaceSegments(),timeCal().n,paceQ().allOk);
 }
 function stepScenarios(){
   return Wizard.scenariosHtml(Object.entries(REFERENCES).map(([key,name])=>
@@ -2999,7 +3048,47 @@ function waterStatusHtml(edit=false){
   return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':['f-bidones','f-agua'].includes(plannerPage)?'<button type="button" class="btn small" data-wm="risk">Ver fuentes en el mapa</button>':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Estado de los puntos (opcional · ${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
 }
 
-function riskList() { return withPlan(() => riskListPlan()); }
+// El selector de Por km solo cambia la consulta. La referencia de la estrategia
+// sigue vigente al salir de la tabla y los avisos comparan todos los horarios.
+let weatherTableMode='';
+function plannerWeather(mode=S.exp?.reference||'central'){
+  const key=Object.hasOwn(REFERENCES,mode)?mode:'central';
+  const tl=referenceTimeline(key);
+  let rows=key==='central'?(S.alongCentral||S.along):S.alongSlow;
+  if(key==='precision'){
+    const etas=tl&&S.samples?.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
+    rows=etas&&S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,etas,S.wx):[];
+  }
+  return {key,name:REFERENCES[key],tl,rows:S.sources?.weather===false?[]:rows||[]};
+}
+function forecastVerdict(dry=false){
+  return R.planVerdict({
+    start:S.start,end:S.start+planTotal(),sun:sunTimes(),dry,stale:!!S.wxStale,
+    central:plannerWeather('central').rows,slow:plannerWeather('slow').rows,
+    precision:S.exp?.reference==='precision'?plannerWeather('precision').rows:null,
+    climbs:S.climbs||[],off:S.range?.[0]||0,fmt:pvClock
+  });
+}
+function riskList() {
+  const risks=withPlan(() => riskListPlan());
+  if(!S.track||!S.tl)return risks;
+  const events=forecastVerdict()?.reasons.filter(r=>r.weatherEvent)||[];
+  // Mantener los factores locales (muros, agua y viento lateral) junto al
+  // aviso general del fenómeno. Las reglas básicas ya están en el veredicto.
+  const list=risks.filter(r=>!r.weatherEvent);
+  for(const event of events){
+    if(event.weatherEvent==='gust'){
+      const peaks=list.filter(r=>r.id?.startsWith('cima-'));
+      if(peaks.length){
+        for(const peak of peaks)list.splice(list.indexOf(peak),1);
+        list.push({...event,hint:[event.hint,...peaks.map(r=>'Conservador · '+r.text+' · '+r.hint)].join('\n')});
+        continue;
+      }
+    }
+    list.push(event);
+  }
+  return list.sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad'));
+}
 function riskListPlan() {
   if (!S.track || !S.tl) return [];
   const T = S.tl.total, P = S.track.points;
@@ -3008,7 +3097,7 @@ function riskListPlan() {
     try { const drink = drinkObj(); dry = R.bottleSpans(drink, T).filter(x=>x.dry).map(x=>({d0:R.distAtTime(P,S.tl.t,x.ms0),d1:R.distAtTime(P,S.tl.t,x.ms1),ms:x.ms1-x.ms0})); if (!dry.length && drink.runOut !== null) dry = [{d0:R.distAtTime(P,S.tl.t,drink.runOut),d1:P.at(-1).d,ms:T-drink.runOut}]; } catch { dry = []; }
   }
   const nt = S.feeding ? naTargetNow() : null;
-  const all = R.riskRules({ along: S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
+  const all = R.riskRules({ along: S.sources?.weather===false?[]:S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+' (escenario conservador)',hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
   const w=waterAssessment();
   if(w.state==='deficit'&&(!dry.length||w.integrated&&w.runOut!==null&&R.distAtTime(P,S.tl.t,w.runOut)<dry[0].d0-1))all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
@@ -3021,11 +3110,7 @@ function riskListPlan() {
 function verdictData() {
   if (!S.track || !S.tl) return null;
   const water=waterAssessment();
-  let v = R.planVerdict({
-    start: S.start, end: S.start + planTotal(), sun: sunTimes(),
-    central: S.alongCentral, slow: S.alongSlow, dry: water.state==='deficit',
-    climbs: S.climbs || [], off: S.range ? S.range[0] : 0, fmt: hm
-  });
+  let v = forecastVerdict(water.state==='deficit');
   if(water.state==='pending'){
     const reasons=[...(v?.reasons||[]),{level:'warn',text:waterStatusText(water)}];
     const level=reasons.some(r=>r.level==='bad')?'bad':'warn';v={level,label:level==='bad'?'NO-GO // RIESGO':'REVISAR',reasons,line:reasons.map(r=>r.text).join(' · ')};
@@ -3049,7 +3134,7 @@ const mudKey = () => `${S.id}|${ymd(S.start)}`;
 /** Riesgo de barro (solo gravel y MTB): lluvia de los 3 días anteriores al de la salida, en el centro de la ruta (solo hasta 7 días vista). */
 function mudChip() {
   const ahead = mudAhead();
-  if (S.pace.terrain === 'road' || ahead < 0 || ahead > 6) return '';
+  if (S.sources?.weather===false || S.pace.terrain === 'road' || ahead < 0 || ahead > 6) return '';
   const m = S.mud && S.mud.key === mudKey() ? R.mudRisk(S.mud.mm) : null;
   if (m) return `<span class="vchip mud-${m.level}" title="Lluvia de los 3 días anteriores a la salida, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${S.mud.forecast ? ' (incluye previsión)' : ''}</span>`;
   return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
@@ -3062,9 +3147,12 @@ function compactVerdictHtml(v, { quick = false } = {}) {
   const note=first.replace('Llegada conservadora de noche','Llegada tras el ocaso')
     .replace('Falta agua en el escenario conservador','Agua insuficiente')
     .replace(/ horario\(s\) fuera del límite conservador/,' fuera de horario');
+  const detail=v.reasons?.some(r=>r.weatherEvent)
+    ? v.reasons.map(r=>`<p class="vline">${esc(r.text)}${r.weatherEvent&&r.hint?`<small class="wx-evidence">${esc(r.hint)}</small>`:''}</p>`).join('')
+    : v.line?`<p class="vline">${esc(v.line)}</p>`:'';
   return `<details class="verdict verdict-compact ${v.level}" ${state} ${open ? 'open' : ''}>
     <summary><b class="vlabel">${esc(v.label)}</b><small class="planner-note">${esc(note)}</small><span class="verdict-more">Detalles</span></summary>
-    <div class="verdict-detail">${v.line ? `<p class="vline">${esc(v.line)}</p>` : ''}${mudChip()}</div>
+    <div class="verdict-detail">${detail}${mudChip()}</div>
   </details>`;
 }
 function verdictHtml({ fold = false } = {}) {
@@ -3075,10 +3163,13 @@ function verdictHtml({ fold = false } = {}) {
 }
 async function loadMud(key, ahead) {
   const P = S.track.points, c = R.pointAt(P, P[P.length - 1].d / 2), day = ymd(S.start), today = ymd(Date.now());
-  const { signal } = ROUTE_CTL;
+  if (S.sources?.weather===false || ROUTE_CTL.signal.aborted) return;
+  mudCtl?.abort();
+  mudCtl=childCtl(ROUTE_CTL.signal);
+  const {signal}=mudCtl;
   S.mudLoading = true;
   try {
-    const res = await fetch(R.mudUrl(c.lat, c.lon, ahead + 1), { signal: AbortSignal.timeout(10000) }), json = await res.json();
+    const res = await fetch(R.mudUrl(c.lat, c.lon, ahead + 1), { signal: AbortSignal.any([signal,AbortSignal.timeout(10000)]) }), json = await res.json();
     if (signal.aborted) return;
     if(S.sources?.weather===false){S.mudLoading=false;return;}
     const r = res.ok ? R.parseMud(json, { day, today }) : null;
@@ -3130,20 +3221,21 @@ function noticeEntries(list,verdict){
   const risks=(list??riskList()).map(r=>({...r,category:R.noticeCategory(r)}));
   if(verdict===undefined)verdict=verdictData();
   for(const [i,r] of (verdict?.reasons||[]).entries()){
-    if(risks.some(x=>x.text===r.text))continue;
+    if(risks.some(x=>x.text===r.text||(r.weatherEvent&&r.weatherEvent===x.weatherEvent)))continue;
     const category=R.noticeCategory(r);
     if(category==='agua'&&risks.some(x=>x.category==='agua'&&x.level===r.level))continue;
-    risks.push({...r,id:'verdict-'+category+'-'+i,category});
+    risks.push({...r,id:r.id||'verdict-'+category+'-'+i,category});
   }
-  if(S.wxStale||(!S.wxLoading&&S.wxErr&&!strategyDataNotices().some(r=>r.id==='data-weather')&&!risks.some(r=>r.category==='clima'&&/previsi[oó]n/i.test(r.text))))risks.push({id:'forecast',category:'clima',level:'warn',text:S.wxErr?'Previsión no disponible':'Previsión guardada, sin actualizar'});
   const data=strategyDataNotices();
-  risks.push(...data);
+  if(!risks.some(r=>r.id==='forecast')&&S.wxStale)risks.push({id:'forecast',category:'clima',level:'warn',text:'Previsión guardada, sin actualizar'});
+  risks.push(...data.filter(r=>r.id!=='data-weather'||!risks.some(x=>x.id==='forecast')));
   const recent=strategyLastCheck;
   if(recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey()&&recent.status.level!=='ready'){
     for(const [i,r] of recent.status.details.entries()){
       // La vista de propuesta y la ruta pueden tener datos distintos; no
       // repetir un motivo idéntico ni elevar una advertencia a crítico.
       if(risks.some(x=>x.text===r.text&&(x.level===r.level||x.id?.startsWith('data-'))))continue;
+      if(r.category==='clima'&&r.text==='Previsión completa y actual pendiente'&&risks.some(x=>x.id==='forecast'||x.id==='data-weather'))continue;
       if(r.category==='agua'&&r.level==='bad'&&risks.some(x=>x.category==='agua'&&x.level==='bad'))continue;
       const category=r.category==='plan'?R.noticeCategory(r):r.category;
       risks.push({...r,id:'strategy-result-'+i,category,
@@ -3153,7 +3245,7 @@ function noticeEntries(list,verdict){
   }
   const w=waterAssessment();
   if(w.state==='incomplete')risks.push({id:'water-incomplete',category:'agua',level:'info',text:'Agua sin calcular',hint:'Prepara las provisiones y comprueba los puntos disponibles.'});
-  return R.noticeRows(risks,S.riskOff||{},store.get(NOTICE_PREF,{}));
+  return R.noticeRows(R.weatherDigest(risks),S.riskOff||{},store.get(NOTICE_PREF,{}));
 }
 function pruneNoticeReads(){
   if(!Object.keys(S.riskOff||{}).some(k=>k.startsWith('n84:')||k.startsWith('n98:')))return;
@@ -3181,9 +3273,10 @@ function noticeOpen(){
   const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
   const row=r=>{
     const [target,action]=noticeDestination(r);
-    return `<li class="notice-item ${r.level}" data-source="${r.source}">
+    return `<li class="notice-item ${r.level}" data-source="${r.source}"${r.weatherEvent?' data-weather-event="'+esc(r.weatherEvent)+'"':''}>
       <div class="notice-line"><b>${NOTICE_SOURCES[r.source]} · ${r.level==='bad'?'Crítico':r.level==='warn'?'Aviso':'Información'}</b><small>${r.read?'Leído · vigente':'Pendiente de leer'}</small></div>
       <p>${esc(r.text)}</p>${r.hint?'<small>'+esc(r.hint)+'</small>':''}
+      ${r.weatherDetails?`<details class="notice-weather"><summary>Ver tramos y horas</summary>${r.weatherDetails.map(x=>`<div data-weather-event="${esc(x.weatherEvent||'other')}"><b>${esc(x.text)}</b>${x.hint?`<small class="wx-evidence">${esc(x.hint)}</small>`:''}</div>`).join('')}</details>`:''}
       <div class="row"><button class="btn small" data-act="notice-go" data-to="${target}">${action}</button><button class="btn small" data-act="notice-read" data-key="${esc(r.key)}" ${r.read?'disabled':''}>${r.read?'Leído':'Marcar leído'}</button></div>
     </li>`;
   };
@@ -3244,11 +3337,13 @@ function infoWrap(root) {
   }).observe(document.body,{childList:true,subtree:true});
 }
 /** Cielo y lluvia en palabras (cabecera del plan y vista rápida): ¿hay sol?, ¿llueve? */
-function skyRain() {
-  const sky = S.along ? R.skySummary(S.along) : null;
-  const wet = S.along ? S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null) : null;
-  const rainK = S.along && wet && Number.isFinite(wet.rainProb) ? (wet.rainProb < 10 ? { main: 'Sin lluvia', sub: 'prevista' } : { main: `${int(wet.rainProb)} %`, sub: `hacia las ${hm(wet.eta)}` }) : null;
-  const wait = S.along || S.wxErr ? ['—', 'sin datos'] : ['…', 'cargando'];
+function skyRain(rows=S.along||[]) {
+  const valid=rows.filter(w=>!w.outsideForecast);
+  const sky=R.skySummary(valid);
+  const wet=valid.filter(w=>Number.isFinite(w.rainProb)).reduce((b,w)=>!b||w.rainProb>b.rainProb?w:b,null);
+  const rainK=wet?{main:wet.rainProb<10?'Sin lluvia':R.weatherNumber(wet.rainProb)+' %',
+    sub:wet.rainProb<10?'prevista':Number.isFinite(wet.eta)?'hacia las '+pvClock(wet.eta):'máxima'}:null;
+  const wait=S.wxLoading?['…','cargando']:['—','sin datos'];
   return { sky, rainK,
     skyMain: sky ? sky.word : wait[0],
     skySub: sky ? `${sky.sun ? (sky.sun.whole ? 'Sol toda la salida' : `Sol ${hm(sky.sun.t0)}–${hm(sky.sun.t1)}`) : `${sky.clouds} % nubes`}${sky.uv !== null ? ` · UV ${sky.uv}` : ''}` : wait[1],
@@ -3409,7 +3504,7 @@ function deadlineEdit(act,id){
 }
 function findDeadline(){
   const controls=activeCutoffs(),last=Math.min(...controls.map(c=>c.at)),day=startOfDay(S.start),earliest=Math.max(day,Date.now());
-  const valid=!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()&&S.alongSlow?.length&&S.alongSlow.every(w=>!w.outsideForecast && [w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
+  const valid=!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()&&S.alongSlow?.length&&S.alongSlow.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
   let result=null;
   if(valid)result=R.latestDeparture({points:S.track.points,earliest,latest:Math.min(last,day+86400000-1),controls,evaluate:departureCandidate});
   else {
@@ -3503,9 +3598,8 @@ function pvRouteStep(){
 }
 function weatherVerdict(RL){
   // La evaluación del plan completo se mantiene en verdictData y en la vista rápida.
-  const v=R.planVerdict({start:S.start,end:S.start+planTotal(),sun:sunTimes(),central:S.alongCentral,slow:S.alongSlow,
-    climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
-  const reasons=[...(v?.reasons||[])];
+  const v=forecastVerdict();
+  const reasons=(v?.reasons||[]).map(r=>r.weatherEvent?RL.find(x=>x.weatherEvent===r.weatherEvent)||r:r);
   for(const r of RL){
     if(R.noticeSource(r)!=='tiempo'||reasons.some(other=>other.text===r.text))continue;
     reasons.push(r);
@@ -3523,11 +3617,11 @@ function pvWeatherStep(RL){
   const risk=warnings.find(r=>r.level==='bad');
   const step=(state,label,tip='')=>pvStep(2,state,label,'tiempo',tip);
   if(risk||v?.level==='bad')return step('bad','NO-GO',risk?.text||'Revisa las condiciones de la salida');
-  if(S.sources?.weather===false)return step('none','Desactivada','Puedes activar la previsión en Tiempo');
+  if(S.sources?.weather===false)return step('none','Desactivada');
   if(S.wxLoading)return step('none','Consultando');
   if(S.wxErr||!S.along?.length||!S.wx||S.wxKey!==wxKeyNow())return step('none','Sin datos','Consulta la previsión antes de salir');
   if(S.wxStale)return step('review','Guardada','Comprueba la previsión guardada');
-  if(![S.alongCentral,S.alongSlow].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast&&[w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite))))
+  if(!strategyWeatherComplete())
     return step('review','Incompleta','Revisa la cobertura de la previsión');
   if(warnings.length||v?.level==='warn')return step('review','Revisar',warnings[0]?.text||'Consulta los avisos del recorrido');
   return step('ok','Calculado');
@@ -3742,7 +3836,7 @@ function pvRide(bpl,I,wt) {
   if(S.view==='completa')more.push('Calibración '+nf1.format(timeFactor()*100)+' %');
   return '<div class="pv-effort">'+ride+power+(more.length?jump('pace',esc(more.join(' · ')),'pv-caption'):'')+'</div>';
 }
-function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain}) {
+function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
   const ref=S.exp?.reference&&referenceTimeline(S.exp.reference)||S.tl;
   const t=S.track, jump=plannerButton, has=t.hasEle, mov=ref.moving, work=routeWork(ref)?.total;
   const climbN=S.climbs.filter(c=>c.kind==='puerto').length;
@@ -3765,11 +3859,15 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain}) 
   const goal = activeCutoffs().length ? deadlineCompact() : '';
   const route='<section class="pv-route">'+head+'<div class="pv-course">'+statsHtml+pvRide(bpl,I,wt)+eta+'</div>'+goal+extra+'</section>';
   const weather=flow.stages[1];
-  const note=weather.state==='ok'?'Previsión y ajustes':S.wxStale?'Previsión guardada':'Previsión';
+  const data=forecast.rows.some(w=>!w.outsideForecast)&&!S.wxErr;
+  const note=data?forecast.name+(S.wxStale?' · Guardada':''):'Previsión';
   const wxHead=pvHead(weather,'tiempo','Tiempo',note);
-  const data=S.along?.length&&!S.wxErr;
-  const wxValues=data?'<div class="pv-values pv-weather">'+pvStat('tiempo','Cielo',skyMain)+pvStat('tiempo','Lluvia',rainMain)+pvStat('tiempo','Temperatura',temp,temp==='—'?'':'°C')+pvStat('tiempo','Viento máx.',wind,wind==='—'?'':'km/h')+'</div>':'';
-  const alert=weather.tip&&weather!==flow.next&&weather.state!=='none'?jump('tiempo',esc(weather.tip),weather.state==='bad'?'pv-danger':'pv-caution'):'';
+  const {air,feels,wind,gust}=R.weatherStats(forecast.rows);
+  const stat=(label,value,unit)=>pvStat('tiempo',label,value,value==='—'?'':unit);
+  const wxValues=data?'<div class="pv-values pv-weather">'+
+    stat('Cielo',skyMain)+stat('Aire',air,'°C')+stat('Viento máx.',wind,'km/h')+
+    stat('Lluvia',rainMain)+stat('Sensación mín.',feels,'°C')+stat('Rachas máx.',gust,'km/h')+'</div>':'';
+  const alert=weather.tip&&weather!==flow.next&&weather.state==='bad'?jump('tiempo',esc(weather.tip),'pv-danger'):'';
   const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
   const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
   const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
@@ -3853,7 +3951,7 @@ function pvMetrics(label,entries){
 function pvSecondary(key,title,html){
   return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
 }
-function pvDetailSummary(page,{temp,wind}){
+function pvDetailSummary(page,forecast){
   const track=S.track, distance=km(track.distance)+' km', gain=track.hasEle?int(track.gain)+' m+':'—';
   if(page==='mapcard'||page==='profbox'){
     return pvMetrics('Recorrido seleccionado',[['Distancia',distance],['Desnivel',gain],['Duración',durShort(S.tl.total)]]);
@@ -3863,12 +3961,15 @@ function pvDetailSummary(page,{temp,wind}){
     return pvMetrics('Subidas visibles',[['Subidas',track.hasEle?climbs.length:'—'],['Ascenso',track.hasEle?int(climbs.reduce((n,c)=>n+c.gain,0))+' m':'—'],['Mayor subida',hardest?'km '+km(hardest.start):'—']]);
   }
   if(pvWeather.includes(page)&&page!=='tiempo'){
-    if(S.sources?.weather===false||!S.along?.length||S.wxErr){
+    // Cada detalle utiliza el horario de los datos visibles, incluido el selector por km.
+    const wx=page==='wx-chart'?plannerWeather('central'):page==='wx-table'&&weatherTableMode?plannerWeather(weatherTableMode):forecast;
+    if(!wx.rows.some(w=>!w.outsideForecast)||S.wxErr){
       const state=S.sources?.weather===false?'Desactivada':S.wxLoading?'Cargando…':'Sin datos';
       return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Previsión',state]]);
     }
-    const value=(n,unit)=>!n||n==='—'||n==='…'?'—':n+' '+unit;
-    return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Temperatura',value(temp,'°C')],['Viento máx.',value(wind,'km/h')]]);
+    const {air,wind}=R.weatherStats(wx.rows);
+    const value=(n,unit)=>n==null||n==='—'||n==='…'?'—':n+' '+unit;
+    return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Aire',value(air,'°C')],['Viento máx.',value(wind,'km/h')]]);
   }
   if(page==='f-paradas'){
     const list=stations();
@@ -3901,24 +4002,15 @@ function pvHeading(id) {
   const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
   return '<div class="pv-pagehead">'+jump('back',pvArrow+' Planner','pv-back','Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>'+nav;
 }
-function pvSchedule(end){
+function pvSchedule(end,tl=S.tl){
   const a=pvArrival(end);
   return '<div class="pv-schedule pv-priority">'+plannerButton('!start-calendar',plannerIcon('cal')+'<span><small>'+esc(dayShort(S.start))+'</small><b>'+hm(S.start)+'</b></span>','pv-date','Cambiar fecha y hora de salida')+
-    '<span><small>Duración</small><b>'+clockDuration(S.tl.total)+' h</b></span><span><small>Llegada '+a.at+'</small><b>'+a.range+'</b></span></div>';
+    '<span><small>Duración</small><b>'+clockDuration(tl.total)+' h</b></span><span><small>Llegada '+a.at+'</small><b>'+a.range+'</b></span></div>';
 }
 function renderTop() {
   const t = S.track, end = S.start + Math.round(S.tl.total/60000)*60000, moving = S.tl.moving, tab = plannerPage;
-  let wind = '…', windSub = 'cargando', wcls = '', temp = '…', tempSub = 'cargando', tcls = '';
-  if (S.wxErr) { wind = '—'; windSub = 'sin previsión'; temp = '—'; tempSub = 'sin previsión'; }
-  else if (S.along) {
-    const a = S.along.filter((w) => w.wind !== undefined);
-    if (a.length) {
-      const head = headShare(); wind = int(Math.max(...a.map((w) => w.wind))); windSub = head >= 0.005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'; wcls = ' k-meteo';
-      const ts = a.map((w) => w.temp).filter(Number.isFinite), fs = a.map((w) => w.feels).filter(Number.isFinite);
-      if (ts.length) { const lo = int(Math.min(...ts)), hi = int(Math.max(...ts)); temp = lo === hi ? `${lo}` : `${lo}–${hi}`; tempSub = fs.length ? `sensación mín. ${int(Math.min(...fs))} °C` : ''; tcls = ' k-meteo'; }
-    }
-  }
-  const { sky, skyMain, skySub, rainK, rainMain, rainSub } = skyRain();
+  const forecast=plannerWeather();
+  const {skyMain,rainMain}=skyRain(forecast.rows);
   const RL = !tab || tab==='tiempo' || tab==='roadbook' ? riskList() : [];
   const v = !tab ? verdictData() : null;
   const durBig = clockDuration(S.tl.total), durU = 'h';
@@ -3960,7 +4052,7 @@ function renderTop() {
       <div class="vsel" role="group" aria-labelledby="vsel-t"><div class="vsel-head"><p class="eyebrow" id="vsel-t">¿Qué <strong>Tactik<b>Velo</b></strong> quieres?</p><button type="button" class="info-trigger" data-act="view-info" aria-haspopup="dialog" aria-label="Explicación de los tres modos">i</button></div><div class="seg" id="view">${vbtn('sencilla', 'Sencilla')}${vbtn('rapida', 'Rápida')}${vbtn('completa', 'Completa')}</div></div>
       ${dashboardTacticHtml()}
       </div>
-      ${plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain})}
+      ${plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain})}
     </div>`;
   else {
     let html='';
@@ -3971,9 +4063,13 @@ function renderTop() {
     }
     if(tab==='ruta')html=panelRuta;
     if(tab==='briefing')html=briefingHtml();
-    if(tab==='tiempo')html=pvSchedule(end)+compactVerdictHtml(weatherVerdict(RL))+(S.sources?.weather===false?'':besth);
+    if(tab==='tiempo'){
+      const tl=forecast.tl||S.tl;
+      html='<p class="eyebrow">Previsión · '+forecast.name+'</p>'+pvSchedule(S.start+Math.round(tl.total/60000)*60000,tl)+
+        compactVerdictHtml(weatherVerdict(RL))+(S.sources?.weather===false?'':besth);
+    }
     if(tab==='sec-avit' && S.feeding)html=pvChangedHtml()+html;
-    content=pvHeading(tab)+pvDetailSummary(tab,{temp,wind})+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
+    content=pvHeading(tab)+pvDetailSummary(tab,forecast)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
   if (keep && !dialog.open) (topEl.querySelector(keep) || (keep.includes('best-apply') ? topEl.querySelector('[data-act="best"]') : null))?.focus({preventScroll:true});
@@ -3983,30 +4079,24 @@ function hardest() {
   return S.climbs.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
 }
 
-function finalWindBadge() {
-  const w=R.finalWindLabel(S.finalWind);
+function finalWindBadge(forecast=plannerWeather()) {
+  const w=R.finalWindLabel(forecast.key==='central'?S.finalWind:R.finalWind(S.track.points,forecast.tl?.t,S.samples,S.wx,S.start));
   return `<div class="final-wind final-${w.level}" title="Componente longitudinal media por distancia de los últimos 25 km (o toda la ruta si es más corta), a las horas de paso estimadas${S.wxStale?' · previsión guardada':''}">${esc(w.label)}</div>`;
 }
 function renderSummary() {
   const t = S.track, total = S.tl.total, end = S.start + total;
   const moving = S.tl.moving;
-  let wind = '—', temp = '—', rain = '—', light = '—', windDetail='', tempDetail='', rainDetail='', lightDetail='';
-  if (S.wxErr) wind = temp = rain = 'Sin datos';
-  else if (S.along?.length) {
-    const a = S.along.filter(w=>Number.isFinite(w.wind));
-    const max = Math.max(...a.map(w=>w.wind)), gust = a.map(w=>w.gust).filter(Number.isFinite);
-    const g = gust.length ? Math.max(...gust) : null;
-    const head = headShare();
-    const word = max < 12 ? 'flojo' : max < 25 ? 'moderado' : 'fuerte';
-    wind = a.length ? `<span class="num">${int(max)} km/h</span>${g!==null? ` · rachas <span class="num">${int(g)} km/h</span>`:''}` : 'Sin datos';
-    windDetail = a.length ? `${word} · ${head >= .005 ? `de cara el ${int(head * 100)} %` : 'sin viento de cara'}.` : '';
-    const temps = S.along.map(w=>w.temp).filter(Number.isFinite), feels = S.along.map(w=>w.feels).filter(Number.isFinite);
-    temp = temps.length ? `<span class="num">${int(Math.min(...temps))}–${int(Math.max(...temps))} °C</span>` : 'Sin datos';
-    tempDetail = feels.length ? `Sensación mínima ${int(Math.min(...feels))} °C.` : '';
-    const wet = S.along.reduce((b, w) => (w.rainProb > (b?.rainProb ?? -1) ? w : b), null);
-    rain = !wet || !Number.isFinite(wet.rainProb) ? 'Sin datos' : wet.rainProb < 10 ? 'Sin lluvia prevista' : `<span class="num">${int(wet.rainProb)} %</span>`;
-    rainDetail = wet && Number.isFinite(wet.rainProb) && wet.rainProb>=10 ? `Máxima probabilidad hacia las ${hm(wet.eta)}.` : '';
-  }
+  const forecast=plannerWeather(), rows=forecast.rows.filter(w=>!w.outsideForecast);
+  const {air,feels,wind:speed,gust}=R.weatherStats(rows);
+  const value=(n,unit)=>n==='—'?'—':`<span class="num">${esc(n)} ${unit}</span>`;
+  const wind=value(speed,'km/h')+' · rachas '+value(gust,'km/h');
+  const head=rows.length&&rows.length===forecast.rows.length&&rows.every(w=>Number.isFinite(w.windFrom)&&w.rel)?headShare(rows):null;
+  const windDetail=head===null?'Dirección parcial.':head>=.005?`De cara el ${int(head*100)} % de la ruta.`:'Sin viento de cara.';
+  const temp=value(air,'°C')+' · Sensación mínima '+(feels==='—'?'—':esc(feels)+' °C');
+  const {rainK,skyMain,skySub}=skyRain(rows);
+  const rain=rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?esc(rainK.main):'Sin datos';
+  const rainDetail=rainK?.main!=='Sin lluvia'&&rainK?'Máxima probabilidad '+esc(rainK.sub)+'.':'';
+  let light='—',lightDetail='';
   const sun = sunTimes();
   if (Number.isFinite(sun?.rise) && Number.isFinite(sun?.set)) {
     const darkStart = S.start < sun.rise, darkEnd = S.start + planTotal() > sun.set;
@@ -4016,14 +4106,13 @@ function renderSummary() {
   const h = hardest();
   secSums(end, total);
   const facts=document.getElementById('s1'), weather=plannerPage==='tiempo';
-  const {skyMain,skySub}=skyRain();
   facts.innerHTML = `
     ${t.hasEle ? '' : '<p class="warn">Este track no trae altitud: los tiempos son como si fuera llano.</p>'}
     ${(() => { const df = R.difficulty(t),tech=S.pace.terrain==='road'?null:techGeometry(t); return `<details class="fact" data-k="dureza"><summary><b>Dureza</b><span class="s1-value">${df.label}, <span class="num">${df.points}</span> puntos</span></summary><p>1 punto por cada 10 m de desnivel, 1 por cada 2 km y 5 más por cada km de rampa por encima del 8 % (aquí ${nf1.format(df.steepKm)} km). Muy suave hasta 40, suave hasta 80, moderada hasta 130, exigente hasta 200, muy exigente hasta 300 y extrema por encima.</p>${tech?`<p>Geometría: <b class="num">${int(tech.turnShare*100)} %</b> con giros cerrados${tech.steepShare===null?'':` · <b class="num">${int(tech.steepShare*100)} %</b> con pendiente ≥12 %`}. No mide obstáculos ni estado del suelo.</p>`:''}</details>`; })()}
     <details class="fact s1-weather" data-k="cielo" data-sec="s1-cielo" ${isOpen('s1-cielo',false)?'open':''}><summary><b>Cielo</b><span class="s1-value">${esc(skyMain)}</span></summary><p>${esc(skySub)}</p></details>
-    <details class="fact s1-weather" data-k="viento" data-sec="s1-viento" ${isOpen('s1-viento',false)?'open':''}><summary><b>Viento</b><span class="s1-value">${wind}</span></summary><p>${windDetail} A la hora a la que pasas por cada punto y respecto a tu dirección de marcha. «De cara» es si viene a menos de 45° de tu frente; con menos de 6 km/h cuenta como «poco viento». El porcentaje es de la distancia.</p></details>
-    ${finalWindBadge()}
-    <details class="fact s1-weather" data-k="temp" data-sec="s1-temp" ${isOpen('s1-temp',false)?'open':''}><summary><b>Temperatura</b><span class="s1-value">${temp}</span></summary><p>${tempDetail} Temperatura a 2 m en cada punto a tu hora de paso.</p></details>
+    <details class="fact s1-weather" data-k="viento" data-sec="s1-viento" ${isOpen('s1-viento',false)?'open':''}><summary><b>Viento</b><span class="s1-value">${wind}</span></summary><p>Viento sostenido máximo y racha máxima por hora. Pueden darse en puntos distintos. ${windDetail} A la hora a la que pasas por cada punto y respecto a tu dirección de marcha. «De cara» es si viene a menos de 45° de tu frente; con menos de 6 km/h cuenta como «poco viento». El porcentaje es de la distancia.</p></details>
+    ${finalWindBadge(forecast)}
+    <details class="fact s1-weather" data-k="temp" data-sec="s1-temp" ${isOpen('s1-temp',false)?'open':''}><summary><b>Temperatura</b><span class="s1-value">${temp}</span></summary><p>El primer valor es la temperatura del aire a 2 m. La sensación térmica de Open-Meteo tiene en cuenta el viento, la humedad y la radiación. Ambas se consultan a tu hora de paso.</p></details>
     <details class="fact s1-weather" data-k="lluvia" data-sec="s1-lluvia" ${isOpen('s1-lluvia',false)?'open':''}><summary><b>Lluvia</b><span class="s1-value">${rain}</span></summary><p>${rainDetail} La probabilidad más alta de precipitación a lo largo de la ruta.</p></details>
     ${(() => {
       if (!S.surf || (S.sLoading && !S.surf.segs.length)) return S.sLoading ? '<details class="fact" data-k="superficie"><summary><b>Superficie</b><span class="s1-value muted">Buscando en OpenStreetMap…</span></summary></details>' : '';
@@ -4047,7 +4136,7 @@ function renderSummary() {
       <p>${h ? `Empieza en el km ${km(h.start)}, la pasas entre las ${hm(at(h.start))} y las ${hm(at(h.end))}. Sube ${int(h.gain)} m, máx. ${pct(h.max)}.` : 'No hay subidas de 40 m o más al 2,5 % o más, ni puertos largos y tendidos.'}</p></details>`;
   // Solo aparecen los datos de este apartado, cada uno en su propio control.
   for(const node of [...(facts.children||[])]){
-    if(node.matches('.s1-weather,.final-wind')!==weather || (weather && (!S.along?.length || S.wxErr) && node.dataset.k!=='luz')) node.remove();
+    if(node.matches('.s1-weather,.final-wind')!==weather || (weather && (!rows.length || S.wxErr) && node.dataset.k!=='luz')) node.remove();
   }
 }
 
@@ -4134,11 +4223,11 @@ function segColor(w) {
   return pal()[w.rel.kind];
 }
 /** Parte de la distancia con viento de cara (sin contar el «poco viento»). */
-function headShare() {
-  if (!S.along) return 0;
+function headShare(rows=S.along) {
+  if (!rows) return 0;
   const cuts = S.samples.map((q) => q.d);
   let head = 0;
-  for (let k = 0; k < cuts.length - 1; k++) if (S.along[k]?.rel?.kind === 'cara') head += cuts[k + 1] - cuts[k];
+  for (let k = 0; k < cuts.length - 1; k++) if (rows[k]?.rel?.kind === 'cara') head += cuts[k + 1] - cuts[k];
   return head / (S.track.distance || 1);
 }
 const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
@@ -4814,6 +4903,7 @@ function drawWallTags() {
       .addTo(wallLayer);
   }
 }
+const wxValue=(n,u)=>Number.isFinite(n)?esc(R.weatherNumber(n))+' '+u:'—';
 /** Viento en una flecha del mapa: de dónde viene, cuánto y cómo te pilla. */
 function windPopup(d, w) {
   const r = w.rel;
@@ -4821,24 +4911,24 @@ function windPopup(d, w) {
     : r.kind === 'favor' ? `<b class="k-favor">A favor</b>: te empuja como ${int(Math.max(0, -r.head))} km/h`
     : `<b class="k-lateral">Cruzado</b> desde la ${r.side}${Math.abs(r.head) >= 3 ? `, algo ${r.head > 0 ? 'de cara' : 'a favor'}` : ''}`;
   return `<div class="wpop"><b>km ${km(d)} · ${hm(at(d))}</b><br>
-    ${ic('wind')} ${int(w.wind)} km/h del ${compass(w.windFrom)} · rachas ${int(w.gust)} km/h<br>${how}<br>
-    <small class="muted">${int(w.temp)} °C · lluvia ${int(w.rainProb ?? 0)} %</small></div>`;
+    ${ic('wind')} ${wxValue(w.wind,'km/h')} del ${compass(w.windFrom)} · rachas ${wxValue(w.gust,'km/h')}<br>${how}<br>
+    <small class="muted">Aire ${wxValue(w.temp,'°C')} · sensación ${wxValue(w.feels,'°C')} · lluvia ${wxValue(w.rainProb,'%')}</small></div>`;
 }
 /** Marca un punto de la ruta en el perfil, en el mapa y en las gráficas del tiempo. */
 /** Texto de lectura de un punto de la ruta: km, hora, elevación, pendiente y tiempo. */
 function cursorInfoHtml(d, compact = false) {
   const p = R.pointAt(S.track.points, d), w = wxAt(d);
   const g = R.gradeAt(S.track.points, d, 100);
-  if (compact) {
-    const kind = (k) => (k === 'cara' ? 'de cara' : k === 'favor' ? 'a favor' : k === 'poco' ? 'poco viento' : 'lateral');
-    const wx = w && w.wind !== undefined ? ` · ${int(w.temp)} °C · viento ${int(w.wind)} km/h ${compass(w.windFrom)}, ${kind(w.rel.kind)} · rachas ${int(w.gust)}` : '';
-    return `<b>${km(d)} km, ${hm(at(d))}</b> · ${int(p.es)} m · ${pct(g)}${workLabel(routeWork(),d)}${wx}`;
-  }
-  let txt = `<b>${km(d)} km, ${hm(at(d))}</b> · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}${workLabel(routeWork(),d)}`;
-  if (w && w.wind !== undefined) {
-    txt += ` · Temperatura: ${int(w.temp)} °C${w.feels !== null && w.feels !== undefined ? ` (sensación ${int(w.feels)} °C)` : ''}`;
-    const comp = Math.abs(w.rel.head) >= 0.5 ? ` (${int(Math.abs(w.rel.head))} km/h de componente)` : '';
-    txt += `<br>Viento: ${int(w.wind)} km/h del ${compass(w.windFrom)}, ${w.rel.kind === 'cara' ? 'de cara' : w.rel.kind === 'favor' ? 'favorable' : w.rel.kind === 'poco' ? 'poco viento' : 'lateral'}${comp} · rachas ${int(w.gust)} km/h`;
+  const available=w&&!w.outsideForecast;
+  const temp=available?` · Aire ${wxValue(w.temp,'°C')} · sensación ${wxValue(w.feels,'°C')}`:'';
+  const dir=available&&Number.isFinite(w.windFrom)&&w.rel?` del ${compass(w.windFrom)}, ${KIND_TXT[w.rel.kind]}`:'';
+  const wind=available?`Viento ${wxValue(w.wind,'km/h')}${dir} · rachas ${wxValue(w.gust,'km/h')}`:'';
+  const position=`<b>${km(d)} km, ${hm(at(d))}</b>`;
+  if (compact) return `${position} · ${int(p.es)} m · ${pct(g)}${workLabel(routeWork(),d)}${temp}${wind?' · '+wind:''}`;
+  let txt=`${position} · Elevación: <b>${int(p.es)} m</b><br>Pendiente: ${pct(g)}${workLabel(routeWork(),d)}${temp}`;
+  if(wind){
+    const comp=Math.abs(w.rel?.head)>=0.5?` (${int(Math.abs(w.rel.head))} km/h de componente)`:'';
+    txt+=' <br>'+wind+comp;
   }
   return txt;
 }
@@ -5310,7 +5400,7 @@ function strategyStamp(){
   const f=S.fuel?{...S.fuel}:null;if(f)delete f.waterAck;
   return fingerprint([S.id,S.start,S.reversed,S.range,S.pace,S.sources,S.exp?.reference,S.priority,S.outing,S.wps,f,S.gph,S.every,S.feedMode,S.feeding,S.exp,
     S.arrivalGoal,S.cutoffs,S.track?.distance,S.track?.hasEle,S.surf?.segs,S.wxStale,S.wxErr,S.wxLoading,
-    S.tl?.t,S.tlSlow?.t,S.stopsKey,S.alongSlow?.map(w=>[w.d,w.eta,w.temp,w.wind,w.windFrom,w.gust,w.rainProb,w.code,w.outsideForecast]),
+    S.tl?.t,S.tlSlow?.t,S.stopsKey,[S.alongCentral,S.alongSlow].map(rows=>rows?.map(w=>[w.d,w.eta,w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code,w.outsideForecast])),
     S.fountains?.at,sourceChecks(),pantry(),workConfig()]);
 }
 function strategyUndoStamp(){
@@ -5322,9 +5412,11 @@ function strategyRevisionCurrent(){
   return !!(S.strategyRevision?.stamp&&S.track&&S.strategyRevision.stamp===strategyStamp());
 }
 function strategyWeatherComplete(){
-  return !!S.wx&&S.wxKey===wxKeyNow()&&!S.wxErr&&!S.wxStale&&!S.wxLoading&&
-    [S.alongCentral,S.alongSlow].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast&&
-      [w.temp,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
+  const scenarios=[S.alongCentral,S.alongSlow];
+  if(S.exp?.reference==='precision')scenarios.push(plannerWeather('precision').rows);
+  return S.sources?.weather!==false&&!!S.wx&&S.wxKey===wxKeyNow()&&!S.wxErr&&!S.wxStale&&!S.wxLoading&&
+    scenarios.every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast&&
+      [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
 }
 function strategyEvaluate(start){
   const original=S, caches=[WMEMO,BKEY,BWHY,TMEMO];
@@ -6476,6 +6568,28 @@ function pantrySheet() {
 }
 
 // Los editores se montan por destino. El mapa se conserva porque Leaflet mantiene su estado.
+function weatherTableHtml(){
+  const {key,rows}=plannerWeather(weatherTableMode||S.exp?.reference||'central');
+  const modes=Object.entries(REFERENCES).filter(([mode])=>referenceTimeline(mode));
+  const options=modes.map(([mode,label])=>`<option value="${mode}" ${mode===key?'selected':''}>${label}</option>`).join('');
+  const n=wxValue;
+  const cells=rows.map(w=>{
+    const point=`<td><b>${Number.isFinite(w.eta)?pvClock(w.eta):'—'}</b></td><td class="k">${km(w.d)}</td>`;
+    if(w.outsideForecast)return `<tr>${point}<td>Sin datos</td>${'<td>—</td>'.repeat(5)}</tr>`;
+    const [icon,sky]=Number.isFinite(w.code)?R.weatherLabel(w.code):['','—'];
+    const direction=Number.isFinite(w.windFrom)?compass(w.windFrom):'';
+    const kind=direction&&w.rel?.kind;
+    return `<tr>${point}<td>${icon?ic(icon):''} <small class="muted">${sky}</small></td>
+      <td>${n(w.temp,'°C')}</td><td>${n(w.feels,'°C')}</td>
+      <td>${n(w.rainProb,'%')}${w.rain>=.1?` <small class="muted">${nf1.format(w.rain)} mm</small>`:''}</td>
+      <td>${n(w.wind,'km/h')} ${direction} ${kind?`<span class="pill ${kind}">${KIND[kind]}</span>`:''}</td>
+      <td>${n(w.gust,'km/h')}</td></tr>`;
+  }).join('');
+  return `<label class="row">Horario de paso <select data-weather-table>${options}</select></label>
+    <p class="hint">Este horario solo cambia la tabla. Las rachas indican el máximo de la hora que incluye el paso.</p>
+    <div class="wrap-x"><table class="wx"><thead><tr>${['Hora','Km','Cielo','Aire','Sensación','Lluvia','Viento','Rachas'].map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead>
+    <tbody>${cells}</tbody></table></div>`;
+}
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
 function renderRest0() {
   const el=document.getElementById('rest'), page=plannerPage, group=pvGroup(page);
@@ -6491,17 +6605,17 @@ function renderRest0() {
   el.dataset.vista='completa';
   if(group==='tiempo'){
   let wxHtml;
-  if (S.sources?.weather===false) wxHtml = '<p class="hint">Previsión desactivada para esta ruta.</p><button class="btn" data-act="retry">Activar previsión</button>';
-  else if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
-  else if (!S.along?.length) wxHtml = S.wxLoading?'<p class="hint">Cargando la previsión…</p>':'<button class="btn" data-act="retry">Consultar previsión</button>';
-  else if(page==='tiempo') wxHtml=wxStaleNote();
-  else if(page==='wx-kit') wxHtml=wxStaleNote()+(clothingHtml()||'<p class="hint">No hay sugerencias de ropa para esta previsión.</p>');
-  else if(page==='wx-chart') wxHtml=`${wxStaleNote()}<div id="wcharts">${chartsHtml()}</div>`;
-  else wxHtml=`${wxStaleNote()}<div class="wrap-x"><table class="wx"><thead><tr><th>Hora</th><th>Km</th><th>Cielo</th><th>Temp.</th><th>Lluvia</th><th>Viento (rachas)</th></tr></thead><tbody>
-    ${S.along.filter((w) => w.wind !== undefined).map((w) => { const [wk, lab] = R.weatherLabel(w.code); return `<tr><td><b>${hm(w.eta)}</b></td><td class="k">${km(w.d)}</td><td title="${lab}">${wk ? ic(wk) : ''} <small class="muted">${lab}</small></td>
-      <td>${int(w.temp)}°</td><td>${int(w.rainProb ?? 0)} %${w.rain >= 0.1 ? ` <small class="muted">${nf1.format(w.rain)} mm</small>` : ''}</td>
-      <td><span class="pill ${w.rel.kind}">${KIND[w.rel.kind]}</span> ${int(w.wind)} <small class="muted">(${int(w.gust)}) ${compass(w.windFrom)}</small></td></tr>`; }).join('')}
-    </tbody></table></div>`;
+  const forecast=plannerWeather();
+  if(S.sources?.weather===false)wxHtml='<p class="hint">Previsión desactivada.</p><button class="btn" data-act="retry">Activar previsión</button>';
+  else if(S.wxErr)wxHtml=`<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
+  else if(!S.along?.length)wxHtml=S.wxLoading?'<p class="hint">Cargando la previsión…</p>':'<p class="hint">Sin previsión disponible.</p><button class="btn" data-act="retry">Consultar previsión</button>';
+  else if(page==='tiempo')wxHtml=wxStaleNote();
+  else if(page==='wx-kit'){
+    const tips=forecast.tl&&withTimeline(forecast.tl,forecast.rows.map(w=>w.eta),forecast.rows,clothingHtml);
+    wxHtml=wxStaleNote()+'<p class="eyebrow">'+forecast.name+'</p>'+(tips||'<p class="hint">No hay sugerencias de ropa para esta previsión.</p>');
+  }
+  else if(page==='wx-chart')wxHtml=`${wxStaleNote()}<p class="eyebrow">Horario central</p><div id="wcharts">${chartsHtml()}</div>`;
+  else wxHtml=wxStaleNote()+weatherTableHtml();
   el.innerHTML=wxHtml?`<section class="pv-sheet" id="sec-tiempo" data-sec="tiempo">${wxHtml}</section>`:'';
   return;
   }
@@ -7627,7 +7741,8 @@ function briefForTimeline(rk) {
     const kmh = a.reduce((x, w) => x + w.wind, 0) / a.length, sx = a.reduce((x, w) => x + Math.sin(((w.windFrom ?? 0) * Math.PI) / 180) * w.wind, 0), cx = a.reduce((x, w) => x + Math.cos(((w.windFrom ?? 0) * Math.PI) / 180) * w.wind, 0);
     wind = { dir: Number.isFinite(a[0].windFrom) ? compass(((Math.atan2(sx, cx) * 180) / Math.PI + 360) % 360) : '', kmh, head: headShare() };
     const t = a.map((w) => w.temp).filter(Number.isFinite); if (t.length) temp = { min: Math.min(...t), max: Math.max(...t) };
-    rain = Math.max(...a.map((w) => w.rainProb ?? 0));
+    const probs=a.map(w=>w.rainProb).filter(Number.isFinite);
+    rain=probs.length?Math.max(...probs):null;
   }
   const ports = S.climbs.filter((c) => catOf(c)), best = ports.reduce((b, c) => (!b || c.gain > b.gain ? c : b), null);
   const water = S.feeding ? [...refillsNow().map((r) => r.d), ...stationRefills().map((x) => x.d), ...usedFountains().map((u) => u.f.d)] : [];
@@ -7643,6 +7758,19 @@ async function copyBrief() {
   try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { toast('Resumen copiado: pégalo en el grupo'); return; } } catch { /* nada */ }
   window.prompt('Copia el resumen', text);
 }
+function weatherShareLine(rows){
+  const valid=(rows||[]).filter(w=>!w.outsideForecast);
+  if(!valid.length)return '';
+  const {air,feels,wind,gust}=R.weatherStats(valid);
+  const rain=R.weatherNumber(Math.max(...valid.map(w=>w.rainProb).filter(Number.isFinite)));
+  const values=[['Aire',air,'°C'],['Sensación mín.',feels,'°C'],['Viento máx.',wind,'km/h'],['Rachas',gust,'km/h'],['Lluvia',rain,'%']];
+  const line=values.filter(([,v])=>v!=='—').map(([label,v,u])=>label+' '+v+' '+u);
+  const head=valid.every(w=>Number.isFinite(w.windFrom)&&w.rel)?Math.round(headShare(rows)*100):0;
+  if(head)line.push(head+' % de cara');
+  if(S.wxStale)line.push('Previsión guardada');
+  if(valid.length<rows.length||valid.some(w=>![w.temp,w.feels,w.wind,w.gust,w.rainProb].every(Number.isFinite)))line.push('Datos parciales');
+  return line.join(' · ');
+}
 function shareText() { return withSharePlan(shareTextForTimeline); }
 function shareTextForTimeline() {
   const t = S.track, end = S.start + S.tl.total;
@@ -7650,10 +7778,8 @@ function shareTextForTimeline() {
     `${km(t.distance)} km · ${int(t.gain)} m+ · ${paceText()}`];
   const h = hardest();
   if (h) lines.push(`Subida más dura: ${km(h.length)} km al ${pct(h.avg)} (km ${km(h.start)})`);
-  if (S.along) {
-    const a = S.along.filter((w) => w.wind !== undefined);
-    lines.push(`Temperatura ${int(Math.min(...a.map((w) => w.temp)))}-${int(Math.max(...a.map((w) => w.temp)))} °C · viento máx. ${int(Math.max(...a.map((w) => w.wind)))} km/h · lluvia ${int(Math.max(...a.map((w) => w.rainProb ?? 0)))} %`);
-  }
+  const weather=weatherShareLine(S.along);
+  if(weather)lines.push(weather);
   return lines.join('\n');
 }
 
@@ -7926,13 +8052,8 @@ function cardForTimeline() {
     `${dayName(S.start)} ${new Date(S.start).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}. Salida a las ${hm(S.start)}, llegada hacia las ${hm(end)}${sharedReferenceSuffix()}.`,
     `${km(t.distance)} km y ${int(t.gain)} m de desnivel, unas ${dur(S.tl.total)}.`,
   ];
-  if (S.along) {
-    const a = S.along.filter((w) => w.wind !== undefined);
-    if (a.length) {
-      const head = Math.round((a.filter((w) => w.rel.kind === 'cara').length / a.length) * 100), rain = Math.max(...a.map((w) => w.rainProb ?? 0));
-      lines.push(`${int(Math.min(...a.map((w) => w.temp)))} a ${int(Math.max(...a.map((w) => w.temp)))} °C · viento hasta ${int(Math.max(...a.map((w) => w.wind)))} km/h${head ? `, ${head} % de cara` : ''} · ${rain < 10 ? 'sin lluvia prevista' : `lluvia hasta ${int(rain)} %`}`);
-    }
-  }
+  const weather=weatherShareLine(S.along);
+  if(weather)lines.push(weather);
   const h = hardest();
   return {
     name: S.name, start: S.start, track: t, tl: S.tl, samples: S.samples, along: S.along, lines,
@@ -8133,6 +8254,7 @@ function goTo(id) {
     plannerFocus=document.activeElement?.dataset?.pv||id;
   }
   if(!['','roadbook','ruta','pace','briefing','sec-compare',...pvMaps,...pvWeather,...pvWater,...pvFood,...pvExport].includes(target))target='';
+  if(target!=='wx-table')weatherTableMode='';
   if (plannerPage!==target) {
     closePfull();
     const full=document.querySelector('.map-wrap.full');
@@ -8229,7 +8351,8 @@ function renderQuickPlan(central) {
   const qv = R.quickView({ rows, now, start: S.start, total: T, posD: gpsD });
   const when = (d) => (gpsD !== null ? now + (tAt(d) - tAt(gpsD)) : at(d)); // hora de paso: con GPS, contada desde donde estás
   const tot = S.feeding && !officialOnly() ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
-  const alerts = R.rideAlerts({ start: S.start, end, sun: sunTimes(), along: S.along || [] }), risks = riskList();
+  const risks=R.weatherDigest(riskList());
+  const alerts=R.rideAlerts({start:S.start,end,sun:sunTimes(),along:S.along||[]}).filter(a=>!/^lluvia|^frío/.test(a));
   const edit = (to, label, k) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-k="${k}" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
   const TONE_LAB = { eat: 'Comer', water: 'Agua', danger: 'Muro', climb: 'Subida', start: 'Punto', other: 'Punto' };
   const qvIcon = (r) => (r.kind === 'finish' ? 'flag' : r.kind === 'start' ? 'pin' : r.kind.startsWith('climb') ? 'peak' : r.kind === 'wall' ? 'warn' : r.kind === 'pick' ? 'bottle' : R.qvTone(r) === 'eat' ? 'fork' : R.qvTone(r) === 'water' ? 'drop' : 'pin');
@@ -8252,7 +8375,7 @@ function renderQuickPlan(central) {
       const bad = risks.filter((r) => r.level === 'bad').length, warn = risks.length - bad;
       const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
       const tags = alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
-      const box = risks.length ? `<details class="riskbar qv-risk" data-qk="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${QVS.risk ? 'open' : ''}><summary aria-label="Avisos de seguridad"><span class="rchips">${chips}</span><span class="rtop">${esc(risks[0].text)}</span></summary><ul class="risks">${risks.map((r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}</li>`).join('')}</ul></details>` : '';
+      const box = risks.length ? `<details class="riskbar qv-risk" data-qk="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${QVS.risk ? 'open' : ''}><summary aria-label="Avisos de seguridad"><span class="rchips">${chips}</span><span class="rtop">${esc(risks[0].text)}</span></summary><ul class="risks">${risks.map((r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}${r.weatherDetails?`<small class="wx-evidence">${esc(r.weatherDetails.map(x=>x.hint||x.text).join('\n'))}</small>`:''}</li>`).join('')}</ul></details>` : '';
       return box + tags;
     })()}`;
   const banner = wxStaleNote() + (qv.mode === 'during' && gpsD === null ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
@@ -8297,15 +8420,17 @@ function renderQuickPlan(central) {
     <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol></div>`;
 
   // el tiempo, en segundo plano
-  const ws = R.wxSummary(S.along), hh = R.hourlyRows(S.along);
-  const wxGrid = ws ? (() => { const q = skyRain(); return `<div class="qv-nums qv-wxn" role="group" aria-label="Resumen del tiempo">
-        <div><span>Cielo</span><b>${q.skyMain}</b><small>${q.skySub}</small></div>
-        <div><span>Lluvia</span><b>${q.rainMain}</b><small>${q.rainSub}</small></div>
-        <div><span>Temperatura</span><b class="num">${int(ws.tmin)}–${int(ws.tmax)} °C</b></div>
-        <div><span>Viento</span><b class="num">${int(ws.wind)} km/h</b>${ws.head ? `<small>${ws.head} % de cara</small>` : '<small>sin viento de cara</small>'}</div></div>`; })() : '';
-  const wxHtml = ws
-    ? `      <details class="qv-d" data-qk="wx" ${QVS.wx ? 'open' : ''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">°C</th><th scope="col">Viento</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map((w) => `<tr><th scope="row" class="num">${hm(w.eta)}</th><td class="num">${w.temp == null ? '–' : int(w.temp) + '°'}</td><td>${int(w.wind)} km/h <small>${w.kind ? KIND_SHORT(w.kind) : ''}</small></td><td class="num">${int(w.rainProb ?? 0)} %</td></tr>`).join('')}</tbody></table></div></details>`
-    : `<p class="qv-line">${S.wxErr ? esc(S.wxErr) : 'Sin previsión todavía.'}</p>`;
+  const hh=R.hourlyRows(S.along), stats=R.weatherStats(S.along);
+  const number=(n,u)=>n==='—'?'—':esc(n)+' '+u;
+  const q=skyRain();
+  const wxGrid=hh.length?`<p class="eyebrow">Tiempo · Conservador</p><div class="qv-nums qv-wxn" role="group" aria-label="Resumen del tiempo">
+        <div><span>Cielo</span><b>${esc(q.skyMain)}</b><small>${esc(q.skySub)}</small></div>
+        <div><span>Lluvia</span><b>${esc(q.rainMain)}</b><small>${esc(q.rainSub)}</small></div>
+        <div><span>Aire</span><b class="num">${number(stats.air,'°C')}</b><small>Sensación mín. ${number(stats.feels,'°C')}</small></div>
+        <div><span>Viento máx.</span><b class="num">${number(stats.wind,'km/h')}</b><small>Rachas ${number(stats.gust,'km/h')}</small></div></div>`:'';
+  const wxHtml=hh.length
+    ? `<details class="qv-d" data-qk="wx" ${QVS.wx?'open':''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">Aire</th><th scope="col">Sensación</th><th scope="col">Viento</th><th scope="col">Rachas</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map(w=>`<tr><th scope="row" class="num">${pvClock(w.eta)}</th>${[['temp','°C'],['feels','°C'],['wind','km/h'],['gust','km/h'],['rainProb','%']].map(([key,u])=>`<td class="num">${number(R.weatherNumber(w[key]),u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`
+    : `<p class="qv-line">${S.sources?.weather===false?'Previsión desactivada.':S.wxErr?esc(S.wxErr):'Sin previsión todavía.'}</p>`;
   const invQ = S.feeding && !officialOnly() ? invData() : null, cl = clothTips();
   const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
   const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
@@ -8704,6 +8829,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'start-day') startPickerDay(+b.dataset.day);
   else if (act === 'start-apply') startPickerApply();
   else if (act === 'best') openBest();
+  else if (act === 'best-enable') { S.sources.weather=true; void fetchWeather(); void fetchWeek(); }
   else if (act === 'best-close') dialog.close();
   else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
@@ -9093,6 +9219,13 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
+  if(t.hasAttribute('data-weather-table')){
+    weatherTableMode=t.value;
+    renderTop();
+    renderRest();
+    document.querySelector('[data-weather-table]')?.focus({preventScroll:true});
+    return;
+  }
   if(t.hasAttribute('data-strategy-lock'))return strategyOpen(t.checked);
   if(t.hasAttribute('data-water-sweat')&&Object.hasOwn(WATER_SWEAT,t.value)){
     if(!store.set(K_SWEAT_ML,t.value))toast('No se pudo guardar la sudoración en este dispositivo.',true);
