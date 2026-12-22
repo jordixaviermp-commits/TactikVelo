@@ -3083,6 +3083,13 @@ export function timeCalibrationSample(c, pace, { group=false, comparable=false }
   if (ratio < .6 || ratio > 1.8) return null;
   return { key:timeCalibrationKey(pace), id:String(c.t0), ratio, at:Date.now() };
 }
+export function calibrationWindow(rows, key, chronological=false) {
+  const unique=new Map();
+  for(const r of rows || []) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
+  const valid=[...unique.values()];
+  if(chronological)return valid.sort((a,b)=>(Number(a.id)||a.at||0)-(Number(b.id)||b.at||0)).slice(-20);
+  return valid.slice(-5);
+}
 export function timeCalibration(rows, pace) {
   const key=timeCalibrationKey(pace), partial=terrainCalibrationKey(pace), unique=new Map(), surfaces=new Map();
   for(const r of rows || []){

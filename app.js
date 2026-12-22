@@ -25,6 +25,7 @@ import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirm
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
+import { approvedMtb } from './analytics-learning.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
 import { buildCard } from './card.js';
@@ -38,7 +39,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v116';
+const APP_VERSION = 'v117';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -98,9 +99,9 @@ let analyticsUi = null;
 let mtbHistory=[], mtbGeneration=0;
 async function refreshMtbHistory(){
   const generation=++mtbGeneration;
-  const reports=await analyticsUi.history();
+  const [reports,plans]=await Promise.all([analyticsUi.history(),routeDB.all('plans').catch(()=>[])]);
   if(generation!==mtbGeneration)return;
-  mtbHistory=reports.filter(r=>r.mtb?.approved).map(({mtb,at,elapsed,work})=>({mtb,at,elapsed,work:{trackId:work?.trackId}}));
+  mtbHistory=approvedMtb(reports,plans).map(({mtb,at,elapsed,work})=>({mtb,at,elapsed,work:{trackId:work?.trackId}}));
   if(S.pace?.profile==='mtb'&&S.track&&!S.raceView){
     if(S.exp?.engine==='mtb'&&['plan','strategy'].includes(S.stage)){
       WMEMO=null; BKEY=null; retime(); update();
@@ -8258,7 +8259,7 @@ function timeRegistration(X) {
   if (!X) return { reason:'Sube primero una actividad FIT o GPX con horas.' };
   if (X.group) return {reason:'No se registra una actividad en grupo para calibrar tiempo.'};
   if (X.head>15) return {reason:'Demasiado viento de cara para una comparación fiable.'};
-  if (X.c.coverage<.9 || X.c.offFrac>.1) return {reason:'Debe reconocerse al menos el 90 % del recorrido y no más del 10 % fuera de ruta.'};
+  if (X.c.coverage<.98 || X.c.offFrac>.1) return {reason:'Debe reconocerse al menos el 98 % del recorrido y no más del 10 % fuera de ruta.'};
   if (!X.calibrationPlan || !X.calibrationReport || X.calibrationPlan.calibrationModel!==4 || X.calibrationPlan.source==='reconstruido') return {reason:'Se necesita una referencia nueva con previsión completa para calibrar tiempo.'};
   if (X.c.warn?.length) return {reason:'Revisa los avisos de la comparación.'};
   const sample=calibrationCandidate(X.calibrationReport,X.calibrationPlan,{comparable:true});
@@ -9978,7 +9979,7 @@ document.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataT
 renderHome();
 sharedFromHash();
 analyticsUi=createAnalyticsUI({dialog,toast,ic,version:APP_VERSION,recentRoutes:()=>libraryRoutes(),calRows:timeRows,
-  onMtb:refreshMtbHistory,writeCal:rows=>store.set(K_TIME_CAL,rows),onCal:()=>{if(S.stage==='plan'&&S.track){retime();update();}},homeRefresh:refreshAnalyticsHome});
+  onMtb:refreshMtbHistory,onReportDelete:(r,p)=>{if(p?.routeId)store.set(K_ANALYTICS,hubAnalytics().filter(x=>x.id!==p.routeId||x.at!==r.at));if(S.cmp?.calibrationReport?.id===r.id)S.cmp=null;},writeCal:rows=>store.set(K_TIME_CAL,rows),onCal:()=>{if(S.stage==='plan'&&S.track){retime();update();}},homeRefresh:refreshAnalyticsHome});
 refreshAnalyticsHome();
 void refreshMtbHistory();
 const libraryReady=libraryInit();
