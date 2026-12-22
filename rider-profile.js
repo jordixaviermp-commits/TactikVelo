@@ -13,6 +13,29 @@ export const PREFERRED_PRIORITY={easy:'discover',social:'group',endurance:'stead
 const own=(o,k)=>Object.hasOwn(o,k);
 const number=(v,min,max)=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
 const clean=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').trim().slice(0,n):'';
+const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+
+// Keep zero (plain water) distinct from null (automatic). An untouched
+// profile must compare equal to profiles saved before habits were added.
+export function normalizeHabits(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))return;
+  const {ml,bottleHc,gels}=value;
+  if(![500,600,750,950].includes(ml)||(bottleHc!==null&&!integer(bottleHc,0,250)))return;
+  if(!Array.isArray(gels)||gels.length>3)return;
+  if(ml===600&&bottleHc===null&&!gels.length)return;
+  const products=[],seen=new Set();
+  for(const gel of gels){
+    if(typeof gel?.name!=='string'||/[<>\u0000-\u001f\u007f-\u009f]/.test(gel.name))return;
+    const name=gel.name.trim(),{hc,na=0,caf=0,on=true}=gel;
+    if(!name||name.length>30||!integer(hc,1,150)||!integer(na,0,2000)||!integer(caf,0,400)||typeof on!=='boolean')return;
+    const key=name.normalize().toLowerCase()+'|'+hc;
+    if(seen.has(key))return;
+    seen.add(key);
+    products.push({name,hc,na,caf,on});
+  }
+  return {ml,bottleHc,gels:products};
+}
+
 export function normalizeGarage(raw){
   const r=raw&&typeof raw==='object'?raw:{}, seen=new Set(), bikes=[];
   for(const b of Array.isArray(r.bikes)?r.bikes.slice(0,100):[]){
@@ -20,7 +43,10 @@ export function normalizeGarage(raw){
     const name=clean(b.name,80);if(!name)continue;seen.add(b.id);
     bikes.push({id:b.id,name,profile:b.profile,subtype:BIKE_SUBTYPES[b.profile].includes(b.subtype)?b.subtype:BIKE_SUBTYPES[b.profile][0],mass:number(b.mass,5,30),ftp:number(b.ftp,80,600),tires:clean(b.tires,100)});
   }
-  return {rider:{ftp:number(r.rider?.ftp,80,600),mass:number(r.rider?.mass,30,150)},bikes,defaultId:bikes.some(b=>b.id===r.defaultId)?r.defaultId:(bikes[0]?.id||'')};
+  const garage={rider:{ftp:number(r.rider?.ftp,80,600),mass:number(r.rider?.mass,30,150)},bikes,defaultId:bikes.some(b=>b.id===r.defaultId)?r.defaultId:(bikes[0]?.id||'')};
+  const habits=normalizeHabits(r.habits);
+  if(habits)garage.habits=habits;
+  return garage;
 }
 export function snapshotBike(b){return b?{id:b.id,name:b.name,profile:b.profile,subtype:b.subtype,mass:b.mass,ftp:b.ftp,desc:b.tires}:null}
 export function routeProfile(pace,garage,bike=null){

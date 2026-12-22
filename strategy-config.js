@@ -102,7 +102,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   else notice='Hay datos por completar. Puedes continuar.';
   return {rows,ready,total,prefs,surf,confidence:c.level,reasons:c.reasons,power,weather:weather||states[meteo],
     start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
-    nutrition:food+' · '+bottleText,logistics,notice,noticeTone};
+    nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,logistics,notice,noticeTone};
 }
 
 export function profileOf(track){

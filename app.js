@@ -7,7 +7,8 @@ import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} f
 import { setupAppUpdates } from './app-update.js';
 import { WATER_SWEAT, waterProfiles, initialAutonomyMs, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
-import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
+import { setRouteHabits, routeFoods, habitsSummary, renderHabits } from './nutrition-habits.js';
+import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
@@ -33,7 +34,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v110';
+const APP_VERSION = 'v111';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -920,7 +921,12 @@ async function fetchServices(force = false, parent = ROUTE_CTL.signal) {
   }
   S.svLoading = false; S.svProg = '';
   const seen = new Set(), uniq = R.capServices(items.filter((x) => !seen.has(x.i) && seen.add(x.i)));
-  if (bad.length && !uniq.length) { S.svErr = `No se han podido buscar los servicios. ${lastErr}.`; return update(); }
+  if (bad.length && !uniq.length) {
+    S.svErr = `No se han podido buscar los servicios. ${lastErr}.`;
+    // El fallo no cambia el agua ni el contenido de la despensa.
+    if(S.stage==='plan'&&['f-bidones','f-agua','f-despensa'].includes(plannerPage))return refreshDataNotices();
+    return update();
+  }
   S.services = { at: Date.now(), items: uniq, ...(bad.length ? { partial: true, miss: bad, n: qs.length } : {}) };
   if (bad.length) S.svErr = `Faltan servicios de ${bad.length === 1 ? 'un trozo' : `${bad.length} trozos`} de la ruta (${lastErr}). Pulsa «Volver a buscar»: solo se piden los que faltan.`;
   delete cache[id]; // al final de la lista: si se llena el móvil se borran antes las rutas más viejas
@@ -1840,6 +1846,11 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     S.strategyLock=settings.strategyLock===true;
     if(typeof settings.strategyRevision?.stamp==='string' && /^[a-f0-9]{16}$/.test(settings.strategyRevision.stamp)&&Number.isFinite(settings.strategyRevision.at)&&['ready','review','conflict'].includes(settings.strategyRevision.state))S.strategyRevision={...settings.strategyRevision};
+    if(S.fuel?.habits){
+      const h=normalizeHabits(S.fuel.habits);
+      if(h)S.fuel.habits=h;
+      else delete S.fuel.habits;
+    }
     migrateFuel();
     // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
     S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
@@ -1860,6 +1871,7 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
       S.pace=routeProfile(R.migratePace({}),g,b);S.bikeChoice=snapshotBike(b);S.outing='endurance';S.priority='steady';
     }
     applyWorkPreference();
+    if(g.habits)setRouteHabits(fuel(),g.habits);
   }
 }
 function openRoute(name, points, settings = null, {preserveStart=false,raceView=false}={}) {
@@ -2256,7 +2268,7 @@ function showCloud(){
     ${user&&!store.get(garageConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Mi perfil y Mi garaje están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':''}
     ${user?`<div class="cloud-capacity">${cloudUsageHtml()}</div>`:''}
     <details class="cloud-info" ${privacyOpen?'open':''}><summary>Qué se sincroniza</summary>
-      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil y Mi garaje. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
+      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil, incluidos bidón y geles, y Mi garaje. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
       <p class="hint">Las credenciales, las preferencias del dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
       <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
     </details>
@@ -2418,7 +2430,7 @@ async function cloudAction(act){
     // metadatos anteriores antes de completar una escritura confirmada.
     if(SYNC.recovery&&!confirm('¿Recuperar la copia en la nube combinando tus datos locales y los de la nube actual? No se borrarán rutas únicamente por faltar en una de las copias.'))return;
     const user=c.who();
-    if(user&&CLOUD_CONFIG?.pilot!==true&&!store.get(garageConsentKey(user.id),false)&&confirm('¿Guardar también Mi perfil (FTP y masa) y Mi garaje en tu cuenta privada y recuperarlos en otros dispositivos? Puedes seguir usándolos solo en este dispositivo si no aceptas.')){
+    if(user&&CLOUD_CONFIG?.pilot!==true&&!store.get(garageConsentKey(user.id),false)&&confirm('¿Guardar también Mi perfil (FTP, masa, bidón y geles) y Mi garaje en tu cuenta privada y recuperarlos en otros dispositivos? Puedes seguir usándolos solo en este dispositivo si no aceptas.')){
       if(!store.set(garageConsentKey(user.id),true))return toast('No se pudo guardar la autorización.',true);
     }
     return cloudCycle({manual:true,restore:SYNC.recovery});
@@ -2554,6 +2566,10 @@ function finishStep(save){
     const selected=strategyEvaluate(S.start);
     if(!commitStrategy(selected,strategyStatus(selected),true))return toast('Revisa la ruta y el horario antes de guardar.',true);
     SMART_UNDO.stepBefore=session.before;
+    if(session.rememberHabits){
+      const profile=normalizeGarage({...riderGarage(),habits:S.fuel.habits});
+      if(!store.set(RIDER_KEY,profile))toast('Estrategia guardada. No se pudo actualizar tu perfil.',true);
+    }
     if(S.sources.surface&&S.sLoading&&S.surf)rememberSurface(surfKey(),S.surf);
     S.newWorkRoute=false;S.stage='plan';
   }else{
@@ -2587,6 +2603,9 @@ function renderStrategyStep(){
     name:S.name,format:S.routeFormat,km:km(t.distance),ascent:t.hasEle?int(t.gain):'—',
     climbs:t.hasEle?S.climbs.filter(c=>c.kind==='puerto').length:'—',profile:Wizard.profileOf(t),
     editing:session.editing,disabled:!metrics.ready,
+    habits:officialOnly()?null:habitsSummary(S.fuel),
+    habitScope:session.rememberHabits?'Para el perfil':S.fuel.bottlesMode==='smart'&&S.fuel.habits&&
+      JSON.stringify(S.fuel.habits)===JSON.stringify(riderGarage().habits)?'Habitual':'Esta ruta',
     delta:session.editing&&tl.total!==session.total?stepDelta(session.total,tl.total)+' respecto al plan guardado':''});
   if(focused)main.querySelector('[data-act="'+focused+'"]')?.focus({preventScroll:true});
   // Renovar solo los estados del cuadro abierto, sin pisar campos aún sin aplicar.
@@ -2617,7 +2636,34 @@ function applyStepSources(form,data){
   S.sources=Wizard.preferences(prefs);
   syncStepSources();
 }
+function habitsPanel(){
+  if(!S.track||S.raceView||officialOnly()||!['plan','strategy'].includes(S.stage))return;
+  const session=S.stepSession, simple=session&&S.view==='sencilla', id=S.id;
+  const profile=riderGarage().habits, user=cloudConfigured()&&cloudClient().who();
+  const synced=!!user&&store.get(garageConsentKey(user.id),false);
+  dialog.innerHTML=`<form class="dlg tv-ui step-dialog" data-step-panel="habits">
+    <h3>Bidón y geles<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    <div class="step-body"></div><p role="alert" class="bad" hidden></p>
+    <button type="submit" class="tv-action is-primary">${simple?'Usar en Rápida':'Aplicar a esta ruta'}</button></form>`;
+  const form=dialog.querySelector('form');
+  const read=renderHabits(form,{fuel:fuel(),profile,products:pantry(),planner:!session,synced,
+    remember:session?.rememberHabits??(!profile&&S.newWorkRoute&&!synced)});
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(id!==S.id||session!==S.stepSession||SYNC.applying||officialOnly())return;
+    const value=read();if(!value)return;
+    setRouteHabits(S.fuel,value.habits);
+    if(session)session.rememberHabits=value.remember;
+    dialog.close();
+    if(simple)stepMode('rapida');
+    else {BKEY=null;WMEMO=null;retime();update();}
+    main.querySelector(session?'[data-act="step-habits"]':'[data-act="route-habits"]')?.focus({preventScroll:true});
+  });
+  dialog.showModal();
+  dialog.scrollTop=0;
+}
 function stepPanel(kind){
+  if(kind==='habits')return habitsPanel();
   const titles={pace:'Ritmo y potencia',manual:'Potencia manual',auto:'Ritmo automático',rider:'Ciclista y bicicleta',
     weather:'Previsión',nutrition:'Nutrición y bidones',logistics:'Paradas y servicios',data:'Datos y buscadores',
     scenarios:'Motores y escenarios',confidence:'Precisión y confianza'};
@@ -3544,7 +3590,7 @@ function tacticStateHtml() {
   if (!S.feeding&&!S.strategyRevision) return '';
   const manual = S.feeding&&tacticaOwn().length > 0;
   const hints = [];
-  if (S.feeding&&!pantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
+  if (S.feeding&&!routePantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
   if (!S.along?.length || S.wxErr || S.wxStale) hints.push('Previsión pendiente de confirmar');
   if (S.feeding&&!S.fountains) hints.push(S.fErr ? 'Fuentes sin consultar' : 'Fuentes pendientes');
   const summary = S.feeding&&S.view === 'sencilla' ? withPlan(() => {
@@ -5437,7 +5483,8 @@ function pantry() {
   return list.map((f) => ({ ...f, on: !!on[f.id] }));
 }
 function savePantry(fn) { const saved = store.get(K_PANTRY, null) || {}; fn(saved); store.set(K_PANTRY, saved); }
-const foodsById = () => Object.fromEntries(pantry().map((f) => [f.id, f]));
+const routePantry = () => routeFoods(S.fuel,pantry());
+const foodsById = () => Object.fromEntries(routePantry().map((f) => [f.id, f]));
 const fuel = () => { const F = (S.fuel ||= FUEL_DEF()); if (F.bottlesMode == null) F.bottlesMode = 'manual'; if (!Array.isArray(F.avoid)) F.avoid = []; if (!Array.isArray(F.bottles)) R.migrateBottles(F, foodsById()); if (F.holders == null) F.holders = Math.max(2, F.bottles.filter((b) => !b.pick).length); if (F.drinkMode == null && F.refills?.length) F.drinkMode = 'manual'; return F; };
 /** Bidones iguales juntos: [{ n, ml, hc, na }] en el orden en que se beben. */
 function bottleGroups() {
@@ -5737,7 +5784,7 @@ function tacticaRun(mode, fromHeader = false) {
   update();
   const tk = feeding(), mv = tk.filter((x) => x.moved).length, w = refillsNow().length, na = naTargetNow(), nb = R.bottleSpans(drinkObj(), planTotal()).filter((x) => !x.dry).length;
   toast(`TactikVelo creado: ${tk.length} tomas${mv ? ` (${mv} movida${mv > 1 ? 's' : ''} para esquivar rampas y bajadas)` : ''}, ${nb ? `${nb > 1 ? `${nb} bidones` : '1 bidón'} (${F.bottles.length} al salir)` : 'sin bidones'}${w ? `, ${w} relleno${w > 1 ? 's' : ''} de agua` : ''}${na ? `, sodio hacia ${na} mg/h` : ''}.`);
-  if (!tk.length && !pantry().some(f => f.on && f.kind !== 'bebida')) { toast('TactikVelo creado sin tomas: revisa lo que llevas en tu despensa.', true); goTo('f-despensa'); return; }
+  if (!tk.length && !routePantry().some(f => f.on && f.kind !== 'bebida')) { toast('TactikVelo creado sin tomas: revisa lo que llevas en tu despensa.', true); goTo('f-despensa'); return; }
   if (fromHeader) goTo('f-plan');
 }
 /** Rellenos propuestos por la app (memorizados): no pueden llamar a refillsNow, que los usa. */
@@ -5829,9 +5876,10 @@ function syncBottlesPlan() {
   if (officialOnly() || F.bottlesMode !== 'smart') return;
   const tC = meanTemp(), mlh = mlPerHour(), na = naTargetNow() ?? (tC === null && F.naAuto ? 450 : null), ml = F.bottleSize || 600;   // sin previsión, un sodio de referencia: el bidón no sale sin sal
   const climate=!F.mlh?waterProfileNow():null;
-  const key = JSON.stringify([S.id, S.tl.total, mlh, S.gph, na, F.holders, ml, tC === null ? null : Math.round(tC),climate?.need]);
+  const bottleHc=F.habits?.bottleHc??null;
+  const key = JSON.stringify([S.id, S.tl.total, mlh, S.gph, na, F.holders, ml, bottleHc, tC === null ? null : Math.round(tC),climate?.need]);
   if (key === BKEY && BWHY) return;
-  const r = R.smartBottles({ totalMs: S.tl.total, mlh, gph: S.gph, naTarget: na, holders: F.holders || 2, ml, tempC: tC });
+  const r = R.smartBottles({ totalMs: S.tl.total, mlh, gph: S.gph, naTarget: na, holders: F.holders || 2, ml, tempC: tC, bottleHc });
   // Solo aumenta la reserva logística si el escenario climático lo requiere;
   // mantiene el contenido configurado y respeta los huecos físicos.
   if(climate){
@@ -6050,8 +6098,8 @@ function feedingPlan() {
   let tomas;
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Number.isFinite(x.stepDistance)?R.timeAt(P,S.tl.t,x.stepDistance):Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
   else {
-    const foods = pantry().filter((f) => f.on && f.kind !== 'bebida');
-    const plan = R.fuelPlan(P, S.tl.t, { gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
+    const foods = routePantry().filter((f) => f.on && f.kind !== 'bebida');
+    const plan = R.fuelPlan(P, S.tl.t, { fullDrinkCredit:F.habits?.bottleHc!=null, gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
     S.fuelCad = plan.cadence || S.every;
     tomas = plan.map((x) => ({ ...x, items: x.items.map((it) => ({ ...it, food: it.id === R.AVIT_FOOD.id ? { ...R.AVIT_FOOD, hc: it.hc, ...(it.name ? { name: it.name, abbr: 'Trae', na: it.na || 0 } : {}) } : byId[it.id] })) }));
   }
@@ -6488,7 +6536,7 @@ function officialPanelHtml() {
 }
 function fuelHtmlPlan(tomas) {
   if (officialOnly()) return officialPanelHtml();
-  const F = fuel(), byId = foodsById(), T = S.tl.total, P = pantry();
+  const F = fuel(), byId = foodsById(), T = S.tl.total, P = routePantry();
   const drink = drinkObj(), tot = R.fuelTotals(tomas, byId, T, { gph: S.gph, drink });
   const target = (S.gph * T) / 3600000, pctHc = Math.min(130, Math.round((tot.hc / (target || 1)) * 100));
   const hrs = T / 3600000, mlh = mlPerHour(), tC = meanTemp();
@@ -6549,6 +6597,7 @@ function fuelHtmlPlan(tomas) {
 
     ${FA('despensa', 'Tu despensa', false, false, `${onFoods.length} alimento${onFoods.length === 1 ? '' : 's'}`)}
     ${pvMetrics('Existencias',[['Alimentos elegidos',onFoods.length],['Cantidades',F.onlyStock?'Limitadas':'Libres']])}
+    <button type="button" class="btn block" data-act="route-habits">Bidón y geles · ${esc(habitsSummary(F))}</button>
     <p><button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button><span data-info-anchor="despensa"></span></p>
     <label class="check"><input type="checkbox" id="onlystock" ${F.onlyStock ? 'checked' : ''}> Planificar solo con las unidades que llevo</label>
     ${eatable.some((f) => f.on)
@@ -6672,7 +6721,7 @@ function tomaSheetPlan(i) {
     <label class="inline">A las <select data-tomatime="${i}">${timeOpts(tk.ms)}</select></label>
     <ul class="mini-list">${tk.items.map((it, j) => `<li><div><b>${it.food ? foodIc(it.food) : ''} ${esc(it.food?.name || '?')}</b><small class="muted">${it.food?.hc || 0} g HC${it.food?.na ? ` · ${it.food.na} mg sodio` : ''}${it.food?.caf ? ` · ${it.food.caf} mg cafeína` : ''}</small></div>
       ${it.id === R.AVIT_FOOD.id ? '' : `<span class="stepper"><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="-1">−</button><b>${it.n}</b><button class="icon-btn" data-act="toma-item" data-i="${i}" data-j="${j}" data-n="1">+</button></span>`}</li>`).join('')}</ul>
-    <label>Añadir<select data-tomaadd="${i}"><option value="">Elige un alimento…</option>${pantry().filter((f) => f.kind !== 'bebida').map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${f.hc} g)</option>`).join('')}</select></label>
+    <label>Añadir<select data-tomaadd="${i}"><option value="">Elige un alimento…</option>${routePantry().filter((f) => f.kind !== 'bebida').map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${f.hc} g)</option>`).join('')}</select></label>
     <p class="hint">Aviso en el ciclocomputador: «${esc(tomaLabel(tk))}» · ${int(tk.grams)} g de hidratos</p>
     <div class="row"><button class="btn danger ghost small" data-act="toma-del" data-i="${i}">Quitar esta toma</button><button class="btn primary" data-act="close" style="margin-left:auto">Listo</button></div></div>`;
   if (!dialog.open) dialog.showModal();
@@ -6682,6 +6731,7 @@ function pantrySheet() {
   const keep = dialog.querySelector('.sheet')?.scrollTop || 0;
   dialog.innerHTML = `<div class="dlg sheet"><h3><span>Alimentos y gramos<span data-info-anchor="marca-valores"></span></span> <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
     <p class="hint info" data-info="marca-valores">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
+    ${S.fuel?.habits?.gels?.length&&!S.fuel.onlyStock&&!S.fuel.hourOn?'<p class="hint">Esta ruta usa los geles que elegiste en «Bidón y geles». Los cambios de geles en la despensa se aplican cuando quites esos favoritos.</p>':''}
     <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${foodIc(f)}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
       ${f.kind === 'bebida' ? '' : `<label class="pe-on"><input type="checkbox" data-pon="${esc(f.id)}" ${f.on ? 'checked' : ''}> Lo llevo</label>`}
       <label>HC g<input type="number" min="0" max="150" data-pf="${esc(f.id)}" data-k="hc" value="${f.hc}" inputmode="numeric"></label>
@@ -6721,8 +6771,20 @@ function weatherTableHtml(){
     <tbody>${cells}</tbody></table></div>`;
 }
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
+function finishBottleInput(event){
+  const field=event.target;
+  queueMicrotask(()=>{if(field.isConnected && S.stage==='plan')renderRest();});
+}
 function renderRest0() {
   const el=document.getElementById('rest'), page=plannerPage, group=pvGroup(page);
+  // Una respuesta de OSM no debe desmontar un bidón a medio editar. El
+  // cambio se confirma al salir del campo y vuelve a pintar con el dato nuevo.
+  const active=document.activeElement;
+  if(active?.matches?.('input[data-fuel],input[data-bottle]')&&el.contains(active)&&
+      el.querySelector('.wm-page')&&['f-bidones','f-agua'].includes(page)&&active.value!==active.defaultValue){
+    active.addEventListener('blur',finishBottleInput,{once:true});
+    return;
+  }
   const keepList=document.getElementById('fpick')?.scrollTop;
   const sq=document.activeElement?.id==='servq'?{a:document.activeElement.selectionStart,b:document.activeElement.selectionEnd}:null;
   closeWaterMap();
@@ -9192,11 +9254,18 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'toma-add') {
     const c = own(), last = c.length ? c[c.length - 1].ms : 0, ms = Math.min(planTotal() - 5 * 60000, last + S.every * 60000);
-    const g = pantry().find((f) => f.on && f.kind === 'gel') || pantry()[0];
+    const items=routePantry();
+    const g=items.find(f=>f.on&&f.kind==='gel')||items.find(f=>f.on&&f.kind==='solido')||pantry()[0];
     c.push({ ms, items: [{ id: g.id, n: 1, food: { ...g } }] }); c.sort((x, y) => x.ms - y.ms);
     update(); tomaSheet(c.findIndex((x) => x.ms === ms));
   }
+  else if (act === 'route-habits') habitsPanel();
   else if (act === 'pantry-edit') pantrySheet();
+  else if (act === 'pantry-toggle' && b.dataset.id.startsWith('habit-')) {
+    if(!keepOwn())return;
+    const product=fuel().habits?.gels[Number(b.dataset.id.slice(6))];
+    if(product){product.on=false;fuel().tomas=null;update();}
+  }
   else if (act === 'pantry-toggle') { if (!keepOwn()) return; const id = b.dataset.id; savePantry((sv) => { sv.on = sv.on || Object.fromEntries(pantry().filter((f) => f.on).map((f) => [f.id, true])); sv.on[id] = !sv.on[id]; }); fuel().tomas = null; update(); }
   else if (act === 'pantry-add') {
     const name = document.getElementById('pn-name').value.trim();
@@ -9462,7 +9531,10 @@ document.addEventListener('change', (e) => {
     if (k === 'holders') F.holders = Math.max(1, Math.min(6, parseInt(t.value, 10) || 2));
     else if (k === 'refillPowder') { F.refillPowder = !!t.checked; if (F.refillWith === 'igual' || F.refillWith === 'agua') F.refillWith = F.refillPowder ? 'igual' : 'agua'; }
     else if (k === 'refillWith') { F.refillWith = t.value; F.refillPowder = t.value === 'igual'; }
-    else if (k === 'bottleSize') F.bottleSize = Math.max(300, Math.min(1000, parseInt(t.value, 10) || 600));
+    else if (k === 'bottleSize') {
+      F.bottleSize = Math.max(300, Math.min(1000, parseInt(t.value, 10) || 600));
+      if(F.habits)setRouteHabits(F,{...F.habits,ml:F.bottleSize});
+    }
     else if (k === 'mlh') { const v = parseInt(t.value, 10); F.mlh = Number.isFinite(v) ? Math.max(200, Math.min(1500, v)) : null; }
     else if (k === 'naTarget') { F.naAuto = false; const v = parseInt(t.value, 10); F.naTarget = Number.isFinite(v) && v > 0 ? Math.max(100, Math.min(2500, v)) : null; }
     else F[k] = t.value;
