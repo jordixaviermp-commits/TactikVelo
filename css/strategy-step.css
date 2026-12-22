@@ -160,3 +160,25 @@ main:has(> .strategy-step) { max-width:1080px; }
 .step-dialog .step-scenario span {grid-column:3;text-align:right;font:650 var(--tv-meta)/1.2 var(--mono);}
 .step-dialog .step-scenario b small {display:block;}
 .step-dialog .step-scenario > small {grid-area:2/2;}
+
+/* Bidón y geles. Solo distribución de los campos del editor compartido. */
+.step-dialog .habit-fields, .step-dialog .habit-products, .step-dialog [data-gels] {
+  display:grid; min-width:0; gap:calc(2 * var(--tv-step));
+}
+.step-dialog .habit-products {border-top:1px solid var(--line); padding-top:var(--tv-gap);}
+.step-dialog .habit-heading {display:flex;align-items:baseline;justify-content:space-between;gap:var(--tv-step);flex-wrap:wrap;}
+.step-dialog .habit-gel {
+  display:grid; align-items:center; grid-template-columns:var(--tv-hit) minmax(0,1fr) 4rem var(--tv-hit);
+  min-width:0; gap:var(--tv-step);
+}
+.step-dialog .habit-gel label:first-child {justify-content:center; margin:0;}
+.step-dialog .habit-gel .tv-action {padding:0; font-size:var(--tv-section);}
+.step-dialog[data-step-panel="habits"] .step-body .tv-action {margin:0;}
+.step-dialog [data-add-gel][hidden], .step-dialog [data-gels]:empty {display:none;}
+.step-dialog .habit-gel [name="gelHc"] {appearance:textfield;}
+.step-dialog .habit-gel [name="gelHc"]::-webkit-inner-spin-button {appearance:none;}
+@media (max-width:370px) {
+  .step-dialog .habit-fields .step-fields {grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;}
+  .step-dialog .habit-gel {grid-template-columns:var(--tv-hit) minmax(0,1fr) 3.25rem var(--tv-hit);}
+  .step-dialog .habit-gel input {padding-inline:var(--tv-step);}
+}

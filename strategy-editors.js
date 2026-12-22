@@ -52,7 +52,7 @@ function nutritionHtml(s) {
     menu('bottleMode','Bidones de salida','keep',{keep:f.bottlesMode==='smart'?'Conservar cálculo automático':'Conservar mis bidones',fixed:'Fijar cantidad y volumen'}) +
     when('bottleMode','fixed',group(field('count','Bidones',Math.min(6,bottles.length||2)),
       field('ml','Cada uno · ml',bottles[0]?.ml||600)) +
-      note('Se conserva el contenido de los bidones que mantengas. Los nuevos llevan agua. Las recogidas no cambian.'));
+      note('Se conserva el contenido de los bidones que mantengas. Los nuevos llevan '+(f.habits?.bottleHc!=null?f.habits.bottleHc+' g de hidratos.':'agua.')+' Las recogidas no cambian.'));
 }
 
 function logisticsHtml(s) {
@@ -146,7 +146,7 @@ function applyNutrition(s,data) {
     if(!count||!ml)return 'Revisa la cantidad y el volumen de los bidones.';
     const filled=(f.bottles||[]).filter(b=>!b.pick),picks=(f.bottles||[]).filter(b=>b.pick);
     if(count+picks.length>50)return 'Hay demasiados bidones entre la salida y las recogidas.';
-    f.bottles=[...Array.from({length:count},(_,i)=>({...filled[i]||{hc:0,na:0},ml,auto:false})),...picks];
+    f.bottles=[...Array.from({length:count},(_,i)=>({...filled[i]||{hc:f.habits?.bottleHc??0,na:0},ml,auto:false})),...picks];
     f.bottlesMode='manual';
     f.holders=Math.max(f.holders||0,count);
   }

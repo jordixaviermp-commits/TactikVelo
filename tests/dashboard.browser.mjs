@@ -9,6 +9,7 @@ import { freezePlan, analyzeRide } from '../analytics.js';
 
 await import('./weather-consistency.browser.mjs');
 await import('./strategy-step.browser.mjs');
+await import('./habits.browser.mjs');
 await import('./mtb-planner.browser.mjs');
 await import('./work-app.browser.mjs');
 
