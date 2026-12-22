@@ -482,7 +482,7 @@ test('Salida compacta: conserva el nivel de riesgo aunque haya varios motivos y 
   assert.match(html,/42 km\/h.*rachas.*63 km\/h/);
   assert.match(html,/85 %/);
   assert.match(html,/Sensación mínima -4 °C/);
-  assert.doesNotMatch(html.match(/data-k="temp"[^>]*><summary>(.*?)<\/summary>/)[1],/Sensación/);
+  assert.match(html.match(/data-k="temp"[^>]*><summary>(.*?)<\/summary>/)[1],/Sensación/);
   S.wxErr='Error de previsión de prueba';
   api.setPanel('tiempo');
   const wx=api.readWx();
@@ -818,4 +818,66 @@ test('v100: el botón de estrategia no contiene estados de carga ni textos de pr
  assert.equal(get(failed),before);
  assert.match(failed,/Datos pendientes · consulta la campana/);
  assert.doesNotMatch(get(failed),/Error de proveedor/);
+});
+
+test('BTT · los cinco avisos repetidos se agrupan en frío y rachas, con evidencia de cada horario',()=>{
+  const {S,api,render,dialog,summary}=dashboard('sencilla');
+  S.start=Date.UTC(2026,11,19,10);
+  const point=(km,temp,feels,gust,delay=0)=>({d:km*1000,wind:30,windFrom:90,gust,temp,feels,code:2,rainProb:0,eta:S.start+km*200000+delay,rel:{kind:'cara'}});
+  S.alongCentral=S.along=[point(0,12,6,40),point(5,10,1.3,53),point(9,11,3.8,46)];
+  S.alongSlow=[point(0,12,6,40),point(5,10,2.1,49,60000),point(9,10,1.1,56,120000)];
+  const weather=api.noticeEntries().filter(x=>x.category==='clima');
+  assert.equal(weather.length,1);
+  assert.match(api.noticeButton(weather),/notice-count">1</);
+  const events=weather[0].weatherDetails;
+  assert.equal(events.length,2,JSON.stringify(events));
+  for(const kind of ['cold','gust']){
+    const r=events.find(x=>x.weatherEvent===kind);
+    assert.equal(r.level,'warn');
+    assert.match(r.text,/km 9 · Conservador/);
+    assert.match(r.hint,/Central · km 5 · \d\d?:\d\d/);
+    assert.match(r.hint,/Conservador · km 9 · \d\d?:\d\d/);
+    assert.match(r.hint,kind==='cold'?/Aire 10 °C · Sensación 1 °C/:/Viento 30 km\/h · Rachas 56 km\/h/);
+  }
+  const main=render();
+  assert.match(main,/10–12 <em>°C/);
+  assert.match(main,/Sensación mín\.<\/small><strong>1 <em>°C/);
+  assert.match(main,/Rachas máx\.<\/small><strong>53 <em>km\/h/);
+  api.noticeOpen();
+  assert.equal((dialog.innerHTML.match(/data-weather-event=/g)||[]).length,2);
+  assert.equal((dialog.innerHTML.match(/class="notice-item warn" data-source="tiempo"/g)||[]).length,1);
+  assert.match(dialog.innerHTML,/<details class="notice-weather"><summary>Ver tramos y horas/);
+  S.riskOff={[weather[0].key]:true};
+  S.alongSlow[2].eta+=60000;
+  assert.equal(api.noticeEntries().find(r=>r.category==='clima').badge,false);
+  assert.equal((render('tiempo').match(/class="wx-evidence"/g)||[]).length,2);
+  S.exp.reference='slow';
+  assert.match(render(''),/Rachas máx\.<\/small><strong>56 <em>km\/h/);
+  assert.match(summary(),/rachas .*56 km\/h/);
+  api.setPanel('wx-table');
+  const html=api.readWx();
+  assert.match(html,/value="slow" selected/);
+  assert.match(html,/<td>56 km\/h<\/td>/);
+  assert.match(html,/Aire.*Sensación.*Viento.*Rachas/);
+});
+
+test('Previsión desactivada, guardada o incompleta nunca figura como favorable',()=>{
+  const {S,api,render}=dashboard('sencilla');
+  S.start=Date.UTC(2026,11,19,10);
+  S.alongCentral=S.along=S.alongSlow=[{d:0,eta:S.start,wind:14,windFrom:110,gust:24,code:0,rainProb:0,temp:11,feels:9}];
+  S.wxStale=Date.now();
+  assert.equal(api.verdictData().level,'warn');
+  assert.equal(api.noticeEntries().filter(r=>r.category==='clima').length,1);
+  S.wxStale=null;
+  S.along[0].feels=null;
+  S.along[0].rainProb=null;
+  assert.equal(api.verdictData().level,'warn');
+  api.setPanel('wx-table');
+  const table=api.readWx();
+  assert.doesNotMatch(table,/0 %|0 °C/);
+  assert.match(table,/<td>11 °C<\/td><td>—<\/td>/);
+  S.sources={weather:false};
+  assert.doesNotMatch(render('tiempo'),/TIEMPO FAVORABLE|Mejor hora/);
+  assert.match(api.readWx(),/Previsión desactivada/);
+  assert.equal(api.noticeEntries().filter(r=>r.weatherEvent).length,0);
 });

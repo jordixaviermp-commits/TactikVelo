@@ -1,5 +1,5 @@
 // Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
-import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater} from './logic.js';
+import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats} from './logic.js';
 import {cadenceText, strategyFor} from './work-settings.js';
 const terrain = {carretera:'Asfalto', pista:'Pista', sendero:'Sendero'};
 const labels = {surface:'Firme · OpenStreetMap', weather:'Previsión · Open-Meteo', water:'Fuentes · OpenStreetMap', services:'Servicios · OpenStreetMap'};
@@ -35,16 +35,19 @@ export function surfaceInfo(segs, total, ground='auto'){
 }
 const state = (enabled,loading,have,partial=false) => !enabled?'off':loading?'loading':!have?'missing':partial?'partial':'ok';
 const states={ok:'Disponible',partial:'Parcial',loading:'Buscando',off:'Desactivado',missing:'Sin datos'};
-function weatherLine(S){
-  const rows=(S.along||[]).filter(w=>!w.outsideForecast),temps=rows.map(w=>w.temp).filter(Number.isFinite),winds=rows.map(w=>w.wind).filter(Number.isFinite);
-  const a=Math.round(Math.min(...temps)),b=Math.round(Math.max(...temps));
-  return [temps.length?(a===b?a:a+'–'+b)+' °C':'',winds.length?'Viento hasta '+Math.round(Math.max(...winds))+' km/h':''].filter(Boolean).join(' · ');
+function weatherLine(rows,scenario){
+  const {air,feels,wind,gust}=weatherStats(rows);
+  if([air,feels,wind,gust].every(value=>value==='—'))return '';
+  const unit=(value,suffix)=>value==='—'?value:value+' '+suffix;
+  return [scenario||'Central','Aire '+unit(air,'°C'),'Sensación mín. '+unit(feels,'°C'),
+    'Viento máx. '+unit(wind,'km/h'),'Rachas máx. '+unit(gust,'km/h')].join(' · ');
 }
 export function diagnostics(S,raw,calibrated,confirmed){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
   const stale=prefs.weather&&!!S.wxStale;
+  const forecast=prefs.weather?S.along||[]:[];
   const c=estimationConfidence({coverage:!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0,hasEle:S.track.hasEle,
-    noise:S.track.quality?.noise||0,meteo:prefs.weather?S.alongSlow||[]:[],stale,calibrated,confirmed});
+    noise:S.track.quality?.noise||0,meteo:forecast,stale,calibrated,confirmed});
   const rows=[];
   const add=(name,detail,status='ok',key='')=>rows.push({name,detail,status,key});
   const watts=paceWatts(S.pace),power=`${watts.flat} / ${watts.climb} / ${watts.down} W`;
@@ -61,8 +64,9 @@ export function diagnostics(S,raw,calibrated,confirmed){
     S.pace.terrain==='mtb'?'Estimación MTB · 80 % pista y 20 % sendero':S.pace.terrain==='gravel'?'Se estima como pista':'Se estima como asfalto';
   const surface=state(prefs.surface,S.sLoading,surf.coverage>0,surf.missing>.01||!!S.sErr);
   add(labels.surface,pct(surf.coverage)+' identificado'+(surf.missing>.01?' · '+fallback:'')+(prefs.surface&&S.sErr?' · '+S.sErr:''),surface,'surface');
-  const weather=prefs.weather?weatherLine(S):'';
-  const meteo=state(prefs.weather,S.wxLoading,!!weather,c.weatherCoverage<1||stale||!!S.wxErr);
+  const weather=weatherLine(forecast,S.weatherLabel);
+  const missingTemp=forecast.some(w=>!Number.isFinite(w.temp)||!Number.isFinite(w.feels));
+  const meteo=state(prefs.weather,S.wxLoading,!!weather,c.weatherCoverage<1||missingTemp||stale||!!S.wxErr);
   add(labels.weather,[stale?'Previsión guardada':'',weather||(prefs.weather&&S.wxErr)||'Sin ajuste por viento'].filter(Boolean).join(' · '),meteo,'weather');
   add('Calibración del tiempo',calibrated+' salidas comparables · Mínimo 3',calibrated>=3?'ok':'partial');
   const F=S.fuel,official=F?.officialOnly===true;

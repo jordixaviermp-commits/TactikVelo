@@ -49,29 +49,44 @@ export function windRelative(headingDeg, fromDeg, speed, calm = 6) {
   return { head, cross, diff, kind, side: diff > 0 ? 'derecha' : 'izquierda' };
 }
 
-/** Valor horario interpolado en el instante `ms` (epoch). `times` en segundos unix, ordenados. */
-export function interpHourly(times, values, ms) {
+// Las horas de Open-Meteo están en segundos Unix. Las horas de paso, en ms.
+// En una hora exacta basta esa muestra, aunque falte la anterior o la siguiente.
+function hourlyRange(times, ms, clamp = false) {
+  if (!times?.length || !Number.isFinite(ms) || !Number.isFinite(times[0]) || !Number.isFinite(times.at(-1))) return null;
   const s = ms / 1000;
-  if (!times.length) return null;
-  if (s <= times[0]) return values[0];
-  if (s >= times[times.length - 1]) return values[values.length - 1];
-  let i = 1;
-  while (times[i] < s) i++;
-  const f = (s - times[i - 1]) / (times[i] - times[i - 1]);
-  const a = values[i - 1], b = values[i];
-  if (a === null || b === null) return a ?? b;
-  return a + (b - a) * f;
+  if (!clamp && (s < times[0] || s > times.at(-1))) return null;
+  let hi = times.findIndex(t => t >= s);
+  if (hi < 0) hi = times.length - 1;
+  const lo = hi === 0 || times[hi] <= s ? hi : hi - 1;
+  if (!Number.isFinite(times[lo]) || !Number.isFinite(times[hi])) return null;
+  return {lo, hi, f: lo === hi ? 0 : (s - times[lo]) / (times[hi] - times[lo])};
+}
+
+function hourlyValue(values, range) {
+  if (!range) return null;
+  const a = values?.[range.lo], b = values?.[range.hi];
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return a + (b - a) * range.f;
+}
+
+/** Interpolación para el motor de tiempos, que conserva los extremos fuera de la serie. */
+export function interpHourly(times, values, ms) {
+  return hourlyValue(values, hourlyRange(times, ms, true));
+}
+
+/** Racha máxima de la hora que termina en la marca de Open-Meteo: (hora − 1 h, hora]. */
+export function gustAt(times, values, ms) {
+  const range = hourlyRange(times, ms);
+  if (!range || times[range.hi] - ms / 1000 >= 3600) return null;
+  const gust = values?.[range.hi];
+  return Number.isFinite(gust) && gust >= 0 ? gust : null;
 }
 
 /** Componentes de viento interpoladas, sin convertir direcciones ausentes en norte. */
-function windVectorAt(times,dirs,speeds,ms) {
-  if(!times?.length||!dirs||!speeds)return null;
-  const sec=ms/1000;
-  let hi=times.findIndex(t=>t>=sec);
-  if(hi<0)hi=times.length-1;
-  const lo=hi===0||times[hi]<=sec?hi:hi-1;
+function windVectorAt(times,dirs,speeds,ms,range = hourlyRange(times,ms,true)) {
+  if(!range||!dirs||!speeds)return null;
+  const {lo,hi,f}=range;
   if(![dirs[lo],dirs[hi],speeds[lo],speeds[hi]].every(Number.isFinite)||speeds[lo]<0||speeds[hi]<0)return null;
-  const f=hi===lo?0:(sec-times[lo])/(times[hi]-times[lo]);
   const u=(1-f)*speeds[lo]*Math.sin(rad(dirs[lo]))+f*speeds[hi]*Math.sin(rad(dirs[hi]));
   const v=(1-f)*speeds[lo]*Math.cos(rad(dirs[lo]))+f*speeds[hi]*Math.cos(rad(dirs[hi]));
   return {speed:Math.hypot(u,v),dir:(deg(Math.atan2(u,v))+360)%360};
@@ -79,11 +94,9 @@ function windVectorAt(times,dirs,speeds,ms) {
 
 /** Dirección del viento interpolada como vector (evita que entre 350° y 10° salga 180°). */
 export function interpDirection(times, dirs, speeds, ms) {
-  const u = dirs.map((d, i) => (speeds[i] ?? 0) * Math.sin(rad(d ?? 0)));
-  const v = dirs.map((d, i) => (speeds[i] ?? 0) * Math.cos(rad(d ?? 0)));
-  const uu = interpHourly(times, u, ms), vv = interpHourly(times, v, ms);
-  if (Math.hypot(uu, vv) < 1e-6) return interpHourly(times, dirs, ms);
-  return (deg(Math.atan2(uu, vv)) + 360) % 360;
+  const vector = windVectorAt(times, dirs, speeds, ms);
+  if (!vector) return null;
+  return vector.speed < 1e-6 ? interpHourly(times, dirs, ms) : vector.dir;
 }
 
 
@@ -109,7 +122,7 @@ export function forecastUrl(samples, fromMs, toMs) {
     latitude: samples.map((s) => s.lat.toFixed(3)).join(','),
     longitude: samples.map((s) => s.lon.toFixed(3)).join(','),
     hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,relative_humidity_2m,dew_point_2m,uv_index,is_day',
-    wind_speed_unit: 'kmh', timezone: 'GMT', timeformat: 'unixtime',
+    temperature_unit: 'celsius', wind_speed_unit: 'kmh', timezone: 'GMT', timeformat: 'unixtime',
     start_date: day(fromMs - 3600000), end_date: day(toMs + 3600000),
   });
   return `https://api.open-meteo.com/v1/forecast?${q}`;
@@ -119,17 +132,21 @@ export function forecastUrl(samples, fromMs, toMs) {
 export function weatherAlong(samples, etas, response) {
   const list = Array.isArray(response) ? response : [response];
   return samples.map((s, i) => {
-    const h = list[i]?.hourly;
-    if (!h?.time?.length || !h.wind_direction_10m || !h.wind_speed_10m) return { ...s, eta: etas[i] };
-    const at = (k) => (h[k] ? interpHourly(h.time, h[k], etas[i]) : null);
+    const h = list[i]?.hourly, eta = etas[i];
+    const range = hourlyRange(h?.time, eta);
+    if (!range) return { ...s, eta, outsideForecast: true };
+    // Conservar la posición de cada muestra, sin completar huecos de varias horas.
+    const covered = h.time[range.hi] - h.time[range.lo] <= 3600;
+    const at = (k) => covered ? hourlyValue(h[k], range) : null;
     const wind = at('wind_speed_10m');
-    const windVector = windVectorAt(h.time,h.wind_direction_10m,h.wind_speed_10m,etas[i]);
+    const windVector = covered ? windVectorAt(h.time,h.wind_direction_10m,h.wind_speed_10m,eta,range) : null;
     const dir = windVector ? windVector.dir : null;
-    const near = h.time.reduce((b, x, j) => (Math.abs(x * 1000 - etas[i]) < Math.abs(h.time[b] * 1000 - etas[i]) ? j : b), 0);
+    const near = range.f <= .5 ? range.lo : range.hi;
     return {
-      ...s, eta: etas[i], temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
-      rain: at('precipitation'), code: h.weather_code?.[near], outsideForecast: etas[i] < h.time[0]*1000 || etas[i] > h.time.at(-1)*1000, wind, gust: at('wind_gusts_10m'), windFrom: dir,
-      clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: h.is_day ? h.is_day[near] : null,
+      ...s, eta, temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
+      rain: at('precipitation'), code: covered ? h.weather_code?.[near] : null, outsideForecast: false,
+      wind: Number.isFinite(wind) && wind >= 0 ? wind : undefined, gust: gustAt(h.time,h.wind_gusts_10m,eta), windFrom: dir,
+      clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: covered && h.is_day ? h.is_day[near] : null,
       rel: windRelative(s.heading, dir ?? 0, windVector?.speed ?? 0),
     };
   });
@@ -1222,8 +1239,8 @@ export function weekUrl(samples, fromMs, days = 8) {
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   const q = new URLSearchParams({
     latitude: samples.map((s) => s.lat.toFixed(3)).join(','), longitude: samples.map((s) => s.lon.toFixed(3)).join(','),
-    hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-    daily: 'sunrise,sunset', wind_speed_unit: 'kmh', timezone: 'GMT', timeformat: 'unixtime',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+    daily: 'sunrise,sunset', temperature_unit: 'celsius', wind_speed_unit: 'kmh', timezone: 'GMT', timeformat: 'unixtime',
     start_date: day(fromMs - 86400000), end_date: day(fromMs + (days + 1) * 86400000),
   });
   return `https://api.open-meteo.com/v1/forecast?${q}`;
@@ -2051,13 +2068,13 @@ export function hojaRutaHours(rows, hours) {
 // ---------- Vista rápida ----------
 /** Alertas de la salida, de más a menos importante (hasta 3). La usan el resumen de la sección 1 y la vista rápida. */
 export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
-  const out = [], a = (along || []).filter((w) => w.wind !== undefined);
+  const out = [], a = (along || []).filter(covered);
   if (sun && start < sun.rise) out.push('sales de noche');
   if (sun && end > sun.set) out.push('llegas de noche');
   if (a.length) {
-    const rain = Math.max(...a.map((w) => w.rainProb ?? 0)); if (rain >= 40) out.push(`lluvia ${Math.round(rain)} %`);
+    const rain = Math.max(...a.map((w) => w.rainProb ?? 0)); if (rain > VERDICT_LIMITS.rainWarn) out.push(`lluvia ${weatherNumber(rain)} %`);
     const wind = Math.max(...a.map((w) => w.wind ?? 0)); if (wind >= 25) out.push('viento fuerte');
-    const cold = Math.min(...a.map((w) => w.feels ?? w.temp ?? 99)); if (cold <= 5) out.push(`frío ${Math.round(cold)} °C`);
+    const cold = Math.min(...a.map((w) => w.feels ?? w.temp ?? 99)); if (cold < VERDICT_LIMITS.feelsWarn) out.push(`frío ${weatherNumber(cold)} °C`);
     const hot = Math.max(...a.map((w) => w.feels ?? w.temp ?? -99)); if (hot >= 32) out.push(`calor ${Math.round(hot)} °C`);
   }
   return out.slice(0, 3);
@@ -2070,21 +2087,21 @@ export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
  * siguientes a su cima (la bajada, donde más enfría); aviso en el resto.
  */
 export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
-  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d)), out = [];
+  const a = (along || []).filter(covered), out = [];
   if (!a.length) return out;
   const g = a.filter((w) => Number.isFinite(w.gust));
   if (g.length) {
     const top = g.reduce((b, w) => (w.gust > b.gust ? w : b), g[0]);
-    if (top.gust > VERDICT_LIMITS.gustWarn) out.push({ id: 'rachas', level: top.gust > VERDICT_LIMITS.gustBad ? 'bad' : 'warn', d: top.d, text: `Rachas ${Math.round(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
+    if (top.gust > VERDICT_LIMITS.gustWarn) out.push({ id: 'rachas', weatherEvent:'gust', sample:top, level: top.gust > VERDICT_LIMITS.gustBad ? 'bad' : 'warn', d: top.d, text: `Rachas ${weatherNumber(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
   }
-  const f = a.filter((w) => Number.isFinite(w.feels ?? w.temp));
-  const cold = f.filter((w) => (w.feels ?? w.temp) < 0);
+  const f = a.filter((w) => Number.isFinite(coldReading(w)));
+  const cold = f.filter((w) => (coldReading(w)) < 0);
   if (cold.length) {
-    const low = cold.reduce((b, w) => ((w.feels ?? w.temp) < (b.feels ?? b.temp) ? w : b), cold[0]);
+    const low = cold.reduce((b, w) => (coldReading(w) < coldReading(b) ? w : b), cold[0]);
     const onClimb = (w) => climbs.some((c) => w.d >= c.start - 500 && w.d <= c.end + 6000);
-    const hit = cold.find(onClimb) || low, hard = onClimb(hit), v = Math.round(hit.feels ?? hit.temp);
+    const hit = cold.filter(onClimb).sort((a,b)=>coldReading(a)-coldReading(b))[0] || low, hard = onClimb(hit), v = weatherNumber(coldReading(hit));
     const nm = hard ? climbs.find((c) => hit.d >= c.start - 500 && hit.d <= c.end + 6000)?.name : null;
-    out.push({ id: 'frio', ref: 'ropa', level: hard ? 'bad' : 'warn', d: hit.d, text: `Sensación ${v} °C hacia el km ${Math.round((hit.d + off) / 1000)}${nm ? ` (${nm})` : ''}` });
+    out.push({ id: 'frio', weatherEvent:'cold', sample:hit, ref: 'ropa', level: hard ? 'bad' : 'warn', d: hit.d, text: `${Number.isFinite(hit.feels) ? 'Sensación' : 'Aire'} ${v} °C hacia el km ${Math.round((hit.d + off) / 1000)}${nm ? ` (${nm})` : ''}` });
   }
   return out.sort((x, y) => (x.level === y.level ? 0 : x.level === 'bad' ? -1 : 1));
 }
@@ -2097,7 +2114,7 @@ export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
  *  mlh: ml/h previstos; na: { perH, sweat, durMin } solo si el plan de comida está activo.
  */
 export function riskRules({ along = [], climbs = [], walls = [], dry = [], fountains = [], mlh = null, na = null, off = 0, max = 8, bike = 'road' } = {}) {
-  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d));
+  const a = (along || []).filter(covered);
   if (!a.length) return [];
   const K = (d) => Math.round((d + off) / 1000), near = (d, lim) => { const w = a.reduce((b, x) => (Math.abs(x.d - d) < Math.abs(b.d - d) ? x : b), a[0]); return Math.abs(w.d - d) <= lim ? w : null; };
   const out = safetyAlerts({ along, climbs, off });
@@ -2192,7 +2209,7 @@ export function windInsight(cands, base) {
 }
 /** Tiempo por horas: la salida y una fila por hora (cada 2 h si dura más de 8), como mucho `max` filas. */
 export function hourlyRows(along, { max = 8 } = {}) {
-  const a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.eta));
+  const a = (along || []).filter((w) => covered(w) && Number.isFinite(w.eta));
   if (!a.length) return [];
   const H = 3600000, t0 = a[0].eta, t1 = a[a.length - 1].eta, step = (t1 - t0) / H > 8 ? 2 * H : H;
   const near = (t) => a.reduce((b, w, i) => (Math.abs(w.eta - t) < Math.abs(a[b].eta - t) ? i : b), 0);
@@ -2200,7 +2217,7 @@ export function hourlyRows(along, { max = 8 } = {}) {
   for (let t = Math.ceil(t0 / H) * H; t <= t1 + 1; t += step) { const i = near(t); if (!idx.includes(i)) idx.push(i); }
   const pick = idx.sort((x, y) => x - y);
   const keep = pick.length > max ? pick.filter((_, k) => k === 0 || k === pick.length - 1 || k % Math.ceil(pick.length / max) === 0).slice(0, max) : pick;
-  return keep.map((i) => ({ eta: a[i].eta, d: a[i].d, temp: a[i].temp, feels: a[i].feels, rainProb: a[i].rainProb ?? 0, wind: a[i].wind, kind: a[i].rel?.kind || 'lateral' }));
+  return keep.map((i) => ({ eta: a[i].eta, d: a[i].d, temp: a[i].temp, feels: a[i].feels, rainProb: a[i].rainProb, wind: a[i].wind, gust: a[i].gust, kind: a[i].rel?.kind }));
 }
 const QV_DROP = new Set(['climb']);
 const QV_WP = new Set(['avit', 'oficial', 'agua', 'bar', 'reagrupa']);
@@ -2624,6 +2641,29 @@ export function tubeStrips(rows, { per = 6 } = {}) {
 export const VERDICT_LIMITS = { gustWarn: 50, gustBad: 75, feelsWarn: 5, rainWarn: 40, sunMarginMin: 45, stormCode: 95 };
 const VERDICT_LABEL = { go: 'GO // ÓPTIMO', warn: 'PRECAUCIÓN', bad: 'NO-GO // RIESGO' };
 const hmMargin = (min) => (min >= 90 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')} min` : `${Math.round(min)} min`);
+// No imputar un cero a los datos que la fuente no entregó. Mantener el lado
+// correcto del umbral incluso si el redondeo ocultaría el cruce.
+export function weatherNumber(value) {
+  if (!Number.isFinite(value)) return '—';
+  const rounded = Math.round(value);
+  if (value !== rounded && [0,5,40,50,75].includes(rounded)) {
+    const n = Math.round(value*10)/10;
+    if (n === rounded) return (value < rounded ? '<' : '>') + rounded;
+    return String(n).replace('.', ',');
+  }
+  return String(rounded);
+}
+const covered = w => w && !w.outsideForecast && Number.isFinite(w.d) &&
+  [w.wind,w.gust,w.temp,w.feels,w.code,w.rainProb].some(Number.isFinite);
+const coldReading = w => Number.isFinite(w.feels) ? w.feels : w.temp;
+export function weatherStats(rows) {
+  const a = (rows || []).filter(w => w && !w.outsideForecast);
+  const values = key => a.map(w => w[key]).filter(Number.isFinite);
+  const t = values('temp'), low = weatherNumber(Math.min(...t)), high = weatherNumber(Math.max(...t));
+  return {air: low===high ? low : low+'–'+high, feels:weatherNumber(Math.min(...values('feels'))),
+    wind:weatherNumber(Math.max(...values('wind'))), gust:weatherNumber(Math.max(...values('gust')))};
+}
+
 /**
  * Veredicto automático de la salida con los datos que ya hay: 'go' | 'warn' | 'bad'.
  *  warn (ámbar): rachas > 50 km/h, sensación < 5 °C, lluvia > 40 %, ocaso a menos de 45 min de la llegada, o salir antes del amanecer.
@@ -2634,7 +2674,7 @@ const hmMargin = (min) => (min >= 90 ? `${Math.floor(min / 60)} h ${String(Math.
  * con todo en orden, los máximos de rachas y lluvia.
  */
 export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs = [], off = 0, limits = {}, fmt = (ms) => new Date(ms).toISOString().slice(11, 16) } = {}) {
-  const L = { ...VERDICT_LIMITS, ...limits }, a = (along || []).filter((w) => w.wind !== undefined && Number.isFinite(w.d));
+  const L = { ...VERDICT_LIMITS, ...limits }, a = (along || []).filter(covered);
   if (!a.length) return null;
   const km = (d) => Math.round((d + off) / 1000), reasons = [];
   const cats = (climbs || []).filter((c) => climbCategory(c));
@@ -2646,14 +2686,14 @@ export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs
       const over = g.filter((w) => w.gust > L.gustWarn), d0 = Math.min(...over.map((w) => w.d)), d1 = Math.max(...over.map((w) => w.d));
       const exposed = g.some((w) => w.gust > L.gustBad && cats.some((c) => Math.abs(w.d - c.end) <= 3000));
       const where = km(d0) === km(d1) ? `hacia el km ${km(gustTop.d)}` : `en km ${km(d0)}–${km(d1)}`;
-      reasons.push({ level: exposed ? 'bad' : 'warn', d: gustTop.d, text: `Rachas máx. ${Math.round(gustTop.gust)} km/h ${where}${exposed ? ' (cima expuesta)' : ''}` });
+      reasons.push({ weatherEvent:'gust', sample:gustTop, level: exposed ? 'bad' : 'warn', d: gustTop.d, text: `Rachas máx. ${weatherNumber(gustTop.gust)} km/h ${where}${exposed ? ' (cima expuesta)' : ''}` });
     }
   }
   // tormenta: granizo (96, 99), o un 95 con lluvia probable (≥ 50 %) o en 2 muestras o más; un 95 aislado es solo «posible»
   const storms = a.filter((w) => Number.isFinite(w.code) && w.code >= L.stormCode);
   if (storms.length) {
     const sure = storms.find((w) => w.code >= 96 || (w.rainProb ?? 0) >= 50) || (storms.length >= 2 ? storms[0] : null), st = sure || storms[0];
-    reasons.push({ level: sure ? 'bad' : 'warn', d: st.d, text: `${sure ? 'Tormenta prevista' : 'Posible tormenta'} hacia el km ${km(st.d)}` });
+    reasons.push({ weatherEvent:'storm', sample:st, level: sure ? 'bad' : 'warn', d: st.d, text: `${sure ? 'Tormenta prevista' : 'Posible tormenta'} hacia el km ${km(st.d)}` });
   }
   let margin = null;
   if (sun && Number.isFinite(sun.set) && Number.isFinite(end)) {
@@ -2662,36 +2702,85 @@ export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs
     else if (margin < L.sunMarginMin) reasons.push({ level: 'warn', d: Infinity, text: `Ocaso con ${hmMargin(margin)} de margen` });
   }
   if (sun && Number.isFinite(sun.rise) && start < sun.rise) reasons.push({ level: 'warn', d: -1, text: `Sales antes del amanecer (${fmt(sun.rise)})` });
-  const f = a.filter((w) => Number.isFinite(w.feels ?? w.temp));
+  const f = a.filter((w) => Number.isFinite(coldReading(w)));
   if (f.length) {
-    const low = f.reduce((b, w) => ((w.feels ?? w.temp) < (b.feels ?? b.temp) ? w : b), f[0]), v = low.feels ?? low.temp;
-    if (v < L.feelsWarn) reasons.push({ level: 'warn', d: low.d, text: `Sensación mín. ${Math.round(v)} °C hacia el km ${km(low.d)}` });
+    const low = f.reduce((b, w) => (coldReading(w) < coldReading(b) ? w : b), f[0]), v = coldReading(low);
+    if (v < L.feelsWarn) reasons.push({ weatherEvent:'cold', sample:low, level: 'warn', d: low.d, text: `${Number.isFinite(low.feels) ? 'Sensación mín.' : 'Aire'} ${weatherNumber(v)} °C hacia el km ${km(low.d)}` });
   }
   const r = a.filter((w) => Number.isFinite(w.rainProb));
   let rainTop = null;
   if (r.length) {
     rainTop = r.reduce((b, w) => (w.rainProb > b.rainProb ? w : b), r[0]);
-    if (rainTop.rainProb > L.rainWarn) reasons.push({ level: 'warn', d: rainTop.d, text: `Lluvia ${Math.round(rainTop.rainProb)} % hacia el km ${km(rainTop.d)}` });
+    if (rainTop.rainProb > L.rainWarn) reasons.push({ weatherEvent:'rain', sample:rainTop, level: 'warn', d: rainTop.d, text: `Lluvia ${weatherNumber(rainTop.rainProb)} % hacia el km ${km(rainTop.d)}` });
   }
   reasons.sort((x, y) => (x.level === y.level ? x.d - y.d : x.level === 'bad' ? -1 : 1));
   const level = reasons.some((x) => x.level === 'bad') ? 'bad' : reasons.length ? 'warn' : 'go';
   const parts = reasons.slice(0, 3).map((x) => x.text);
   if (level === 'go') {
-    if (gustTop) parts.push(`Rachas máx. ${Math.round(gustTop.gust)} km/h`);
-    if (rainTop) parts.push(rainTop.rainProb >= 10 ? `Lluvia máx. ${Math.round(rainTop.rainProb)} %` : 'Sin lluvia prevista');
+    if (gustTop) parts.push(`Rachas máx. ${weatherNumber(gustTop.gust)} km/h`);
+    if (rainTop) parts.push(rainTop.rainProb >= 10 ? `Lluvia máx. ${weatherNumber(rainTop.rainProb)} %` : 'Sin lluvia prevista');
   }
   if (margin !== null && margin >= 0 && !reasons.some((x) => /^Ocaso/.test(x.text)) && margin < 180) parts.push(`Ocaso con ${hmMargin(margin)} de margen`);
   return { level, label: VERDICT_LABEL[level], reasons, line: parts.join(' · ') };
 }
 
-/** Mantiene avisos de ambos horarios sin contar la misma tormenta dos veces.
- * Una previsión ausente o parcial nunca anula los riesgos de luz o de agua. */
-export function planVerdict({ central = [], slow = [], dry = false, ...opts }) {
-  const valid = w => Number.isFinite(w.wind) && Number.isFinite(w.d) && !w.outsideForecast;
-  const scenarios = [central || [], slow || []];
-  const reports = scenarios.map(rows => rideVerdict({ ...opts, along: rows.filter(valid) })).filter(Boolean);
-  const reasons = [];
+// Cada horario conserva sus propios valores y hora de paso. Solo se comparan
+// muestras de un mismo fenómeno, primero por gravedad y después por magnitud.
+function forecastEvent(kind, entries, {off=0, fmt=ms=>new Date(ms).toISOString().slice(11,16)}) {
+  const score = ({sample:w}) => kind==='cold' ? -coldReading(w) : kind==='gust' ? w.gust : kind==='storm' ? w.code : w.rainProb;
+  const worst = [...entries].sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad') || score(b)-score(a))[0];
+  const evidence = entries.map(({name,sample:w,level})=>{
+    const values = kind==='cold' ? [['Aire',w.temp,'°C'],['Sensación',w.feels,'°C'],['Viento',w.wind,'km/h']]
+      : kind==='gust' ? [['Viento',w.wind,'km/h'],['Rachas',w.gust,'km/h']]
+      : [['Lluvia',w.rainProb,'%']];
+    const detail = values.filter(([,v])=>Number.isFinite(v)).map(([key,v,unit])=>key+' '+weatherNumber(v)+' '+unit);
+    if (kind==='storm') detail.unshift(level==='bad'?'Tormenta prevista':'Posible tormenta');
+    if (kind==='cold' && !Number.isFinite(w.feels)) detail.push('Sin dato de sensación');
+    return [name,'km '+Math.round((w.d+off)/1000),Number.isFinite(w.eta)?fmt(w.eta):'',...detail].filter(Boolean).join(' · ');
+  });
+  const {level,d,text,name,sample:w}=worst;
+  const short=kind==='gust'?'Rachas '+weatherNumber(w.gust)+' km/h'
+    : kind==='cold'?(Number.isFinite(w.feels)?'Sensación ':'Aire ')+weatherNumber(coldReading(w))+' °C'
+    : kind==='rain'?'Lluvia '+weatherNumber(w.rainProb)+' %'
+    : level==='bad'?'Tormenta prevista':'Posible tormenta';
+  return {id:'wx-'+kind, weatherEvent:kind, category:'clima', level, d, short, text:text+' · '+name, hint:evidence.join('\n')};
+}
+
+// Una sola tarjeta ámbar por recorrido. Se lee de una vez y conserva dentro
+// los puntos y horas. Cualquier riesgo crítico sigue teniendo su propia fila.
+export function weatherDigest(risks) {
+  const moderate=r=>r.level==='warn' && noticeCategory(r)==='clima';
+  const details=risks.filter(moderate);
+  if (!details.some(r=>r.weatherEvent) && details.length<2) return risks;
+  const others=risks.filter(r=>!moderate(r));
+  const summary={id:'wx-review',level:'warn',category:'clima',
+    text:details.map(r=>r.short||r.text).join(' · '),weatherDetails:details};
+  return [...others,summary];
+}
+
+export function planVerdict({ central = [], slow = [], precision = null, dry = false, stale = false, ...opts }) {
+  const scenarios = [['Central',central || []],['Conservador',slow || []]];
+  if (precision) scenarios.push(['Motor 2.0',precision]);
+  const reports = [], reasons = [], groups = new Map();
   if (dry) reasons.push({ level:'bad', text:'Falta agua en el escenario conservador' });
+  for (const [name,along] of scenarios) {
+    const report = rideVerdict({...opts,along});
+    if (!report) continue;
+    reports.push(report);
+    const alerts = safetyAlerts({...opts,along});
+    for (const reason of report.reasons) {
+      const kind = reason.weatherEvent;
+      if (!kind) {
+        if (!reasons.some(r=>r.text===reason.text)) reasons.push(reason);
+        continue;
+      }
+      const hard = alerts.find(a=>a.weatherEvent===kind && a.level==='bad');
+      const event = hard && kind==='cold' ? {...hard,text:hard.text+' · En subida o tras la cima'} : reason;
+      if (!groups.has(kind)) groups.set(kind,[]);
+      groups.get(kind).push({...event,name,level:hard?'bad':event.level});
+    }
+  }
+  for (const [kind,entries] of groups) reasons.push(forecastEvent(kind,entries,opts));
   if (!reports.length) {
     const { sun, start, end } = opts;
     if (Number.isFinite(sun?.set)) {
@@ -2702,13 +2791,14 @@ export function planVerdict({ central = [], slow = [], dry = false, ...opts }) {
     if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});
     if (!reasons.length && Number.isFinite(sun?.set)) return null;
   }
-  for (const report of reports) for (const reason of report.reasons) {
-    if (!reasons.some(r => r.text === reason.text)) reasons.push(reason);
-  }
   if (!Number.isFinite(opts.sun?.set)) reasons.push({level:'warn',text:'Ocaso sin confirmar'});
-  const incomplete = scenarios.some(rows => !rows.length || rows.some(w => !valid(w) ||
-    ![w.rainProb,w.gust,w.code].every(Number.isFinite) || w.windFrom === null));
-  if (incomplete) reasons.push({level:'warn',text:reports.length ? 'Previsión incompleta' : 'Sin previsión'});
+  const incomplete = scenarios.some(([,rows]) => !rows.length || rows.some(w => !covered(w) ||
+    ![w.wind,w.rainProb,w.gust,w.code].every(Number.isFinite) || w.windFrom === null || w.temp === null || w.feels === null));
+  if (incomplete || stale) {
+    const missing = reports.length ? 'Previsión incompleta' : 'Sin previsión';
+    const text = stale && reports.length ? 'Previsión guardada, sin actualizar'+(incomplete?' · Cobertura parcial':'') : missing;
+    reasons.push({level:'warn',category:'clima',id:'forecast',text});
+  }
   if (!reasons.length) return reports.at(-1);
   reasons.sort((a,b) => Number(b.level==='bad') - Number(a.level==='bad'));
   const level = reasons[0].level;
@@ -3043,7 +3133,7 @@ export function finalWind(points, t, samples, response, start, windowM = 25000) 
       const times = h?.time, speeds = h?.wind_speed_10m, dirs = h?.wind_direction_10m;
       if (!times?.length || s < times[0] || s > times.at(-1) || !speeds || !dirs) return null;
       const k = times.findIndex(v=>v>=s), l = times[k]===s ? k : Math.max(0,k-1);
-      if (![speeds[l],speeds[k],dirs[l],dirs[k]].every(Number.isFinite) || speeds[l]<0 || speeds[k]<0) return null;
+      if (times[k]-times[l]>3600 || ![speeds[l],speeds[k],dirs[l],dirs[k]].every(Number.isFinite) || speeds[l]<0 || speeds[k]<0) return null;
       const f = l===k ? 0 : (s-times[l])/(times[k]-times[l]);
       // Se interpolan las componentes longitudinales, no los ángulos circulares.
       const head = windRelative(heading,dirs[l],speeds[l]).head*(1-f) + windRelative(heading,dirs[k],speeds[k]).head*f;
@@ -3295,7 +3385,11 @@ export function noticeRows(risks,read={},prefs={}){
   read=normalizeNoticeReads(read);
   const rows=new Map();
   for(const r of risks||[]){
-    const category=noticeCategory(r), key=noticeKey([r.id,r.level,category,r.text,r.hint||'',Number.isFinite(r.d)?Math.round(r.d/100):null]);
+    const category=noticeCategory(r);
+    // El minuto estimado cambia con el ritmo. Para los avisos moderados
+    // se reactiva la campana al cambiar el fenómeno, el valor o el tramo.
+    const identity=r.weatherDetails?.map(x=>x.text).sort().join('|')||r.hint||'';
+    const key=noticeKey([r.id,r.level,category,r.text,identity,Number.isFinite(r.d)?Math.round(r.d/100):null]);
     const seen=read?.[key]===true;
     rows.set(key,{...r,category,source:noticeSource(r,category),key,read:seen,badge:r.level==='bad'||(!seen&&(category==='agua'||prefs?.[category]!==false))});
   }

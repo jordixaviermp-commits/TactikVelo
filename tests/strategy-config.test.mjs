@@ -11,7 +11,7 @@ function route(){
   const pace={profile:'mtb',terrain:'mtb',intent:'z2',ftp:250,rider:70,bike:12,ok:{rider:true,bike:true,ftp:true,profile:true}};
   const track=buildTrack(Array.from({length:61},(_,i)=>({lat:40+i*.001,lon:2,ele:130+i})));
   const raw=[{d0:0,d1:track.distance,cls:'pista'}],samples=samplePoints(track.points);
-  const response=samples.map(()=>({hourly:{time:[start/1000,start/1000+7200],temperature_2m:[19,19],
+  const response=samples.map(()=>({hourly:{time:[start/1000,start/1000+3600],temperature_2m:[19,19],apparent_temperature:[18,18],
     wind_direction_10m:[90,90],wind_speed_10m:[12,12],wind_gusts_10m:[15,15],precipitation_probability:[20,20],weather_code:[2,2]}}));
   const {tl,a,sa}=predictScenarios(track.points,pace,{surfaces:raw,samples,response,start});
   return {start,pace,track,tl,raw,along:a,alongSlow:sa,name:'Salida <grupo>',wps:[],gph:80,view:'completa',
@@ -46,7 +46,7 @@ test('Datos de los modelos reales de ritmo, perfil, previsión y confianza',()=>
   assert.equal(d.confidence,'alta');
   assert.equal(d.ready,d.total);
   assert.equal(d.power,'155 / 185 / 63 W');
-  assert.equal(d.weather,'19 °C · Viento hasta 12 km/h');
+  assert.equal(d.weather,'Central · Aire 19 °C · Sensación mín. 18 °C · Viento máx. 12 km/h · Rachas máx. 15 km/h');
   assert.equal(profile.length,251);
   assert.equal(profile[0],s.track.points[0].es);
   assert.equal(profile.at(-1),s.track.points.at(-1).es);
@@ -58,6 +58,36 @@ test('Datos de los modelos reales de ritmo, perfil, previsión y confianza',()=>
   assert.deepEqual(profileOf(s.track),[]);
   assert.equal(inspect(s).confidence,'baja');
   assert.match(inspect(s).notice,/Sin altitud/);
+});
+
+test('La fila de previsión y el detalle comparten el escenario y distinguen aire, sensación, viento y rachas',()=>{
+  const s=route();
+  // El otro horario permanece disponible, con valores diferentes.
+  s.along=s.along.map((w,i)=>({...w,temp:i?12:10,feels:i?1:6,wind:i?24:30,gust:i?56:38}));
+  for(const name of ['Conservador','Motor 2.0']){
+    s.weatherLabel=name;
+    const d=inspect(s);
+    assert.equal(d.weather,name+' · Aire 10–12 °C · Sensación mín. 1 °C · Viento máx. 30 km/h · Rachas máx. 56 km/h');
+    assert.equal(row(d,'weather').detail,d.weather);
+    assert.ok(statusHtml(d,'weather').includes(d.weather));
+    assert.ok(statusHtml(d,'data').includes(d.weather));
+  }
+});
+
+test('La cobertura depende del horario elegido y las ausencias se distinguen de los ceros',()=>{
+  const s=route();
+  s.weatherLabel='Motor 2.0';
+  s.along=s.along.map(w=>({...w,temp:0,feels:null,wind:0,gust:null}));
+  const d=inspect(s);
+  assert.equal(d.weather,'Motor 2.0 · Aire 0 °C · Sensación mín. — · Viento máx. 0 km/h · Rachas máx. —');
+  assert.equal(row(d,'weather').status,'partial');
+  assert.match(d.notice,/Previsión parcial/);
+  s.along=s.along.map(w=>({...w,feels:0,gust:0}));
+  assert.equal(row(inspect(s),'weather').status,'ok');
+  s.along[0]={...s.along[0],outsideForecast:true,feels:-10,gust:88};
+  const partial=inspect(s);
+  assert.equal(row(partial,'weather').status,'partial');
+  assert.equal(partial.weather,'Motor 2.0 · Aire 0 °C · Sensación mín. 0 °C · Viento máx. 0 km/h · Rachas máx. 0 km/h');
 });
 
 test('Los motores de agua y servicios solo se muestran en Completa',()=>{

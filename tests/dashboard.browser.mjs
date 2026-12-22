@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
+await import('./weather-consistency.browser.mjs');
 await import('./strategy-step.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
