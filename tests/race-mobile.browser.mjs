@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
@@ -80,9 +81,11 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.calls),['start',0,'start',0,'back']);
     if (width===390) {
       // Acceso desde la estrategia de la aplicación y desde una cima de su rutómetro.
-      for (const selector of ['[data-act="example"]','[data-act="go"]','#homebtn','[data-act="hub-race"]']) {
-        await page.locator(selector).click();
-      }
+      await page.locator('[data-act="example"]').click();
+      await page.locator('[data-act="go"]').click();
+      await confirmStrategy(page);
+      await page.locator('#homebtn').click();
+      await page.locator('[data-act="hub-race"]').click();
       const hub = page.locator('#dialog[open]');
       await hub.locator('[data-act="hub-enruta"]').click();
       await modal.locator('.rm-offline').waitFor();

@@ -1,9 +1,10 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v104';
+const CACHE = 'tv-v106';
 const PRECACHE = [
   'strategy-engine.js', 'css/strategy.css',
+  'strategy-step.js', 'strategy-editors.js', 'strategy-config.js', 'css/strategy-step.css',
   'app-update.js', 'css/app-update.css', 'water-map.js', 'css/water-map.css', 'water-comparison.js', 'css/water-status.css', 'css/notice-center.css',
   'rider-profile.js', 'css/setup.css',
   'precision-engine.js', 'work-settings.js', 'work-plan.js', 'work-fuel.js', 'route-reminders.js', 'hydration-reminders.js', 'css/work-settings.css', 'css/work-plan.css',

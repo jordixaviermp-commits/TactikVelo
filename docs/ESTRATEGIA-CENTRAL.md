@@ -25,3 +25,28 @@ Validar con rutas reales los errores de tiempo por firme y parada; comprobar cob
 
 ## v101 · Acción principal directa
 El toque en Crear/Actualizar estrategia confirma el cálculo y guardado con la hora actual, sin abrir la comparación. Los avisos no bloquean la acción si el horario central es calculable; la campana mantiene los motivos. La comparación voluntaria de horarios queda en Información → Detalles de estrategia, donde solo se aplica otra hora si se acepta explícitamente. Se mantiene la opción de deshacer.
+
+## v106 · Configurar y actualizar la estrategia
+
+**Nueva ruta** conserva los ajustes de partida. En **Vamos a crear tu TactikVelo** el ciclista revisa los datos y elige qué incluir antes de guardar. Para cambiar el plan desde el Planner se puede abrir la configuración con el botón de ajustes junto a la acción principal.
+
+### Cobertura de los datos
+
+La lista de **Datos y buscadores** depende de la modalidad elegida. El contador incluye las filas disponibles sobre el total de filas activas. La confianza se calcula aparte con la calidad del firme, la altitud, la previsión, la confirmación del ritmo y las salidas comparables.
+
+| Estado | Consecuencia |
+|---|---|
+| Disponible | El dato está listo. En una consulta de fuentes, el resultado no confirma el caudal. |
+| Buscando | La consulta sigue en curso. El ciclista puede continuar con los datos actuales. |
+| Parcial | Falta cobertura o confirmación. El detalle identifica qué se ha podido utilizar. |
+| Sin datos | La consulta no aporta datos utilizables. El detalle indica el motivo o la estimación empleada. |
+| Desactivado | El ciclista ha excluido la consulta. La fila queda fuera del contador. |
+
+El porcentaje de firme corresponde a la distancia identificada por OpenStreetMap. Los tramos solapados solo cuentan una vez. Elegir asfalto, pista o sendero a mano completa los huecos sin modificar los tramos identificados ni aumentar el porcentaje atribuido a OpenStreetMap.
+
+### Referencia y actualización
+
+- **Central** aplica el ritmo elegido. **Conservador** añade margen. **Motor 2.0**, en prueba, revisa los tramos y el viento lateral en asfalto. La referencia elegida se usa en la portada y al compartir. El cálculo de autonomía conserva el margen prudente.
+- Si llega información de firme después de guardar, el Planner compara el horario actual y el nuevo. Solo se aplica el cambio si el ciclista acepta la actualización. Mantener el horario actual conserva el plan. La actualización respeta los vatios manuales.
+- Si se definen tomas por kilómetro, los puntos deben ser crecientes y estar dentro del recorrido. Los alimentos existentes se conservan en orden. Las tomas añadidas se completan en el Planner. Volver al reparto automático desde un horario personalizado requiere confirmar su sustitución.
+- Los ajustes de bici y ciclista de este paso afectan a la ruta. El garaje y el perfil habitual se conservan.

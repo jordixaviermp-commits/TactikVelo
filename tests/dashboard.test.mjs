@@ -1,5 +1,6 @@
 import { PRIORITIES } from '../rider-profile.js';
 import * as strategy from '../strategy-engine.js';
+import * as Wizard from '../strategy-config.js';
 import {hydrationReminders} from '../hydration-reminders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ import { buildRacePlan, decodeRacePlan } from '../race-plan.js';
 import { fitForSharing } from '../garmin-transfer.js';
 
 // Render real de la portada sin arrancar mapa, geolocalización ni peticiones de red.
-function dashboard() {
+function dashboard(view='completa') {
   const node = { replaceChildren(){this.innerHTML=""}, addEventListener(){}, classList:{add(){},remove(){},toggle(){}}, style:{}, dataset:{},
     querySelector(){return null}, querySelectorAll(){return []}, showModal(){this.open=true} };
   const dialog = {...node, close(){this.open=false}, querySelector(sel){return sel==='.strategy-dlg'&&this.innerHTML?.includes('strategy-dlg')?{}:null}};
@@ -26,13 +27,14 @@ function dashboard() {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    ...water, ...fit, ...strategy, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+    ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
   S.id='test';
+  S.view=view;
   S.name='Ruta de montaña';
   S.raw=Array.from({length:201},(_,i)=>[41+i*.00045,0,300]);
   api.build();
@@ -41,10 +43,11 @@ function dashboard() {
 
 // Se valida el HTML real emitido para cada destino. La portada no debe
 // necesitar una segunda tira de pestañas ni editores fuera de sus paneles.
-function routePower(html){
+function routePower(html,view){
   const cards=[...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/g)].map(m=>m[0]);
-  assert.equal(cards.length,4,'cuatro paneles en la portada');
-  for(const [i,name] of ['Ruta','Tiempo','Avituallamientos','Nutrición'].entries()){
+  const names=view==='sencilla'?['Ruta','Tiempo']:['Ruta','Tiempo','Avituallamientos','Nutrición'];
+  assert.equal(cards.length,names.length,'paneles de portada en '+view);
+  for(const [i,name] of names.entries()){
     assert.match(cards[i],new RegExp('>\\s*'+name+'\\s*<','i'),name);
   }
   const route=cards[0];
@@ -55,16 +58,20 @@ function routePower(html){
   }
   assert.match(route,/data-pv="pace"/);
   assert.match(cards[1],/data-pv="tiempo"/);
-  assert.match(cards[2],/data-pv="f-bidones"/);
-  assert.match(cards[2],/Bidones y fuentes/);
-  assert.doesNotMatch(cards[2],/data-pv="f-agua"/);
-  assert.match(cards[2],/data-pv="f-serv"/);
+  if(view==='sencilla'){
+    assert.doesNotMatch(html,/data-pv="(?:f-bidones|f-paradas|f-serv|sec-avit)"/);
+  }else{
+    assert.match(cards[2],/data-pv="f-bidones"/);
+    assert.match(cards[2],/Bidones y fuentes/);
+    assert.doesNotMatch(cards[2],/data-pv="f-agua"/);
+    assert.match(cards[2],/data-pv="f-serv"/);
+  }
   const power=route.slice(route.indexOf('pv-power')).replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ');
   for(const k of ['llano','subida','bajada'])assert.match(power,new RegExp('\\b'+k+'\\b','i'));
   return power;
 }
-function assertPower(html,pace){
-  const text=routePower(html),w=R.paceWatts(pace);
+function assertPower(html,pace,view='completa'){
+  const text=routePower(html,view),w=R.paceWatts(pace);
   for(const [k,val] of [['llano',w.flat],['subida',w.climb],['bajada',w.down]]){
     assert.match(text,new RegExp('\\b'+k+'\\s+'+val+'\\s*W\\b','i'),k+' según el motor de tiempos');
   }
@@ -76,7 +83,7 @@ function assertPower(html,pace){
   }
 }
 
-test('Portada con cuatro paneles, potencia visible y edición en una sola vista',()=>{
+test('Portada adaptada al modo, potencia visible y edición en una sola vista',()=>{
   const {S,render}=dashboard();
   for (const mode of ['sencilla','rapida','completa']) {
     S.view=mode;
@@ -84,7 +91,7 @@ test('Portada con cuatro paneles, potencia visible y edición en una sola vista'
     assert.match(html,new RegExp('data-view="'+mode+'" class="on" aria-pressed="true"'));
     assert.doesNotMatch(html,/data-sec="ritmo3"|toptabs|data-toptab|pv-classic|data-pv="classic"|Ver disposición anterior/);
     assert.ok(html.indexOf('id="view"') >= 0 && html.indexOf('id="view"') < html.indexOf('pv-ride'));
-    assertPower(html,S.pace);
+    assertPower(html,S.pace,mode);
     const editor=render('pace');
     assert.equal((editor.match(/data-sec="ritmo3"/g)||[]).length,1);
     assert.match(editor,/data-profile="mtb"/);
@@ -159,6 +166,7 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
       const strategy=html.indexOf('class="dash-tactic"');
       assert.ok(strategy>=0 && strategy<html.indexOf('pv-board'));
       assert.equal((html.match(/data-act="tactica"/g)||[]).length,1);
+      assert.equal((html.match(/data-act="step-configure"/g)||[]).length,1);
       assert.doesNotMatch(html,/toptabs|role="tablist"|data-sec="ritmo3"/);
     }
   }
@@ -188,6 +196,44 @@ test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantien
   assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'&&r.level==='warn'&&r.hint.includes('Servidor no disponible')));
   assert.match(render(),/Actualizar estrategia/);
 });
+test('El firme de OSM que llega tarde no sustituye el horario guardado ni el enviado a Garmin',async()=>{
+  const {S,api,render,dialog}=dashboard('sencilla');
+  S.stage='plan';
+  const reply=Promise.withResolvers();
+  api.delayOverpass(reply.promise);
+  const pending=api.fetchSurface();
+  assert.equal(S.sLoading,true);
+  await api.tacticaStart();
+  assert.ok(S.strategyRevision?.stamp);
+  const before=api.store.get('tv-ultima');
+  const code=api.prepareRacePair('central',true).plan.code;
+  const geometry=S.raw.map(([lat,lon])=>({lat,lon}));
+  reply.resolve({json:{elements:[{type:'way',id:55,tags:{highway:'path',surface:'ground'},geometry}]}});
+  await pending;
+  assert.equal(S.sLoading,false);
+  assert.match(render(),/data-act="step-review-data"/);
+  assert.equal(S.tl.total,before.summary.total);
+  const after=api.store.get('tv-ultima');
+  assert.deepEqual(after.strategyRevision,before.strategyRevision);
+  assert.deepEqual(after.summary,before.summary);
+  assert.equal(api.prepareRacePair('central',true).plan.code,code);
+  api.reviewSurface();
+  assert.match(dialog.innerHTML,/Actual · 0 % identificado/);
+  assert.match(dialog.innerHTML,/Con el nuevo firme · 100 % identificado/);
+  assert.equal(S.tl.total,before.summary.total);
+  api.resolveSurface(true);
+  assert.equal(dialog.open,false);
+  assert.doesNotMatch(render(),/data-act="step-review-data"/);
+  const applied=api.store.get('tv-ultima');
+  assert.ok(applied.summary.total>before.summary.total);
+  assert.notEqual(applied.strategyRevision.stamp,before.strategyRevision.stamp);
+  assert.deepEqual(applied.pace,before.pace);
+  assert.equal(applied.start,before.start);
+  assert.equal(applied.feeding,false);
+  // El cambio mostrado tiene que cuadrar con los dos relojes redondeados.
+  assert.equal(api.stepDelta((160*60+44)*1000,(194*60+16)*1000),'+33 min');
+  assert.notEqual(api.prepareRacePair('central',true).plan.code,code);
+});
 test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o paradas manuales',async()=>{
   const {S,api,dialog,render}=dashboard();
   const F=api.fuel();F.bottlesMode='manual';F.drinkMode='manual';F.bottles=[];F.refills=[];
@@ -212,9 +258,8 @@ test('Cambiar de ruta antes del cálculo no guarda en otra ruta',async()=>{
   assert.equal(!!dialog.open,false);
   assert.equal(S.feeding,false);
 });
-test('Crear desde portada activa el plan en un toque, conserva modo y ofrece deshacer',async()=>{
-  const {S,render,api,dialog}=dashboard();
-  S.view='sencilla';
+test('Sencilla guarda el ritmo sin generar avituallamiento y ofrece deshacer',async()=>{
+  const {S,render,api,dialog}=dashboard('sencilla');
   assert.doesNotMatch(render(),/Estrategia pendiente de crear/);
   assert.match(render(),/data-act="tactica-info"/);
   const before=JSON.stringify([S.start,S.pace,S.wps]);
@@ -223,7 +268,8 @@ test('Crear desde portada activa el plan en un toque, conserva modo y ofrece des
   assert.equal(JSON.stringify([S.start,S.pace,S.wps]),before);
   assert.ok(S.strategyRevision?.stamp);
   assert.notEqual(S.strategyRevision.state,'ready');
-  assert.equal(S.feeding,true);
+  assert.equal(S.feeding,false);
+  assert.equal(S.exp.tomas,false);
   assert.equal(S.view,'sencilla');
   const html=render();
   assert.match(html,/Actualizar estrategia/);
@@ -231,13 +277,48 @@ test('Crear desde portada activa el plan en un toque, conserva modo y ofrece des
   const info=api.tacticInfoHtml();
   assert.match(info,/data-act="smart-undo"/);
   assert.match(info,/data-act="strategy-details"/);
-  assert.match(info,/class="tactic-state-summary"/);
-  assert.match(info,/Fuentes pendientes/);
+  assert.doesNotMatch(info,/Fuentes pendientes/);
+  assertPower(html,S.pace,'sencilla');
+  const pair=api.prepareRacePair('central',true);
+  assert.equal(pair.strategyReview?.stamp,S.strategyRevision.stamp);
+  assert.equal(decodeRacePlan(pair.plan.code).total,Math.round(S.tl.total/1000));
+  S.exp.reference='slow';
+  api.saveLast();
+  assert.equal(api.store.get('tv-ultima').summary.total,S.tlSlow.total);
+  api.store.set('tv-prevision',{key:api.wxKeyNow(),json:{data:'test'}});
+  assert.ok(api.savedWx(api.wxKeyNow()));
+  S.sources=Wizard.preferences({weather:false});
+  assert.equal(api.savedWx(api.wxKeyNow()),null);
   for (const mode of ['sencilla','rapida','completa']) {
     S.view=mode;
     const bar=render().match(/<div class="dash-tactic">([\s\S]*?)class="[^"]*pv-board/)[1];
     assert.doesNotMatch(bar,/smart-undo|tactic-state|Fuentes pendientes|Avituallamiento|dash-tac-status/);
   }
+});
+test('Sencilla conserva la nutrición existente y sus avisos al actualizar',async()=>{
+  const {S,api}=dashboard('completa');
+  await api.tacticaStart();
+  assert.equal(S.feeding,true);
+  assert.equal(S.exp.tomas,true);
+  const F=api.fuel();
+  F.drinkMode='manual';
+  F.bottlesMode='manual';
+  F.bottles=[{ml:600,pick:false}];
+  F.tomas=[{ms:10000,stepDistance:1500,items:[]}];
+  const initial=api.feedingPlan()[0];
+  S.wps.push({d:900,type:'otro',stop:10});
+  S.view='sencilla';
+  await api.tacticaStart();
+  assert.equal(S.feeding,true);
+  assert.equal(S.exp.tomas,true);
+  assert.equal(api.fuel().bottlesMode,'manual');
+  assert.equal(api.fuel().bottles[0].ml,600);
+  const meal=api.feedingPlan()[0];
+  assert.equal(meal.d,1500);
+  assert.equal(Math.round(meal.ms-initial.ms),600000);
+  const info=api.tacticInfoHtml();
+  assert.match(info,/class="tactic-state-summary"/);
+  assert.match(info,/Fuentes pendientes/);
 });
 test('Los detalles avanzados se abren expresamente y no guardan al consultarlos',async()=>{
  const {S,api,dialog}=dashboard();
@@ -583,17 +664,20 @@ test('Próximos días: no recomienda una hora que el veredicto diario rechaza',(
 
 
 
-test('v81 · los cinco pasos están ordenados y el roadbook se abre sin plan ni red',()=>{
+test('Los pasos de cada modo están ordenados y el roadbook se abre sin plan ni red',()=>{
   const {S,render,api}=dashboard();
   S.wxErr='Sin cobertura';
   for(const mode of ['sencilla','rapida','completa']){
     S.view=mode;
     const h=render('');
-    assert.deepEqual([...h.matchAll(/data-step="(\d)"/g)].map(m=>m[1]),['1','2','3','4','5']);
+    const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
+    assert.deepEqual([...h.matchAll(/data-step="(\d)"/g)].map(m=>m[1]),steps);
     assert.match(h,/data-pv="roadbook"/);
     assert.match(h,/data-step="2"[^<]*<i[^>]*>–<\/i>Sin datos/);
-    assert.match(h,/data-step="3"[^<]*<i[^>]*>–<\/i>Sin plan/);
-    assert.match(h,/data-step="4"[^<]*<i[^>]*>–<\/i>Sin plan/);
+    if(mode!=='sencilla'){
+      assert.match(h,/data-step="3"[^<]*<i[^>]*>–<\/i>Sin plan/);
+      assert.match(h,/data-step="4"[^<]*<i[^>]*>–<\/i>Sin plan/);
+    }
     const rb=render('roadbook');
     for(const text of ['Mi roadbook','data-kind="start"','data-kind="finish"','Configurar nutrición','Garmin y compartir','Vista rápida','En ruta'])
       assert.ok(rb.includes(text),text);

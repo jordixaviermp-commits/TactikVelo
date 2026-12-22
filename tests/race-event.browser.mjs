@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -44,6 +45,7 @@ try {
         .replace(/<trkseg>[\s\S]*?<\/trkseg>/,'<trkseg>'+gpx.match(/<trkpt [^>]+>.*?<\/trkpt>/g).slice(0,size).join('')+'</trkseg>');
       await page.locator('#file').setInputFiles({name:name+'.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(sample)});
       await act('go',page);
+      await confirmStrategy(page,{undo:true});
       await page.locator('#homebtn').click();
       await page.locator('.welcome').waitFor();
     };

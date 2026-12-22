@@ -1,0 +1,136 @@
+// Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
+import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater} from './logic.js';
+import {cadenceText, strategyFor} from './work-settings.js';
+const terrain = {carretera:'Asfalto', pista:'Pista', sendero:'Sendero'};
+const labels = {surface:'Firme · OpenStreetMap', weather:'Previsión · Open-Meteo', water:'Fuentes · OpenStreetMap', services:'Servicios · OpenStreetMap'};
+const fmt = (n,decimals=1) => n.toLocaleString('es-ES',{maximumFractionDigits:decimals});
+const distance = m => m<1000?Math.round(m)+' m':fmt(m/1000)+' km';
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = n => (n>0&&n<.005?'<1':n>.995&&n<1?'>99':Math.round(n*100))+' %';
+const checked = b => b?' checked':'';
+export function preferences(value) {
+  const out={};
+  for(const key of Object.keys(labels))out[key]=value?.[key]!==false;
+  out.ground=Object.hasOwn(terrain,value?.ground)?value.ground:'auto';
+  return out;
+}
+
+// Recortar al tramo elegido. No contar solapes dos veces ni atribuir a OSM
+// los kilómetros que completa el ciclista.
+export function surfaceInfo(segs, total, ground='auto'){
+  const intervals=[], gaps=[];
+  let at=0, metres=0;
+  const gap = (d0,d1)=>{
+    if(d1<=d0)return;
+    const cls=Object.hasOwn(terrain,ground)?ground:'';
+    intervals.push({d0,d1,cls});gaps.push({d0,d1});
+  };
+  for(const part of (segs||[]).filter(g=>g&&Object.hasOwn(terrain,g.cls)&&Number.isFinite(g.d0)&&Number.isFinite(g.d1)).sort((a,b)=>a.d0-b.d0)){
+    const d0=Math.max(at,part.d0),d1=Math.min(total,part.d1);
+    if(d1<=d0)continue;
+    gap(at,d0);intervals.push({d0,d1,cls:part.cls});at=d1;metres+=d1-d0;
+  }
+  gap(at,total);
+  return {intervals,gaps,coverage:total>0?Math.min(1,metres/total):0,missing:Math.max(0,total-metres)};
+}
+const state = (enabled,loading,have,partial=false) => !enabled?'off':loading?'loading':!have?'missing':partial?'partial':'ok';
+const states={ok:'Disponible',partial:'Parcial',loading:'Buscando',off:'Desactivado',missing:'Sin datos'};
+function weatherLine(S){
+  const rows=(S.along||[]).filter(w=>!w.outsideForecast),temps=rows.map(w=>w.temp).filter(Number.isFinite),winds=rows.map(w=>w.wind).filter(Number.isFinite);
+  const a=Math.round(Math.min(...temps)),b=Math.round(Math.max(...temps));
+  return [temps.length?(a===b?a:a+'–'+b)+' °C':'',winds.length?'Viento hasta '+Math.round(Math.max(...winds))+' km/h':''].filter(Boolean).join(' · ');
+}
+export function diagnostics(S,raw,calibrated,confirmed){
+  const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
+  const stale=prefs.weather&&!!S.wxStale;
+  const c=estimationConfidence({coverage:!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0,hasEle:S.track.hasEle,
+    noise:S.track.quality?.noise||0,meteo:prefs.weather?S.alongSlow||[]:[],stale,calibrated,confirmed});
+  const rows=[];
+  const add=(name,detail,status='ok',key='')=>rows.push({name,detail,status,key});
+  const watts=paceWatts(S.pace),power=`${watts.flat} / ${watts.climb} / ${watts.down} W`;
+  const bike=S.bikeChoice?.name||BIKE_PROFILES[S.pace.profile]?.label||S.pace.terrain;
+  const start=new Date(S.start).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  add('Recorrido',fmt(S.track.distance/1000)+' km · '+S.name);
+  add('Altitud y pendientes',S.track.hasEle?(S.eleSrc==='dem'?'Open-Meteo':'Archivo')+' · '+Math.round(S.track.gain)+' m+':S.demErr||'Se estima sin pendientes',state(true,S.demLoading,S.track.hasEle,S.track.quality?.noise>=4));
+  add('Salida',start);
+  add('Ciclista y bicicleta',`${bike} · ${S.pace.rider} kg + ${S.pace.bike} kg · FTP ${S.pace.ftp} W`,
+    S.pace.ok?.profile&&S.pace.ok?.rider&&S.pace.ok?.bike?'ok':'partial');
+  add('Ritmo y potencia',power+' · llano, subida y bajada',confirmed?'ok':'partial');
+  const fixed=surf.missing>0&&prefs.ground!=='auto';
+  const fallback=fixed?terrain[prefs.ground]+' a mano':surf.coverage>0?'Estimación según la bici y los tramos conocidos':
+    S.pace.terrain==='mtb'?'Estimación MTB · 80 % pista y 20 % sendero':S.pace.terrain==='gravel'?'Se estima como pista':'Se estima como asfalto';
+  const surface=state(prefs.surface,S.sLoading,surf.coverage>0,surf.missing>.01||!!S.sErr);
+  add(labels.surface,pct(surf.coverage)+' identificado'+(surf.missing>.01?' · '+fallback:'')+(prefs.surface&&S.sErr?' · '+S.sErr:''),surface,'surface');
+  const weather=prefs.weather?weatherLine(S):'';
+  const meteo=state(prefs.weather,S.wxLoading,!!weather,c.weatherCoverage<1||stale||!!S.wxErr);
+  add(labels.weather,[stale?'Previsión guardada':'',weather||(prefs.weather&&S.wxErr)||'Sin ajuste por viento'].filter(Boolean).join(' · '),meteo,'weather');
+  add('Calibración del tiempo',calibrated+' salidas comparables · Mínimo 3',calibrated>=3?'ok':'partial');
+  const F=S.fuel,official=F?.officialOnly===true;
+  const incomplete=!official&&F?.tomas&&(!F.tomas.length||F.tomas.some(t=>!t.items?.some(i=>i.n>0)));
+  const food=official?'Solo avituallamientos oficiales':F?.tomas
+    ? F.tomas.length+(F.tomas.length===1?' toma manual':' tomas manuales')+(incomplete?' · Falta asignar alimentos en el Planner':'')
+    : F?.hourOn?'Mi hora tipo':S.feedMode==='manual'?'Cada '+S.every+' min':cadenceText(strategyFor(F?.strategy));
+  const bottles=F?.bottles?.filter(q=>!q.pick)||[];
+  const ml=(official?F.officialCapacity:null)??bottles.reduce((v,b)=>v+b.ml,0);
+  const bottleText=(official?'Capacidad':bottles.length+(bottles.length===1?' bidón':' bidones'))+' · '+fmt(ml/1000,3)+' L';
+  if(S.view!=='sencilla'){
+    add('Nutrición',food+' · '+(official?F.officialGph??S.gph:S.gph)+' g/h',incomplete?'partial':'ok');
+    add('Bidones',bottleText,ml>0?'ok':'partial');
+  }
+  const stops=S.wps.filter(w=>w.stop>0&&(!official||(w.type==='oficial'&&!w.poi&&w.d>0&&w.d<S.track.distance)));
+  const logistics=stops.length+(stops.length===1?' parada':' paradas')+' · '+fmt(stops.reduce((v,w)=>v+w.stop,0))+' min';
+  if(S.view==='completa'){
+    add('Paradas previstas',logistics);
+    const water=S.fountains?.elements,services=S.services?.items;
+    const waterText=water?.some(e=>isWater(e.tags))?'Puntos localizados. Caudal sin confirmar.':'Sin puntos de agua en la consulta.';
+    add(labels.water,!prefs.water?'No se usan fuentes de OpenStreetMap.':S.fErr||(water?waterText:'Fuentes pendientes de consulta.'),state(prefs.water,S.fLoading,!!water,!!S.fErr),'water');
+    add(labels.services,!prefs.services?'No se consultan servicios.':S.svErr||(services?services.length+(services.length===1?' resultado':' resultados'):'Servicios pendientes de consulta.'),
+      state(prefs.services,S.svLoading,!!services,!!S.services?.partial||!!S.svErr),'services');
+  }
+  const ready=rows.filter(q=>q.status==='ok').length,total=rows.filter(q=>q.status!=='off').length;
+  let notice='',noticeTone='warn';
+  if(!S.track.hasEle)notice='Sin altitud. El horario se estima sin pendientes.';
+  else if(surface==='loading'){notice='Buscando el firme en OSM. Puedes crear el plan.';noticeTone='info';}
+  else if(surf.missing>0&&!fixed)notice=surface==='off'?'Firme estimado sin OpenStreetMap.':surf.coverage===0?'Sin firme de OSM. Se usará una estimación.':'Firme estimado en '+distance(surf.missing)+' sin datos de OSM.';
+  else if(meteo==='loading'){notice='Buscando la previsión. Puedes continuar.';noticeTone='info';}
+  else if(meteo!=='ok')notice=stale?'Se usa la previsión guardada.':weather?'Previsión parcial en la ruta.':'Sin previsión. Se calcula sin viento.';
+  else if(ready===total){notice='Datos disponibles para calcular.';noticeTone='ok';}
+  else notice='Hay datos por completar. Puedes continuar.';
+  return {rows,ready,total,prefs,surf,confidence:c.level,reasons:c.reasons,power,weather:weather||states[meteo],
+    start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
+    nutrition:food+' · '+bottleText,logistics,notice,noticeTone};
+}
+
+export function profileOf(track){
+  return track.hasEle?Array.from({length:251},(_,i)=>pointAt(track.points,track.distance*i/250).es):[];
+}
+const rowHtml=q=>`<li class="step-stat is-${q.status}"><span><b>${esc(q.name)}</b><small>${esc(q.detail)}</small></span><strong>${q.status==='ok'?'✓ ':''}${states[q.status]}</strong></li>`;
+export function statusHtml(d,kind){
+  const {surf,rows,prefs}=d;
+  if(kind==='confidence'){
+    return `<p class="step-note">Confianza <b>${d.confidence}</b>. ${esc(d.reasons.join(' · ')||'Los datos y la calibración son suficientes')}.</p>
+      <p class="step-note">Indica la calidad de los datos. No garantiza una hora de llegada.</p>
+      <button type="button" class="tv-action" data-act="step-scenarios">Comparar tiempos y kJ</button>
+      <button type="button" class="tv-action" data-act="step-data">Revisar datos y buscadores</button>`;
+  }
+  const weather=kind==='weather';
+  const visible=weather?rows.filter(q=>q.key==='weather'):rows;
+  const group=visible.filter(q=>q.key);
+  const ground=weather?'':`<label class="step-label">Firme en los tramos sin identificar
+    <select name="ground">${Object.entries({auto:'Estimar con el motor',...terrain}).map(([k,v])=>`<option value="${k}"${k===prefs.ground?' selected':''}>${v}</option>`).join('')}</select></label>
+    <p class="step-note">${surf.gaps.length?distance(surf.missing)+' sin datos. '+surf.gaps.slice(0,3).map(g=>'Km '+fmt(g.d0/1000,3)+'–'+fmt(g.d1/1000,3)).join(' · ')+(surf.gaps.length>3?' y '+(surf.gaps.length-3)+' tramos más.':''):'Firme identificado en toda la ruta.'} Se respetan los tramos identificados.</p>`;
+  return `<p class="step-note" role="status">${weather?'Previsión y viento en ruta':d.ready+' de '+d.total+' datos listos · Confianza '+d.confidence}</p>
+    <ul class="step-list">${visible.map(rowHtml).join('')}</ul>${ground}
+    <fieldset class="step-search"><legend>Consultas activas</legend>
+     ${group.map(q=>`<label class="step-check"><input type="checkbox" name="${q.key}"${checked(prefs[q.key])}>${esc(q.name)}</label>`).join('')}
+    </fieldset>
+    <p class="step-note">Puedes continuar con datos parciales. Al aplicar se reintentan las consultas fallidas que sigan activas.</p>`;
+}
+export function scenariosHtml(models,selected){
+  return `<p class="step-note">Elige el horario de referencia para la portada y para compartir. El cálculo de autonomía conserva el margen prudente.</p>
+  ${models.map(m=>`<label class="step-scenario"><input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
+  <b>${esc(m.name)}${m.key==='precision'?'<small>En prueba</small>':''}</b>
+  <span>${m.ready?esc(m.duration):'—'}</span><span>${m.ready?esc(m.work||'—'):'—'}</span>
+  <small>${m.ready?'Llegada '+esc(m.arrival):'Horario no disponible'}</small></label>`).join('')}
+  <p class="step-note">Central usa el ritmo elegido. Conservador añade tiempo de margen y Motor 2.0 revisa los tramos y el viento lateral en asfalto.</p>`;
+}

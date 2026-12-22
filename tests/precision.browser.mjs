@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -17,6 +18,7 @@ try{
     await page.goto(origin);
     await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
     await page.locator('[data-act=go]').click();
+    await confirmStrategy(page);
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();

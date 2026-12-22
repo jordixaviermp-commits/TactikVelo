@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { COURSE_POINT } from '../fit.js';
@@ -54,6 +55,7 @@ try {
     const picker=await page.locator('#file').elementHandle();
     await picker.setInputFiles(resolve(root,'ejemplo.gpx'));
     await act('go');
+    const created=await confirmStrategy(page,{mode:'completa'});
     assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
     await page.locator('#top [data-act="tactica-info"]').click();
     assert.match(await ui.locator('.tactic-work').innerText(),/Trabajo de la ruta.*kJ previstos/s);
@@ -64,7 +66,10 @@ try {
     await act('close',ui.locator('.strategy-dlg h3'));
     await ui.waitFor({state:'hidden'});
     await act('tactica',page.locator('#top'));
-    await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision?.stamp,{},{timeout:20000});
+    await page.waitForFunction(previous=>{
+      const revision=JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision;
+      return !!revision?.stamp && revision.at!==previous;
+    },created.strategyRevision.at,{timeout:20000});
     assert.equal(await ui.count(),0);
     const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
     const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();

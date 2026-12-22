@@ -1,0 +1,157 @@
+// Vista intermedia de Nueva ruta. Los valores proceden del mismo cálculo que Planner.
+// El modelo contiene texto ya localizado, no HTML. El perfil se muestrea por distancia.
+const escapeText = value => String(value ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+
+const icons = {
+  back: 'm15 6-6 6 6 6', next: 'm9 6 6 6-6 6', check: 'm4 12 5 5L20 6',
+  start: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+  rider: 'M9 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M23 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5 16l4-8 4 8H5M13 16l4-8H9L8 5m-2 0h4m9 11L16 4h3',
+  weather: 'M6 18a4.5 4.5 0 1 1 1-9 6 6 0 0 1 12 1 4 4 0 0 1-1 8z',
+  auto: 'm14 2-11 12h8l-1 8 11-13h-8z',
+  manual: 'm15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
+  save: 'M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8',
+  pace: 'M3 17h3l4-12 4 14 3-9 2 4h3',
+  nutrition: 'M3 3v5a4 4 0 0 0 8 0V3M7 3v18M20 21V3c-4 1-5 7-5 11h5',
+  logistics: 'M12 2C10 6 4 11 4 15a8 7 0 0 0 16 0c0-4-6-9-8-13zM8 15q0 3 3 3',
+  data: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  scenarios: 'M3 6h7m4 0h7M3 18h3m4 0h11M3 12h12m4 0h2M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  confidence: 'M3 20v-3m6 3v-8m6 8V8m6 12V3',
+  warn: 'm10 4-8 14a1.6 1.6 0 0 0 1.5 2h17a1.6 1.6 0 0 0 1.5-2L14 4q-2-3-4 0M12 9v4m0 3v.2',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.3'
+};
+
+function icon(name, size = 20) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+}
+
+function profileChart(profile, km) {
+  if (!profile || profile.length < 2 || !profile.every(Number.isFinite)) {
+    return '<p class="ss-no-profile">Perfil de altitud no disponible</p>';
+  }
+  let low = Infinity, high = -Infinity;
+  for (const value of profile) { low = Math.min(low, value); high = Math.max(high, value); }
+  const span = Math.max(1, high - low);
+  const points = Array.from(profile, (v, i) =>
+    (500 * i / (profile.length - 1)).toFixed(1) + ',' + (95 - 84 * (v - low) / span).toFixed(1)).join(' ');
+  const end = escapeText(km);
+  const distance = Number(String(km).replace(/\.(?=\d{3}(?:[.,]|$))/g, '').replace(',', '.'));
+  const axis = distance > 0 && Number.isFinite(distance) ? [.25, .5, .75].map(f =>
+    `<span>${(distance * f).toLocaleString('es-ES', { maximumFractionDigits: distance < 10 ? 1 : 0 })}</span>`).join('') : '';
+  return `<figure class="ss-profile">
+    <svg viewBox="0 0 500 105" preserveAspectRatio="none" role="img"
+      aria-label="Perfil de altitud de ${Math.round(low)} a ${Math.round(high)} metros">
+      <path d="M0 3V104M125 3V104M250 3V104M375 3V104M500 3V104M0 33H500M0 67H500M0 102H500"
+        stroke="var(--muted)" stroke-dasharray="3 4" fill="none" vector-effect="non-scaling-stroke"/>
+      <polygon points="0,104 ${points} 500,104" fill="currentColor" fill-opacity=".12"/>
+      <polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <figcaption><span>0</span>${axis}<span>${end} km</span></figcaption>
+  </figure>`;
+}
+
+function metric(title, value, unit = '') {
+  const unknown = value == null || value === '' || value === '—';
+  return `<div><dt>${title}</dt><dd class="tv-value">${unknown ? '—' : escapeText(value)}${unit && !unknown ? ' <small>' + unit + '</small>' : ''}</dd></div>`;
+}
+
+function routeCard(m) {
+  return `<section class="ss-route">
+    <div class="ss-route-title"><h3 class="tv-title">${escapeText(m.name)}</h3>
+      ${m.format ? `<span>${icon('check', 15)}${escapeText(m.format)}</span>` : ''}
+    </div>
+    <dl class="ss-metrics">${metric('Distancia', m.km, 'km')}${metric('Desnivel', m.ascent, 'm+')}${metric('Puertos', m.climbs)}</dl>
+    ${profileChart(m.profile, m.km)}
+  </section>`;
+}
+
+const modes = [
+  ['sencilla', 'Sencilla', 'Ruta, ritmo, potencia y previsión meteorológica.'],
+  ['rapida', 'Rápida', 'Ruta, ritmo y previsión con nutrición básica y bidones.'],
+  ['completa', 'Completa', 'Ruta, ritmo, tiempo, nutrición, agua, paradas y servicios.']
+];
+
+function choices(label, options, selected, withIcon = false) {
+  return `<div class="ss-choices" role="group" aria-label="${label}">${options.map(([key, title]) =>
+    `<button type="button" class="tv-action ${key === selected ? 'is-navy' : ''}" data-act="step-${key}"
+      aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${title}</button>`).join('')}</div>`;
+}
+
+function row(key, label, detail = '', side = '', tone = '') {
+  return `<button type="button" class="tv-row" data-act="step-${key}">
+    ${icon(key)}
+    <span class="ss-row-text"><span class="tv-label">${label}</span>
+      ${side ? `<span class="ss-side ${tone}">${key === 'data' ? icon('check', 16) : ''}${escapeText(side)}</span>` : ''}
+      ${detail ? `<span class="tv-meta">${escapeText(detail)}</span>` : ''}
+    </span>${icon('next', 16)}
+  </button>`;
+}
+
+function watts(power) {
+  const values = /^(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*W$/.exec(power);
+  return values ? `Llano ${values[1]} W · Subida ${values[2]} W · Bajada ${values[3]} W` : power;
+}
+
+function settings(m, mode) {
+  const confidence = String(m.confidence || '—').toLowerCase();
+  return `<div class="tv-panel ss-mode">
+    <h3 class="tv-label">Tipo de estrategia</h3>
+    ${choices('Tipo de estrategia', modes, mode[0])}
+    <p class="tv-meta">${mode[2]}</p>
+    <div class="ss-method"><h3 class="tv-label">Planificación</h3>
+      ${choices('Planificación', [['auto','Automática'], ['manual','Manual']], m.manual ? 'manual' : 'auto', true)}
+    </div>
+  </div>
+  <div class="tv-panel">
+    ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
+    ${mode[0] !== 'sencilla' ? row('nutrition', 'Nutrición y bidones', m.nutrition) : ''}
+    ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
+    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
+    ${row('scenarios', 'Motores y escenarios', 'Central · Conservador · Motor 2.0', m.scenario)}
+    ${row('confidence', 'Precisión y confianza', '', confidence[0].toUpperCase() + confidence.slice(1), confidence === 'alta' ? 'ss-ok' : 'ss-warn')}
+  </div>`;
+}
+
+function actions(m) {
+  const label = m.manual ? (m.editing ? 'Guardar cambios' : 'Guardar mi plan') :
+    (m.editing ? 'Actualizar estrategia' : 'Crear estrategia');
+  const tone = ['ok','info','warn','error'].includes(m.noticeTone) ? m.noticeTone : 'info';
+  const noticeIcon = tone === 'ok' ? 'check' : tone === 'info' ? 'info' : 'warn';
+  return `<div class="tv-panel ss-dock">
+    ${m.notice ? `<button type="button" data-act="step-notice" class="tv-notice is-${tone}">
+       ${icon(noticeIcon, 18)}<span aria-live="polite">${escapeText(m.notice)}</span>${icon('next', 16)}
+    </button>` : ''}
+    ${m.delta ? `<p class="tv-meta" role="status">${escapeText(m.delta)}</p>` : ''}
+    <div class="ss-footer">
+      <dl aria-live="polite" aria-atomic="true">${metric('Duración', m.duration)}${metric('Llegada', m.arrival)}${m.work ? metric('Trabajo previsto', m.work) : ''}</dl>
+      <button type="button" data-act="step-create" class="tv-action${m.disabled ? '' : ' is-primary'}"${m.disabled ? ' disabled' : ''}>
+        ${icon(m.manual ? 'save' : 'auto', 18)}${label}
+      </button>
+    </div>
+  </div>`;
+}
+
+export function strategyStepHtml(model) {
+  const mode = modes.find(([key]) => key === model.view) || modes[0];
+  const back = model.editing ? 'Cancelar edición' : 'Volver a Nueva ruta';
+  return `<div class="tv-ui strategy-step">
+    <div class="ss-head">
+      <button type="button" class="tv-action" data-act="step-back" aria-label="${back}" title="${back}">${icon('back')}</button>
+      <h2 class="tv-title" id="strategy-step-title" tabindex="-1">${model.editing ? 'Actualiza tu estrategia' : 'Vamos a crear tu TactikVelo'}</h2>
+    </div>
+    <div class="ss-layout">
+      <div class="ss-overview">
+        ${routeCard(model)}
+        <div class="tv-panel ss-facts">
+          ${row('start', 'Salida', model.start)}
+          ${row('rider', 'Ciclista y bici', model.rider)}
+          ${row('weather', 'Previsión', model.weather)}
+        </div>
+      </div>
+      <div class="ss-config">${settings(model, mode)}</div>
+    </div>
+    ${actions(model)}
+  </div>`;
+}
