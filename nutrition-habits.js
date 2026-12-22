@@ -63,9 +63,8 @@ function fields(h, manual, products){
     </div>`;
 }
 
-// Tanto el paso intermedio como el Planner usan este editor. El segundo
-// modifica exclusivamente la salida abierta.
-export function renderHabits(form,{fuel,profile,products,remember=false,synced=false,planner=false}){
+// El perfil y el Planner comparten el editor, pero guardan por separado.
+export function renderHabits(form,{fuel,profile,products,profileEditor=false}){
   const manual=fuel.bottlesMode==='manual', saved=fuel.habits||empty();
   const current={...saved,ml:fuel.bottleSize||saved.ml};
   const options=products.filter(p=>p.kind==='gel'&&p.hc>0);
@@ -74,9 +73,7 @@ export function renderHabits(form,{fuel,profile,products,remember=false,synced=f
   body.innerHTML=`<div class="habit-fields"></div>
     ${pinned?`<p class="step-note">El plan mantiene ${pinned}. Los geles se usan en el reparto automático libre.</p>`:''}
     ${profile&&!manual?'<button type="button" class="tv-action" data-restore-habits>Recuperar habituales</button>':''}
-    ${planner||manual?'<p class="step-note">Solo para esta ruta.</p>':
-      `<div class="tv-check-group"><label><input type="checkbox" name="rememberHabits"${checked(remember)}>Guardar también en mi perfil${synced?' sincronizado':''}</label>
-      <small data-scope></small></div>`}`;
+    <p class="step-note">${profileEditor?'Preferencias guardadas para las nuevas rutas personalizadas.':'Solo para esta ruta.'}</p>`;
   const panel=body.querySelector('.habit-fields');
   const alert=form.querySelector('[role=alert]');
   let known;
@@ -88,10 +85,7 @@ export function renderHabits(form,{fuel,profile,products,remember=false,synced=f
     });
     panel.querySelector('[data-add-gel]').hidden=rows.length>=3;
     panel.querySelector('[data-gel-note]').textContent=rows.length?
-      'Marca los que llevas hoy. Se mantienen los sólidos de tu despensa.':'Añade hasta tres o usa los de tu despensa.';
-    const scope=body.querySelector('[data-scope]');
-    if(scope)scope.textContent=form.elements.rememberHabits.checked?
-      'Al confirmar, se usará en nuevas rutas.':'Solo para esta ruta.';
+      (profileEditor?'Marca tus geles habituales.':'Marca los que llevas hoy. Se mantienen los sólidos de tu despensa.'):'Añade hasta tres o usa los de tu despensa.';
     alert.hidden=true;
   }
   function show(h){
@@ -102,7 +96,6 @@ export function renderHabits(form,{fuel,profile,products,remember=false,synced=f
   show(current);
   body.addEventListener('click',e=>{
     if(e.target.closest('[data-restore-habits]')){
-      if(form.elements.rememberHabits)form.elements.rememberHabits.checked=false;
       show(profile);form.elements.bottleHc.focus();
     }else if(e.target.closest('[data-add-gel]')){
       const list=panel.querySelector('[data-gels]');
@@ -137,6 +130,6 @@ export function renderHabits(form,{fuel,profile,products,remember=false,synced=f
       alert.hidden=false;alert.textContent='Revisa el nombre y los gramos de cada gel. Evita repetir el mismo producto.';
       return null;
     }
-    return {habits,remember:!!form.elements.rememberHabits?.checked};
+    return {habits};
   };
 }

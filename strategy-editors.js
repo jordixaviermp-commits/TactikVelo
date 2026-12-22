@@ -78,7 +78,7 @@ export function editorHtml(kind,s) {
   if (manualPace(kind,p)) {
     const w=paceWatts(p);
     return note('Fija los vatios para esta ruta. Los cambios de horario y firme respetarán estos valores.')+
-      group(field('pFlat','Llano · W',Math.max(60,w.flat)),field('pClimb','Subida · W',Math.max(60,w.climb)),field('pDown','Bajada · W',Math.max(20,w.down)));
+      field('ftp','FTP · W',p.ftp)+group(field('pFlat','Llano · W',Math.max(60,w.flat)),field('pClimb','Subida · W',Math.max(60,w.climb)),field('pDown','Bajada · W',Math.max(20,w.down)));
   }
   if (kind==='pace'||kind==='auto') {
     const options={};
@@ -176,6 +176,7 @@ export function applyEditor(kind,s,data) {
   const p={...s.pace,ok:{...s.pace.ok}};
   if(manualPace(kind,p)){
     p.intent='custom';
+    if(data.has('ftp')){p.ftp=read(data,'ftp');if(!p.ftp)return 'Revisa el FTP.';p.ok.ftp=true;}
     for(const k of ['pFlat','pClimb','pDown']){
       p[k]=read(data,k);
       if(!p[k])return 'Revisa los vatios en llano, subida y bajada.';

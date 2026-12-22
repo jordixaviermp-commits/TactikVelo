@@ -2,7 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v111 · Bidón y geles habituales
+## v112 · Planificación automática o personalizada
+
+- En **Mi perfil**, un desplegable guarda los bidones y geles habituales junto con el FTP y el peso. No modifica rutas guardadas. Se conserva la sincronización del perfil.
+- El paso previo a crear estrategia no contiene el editor de hábitos. Automática es la opción inicial y usa el perfil de potencia como referencia sin imponer los hábitos. Personalizada muestra casillas independientes para fijar FTP y ritmo, bidones y alimentos habituales; los dos últimos solo se muestran en Rápida y Completa.
+- El motor existente calcula con las restricciones elegidas. Volver a Automática en el borrador desactiva los hábitos y devuelve el ritmo a un objetivo automático; los datos del perfil no se borran. Las decisiones explícitas ya fijadas en el Planner (por ejemplo, tomas y bidones manuales) conservan sus propios controles. Las excepciones se editan en cada ruta, sin cambiar el perfil.
+- No se cambia el formato de transferencia Garmin.
+
+## v111 · Bidón y geles habituales (comportamiento histórico)
 
 - Entre Nueva ruta y Crear estrategia, **Bidón y geles** reúne el tamaño del bidón de salida, sus gramos de hidratos y hasta tres geles con nombre y gramos por unidad. Los nombres de la despensa se pueden reutilizar. Marca los que entran hoy en el reparto. Deja el campo del bidón vacío para calcular la mezcla automáticamente o escribe 0 para salir sin hidratos en la bebida.
 - En Sencilla, **Usar en Rápida** activa la nutrición. Rápida y Completa aplican los habituales al crear una ruta nueva. **Guardar también en mi perfil** se confirma al crear o actualizar la estrategia. Volver atrás descarta el borrador. Con un perfil ya guardado, los cambios afectan solo a esa ruta salvo que vuelvas a marcar la casilla.

@@ -36,45 +36,56 @@ try {
       await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
       await act('go').click();
       assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
-      await act('step-habits').click();
-      await form.waitFor();
+      assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
+      assert.equal(await act('step-habits').count(),0);
     };
-    const apply=async()=>{
-      await form.locator('[type="submit"]').click();
-      await form.waitFor({state:'hidden'});
-      assert.equal(await act('step-rapida').getAttribute('aria-pressed'),'true');
+    const custom=async()=>{
+      await act('step-rapida').click();
+      await act('step-manual').click();
+      await page.locator('[data-step-preference=bottle]').check();
+      await page.locator('[data-step-preference=food]').check();
       await noOverflow(page.locator('.strategy-step'));
     };
     await page.goto(base);
-    await open();
-    await page.evaluate(()=>document.fonts.ready);
-    const before=await profile();
-    if(width===390){
-      await field('bottleHc').fill('45');
-      await field('rememberHabits').check();
-      await apply();
-      await act('step-back').click();
-      await page.locator('.setup-page').waitFor();
-      assert.deepEqual(await profile(),before,'Cancelar el paso descarta el borrador');
-      await act('go').click();
-      await act('step-habits').click();
-    }
-    assert.equal(await field('bottleHc').inputValue(),'');
-    await field('ml').selectOption('750');
-    await field('bottleHc').fill('60');
+    // Las preferencias viven en Mi perfil y se guardan independientemente.
+    await act('rider-edit').click();
+    const profileForm=page.locator('#rider-profile-form');
+    await profileForm.locator('#profile-habits summary').click();
+    const pf=name=>profileForm.locator('[name="'+name+'"]');
+    await pf('ml').selectOption('750');
+    await pf('bottleHc').fill('60');
     for(const [name,hc] of products){
-      await form.locator('[data-add-gel]').click();
-      await field('gelName').last().fill(name);
-      await field('gelHc').last().fill(String(hc));
+      await profileForm.locator('[data-add-gel]').click();
+      await pf('gelName').last().fill(name);
+      await pf('gelHc').last().fill(String(hc));
     }
-    await field('rememberHabits').check();
-    await noOverflow(form);
     await noOverflow(page.locator('#dialog[open]'));
-    await apply();
-    assert.deepEqual(await profile(),before,'Aplicar aún no modifica el perfil');
-    const plan=await confirmStrategy(page,{mode:'rapida'});
+    await profileForm.locator('[type="submit"]').click();
+    await profileForm.waitFor({state:'hidden'});
     const saved=await profile();
     assert.deepEqual(saved.habits.gels.map(g=>[g.name,g.hc]),products);
+    await open();
+    await page.evaluate(()=>document.fonts.ready);
+    if(width===390){
+      await custom();
+      // Volver a Automática elimina las dos restricciones, no el perfil.
+      await act('step-auto').click();
+      assert.equal(await page.locator('[data-step-preference]').count(),0);
+      const automatic=await confirmStrategy(page,{mode:'rapida'});
+      assert.equal(automatic.fuel.habits,undefined);
+      assert.equal(automatic.fuel.bottleSize,null);
+      assert.deepEqual(await profile(),saved);
+      await page.locator('#homebtn').click();
+      await open();
+      await custom();
+      await act('step-back').click();
+      await page.locator('.setup-page').waitFor();
+      assert.deepEqual(await profile(),saved);
+      await act('go').click();
+      assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
+    }
+    await custom();
+    const plan=await confirmStrategy(page,{mode:'rapida'});
     assert.deepEqual(plan.fuel.habits,saved.habits);
     assert.ok(plan.fuel.bottles.length>0&&plan.fuel.bottles.every(b=>b.ml===750&&b.hc===60));
     await page.locator('#top .pv-board [data-pv="briefing"]').click();
@@ -104,23 +115,31 @@ try {
       assert.deepEqual((await read('tv-ultima')).fuel.habits,plan.fuel.habits);
       await page.reload();
       await open();
-      assert.equal(await field('ml').inputValue(),'750');
-      assert.equal(await field('bottleHc').inputValue(),'60');
-      assert.deepEqual(await field('gelName').evaluateAll(nodes=>nodes.map(el=>el.value)),products.map(p=>p[0]));
-      assert.equal(await field('rememberHabits').isChecked(),false);
-      await field('bottleHc').fill('0');
-      await field('gelHc').first().fill('35');
-      await apply();
+      await act('step-rapida').click();
+      await act('step-manual').click();
+      // Solo alimentos: la mezcla queda automática.
+      await page.locator('[data-step-preference=food]').check();
       const next=await confirmStrategy(page,{mode:'rapida'});
       assert.notEqual(next.id,plan.id);
-      assert.equal(next.fuel.habits.gels[0].hc,35);
-      assert.ok(next.fuel.bottles.length>0&&next.fuel.bottles.every(b=>b.hc===0));
+      assert.equal(next.fuel.habits.bottleHc,null);
+      assert.equal(next.fuel.bottleSize,null);
+      assert.deepEqual(next.fuel.habits.gels,saved.habits.gels);
       assert.deepEqual(await profile(),saved);
       assert.deepEqual((await read('tv-plan-ruta-'+plan.id)).fuel.habits,plan.fuel.habits);
       await page.locator('#homebtn').click();
       await open();
-      assert.equal(await field('bottleHc').inputValue(),'60');
-      assert.equal(await field('gelHc').first().inputValue(),'30');
+      await act('step-rapida').click();
+      await act('step-manual').click();
+      await page.locator('[data-step-preference=bottle]').check();
+      const bottleOnly=await confirmStrategy(page,{mode:'rapida'});
+      assert.equal(bottleOnly.fuel.habits.bottleHc,60);
+      assert.deepEqual(bottleOnly.fuel.habits.gels,[]);
+      assert.deepEqual(await profile(),saved);
+      await act('step-configure').click();
+      assert.equal(await act('step-manual').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('[data-step-preference=bottle]').isChecked(),true);
+      assert.equal(await page.locator('[data-step-preference=food]').isChecked(),false);
+      await act('step-back').click();
     }
     assert.deepEqual(errors,[]);
     await page.close();
