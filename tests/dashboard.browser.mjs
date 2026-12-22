@@ -377,7 +377,14 @@ try {
     const waterSettings=page.locator('#sec-avit .wm-settings-analysis');
     assert.equal(await page.locator('#sec-avit .wm-settings-basic').evaluate(el=>el.open),false,'Bidones cerrados al entrar');
     assert.equal(await page.locator('#sec-avit .wm-settings-refills').evaluate(el=>el.open),false,'Rellenos manuales cerrados');
+    const basic=page.locator('#sec-avit .wm-settings-basic');
+    await basic.locator('summary').first().click();
+    assert.equal(await basic.evaluate(el=>el.open),true);
+    assert.ok(await basic.locator('[data-act="bottle-add"]').isVisible());
+    assert.ok(await basic.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),'Bidones sin desbordar a '+width);
     if(!await waterSettings.evaluate(el=>el.open))await waterSettings.locator('summary').first().click();
+    await page.waitForFunction(()=>!document.querySelector('.wm-settings-basic')?.open);
+
     const waterPanel=page.locator('#sec-avit .wa-panel');
     await waterPanel.waitFor();
     assert.ok(await waterPanel.evaluate(p=>p.scrollWidth<=p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth+1),'Autonomía sin desbordar a '+width);
