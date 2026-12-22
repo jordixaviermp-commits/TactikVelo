@@ -27,7 +27,7 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -230,6 +230,8 @@ test('El firme de OSM que llega tarde no sustituye el horario guardado ni el env
   assert.deepEqual(applied.pace,before.pace);
   assert.equal(applied.start,before.start);
   assert.equal(applied.feeding,false);
+  // El cambio mostrado tiene que cuadrar con los dos relojes redondeados.
+  assert.equal(api.stepDelta((160*60+44)*1000,(194*60+16)*1000),'+33 min');
   assert.notEqual(api.prepareRacePair('central',true).plan.code,code);
 });
 test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o paradas manuales',async()=>{
@@ -280,6 +282,13 @@ test('Sencilla guarda el ritmo sin generar avituallamiento y ofrece deshacer',as
   const pair=api.prepareRacePair('central',true);
   assert.equal(pair.strategyReview?.stamp,S.strategyRevision.stamp);
   assert.equal(decodeRacePlan(pair.plan.code).total,Math.round(S.tl.total/1000));
+  S.exp.reference='slow';
+  api.saveLast();
+  assert.equal(api.store.get('tv-ultima').summary.total,S.tlSlow.total);
+  api.store.set('tv-prevision',{key:api.wxKeyNow(),json:{data:'test'}});
+  assert.ok(api.savedWx(api.wxKeyNow()));
+  S.sources=Wizard.preferences({weather:false});
+  assert.equal(api.savedWx(api.wxKeyNow()),null);
   for (const mode of ['sencilla','rapida','completa']) {
     S.view=mode;
     const bar=render().match(/<div class="dash-tactic">([\s\S]*?)class="[^"]*pv-board/)[1];
@@ -295,12 +304,18 @@ test('Sencilla conserva la nutrición existente y sus avisos al actualizar',asyn
   F.drinkMode='manual';
   F.bottlesMode='manual';
   F.bottles=[{ml:600,pick:false}];
+  F.tomas=[{ms:10000,stepDistance:1500,items:[]}];
+  const initial=api.feedingPlan()[0];
+  S.wps.push({d:900,type:'otro',stop:10});
   S.view='sencilla';
   await api.tacticaStart();
   assert.equal(S.feeding,true);
   assert.equal(S.exp.tomas,true);
   assert.equal(api.fuel().bottlesMode,'manual');
   assert.equal(api.fuel().bottles[0].ml,600);
+  const meal=api.feedingPlan()[0];
+  assert.equal(meal.d,1500);
+  assert.equal(Math.round(meal.ms-initial.ms),600000);
   const info=api.tacticInfoHtml();
   assert.match(info,/class="tactic-state-summary"/);
   assert.match(info,/Fuentes pendientes/);

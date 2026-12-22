@@ -442,7 +442,7 @@ const wxAt = (d) => {
 
 /** Última previsión guardada (una sola, la de la última ruta): sirve sin cobertura si es de las mismas muestras y el mismo día. */
 const K_PREV = 'tv-prevision';
-const savedWx = (key) => { const v = store.get(K_PREV, null); return v && v.key === key && v.json ? v : null; };
+const savedWx = (key) => { if(S.sources?.weather===false)return null; const v = store.get(K_PREV, null); return v && v.key === key && v.json ? v : null; };
 const wxWhen = (at) => `${dayName(at)} ${new Date(at).toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' })} a las ${hm(at)}`;
 let weatherCtl = null;
 async function fetchWeather() {
@@ -2297,7 +2297,7 @@ function stepSnapshot(){
 function syncStepSources(){
   if(!S.sources.weather){
     weatherCtl?.abort();
-    Object.assign(S,{wx:null,wxLoading:false,wxStale:null,wxKey:'',wxErr:''});
+    Object.assign(S,{wx:null,wxLoading:false,wxStale:null,wxKey:'',wxErr:'',mud:null,mudErr:null});
   }
   if(!S.sources.surface){
     SURF_CTL?.abort();
@@ -2328,7 +2328,7 @@ function stepMetrics(tl){
     work:Number.isFinite(work)?int(work)+' kJ':''};
 }
 function stepDelta(before,after){
-  const n=Math.round((after-before)/60000);
+  const n=Math.round(after/60000)-Math.round(before/60000);
   return !n?'Sin cambios de un minuto o más':(n>0?'+':'−')+Math.abs(n)+' min';
 }
 function stepMode(view){
@@ -2993,6 +2993,7 @@ async function loadMud(key, ahead) {
   try {
     const res = await fetch(R.mudUrl(c.lat, c.lon, ahead + 1), { signal: AbortSignal.timeout(10000) }), json = await res.json();
     if (signal.aborted) return;
+    if(S.sources?.weather===false){S.mudLoading=false;return;}
     const r = res.ok ? R.parseMud(json, { day, today }) : null;
     if (!r) throw new Error('sin datos');
     S.mud = { key, ...r }; store.set('tv-barro', { key, at: Date.now(), mm: r.mm, forecast: r.forecast });
@@ -3001,7 +3002,7 @@ async function loadMud(key, ahead) {
 }
 /** Pide el barro si hace falta (gravel o MTB, salida en los próximos 7 días); mira antes la copia guardada, sin red. */
 function ensureMud() {
-  if (S.pace.terrain === 'road' || !S.track) return;
+  if (S.sources?.weather===false || S.pace.terrain === 'road' || !S.track) return;
   const key = mudKey(), ahead = mudAhead();
   if (ahead < 0 || ahead > 6 || (S.mud && S.mud.key === key)) return;
   const sv = store.get('tv-barro', null);
@@ -7975,6 +7976,9 @@ function goTo(id) {
   }
   plannerPage=target;
   update();
+  // En las vistas breves las búsquedas de logística se inician al abrir su ficha.
+  if(target==='f-serv'&&!S.services&&!S.svErr)void fetchServices();
+  if(target==='f-bidones'&&!S.fountains&&!S.fErr)void fetchFountains();
   const focus=target ? document.querySelector('.pv-pagehead h2') :
     [...document.querySelectorAll('#top [data-pv]')].find(e=>e.dataset.pv===plannerFocus);
   focus?.focus({preventScroll:true});
@@ -8749,7 +8753,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'chart-del') { S.charts.splice(+b.dataset.i, 1); saveLast(); renderCharts(); }
   else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
   else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
-  else if (act === 'retry') { S.wxKey = ''; fetchWeather(); }
+  else if (act === 'retry') { if(S.sources)S.sources.weather=true; S.wxKey = ''; fetchWeather(); }
   else if (act === 'feed-on') {
     S.feeding = true;
     S.exp.tomas = true;
