@@ -7,7 +7,10 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
+await import('./weather-consistency.browser.mjs');
 await import('./strategy-step.browser.mjs');
+await import('./mtb-planner.browser.mjs');
+await import('./work-app.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
@@ -274,7 +277,11 @@ try {
     const risk=top.locator('#tp-tiempo .verdict-compact');
     await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
     assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
-    assert.ok((await risk.boundingBox()).height<=44);
+    // La previsión puede actualizar el nodo entre la apertura y la medición.
+    assert.ok(await risk.evaluate(el=>{
+      const height=el.getBoundingClientRect().height;
+      return height>0&&height<=44;
+    }));
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
@@ -394,7 +401,7 @@ try {
     assert.equal(await page.locator('#tacbtn').count(),0);
     await board.locator('.pv-links [data-pv="f-bidones"]').click();
     assert.ok(await page.locator('#sec-avit .wm-map.leaflet-container').isVisible());
-    const waterSettings=page.locator('#sec-avit .wm-settings-analysis');
+    const waterSettings=page.locator('#sec-avit .wm-plan');
     assert.equal(await page.locator('#sec-avit .wm-settings-basic').evaluate(el=>el.open),false,'Bidones cerrados al entrar');
     assert.equal(await page.locator('#sec-avit .wm-settings-refills').evaluate(el=>el.open),false,'Rellenos manuales cerrados');
     const basic=page.locator('#sec-avit .wm-settings-basic');
@@ -405,15 +412,22 @@ try {
     if(!await waterSettings.evaluate(el=>el.open))await waterSettings.locator('summary').first().click();
     await page.waitForFunction(()=>!document.querySelector('.wm-settings-basic')?.open);
 
-    const waterPanel=page.locator('#sec-avit .wa-panel');
+    await waterSettings.locator('summary').first().click();
+    const waterEditor=page.locator('#sec-avit .wm-main-controls');
+    assert.equal(await waterEditor.locator('[data-water-sweat] option').count(),5);
+    const originalRate=await waterEditor.locator('[data-fuel="mlh"]').inputValue();
+    await waterEditor.locator('[data-act="water-compare"]').click();
+    const waterDialog=page.locator('#dialog[open] .wm-compare');
+    const rates=waterDialog.locator('[data-act="water-compare"][data-v="rates"]');
+    if(await rates.count())await rates.click();
+    const waterPanel=waterDialog.locator('.wa-panel');
     await waterPanel.waitFor();
     assert.ok(await waterPanel.evaluate(p=>p.scrollWidth<=p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth+1),'Autonomía sin desbordar a '+width);
-    assert.equal(await waterPanel.locator('[data-water-sweat] option').count(),5);
-    const originalRate=await waterPanel.locator('[data-fuel="mlh"]').inputValue();
-    await waterPanel.locator('tbody tr').last().locator('td').first().click();
+    await waterPanel.locator('tr[data-water-row]').last().locator('td').first().click();
     assert.ok((await waterPanel.locator('.wa-result').innerText()).toLowerCase().includes('simulación'));
-    assert.equal(await waterPanel.locator('[data-fuel="mlh"]').inputValue(),originalRate);
+    assert.equal(await waterEditor.locator('[data-fuel="mlh"]').inputValue(),originalRate);
     await waterPanel.getByText('Volver al plan',{exact:true}).click();
+    await waterDialog.locator('[data-act="close"]').first().click();
     await back();
     assert.ok(await page.locator('#change').isVisible());
     assert.ok(await top.locator('.dash-tac-btn').isVisible());
@@ -866,7 +880,8 @@ try {
       await analytics.locator('[data-an="tab"][data-i="3"]').click();
       await analytics.getByText('Muestra válida',{exact:true}).waitFor();
       const compareCheck=analytics.locator('#an-comparable');
-      assert.deepEqual(await compareCheck.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[22,22]);
+      assert.deepEqual(await compareCheck.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[18,18]);
+      assert.ok(await compareCheck.evaluate(el=>el.closest('label').getBoundingClientRect().height>=44),'Fila completa pulsable');
       await compareCheck.check();
       await refresh.click();
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
@@ -1077,13 +1092,14 @@ try {
   assert.equal((await readPlan()).feeding,false);
   await bottles.locator('[data-act="feed-on"]').click();
   assert.equal((await readPlan()).feeding,true);
-  const settings=bottles.locator('.wm-settings-analysis');
-  if(!await settings.evaluate(el=>el.open))await settings.locator('summary').first().click();
   assert.ok(await bottles.locator('[data-fuel="mlh"]').isVisible());
   await bottles.locator('[data-water-sweat]').selectOption('mediumHigh');
   assert.equal(await bottles.locator('[data-water-sweat]').inputValue(),'mediumHigh');
-  assert.equal(await bottles.locator('.wa-table tbody tr').count(),3);
-  assert.equal(await bottles.locator('[data-act="water-apply"]').count(),0);
+  await bottles.locator('[data-act="water-compare"]').click();
+  const dryCompare=page.locator('#dialog[open] .wm-compare');
+  assert.equal(await dryCompare.locator('.wa-table tbody tr').count(),3);
+  assert.equal(await dryCompare.locator('[data-act="water-apply"],[data-act="water-profile-apply"]').count(),0);
+  await dryCompare.locator('[data-act="close"]').first().click();
   await page.locator('#homebtn').click();
   await page.reload();
   await page.locator('[data-act="recent"]').click();
@@ -1615,10 +1631,8 @@ await import('./race-map.browser.mjs');
 await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');
 await import('./mtb-simulator.browser.mjs');
-await import('./mtb-planner.browser.mjs');
 await import('./analytics.browser.mjs');
 await import('./work-plan.browser.mjs');
-await import('./work-app.browser.mjs');
 await import('./work-sim.browser.mjs');
 await import('./work-analytics.browser.mjs');
 await import('./race-layout.browser.mjs');

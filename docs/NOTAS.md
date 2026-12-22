@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v107 · Previsión y avisos del Planner
+
+- El resumen identifica el horario elegido y muestra aire, sensación mínima, viento sostenido máximo y rachas máximas. En Tiempo → Por km se pueden comparar horarios sin cambiar la estrategia.
+- La campana reúne los avisos meteorológicos moderados en una tarjeta por ruta. «Ver tramos y horas» explica los datos que la activan. Un cambio de minuto por sí solo conserva la lectura. Los riesgos críticos siguen destacados individualmente.
+- Los horarios central y conservador, y el Motor 2.0 si se elige, conservan sus propios puntos y horas. Se utiliza la mayor gravedad aplicable. La sensación inferior a 5 °C merece revisión. Una sensación de 1 °C por sí sola no activa el nivel crítico. Bajo cero en subida o en los 6 km siguientes a la cima se mantiene el criterio crítico existente.
+- Las rachas usan el máximo de la hora correspondiente. Sin datos se indica el hueco. Una previsión incompleta o guardada queda pendiente de revisión. Si falta sensación, el aviso por frío identifica la temperatura del aire que utilizó.
+- El cambio se limita a la web. Los códigos, el formato de exportación y Race Display se mantienen.
+
 ## Imagen (lo único que cambia respecto a la versión anterior)
 - Nombre y logotipo: TactikVelo. El signo está en `icons/mark.svg` (y `brand.js` lo dibuja en el lienzo con los mismos trazos). Los PNG se generan con `NODE_PATH=<node_modules globales> node tools/iconos.mjs` (necesita Playwright; solo para desarrollo).
 - Paleta de marca (`css/tokens.css`): Peloton Navy `#0B111E`, Tactical Volt `#D2FF00`, Aero Cyan `#00E5FF`, Topo Slate `#233044`. **El color es siempre un dato; los controles van en blanco o neutros.** El volt marca el track, los avituallamientos críticos y el objetivo de comida; el cian, la meteorología; el rojo, el error. El viento, la temperatura, la lluvia y las subidas conservan sus colores (`--k-*`, `--w-*`, y las categorías en `R.CAT_COLOR`), y las flechas del mapa usan el mismo color que la leyenda. Como texto sobre blanco se usan `--tick` y `--meteo`, porque el volt y el cian puros no se leen; el volt, el cian y el ámbar van de relleno con tinta marino.
@@ -98,7 +106,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 
 ## Avisos de seguridad, km compartido y plantillas (diciembre)
-- **Reglas de riesgo** (`R.riskRules`, pura): rachas (≥55 km/h aviso, ≥70 peligro), sensación bajo cero (peligro en una subida o en los 6 km tras la cima), rachas laterales en la cima de un puerto con categoría (≥65), tramo sin agua con ≥28 °C (usa `bottleSpans`, no recalcula), muro con viento de cara ≥35 y sodio del plan por debajo del rango con ≥30 °C. Solo datos y una acción; no repiten «Qué ponerse» (`ref: 'ropa'` enlaza ahí). Se ven bajo el título de la sección 1 (3 y «N más»), en el resumen cerrado (la más grave) y en la vista rápida; «Ocultar» se guarda por ruta (`S.riskOff`) y vuelve si sube la gravedad.
+- **Reglas de riesgo** (`R.riskRules`, pura): rachas (>50 km/h aviso, >75 peligro), sensación bajo cero (peligro en una subida o en los 6 km tras la cima), rachas laterales en la cima de un puerto con categoría (≥65), tramo sin agua con ≥28 °C (usa `bottleSpans`, no recalcula), muro con viento de cara ≥35 y sodio del plan por debajo del rango con ≥30 °C. Solo datos y una acción; no repiten «Qué ponerse» (`ref: 'ropa'` enlaza ahí). Se ven bajo el título de la sección 1 (3 y «N más»), en el resumen cerrado (la más grave) y en la vista rápida; «Ocultar» se guarda por ruta (`S.riskOff`) y vuelve si sube la gravedad.
 - **Km compartido:** tocar una gráfica del tiempo, el perfil, el mapa o una fila de la vista rápida fija `S.cursorD` (`focusAt`); la vista rápida marca la fila más cercana y baja a ella al abrir (solo antes de salir). `reverse` limpia el cursor.
 - **Etiquetas de km del mapa:** el paso sale de los metros por píxel (no de las curvas): alejado, cada 40 u 80 km; se apartan de puertos, tomas, fuentes y waypoints (al otro lado del track antes de quitarlas).
 - **Hidratos:** tres plantillas (Rodaje suave 40, Ritmo de marcha 80, Competición/Ultra 100 g/h) más «Manual»; un toque rehace el plan. El sodio sale de la temperatura, no de la intensidad.
@@ -679,3 +687,15 @@ En **Datos y buscadores** puedes revisar la cobertura, activar consultas y compl
 En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor 2.0 (en prueba) son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
 
 **Race Display.** Los códigos TV1 y TD conservan su formato. Si cambias el horario, la potencia o las tomas de una ruta ya preparada, revisa los códigos de Compartir y vuelve a enviar al Garmin los que hayan cambiado. Este paso web no requiere instalar otra versión del campo.
+
+## v108 · Prioridades en los detalles del Planner
+
+El resumen de cada pestaña muestra el resultado actual. Los ajustes principales se sitúan antes de listas largas. El menú, las pestañas locales y el regreso al Planner mantienen sus destinos.
+
+- **Bidones y fuentes.** «Ver plan» abre la información del cálculo. El aviso de cobertura indica si el recorrido depende de puntos sin verificar o si hay tramos sin cubrir. La elección de fuentes y la revisión de rellenos siguen siendo opcionales.
+- **Autonomía.** El selector directo guarda la sudoración habitual. El modo manual conserva los ml/h fijados. «Comparar autonomía» simula los cinco perfiles con la carga y las paradas actuales. Al aplicar un perfil se reactiva el consumo automático y se recalcula la estrategia de agua. La pestaña de consumo permite simular cantidades concretas. Sin previsión completa conserva la comparación relativa sin aplicar estimaciones.
+- **Ruta, ritmo, recorrido y tiempo.** Los datos de la ruta y los controles de ritmo preceden a la calibración. La previsión distingue los datos disponibles de los pendientes. El mapa, el perfil y las subidas conservan sus filtros.
+- **Paradas, servicios y nutrición.** Se puede añadir una parada antes de recorrer la lista, filtrar servicios antes de consultar los guardados y revisar el objetivo o el inventario antes de editar. La planificación oficial mantiene sus reglas.
+- **Salida y exportación.** El Roadbook prioriza los filtros, el equipo muestra el material pendiente y los controles de descarga preceden al listado de waypoints. El acceso desde Analytics abre la comparación rápida.
+
+**Race Display.** La reorganización web conserva el campo y los formatos de transferencia. Simular o cerrar el comparador mantiene el plan. Si se aplican ajustes que cambian las tomas o los horarios de una ruta ya enviada, revisa los códigos actualizados en Compartir.

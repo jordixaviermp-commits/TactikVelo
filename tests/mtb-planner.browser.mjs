@@ -112,6 +112,12 @@ try {
   await page.locator('#menu [data-pv="guide"]').click();
   await dialog.locator('[data-pv="sec-export"]').click();
   await section.waitFor({state:'visible'});
+  assert.equal(await section.locator('.mini-list > li').count(),1);
+  assert.equal(await section.locator('[data-sec="pv-waypoints"]').count(),0,'Un giro suelto se edita sin desplegar la lista');
+  assert.ok(await section.evaluate(el=>{
+    const button=el.querySelector('[data-act="fit"]'),list=el.querySelector('.mini-list');
+    return button.getBoundingClientRect().top < list.getBoundingClientRect().top;
+  }),'La descarga precede a la lista de puntos');
   await edit.click();
   assert.equal(await km.inputValue(), '1.237');
   assert.equal(await turn.inputValue(), 'IZQ');
