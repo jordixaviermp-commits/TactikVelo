@@ -105,7 +105,7 @@ test('el veredicto no oculta agua ni ocaso con muestras vacías o parciales',()=
   const opts={start:1e6,end:5e6,sun:{rise:0,set:4e6},central:[{d:0}],slow:[{d:0}],dry:true};
   const v=R.planVerdict(opts);
   assert.equal(v.level,'bad');assert.match(v.line,/agua/);assert.match(v.line,/noche/);
-  const calm={wind:5,d:0,rainProb:0,code:0,gust:10};
+  const calm={wind:5,windFrom:90,d:0,rainProb:0,code:0,gust:10,temp:18,feels:17};
   const ok={...opts,end:2e6,sun:{rise:0,set:8e6},dry:false,central:[calm],slow:[calm]};
   assert.equal(R.planVerdict(ok).level,'go');
   assert.equal(R.planVerdict({...ok,slow:[{...calm,outsideForecast:true}]}).level,'warn');
