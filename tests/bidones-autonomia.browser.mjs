@@ -42,8 +42,14 @@ try {
     await page.goto(base);
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
+    const disabled=width===768;
+    if(disabled){
+      await page.locator('[data-act="step-data"]').click();
+      const form=page.locator('[data-step-panel="data"]');
+      await form.locator('input[name="weather"]').uncheck();
+      await form.locator('[type="submit"]').click();
+    }
     await confirmStrategy(page,{mode:'completa',undo:!weather});
-    if(weather)await page.waitForFunction(()=>localStorage.getItem('tv-prevision')!==null);
     await page.evaluate(()=>document.fonts.ready);
 
     const board=page.locator('#top .pv-board');
@@ -58,6 +64,18 @@ try {
         return rect.left>=-1 && rect.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1;
       }),width+' px · '+name+' sin desbordamiento horizontal');
     };
+    if(disabled){
+      await board.locator('.pv-sky [data-pv="tiempo"]').first().click();
+      const retry=page.locator('#sec-tiempo [data-act="retry"]');
+      assert.equal(await retry.textContent(),'Activar previsión');
+      assert.equal(await page.locator('#top .besth').count(),0);
+      await retry.click();
+      await retry.waitFor({state:'hidden'});
+      await page.locator('#top .besth').waitFor();
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tv-ultima'))?.sources?.weather===true);
+      await back();
+    }
+    if(weather)await page.waitForFunction(()=>localStorage.getItem('tv-prevision')!==null);
     const enterWater=()=>board.locator('.pv-links [data-pv="f-bidones"]').click();
     await enterWater();
     const water=page.locator('.wm-page');
@@ -68,6 +86,12 @@ try {
     const rate=water.locator('[data-fuel="mlh"]');
     const compare=water.locator('[data-act="water-compare"]');
     await fits(compare,'Comparar autonomía');
+    if(width===320){
+      const large=await page.addStyleTag({content:'html {font-size:125%}'});
+      await fits(water.locator('.pv-priority'),'Resumen de agua al 125 %');
+      await fits(water.locator('.wm-autonomy'),'Autonomía al 125 %');
+      await large.evaluate(el=>el.remove());
+    }
     assert.equal(await sweat.locator('option').count(),5);
     assert.ok(await sweat.isVisible() && await rate.isVisible());
     assert.ok(await water.evaluate(el=>{

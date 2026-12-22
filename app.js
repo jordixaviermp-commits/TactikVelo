@@ -1072,7 +1072,16 @@ function windBlock(day) {
   const row = (c) => `<button type="button" class="wrow${c.head === minHead ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${int(c.gust)} km/h</span>${c.gust >= 65 ? `<em class="rbadge ${c.gust >= 80 ? 'bad' : 'warn'}">RIESGO RACHAS</em>` : ''}</button>`;
   return { top, table: `<div class="wtable" role="group" aria-label="Viento por hora de salida"><div class="lbl">Viento según la hora de salida</div>${cands.map(row).join('')}</div>` };
 }
-function openBest() { BEST.open = true; BEST.sel = null; BEST.previewDay=null; renderBest(); if (!dialog.open) dialog.showModal(); fetchWeek(); }
+function openBest() {
+  if(S.stage==='plan'&&S.sources?.weather===false){
+    if(dialog.open)dialog.close();
+    return goTo('tiempo');
+  }
+  BEST.open = true; BEST.sel = null; BEST.previewDay=null;
+  renderBest();
+  if (!dialog.open) dialog.showModal();
+  fetchWeek();
+}
 function renderBest() {
   const day = BEST.previewDay??startOfDay(S.start), today = startOfDay(Date.now());
   const label = day === today ? 'Hoy' : day === today + 86400000 ? 'Mañana' : dayShort(day);
@@ -3514,6 +3523,7 @@ function pvWeatherStep(RL){
   const risk=warnings.find(r=>r.level==='bad');
   const step=(state,label,tip='')=>pvStep(2,state,label,'tiempo',tip);
   if(risk||v?.level==='bad')return step('bad','NO-GO',risk?.text||'Revisa las condiciones de la salida');
+  if(S.sources?.weather===false)return step('none','Desactivada','Puedes activar la previsión en Tiempo');
   if(S.wxLoading)return step('none','Consultando');
   if(S.wxErr||!S.along?.length||!S.wx||S.wxKey!==wxKeyNow())return step('none','Sin datos','Consulta la previsión antes de salir');
   if(S.wxStale)return step('review','Guardada','Comprueba la previsión guardada');
@@ -3961,7 +3971,7 @@ function renderTop() {
     }
     if(tab==='ruta')html=panelRuta;
     if(tab==='briefing')html=briefingHtml();
-    if(tab==='tiempo')html=pvSchedule(end)+compactVerdictHtml(weatherVerdict(RL))+besth;
+    if(tab==='tiempo')html=pvSchedule(end)+compactVerdictHtml(weatherVerdict(RL))+(S.sources?.weather===false?'':besth);
     if(tab==='sec-avit' && S.feeding)html=pvChangedHtml()+html;
     content=pvHeading(tab)+pvDetailSummary(tab,{temp,wind})+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
