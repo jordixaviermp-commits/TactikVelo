@@ -329,6 +329,8 @@
 #main .pv-secondary[open] > summary .ic { transform:rotate(180deg); }
 #main .pv-secondary > div { padding:var(--tv-gap); border-top:1px solid var(--line); }
 @media(max-width:600px){
+  .pv-priority-metrics:has(> :nth-child(4)) { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pv-priority-line { flex-wrap:wrap; gap:var(--tv-step); }
   .pv-priority-metrics b, #main .wm-metrics b { font-size:var(--tv-section); }
   .pv-priority-metrics > div { padding:calc(2 * var(--tv-step)); }
 }

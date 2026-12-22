@@ -107,11 +107,22 @@ try {
     assert.equal(await rate.inputValue(),'615');
     await back();
 
-    for(const key of ['ruta','pace','profbox','f-paradas','f-serv','f-hidratos']) {
-      await board.locator('[data-pv="'+key+'"]:visible').first().click();
+    const destinations=['ruta','pace','mapcard','profbox','climbs','tiempo','wx-chart','wx-table','wx-kit',
+      'f-paradas','f-serv','f-hidratos','f-despensa','sec-avit','f-hora','f-reparto','f-tomas','f-totales',
+      'f-lista','roadbook','briefing','sec-export','f-equipo','f-pasa','f-enlace','sec-compare'];
+    for(const key of destinations) {
+      const shortcut=board.locator('[data-pv="'+key+'"]:visible').first();
+      if(await shortcut.isVisible())await shortcut.click();
+      else {
+        await page.locator('#menubtn').click();
+        await page.locator('#menu [data-pv="guide"]').click();
+        await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
+      }
       await fits(page.locator('.pv-priority:visible').first(),key);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
       await back();
     }
+    console.log('27 vistas del Planner con resumen y regreso · '+width+' px');
     assert.deepEqual(errors,[]);
     console.log('Bidones, autonomía y regreso al Planner · '+width+' px');
     await page.close();

@@ -1344,7 +1344,10 @@ async function hubOpen(id,module,codes=false,pin=false) {
     if(!readOnly&&dialog.open)dialog.close();
     openRoute(r.name,r.pts,{...structuredClone(settings||{id:r.id}),dem:r.dem},{preserveStart:readOnly,raceView:readOnly});
     if(S.id!==r.id||S.stage!=='plan')return;
-    if(module==='analytics')return goTo('sec-compare');
+    if(module==='analytics'){
+      S.open['pv-legacy']=true;
+      return goTo('sec-compare');
+    }
     S.raceReadError=result.readError;
     pairedSnapshot=result.saved;
     useRaceScreen(result.saved?.screen);
@@ -3846,13 +3849,14 @@ function pvDetailSummary(page,{temp,wind}){
     const climbs=shown(),hardest=climbs.reduce((best,c)=>!best||c.gain>best.gain?c:best,null);
     return pvMetrics('Subidas visibles',[['Subidas',track.hasEle?climbs.length:'—'],['Ascenso',track.hasEle?int(climbs.reduce((n,c)=>n+c.gain,0))+' m':'—'],['Mayor subida',hardest?'km '+km(hardest.start):'—']]);
   }
-  if(pvWeather.includes(page)&&page!=='tiempo'&&S.along?.length&&!S.wxErr){
+  if(pvWeather.includes(page)&&page!=='tiempo'){
+    if(!S.along?.length||S.wxErr)return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Previsión',S.wxErr?'Sin datos':'Cargando…']]);
     const value=(n,unit)=>!n||n==='—'||n==='…'?'—':n+' '+unit;
     return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Temperatura',value(temp,'°C')],['Viento máx.',value(wind,'km/h')]]);
   }
   if(page==='f-paradas'){
     const list=stations();
-    return pvMetrics('Paradas previstas',[['Paradas',list.length],['Tiempo parado',int(list.reduce((sum,p)=>sum+p.stop,0))+' min'],['Con agua',list.filter(p=>p.water).length]]);
+    return pvMetrics('Paradas previstas',[['Paradas',list.length],['En paradas',int(list.reduce((sum,p)=>sum+(Number(p.stop)||0),0))+' min'],['Rellenos',stationRefills().length]]);
   }
   if(page==='f-serv'){
     const saved=S.wps.filter(w=>w.poi?.category==='service').length;
@@ -6341,6 +6345,8 @@ function fuelHtmlPlan(tomas) {
     </details>
     </div>
     <div class="wm-setting-group" data-wm-setting="refills">
+      <div class="refadd"><label>Kilómetro de relleno<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
+      <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
       ${(() => {
       const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null;
       const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(runKm ?? R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
@@ -6351,8 +6357,6 @@ function fuelHtmlPlan(tomas) {
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
     ${!refillsNow().length && !stRef.length ? `<p class="hint">${drinkMode() === 'smart' ? (drink.runOut!==null?'No se ha encontrado un relleno adecuado antes del déficit.':'Con el plan actual no hace falta rellenar.') : 'Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.'}</p>` : ''}
     <p class="hint">Las fuentes de OpenStreetMap no son una garantía de agua disponible. Confirma su estado y potabilidad; los puntos dudosos no se añaden automáticamente.</p>
-      <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
-      <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
     </div>
     <div class="wm-setting-group" data-wm-setting="analysis">
       ${waterStatusHtml(true)}
@@ -6544,7 +6548,7 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
-    ${S.wps.length?pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,`${S.wps.length ? `<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}${wpCleanHtml()}`):wpCleanHtml()}
+    ${S.wps.length?pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`):wpCleanHtml()}
       ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
       ${gearHtml()}
       ${FA('pasa', 'Pásasela a tu grupeta', true)}
