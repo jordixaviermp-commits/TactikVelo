@@ -1,5 +1,6 @@
 // Selección de una estrategia de ruta. No modifica el ritmo elegido ni los
 // datos personales. Los candidatos proceden del mismo simulador del Planner.
+import { terrainEvidenceWindow } from './logic.js';
 const MIN = 60000;
 export function strategyStatus(s, buffer = 5 * MIN) {
   const details = [];
@@ -91,5 +92,5 @@ export function calibrationEvidence(rows,key) {
     return {n:v.length,checks:before.length,before:b,after:a1,validated:before.length>=3&&a1+0.005<b};
   };
   return {global:fit(ordered.map(r=>({t:Number(r.id),v:r.ratio}))),
-    terrain:Object.fromEntries(['carretera','pista','sendero'].map(k=>[k,fit(ordered.filter(r=>Number.isFinite(r.terrain?.[k])&&r.terrain[k]>=.6&&r.terrain[k]<=1.8).map(r=>({t:Number(r.id),v:r.terrain[k]})))]))};
+    terrain:Object.fromEntries(['carretera','pista','sendero'].map(k=>[k,fit(terrainEvidenceWindow(rows,key,k).filter(r=>Number.isFinite(Number(r.id))&&Number(r.id)>0).map(r=>({t:Number(r.id),v:r.ratio})))]))};
 }

@@ -139,6 +139,7 @@ export function mtbOverview(r,replay,mode){
     <div class="precision-body">
       ${delay?`<p class="hint">Archivo ${clock(r.elapsed)} · En el trazado ${clock(r.moving)} · Paradas ${clock(r.stopped)} · Desvíos estimados ${clock(delay)}${r.unknown?' · Sin clasificar '+clock(r.unknown):''}.</p>
       <p class="hint">${finite(nav.workKj)?'Trabajo '+(nav.workMs<delay?'parcial ':'')+'medido durante los desvíos · '+kilojoules(nav.workKj)+'.':'Desvíos sin potencia medida.'} La gráfica y los parciales comparan solo el trazado.</p>`:''}
+      ${m?.retrospective?'<p class="hint"><b>Comparación posterior</b> · cálculo sobre el horario base guardado, sin cambiar la estrategia original ni calibrar la navegación.</p>':''}
       ${m?.unknownMs?`<p class="hint">Sin usar para aprender · ${clock(m.unknownMs)} con posición dudosa o sin señal.</p>`:''}
       ${replay?`<p class="hint"><b>Simulación posterior</b> · ${km(replay.distance)} km comunes · Real en marcha ${clock(r.moving)}</p>
       ${replay.trailPace?mtbTrailSelector(replay.trailPace,true):''}

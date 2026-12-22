@@ -207,19 +207,20 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       const p=await db.get('plans',id);if(!p)throw Error('Selecciona primero la referencia.');
       const data=/\.fit$/i.test(file.name)?parseRideFIT(await file.arrayBuffer()):parseRideGPX(await file.text());
       if(token!==seq||!active)return;
-      const result=analyzeRide(p,data,{name:file.name.replace(/\.(fit|gpx)$/i,'')});
+      const route=p.routeId?await db.get('routes',p.routeId):null;
+      const result=analyzeRide(p,data,{name:file.name.replace(/\.(fit|gpx)$/i,''),replayMtb:true,route});
       const old=await db.get('reports',result.id);
       if(token!==seq||!active)return;
       const supplement=!complete&&old?.planId===p.id&&db.canAddPower(old,result);
-      const surfaces=db.canAddSurfaces(old,result),fromCalibration=complete&&tab===3;
+      const surfaces=db.canAddSurfaces(old,result),addMtb=db.canAddMtb(old,result),fromCalibration=complete&&tab===3;
       if(complete){
         if(!old||old.id!==report.id||old.planId!==p.id)throw Error('Selecciona el archivo original de este informe.');
         await db.completeReport(result);
-      }else if(supplement||surfaces)await db.completeReport(result);
+      }else if(supplement||surfaces||addMtb)await db.completeReport(result);
       else if(!old)await db.put('reports',result);
       if(token!==seq||!active)return;
       homeRefresh();
-      if(await selectReport(result.id,{preserve:fromCalibration}))message(surfaces?'Tramos revisados. Se conservan el informe y las notas.':complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
+      if(await selectReport(result.id,{preserve:fromCalibration}))message((surfaces?'Tramos revisados. Se conservan el informe y las notas.':complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.')+(addMtb?' Comparación MTB posterior añadida. Confirma los sectores fiables en Calibrar.':''));
     }catch(e){
       if(token===seq&&active)message('No se ha podido analizar: '+e.message,true,status);
     }finally{processing=false;controlsBusy(false);}
@@ -313,15 +314,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${scenarioHtml()}</section></div>`;
   }
 
-  function mtbConsent(r){
+  function mtbConsent(r,needsFile=false){
     const m=r.mtb;
-    if(!m)return '';
+    if(!m)return plan.pace?.profile==='mtb'&&!plan.mtb?'<h3>Motor MTB</h3><p class="hint">El plan original no incluye previsión MTB. Selecciona la actividad original para comparar los sectores fiables con el cálculo MTB posterior, sin cambiar el plan.</p>'+(needsFile?'':button('complete','Preparar comparación MTB','block')):'';
     const usable=m.rows.filter(usableMtbRow),distance=usable.reduce((s,q)=>s+q.distance,0);
     const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
       !learning.entries.get(r.id)?.canApprove?'<p class="hint">Faltan datos válidos o ya hay una copia registrada.</p>':
       comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'';
     return `<h3>Motor MTB · en prueba</h3>
-      <p class="hint">${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
+      <p class="hint">${m.retrospective?'Comparación posterior · no sustituye el plan original. ':''}${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
       ${action}<p class="hint">Solo ajusta la estimación MTB si mejora en pruebas con otras salidas.</p>`;
   }
   function calibrate(){
@@ -347,16 +348,16 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bicicleta y esfuerzo comparable (no importa la hora exacta)</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint" role="status">${state}</p>
       ${saved?button('undo','Retirar esta salida de la calibración','block'):
-        needsFile?button('complete','Elegir actividad original','block')+filePicker('an-complete-file'):
+        needsFile?button('complete','Elegir actividad original','block'):
         sample?button(bySurface?'terrain-save':'cal-save',bySurface?'Calibrar tramos fiables':'Confirmar registro para calibrar','primary block'):''}
-      ${mtbConsent(r)}</section>
+      ${mtbConsent(r,needsFile&&!saved)}${filePicker('an-complete-file')}</section>
       <section class="an-card"><h3>Ajuste general de Planner</h3>
       <div class="an-results two">${metrics('Muestra válida',String(current.n),'Salidas completas')}${metrics('Factor actual',current.factor.toFixed(3).replace('.',','))}</div>
       <p class="hint">Para el factor global se necesita una comparación prácticamente completa; las demás salidas pueden aportar por firme o al motor MTB. La hora prevista no es un requisito. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
       ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste · <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>.</p>`:''}
       ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor específico <b class="num">${f.toFixed(3).replace('.',',')}</b></p>`).join('')}
       <details class="an-legacy"><summary>Motor 2.0 · validación cronológica</summary>
-      <p class="hint">Cada prueba utiliza solo salidas completas anteriores. Se conservan las referencias guardadas.</p>
+      <p class="hint">El factor general usa salidas completas; cada firme utiliza sus muestras completas o parciales anteriores. Se conservan las referencias guardadas.</p>
       ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${label[k]||esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}</details>
       </section></div>${progressPanel(learning,entry.profile,{focus:{plan:entry.plan,report:entry.r}})}`;
   }

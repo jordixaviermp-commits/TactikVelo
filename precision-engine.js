@@ -1,6 +1,6 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
-import { calibrationWindow } from './logic.js';
+import { calibrationWindow, terrainEvidenceWindow } from './logic.js';
 import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -22,7 +22,7 @@ export function precisionCalibration(rows,key) {
     const a=median(before),b=median(after),validated=b<a;
     return {n:values.length,factor:validated?clamp(median(values),.85,1.25):1,validated,before:a,after:b,evaluated:after.length};
   }
-  return {global:fit(recent.map(r=>r.ratio)),terrain:Object.fromEntries(kinds.map(k=>[k,fit(recent.map(r=>r.terrain?.[k]).filter(x=>finite(x)&&x>=.6&&x<=1.8))]))};
+  return {global:fit(recent.map(r=>r.ratio)),terrain:Object.fromEntries(kinds.map(k=>[k,{...fit(terrainEvidenceWindow(rows,key,k).map(r=>r.ratio)),absolute:true}]))};
 }
 
 // Componente longitudinal de resistencia del aire aparente. Solo se usa
@@ -80,7 +80,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
     if(!trained)reasons.push('Sin validación histórica');
     const local=calibration?.terrain?.[s.dominant];
     // Descontar la calibración que el horario central ya lleva aplicada.
-    const desired=(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
+    const desired=local?.validated&&local.absolute?local.factor:(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
     const applied=(activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1);
     const adjust=clamp(desired/applied,.9,1.1);
     let drive=0,slowDrive=0,windMs=0,turnMs=0;
