@@ -4,3 +4,14 @@
 .wm-metrics.editable{grid-template-columns:repeat(4,minmax(0,1fr)) auto}.wm-metrics>.wm-adjust{display:grid;align-content:center;padding:8px}.wm-metrics .wm-adjust .btn{font-size:.77rem;white-space:nowrap;min-height:36px}@media(max-width:720px){.wm-metrics.editable{grid-template-columns:repeat(4,minmax(0,1fr))}.wm-metrics>.wm-adjust{grid-column:1/-1;border-top:1px solid var(--line);padding:5px 8px;justify-content:end}.wm-metrics .wm-adjust .btn{min-height:30px}}@media(max-width:360px){.wm-metrics.editable{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (min-width:361px) and (max-width:420px){.wm-metrics,.wm-metrics.editable{grid-template-columns:repeat(2,minmax(0,1fr))}.wm-metrics>div:nth-child(-n+2){border-bottom:1px solid var(--line)}.wm-metrics>div:nth-child(2){border-right:0}}
+
+/* Bidones: configuración breve y detalles secundarios plegados. */
+.wm-basic-mode,.wm-bottle-list,.wm-bottle-extra-fields{display:grid;gap:var(--tv-gap);min-width:0}
+.wm-basic-mode{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.wm-bottle{border:1px solid var(--line);border-radius:var(--tv-radius);padding:var(--tv-gap);min-width:0}
+.wm-bottle-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:var(--tv-gap)}
+.wm-bottle-main b{align-self:center;overflow-wrap:anywhere}.wm-bottle-main b small{display:block;color:var(--muted);font-size:var(--tv-meta);font-weight:400}
+.wm-bottle-main label,.wm-basic-mode label,.wm-bottle-extra-fields label{min-width:0}.wm-bottle-main select,.wm-basic-mode select,.wm-bottle-extra-fields select{width:100%;min-width:0;max-width:100%}
+.wm-bottle-extra{margin-top:var(--tv-gap)}.wm-bottle-extra-fields{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:var(--tv-gap)}.wm-bottle-extra-fields .bpick,.wm-bottle-extra-fields>.bnote,.wm-bottle-extra-fields>.warn-inline{grid-column:1/-1}
+.wm-bottle-main button,.wm-settings summary{min-height:var(--tv-hit)}
+@media(max-width:420px){.wm-basic-mode{grid-template-columns:1fr}.wm-bottle-main{gap:var(--tv-step)}.wm-bottle-main button{padding-inline:var(--tv-step)}.wm-bottle-extra-fields{grid-template-columns:1fr}}
