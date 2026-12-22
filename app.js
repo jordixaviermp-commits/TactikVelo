@@ -5,7 +5,7 @@ import { strategyStepHtml } from './strategy-step.js';
 import { editorHtml, bindEditor, applyEditor } from './strategy-editors.js';
 import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} from './strategy-engine.js';
 import { setupAppUpdates } from './app-update.js';
-import { WATER_SWEAT, waterProfiles, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
+import { WATER_SWEAT, waterProfiles, initialAutonomyMs, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
 import { waterMapCoverage, waterMapSource, createWaterMap } from './water-map.js';
 import { RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
@@ -2870,9 +2870,12 @@ function waterAssessment(){return withPlan(()=>{
   return {...(integrated?mergeClimateCoverage(result,climate):result),climate,integrated,points:[...refills,...picks].sort((a,b)=>a.d-b.d)};
 })}
 
+function waterWeatherUnavailable(){
+  return !!(S.wxStale||S.wxErr||S.wxLoading||!S.along?.length||S.along.some(w=>w.outsideForecast||!Number.isFinite(w.temp)));
+}
 function waterComparison(){
   return withPlan(()=>{
-    const stale=!!(S.wxStale||S.wxErr||S.wxLoading||S.along?.some(w=>w.outsideForecast||!Number.isFinite(w.temp)));
+    const stale=waterWeatherUnavailable();
     const temp=stale?null:meanTemp();
     const inputs=waterInputs();
     const data=waterScenarios({...inputs,points:S.track.points,times:S.tl.t,temp,sweat:fluidSweat(),climate:climateWater(inputs)});
@@ -2889,7 +2892,7 @@ function waterComparisonHtml(){
 // Se comparten los datos con el mapa. Solo «Aplicar» modifica un escenario simulado.
 function waterMainControls(m){
   const level=fluidSweat(),manual=!!fuel().mlh;
-  const temp=withPlan(()=>S.wxErr||S.wxStale||S.wxLoading||S.along?.some(w=>w.outsideForecast||!Number.isFinite(w.temp))?null:meanTemp());
+  const temp=withPlan(()=>waterWeatherUnavailable()?null:meanTemp());
   const weather=Number.isFinite(temp)?nf1.format(temp)+' °C de media':S.wxLoading?'Actualizando…':'Sin previsión completa';
   return `<section class="wm-autonomy tv-ui tv-panel">
     <div class="pv-priority-line"><h3 class="tv-section">${ic('drop')} Autonomía</h3><span class="tv-meta">${weather}</span></div>
@@ -2905,7 +2908,7 @@ function waterMainControls(m){
 function profileComparisonRows(){
   return withPlan(()=>waterProfiles({...waterInputs(),points:S.track.points,times:S.tl.t,along:S.along||[],
     start:S.start,temp:meanTemp(),integrate:bottlesSmart()||drinkMode()==='smart',
-    stale:!!(S.wxStale||S.wxErr||S.wxLoading||S.along?.some(w=>w.outsideForecast||!Number.isFinite(w.temp)))}));
+    stale:waterWeatherUnavailable()}));
 }
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
   if(!S.feeding||officialOnly()||!['f-bidones','f-agua'].includes(plannerPage))return;
@@ -2984,7 +2987,7 @@ function waterStatusHtml(edit=false){
   const label=w.state==='deficit'?'NO-GO · Agua insuficiente':w.state==='pending'?'REVISAR · Agua pendiente':w.state==='covered'?'Agua · Calculada':'Agua · Incompleta';
   const points=[...new Map(w.points.filter(p=>p.key).map(p=>[p.key,p])).values()];
   const acknowledged=fuel().waterAck===waterAckKey(w);
-  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Estado de los puntos (opcional · ${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
+  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':['f-bidones','f-agua'].includes(plannerPage)?'<button type="button" class="btn small" data-wm="risk">Ver fuentes en el mapa</button>':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Estado de los puntos (opcional · ${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
 }
 
 function riskList() { return withPlan(() => riskListPlan()); }
@@ -3837,8 +3840,8 @@ function pvMetrics(label,entries){
   const cells=entries.map(([key,value])=>`<div><small>${esc(key)}</small><b>${esc(String(value??'—'))}</b></div>`).join('');
   return `<section class="tv-ui tv-panel pv-priority" aria-label="${esc(label)}"><div class="pv-priority-metrics">${cells}</div></section>`;
 }
-function pvSecondary(key,title,html){
-  return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
+function pvSecondary(key,title,html,openByDefault=false){
+  return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key,openByDefault)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
 }
 function pvDetailSummary(page,{temp,wind}){
   const track=S.track, distance=km(track.distance)+' km', gain=track.hasEle?int(track.gain)+' m+':'—';
@@ -3850,7 +3853,10 @@ function pvDetailSummary(page,{temp,wind}){
     return pvMetrics('Subidas visibles',[['Subidas',track.hasEle?climbs.length:'—'],['Ascenso',track.hasEle?int(climbs.reduce((n,c)=>n+c.gain,0))+' m':'—'],['Mayor subida',hardest?'km '+km(hardest.start):'—']]);
   }
   if(pvWeather.includes(page)&&page!=='tiempo'){
-    if(!S.along?.length||S.wxErr)return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Previsión',S.wxErr?'Sin datos':'Cargando…']]);
+    if(S.sources?.weather===false||!S.along?.length||S.wxErr){
+      const state=S.sources?.weather===false?'Desactivada':S.wxLoading?'Cargando…':'Sin datos';
+      return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Previsión',state]]);
+    }
     const value=(n,unit)=>!n||n==='—'||n==='…'?'—':n+' '+unit;
     return pvMetrics('Previsión en ruta',[['Salida',hm(S.start)],['Temperatura',value(temp,'°C')],['Viento máx.',value(wind,'km/h')]]);
   }
@@ -4949,7 +4955,7 @@ function waterWorkspaceData(){
     const F=fuel(), starts=F.bottles.filter(b=>!b.pick), ml=starts.reduce((n,b)=>n+b.ml,0), rate=active?mlPerHour():null;
     const same=starts.length&&starts.every(b=>b.ml===starts[0].ml);
     return {P,rows,coverage,active,rate,ml,load:starts.length?(same?starts.length+' × '+starts[0].ml+' ml':nf1.format(ml/1000)+' L'):'0 bidones',
-      count:starts.length,aut:rate?durShort(ml/rate*3600000):'—',need:rate?nf1.format(Math.max(rate*S.tl.total/3600000,climateProfile?.need||0)/1000)+' L':'—',climate:!!climateProfile};
+      count:starts.length,aut:rate?durShort(initialAutonomyMs(ml,rate,climateProfile)):'—',need:rate?nf1.format(Math.max(rate*S.tl.total/3600000,climateProfile?.need||0)/1000)+' L':'—',climate:!!climateProfile};
   });
 }
 function waterRowStatus(r){
@@ -4963,8 +4969,11 @@ function waterWorkspace(el,settings){
   const level=!c||c.state==='pending'?'warn':c.state==='deficit'?'bad':'';
   const notice=!c?'Plan de agua sin calcular':c.over?'Capacidad insuficiente en la bici':c.cut!=null?(c.state==='pending'?'Sin confirmar: falta agua desde el km ':'Falta agua desde el km ')+km(c.cut):'Cobertura de agua calculada';
   const desc=!c?'Puedes consultar la ubicación de las fuentes igualmente.':c.over?'Revisa los bidones que salen contigo.':c.cut!=null?'Paso conservador '+hm(S.start+c.ms)+' · '+(c.state==='pending'?'El plan depende de suministros sin verificar.':'Revisa alternativas antes de ese punto.'):'Revisa los rellenos y deja margen para cambios de tiempo o disponibilidad.';
-  const metric=(label,value,extra='')=>'<div><small>'+label+'</small><b>'+esc(value)+'</b>'+(extra?'<span>'+esc(extra)+'</span>':'')+'</div>';
-  const op=m.active?metric('Salgo con',m.load)+metric('Autonomía sin rellenar',c?.over?'—':m.aut)+metric('Rellenos previstos',String(rows.filter(r=>r.planned).length))+metric('Total previsto',m.need):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
+  const metric=(label,value,editor='')=>{
+    const field=`<small>${label}${editor?ic('chevronright'):''}</small><b>${esc(value)}</b>`;
+    return editor?`<div class="wm-shortcut"><button type="button" data-wm="${editor}">${field}</button></div>`:`<div>${field}</div>`;
+  };
+  const op=m.active?metric('Salgo con',m.load,'basic')+metric('Sin rellenar',c?.over?'—':m.aut)+metric('Rellenos previstos',String(rows.filter(r=>r.planned).length),'refills')+metric('Total previsto',m.need):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
   const status='<div class="wm-alert '+level+'" role="status">'+ic(level?'warn':'check')+'<div><strong>'+esc(notice)+'</strong><p>'+esc(desc)+'</p></div>'+(c&&c.cut!=null?'<button type="button" class="btn small" data-wm="risk">Ver km '+km(c.cut)+'</button>':'')+'</div>';
   const legend='<div class="wm-legend"><span><i></i>Track</span>'+(c?.cut!=null?'<span class="wm-gap '+(c.state==='pending'?'pending':'')+'"><i></i>'+(c.state==='pending'?'Sin agua confirmada':'Sin agua prevista')+'</span>':'')+'<span class="wm-off"><i></i>En línea recta</span></div>';
   const list=rows.map(r=>'<button type="button" data-wm-source="'+esc(r.key)+'" aria-pressed="'+(r.key===WATER_VIEW.key)+'"><span class="wm-pin '+(r.dry?'dry':r.planned?(r.verified?'used':'pending'):r.late?'late':'')+(r.key===WATER_VIEW.key?' chosen':'')+'">'+r.number+'</span><span><b>'+esc(r.name)+'</b><small>'+esc([r.place,r.off<=5?'Sobre el track':int(r.off)+' m en línea recta'].filter(Boolean).join(' · '))+'</small></span><span class="wm-distance"><b>km '+km(r.d)+'</b><small>'+esc(waterRowStatus(r))+'</small></span></button>').join('');
@@ -5022,9 +5031,17 @@ function waterWorkspace(el,settings){
     const b=e.target.closest('[data-wm],[data-wm-source]');if(!b)return;
     if(b.dataset.wmSource){choose(b.dataset.wmSource,true);return;}
     const act=b.dataset.wm;
-    
+    if(act==='basic'||act==='refills'){
+      const section=root.querySelector('.wm-settings-'+act);
+      if(section){
+        section.open=true;
+        section.querySelector('summary').focus({preventScroll:true});
+        requestAnimationFrame(()=>section.scrollIntoView({block:'start'}));
+      }
+      return;
+    }
     if(act==='expand')full(!WATER_VIEW.full);
-    if(act==='risk'){WATER_VIEW.view='risk';controller?.risk();mapEl.scrollIntoView({block:'nearest'});}
+    if(act==='risk'){WATER_VIEW.view='risk';controller?.risk();mapEl.focus({preventScroll:true});mapEl.scrollIntoView({block:'nearest'});}
     if(act==='full'){WATER_VIEW.view='all';controller?.full();}
     if(act==='focus'&&chosen){WATER_VIEW.view='focus';controller?.focus(chosen);mapEl.scrollIntoView({block:'nearest'});}
   });
@@ -6368,7 +6385,7 @@ function fuelHtmlPlan(tomas) {
   if (S.view === 'sencilla' && !pvFood.includes(plannerPage)) return score + warning + route;
   const result = `${FA('totales', 'Totales y sodio', false, true, `${int(tot.hc)} g de hidratos · ${int(tot.na)} mg de sodio`)}
     <div class="fuelsum">
-      ${pvMetrics('Totales de la salida',[['Hidratos',int(tot.hc)+' g'],['Sodio',int(tot.na)+' mg'],['Cafeína',int(tot.caf)+' mg']])}
+      ${pvMetrics('Totales de la salida',[['Hidratos',int(tot.hc)+' g'],['Sodio',int(tot.na)+' mg'],['Cafeína',int(tot.caf)+' mg'],['Tomas',tomas.length]])}
       <div class="reco"><div class="lbl">Recomendado para esta salida</div>
       <div class="sodio">
         <div class="tg"><span class="lbl">Tu sudor</span><div class="seg mini">${[['low', 'Poco salado'], ['normal', 'Normal'], ['high', 'Muy salado']].map(([k, l]) => `<button type="button" data-act="sweat" data-v="${k}" class="${sweatKind() === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
@@ -6464,8 +6481,9 @@ function renderRest0() {
   el.dataset.vista='completa';
   if(group==='tiempo'){
   let wxHtml;
-  if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
-  else if (!S.along) wxHtml = '<p class="hint">Cargando la previsión…</p>';
+  if (S.sources?.weather===false) wxHtml = '<p class="hint">Previsión desactivada para esta ruta.</p><button class="btn" data-act="retry">Activar previsión</button>';
+  else if (S.wxErr) wxHtml = `<p class="warn">${esc(S.wxErr)}</p><button class="btn" data-act="retry">Reintentar</button>`;
+  else if (!S.along?.length) wxHtml = S.wxLoading?'<p class="hint">Cargando la previsión…</p>':'<button class="btn" data-act="retry">Consultar previsión</button>';
   else if(page==='tiempo') wxHtml=wxStaleNote();
   else if(page==='wx-kit') wxHtml=wxStaleNote()+(clothingHtml()||'<p class="hint">No hay sugerencias de ropa para esta previsión.</p>');
   else if(page==='wx-chart') wxHtml=`${wxStaleNote()}<div id="wcharts">${chartsHtml()}</div>`;
@@ -6548,7 +6566,7 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
-    ${S.wps.length?pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`):wpCleanHtml()}
+    ${S.wps.length?pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`,S.wps.length<=3):wpCleanHtml()}
       ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
       ${gearHtml()}
       ${FA('pasa', 'Pásasela a tu grupeta', true)}

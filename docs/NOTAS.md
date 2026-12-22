@@ -679,3 +679,15 @@ En **Datos y buscadores** puedes revisar la cobertura, activar consultas y compl
 En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor 2.0 (en prueba) son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
 
 **Race Display.** Los códigos TV1 y TD conservan su formato. Si cambias el horario, la potencia o las tomas de una ruta ya preparada, revisa los códigos de Compartir y vuelve a enviar al Garmin los que hayan cambiado. Este paso web no requiere instalar otra versión del campo.
+
+## v108 · Prioridades en los detalles del Planner
+
+El resumen de cada pestaña muestra el resultado actual. Los ajustes principales se sitúan antes de listas largas. El menú, las pestañas locales y el regreso al Planner mantienen sus destinos.
+
+- **Bidones y fuentes.** «Ver plan» abre la información del cálculo. El aviso de cobertura indica si el recorrido depende de puntos sin verificar o si hay tramos sin cubrir. La elección de fuentes y la revisión de rellenos siguen siendo opcionales.
+- **Autonomía.** El selector directo guarda la sudoración habitual. El modo manual conserva los ml/h fijados. «Comparar autonomía» simula los cinco perfiles con la carga y las paradas actuales. Al aplicar un perfil se reactiva el consumo automático y se recalcula la estrategia de agua. La pestaña de consumo permite simular cantidades concretas. Sin previsión completa conserva la comparación relativa sin aplicar estimaciones.
+- **Ruta, ritmo, recorrido y tiempo.** Los datos de la ruta y los controles de ritmo preceden a la calibración. La previsión distingue los datos disponibles de los pendientes. El mapa, el perfil y las subidas conservan sus filtros.
+- **Paradas, servicios y nutrición.** Se puede añadir una parada antes de recorrer la lista, filtrar servicios antes de consultar los guardados y revisar el objetivo o el inventario antes de editar. La planificación oficial mantiene sus reglas.
+- **Salida y exportación.** El Roadbook prioriza los filtros, el equipo muestra el material pendiente y los controles de descarga preceden al listado de waypoints. El acceso desde Analytics abre la comparación rápida.
+
+**Race Display.** La reorganización web conserva el campo y los formatos de transferencia. Simular o cerrar el comparador mantiene el plan. Si se aplican ajustes que cambian las tomas o los horarios de una ruta ya enviada, revisa los códigos actualizados en Compartir.

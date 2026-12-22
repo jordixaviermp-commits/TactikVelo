@@ -78,7 +78,15 @@ try {
     const summary=plan.locator(':scope > summary');
     await summary.click();
     await fits(plan,'Plan de agua');
+    await plan.locator('[data-wm="risk"]').click();
+    assert.ok(await water.locator('.wm-map').evaluate(el=>document.activeElement===el));
     await summary.click();
+    for(const key of ['basic','refills']){
+      await water.locator('[data-wm="'+key+'"]').click();
+      const section=water.locator('.wm-settings-'+key+'[open]');
+      await fits(section,'Acceso desde el resumen a '+key);
+      await section.locator(':scope > summary').click();
+    }
     const original=[await sweat.inputValue(),await rate.inputValue()];
     const dialog=page.locator('#dialog[open]');
     await compare.press('Enter');

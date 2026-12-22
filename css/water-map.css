@@ -82,3 +82,13 @@
   #main .wm-alert { gap:calc(2 * var(--tv-step)); padding:calc(2 * var(--tv-step)); }
   #main .wm-main-controls select { padding-inline:var(--tv-step); }
 }
+
+#main .wm-metrics > .wm-shortcut { padding:0; }
+#main .wm-shortcut button {
+  display:block; width:100%; height:100%; padding:calc(2 * var(--tv-step)) var(--tv-gap);
+  background:var(--surface); color:var(--navy); text-align:left; border:none; white-space:normal;
+}
+#main .wm-shortcut small { display:flex; align-items:center; justify-content:space-between; }
+#main .wm-shortcut small .ic { flex:none; width:15px; height:15px; }
+#main .wm-settings { scroll-margin-block-start:calc(var(--tv-hit) + 2 * var(--tv-gap)); }
+@media(max-width:420px) { #main .wm-shortcut button { padding:calc(2 * var(--tv-step)); } }

@@ -68,6 +68,14 @@ function weatherAxis(profile){
   return {warp,unwarp};
 }
 
+// Sin recargas se usa el mismo criterio conservador que para el corte del mapa.
+// Si sobra agua en meta, no extrapolamos el tiempo más allá de la previsión.
+export function initialAutonomyMs(ml,mlh,profile=null){
+  const steady=ml*HOUR/mlh;
+  if(!profile||ml>profile.need)return steady;
+  return Math.min(steady,weatherAxis(profile).unwarp(ml*3600));
+}
+
 function warpOptions(options,warp){
   return {...options,mlh:1000,bottles:(options.bottles||[]).map(b=>({...b,pickMs:b.pickMs>0?warp(b.pickMs):b.pickMs})),
     refills:(options.refills||[]).map(warp)};
@@ -114,7 +122,8 @@ export function weatherWaterScenario({total,options,refills=[],picks=[],points,t
   const worse=v.over>baseline.over||(v.state==='deficit'&&baseline.state!=='deficit')||
     (confirmed!==null&&(baseline.confirmedRunOut===null||confirmed.ms<baseline.confirmedRunOut-60000))||
     (planned!==null&&(baseline.runOut===null||planned.ms<baseline.runOut-60000));
-  return {rows,need:ml,baselineNeed:options.mlh*total/HOUR,state:v.state,over:v.over,confirmed,planned,worse};
+  const initial=(options.bottles||[]).filter(b=>!(b.pickMs>0)).reduce((sum,b)=>sum+b.ml0,0);
+  return {rows,initialMs:initialAutonomyMs(initial,options.mlh,profile),need:ml,baselineNeed:options.mlh*total/HOUR,state:v.state,over:v.over,confirmed,planned,worse};
 }
 
 // El plan automático debe cubrir ambos escenarios; el favorable nunca oculta
@@ -166,7 +175,7 @@ export function waterProfiles(input) {
     const ms=coverage.state==='pending'?coverage.confirmedRunOut:coverage.runOut;
     const cut=ms==null?null:distAtTime(points,times,ms);
     return {key,label,mlh,cut,state:coverage.state,over:coverage.over,
-      initialMs:initial*HOUR/mlh,need:Math.max(mlh*total/HOUR,climate?.need||0)};
+      initialMs:climate?.initialMs??initial*HOUR/mlh,need:Math.max(mlh*total/HOUR,climate?.need||0)};
   });
 }
 

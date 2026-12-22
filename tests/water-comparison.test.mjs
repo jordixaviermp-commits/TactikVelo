@@ -189,5 +189,7 @@ test('El clima más exigente no alarga artificialmente la cobertura comparada',(
   const steady=waterProfiles(input),mixed=waterProfiles({...input,integrate:true});
   assert.ok(mixed[2].need>steady[2].need);
   assert.ok(mixed[2].cut<steady[2].cut);
+  assert.ok(mixed[2].initialMs<steady[2].initialMs);
+  assert.ok(Math.abs(mixed[2].initialMs/(2*h)*10000-mixed[2].cut)<0.01);
   assert.equal(waterProfiles({...base,options:{...options,holders:1}})[2].over,1);
 });
