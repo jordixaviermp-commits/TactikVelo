@@ -43,6 +43,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step .ss-row-text .tv-meta { grid-column:1 / -1; }
 .strategy-step .ss-row-text .tv-label { font-size:.9375rem; letter-spacing:-.012em; }
 .strategy-step .ss-side { display:flex; gap:4px; align-items:center; font-size:var(--tv-meta); text-align:end; }
+.strategy-step [data-act="step-scenarios"] .ss-side { font-size:var(--tv-label); font-weight:700; color:var(--navy); }
 .strategy-step .ss-ok { color:var(--tv-ok); }
 .strategy-step .ss-warn { color:var(--tv-warn); }
 .strategy-step [data-act="step-weather"] > svg:first-child { color:var(--meteo); }
@@ -156,13 +157,37 @@ main:has(> .strategy-step) { max-width:1080px; }
 .step-dialog .step-stat.is-ok strong {color:var(--tv-ok);}
 .step-dialog .step-stat.is-loading strong {color:var(--meteo);}
 .step-dialog .step-stat:is(.is-partial,.is-missing) strong {color:var(--tv-warn);}
-.step-dialog .step-scenario input {width:19px;height:19px;min-height:0;padding:0;flex:none;margin:0;accent-color:var(--navy);}
-.step-dialog .step-scenario {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:var(--tv-gap);row-gap:var(--tv-step);border:1px solid var(--line);padding:var(--tv-gap);cursor:pointer;font-size:var(--tv-label);}
+/* El nombre y la duración encabezan cada opción. Toda la fila selecciona el motor. */
+.step-dialog .step-default + .step-applied,
+.step-dialog .step-body:has(.step-scenario :checked) .step-default {display:none;}
+.step-dialog .step-body:has(.step-scenario :checked) .step-applied {display:inline;}
+.step-dialog .step-scenarios {display:grid;min-width:0;gap:calc(2 * var(--tv-step));}
+.step-dialog .step-scenarios + .tv-action {margin-top:0;}
+.step-dialog .step-scenario {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:var(--tv-step) calc(2 * var(--tv-step));padding:calc(2 * var(--tv-step)) var(--tv-gap);
+  border:1px solid var(--line);border-radius:var(--tv-radius);cursor:pointer;
+  font-size:var(--tv-label);color:var(--navy);
+}
 .step-dialog .step-scenario:has(:checked) {background:var(--bg);border-color:var(--navy);}
-.step-dialog .step-scenario input {grid-row:1/3;}
-.step-dialog .step-scenario span {grid-column:3;text-align:right;font:650 var(--tv-meta)/1.2 var(--mono);}
-.step-dialog .step-scenario b small {display:block;}
-.step-dialog .step-scenario > small {grid-area:2/2;}
+.step-dialog .step-scenario:has(:disabled) {color:var(--muted);cursor:default;}
+.step-dialog .step-scenario:has(:focus-visible) {outline:2px solid var(--meteo);outline-offset:2px;}
+.step-dialog .step-scenario input {width:19px;height:19px;min-height:0;padding:0;margin:0;accent-color:var(--navy);}
+.step-dialog .step-scenario b {overflow-wrap:anywhere;}
+.step-dialog .step-scenario b small {white-space:nowrap;}
+.step-dialog .step-duration {font:700 var(--tv-label)/1.25 var(--mono);white-space:nowrap;}
+.step-dialog .step-estimates, .step-dialog .step-scenario > small {grid-column:2/-1;}
+.step-dialog .step-estimates {
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--tv-step) calc(2 * var(--tv-step));
+  font:550 var(--tv-meta)/1.35 var(--mono);
+}
+.step-dialog .step-estimates span {white-space:nowrap;}
+@media (max-width:389px) {
+  .step-dialog[data-step-panel="scenarios"] {padding:var(--tv-gap);}
+  .step-dialog .step-scenario {padding:calc(2 * var(--tv-step));}
+  .step-dialog .step-estimates, .step-dialog .step-scenario > small {grid-column:1/-1;}
+  .step-dialog .step-estimates {column-gap:var(--tv-step);letter-spacing:-.02em;}
+}
 
 /* Bidón y geles. Solo distribución de los campos del editor compartido. */
 .step-dialog .habit-fields, .step-dialog .habit-products, .step-dialog [data-gels] {
@@ -185,3 +210,18 @@ main:has(> .strategy-step) { max-width:1080px; }
   .step-dialog .habit-gel {grid-template-columns:var(--tv-hit) minmax(0,1fr) 3.25rem var(--tv-hit);}
   .step-dialog .habit-gel input {padding-inline:var(--tv-step);}
 }
+
+/* El motor de la ruta se puede cambiar junto al ritmo sin entrar en ajustes. */
+#top .pv-effort .pv-engine {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:var(--tv-step);
+  width:100%;
+  min-height:var(--tv-hit);
+  padding:var(--tv-step) var(--tv-gap);
+  font-size:var(--tv-label);
+  border-bottom:1px solid var(--line);
+}
+#top .pv-engine b {display:inline-flex;align-items:center;gap:var(--tv-step);}

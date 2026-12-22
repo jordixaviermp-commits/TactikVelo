@@ -2,7 +2,7 @@
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { mtbDeviations } from './mtb-navigation.js';
 import { mtbComparison } from './mtb-history.js';
-import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt } from './logic.js';
+import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt, validMtbReference } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
 
 const copy = v => JSON.parse(JSON.stringify(v));
@@ -36,6 +36,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
   const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
     surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{})};
+  if(mode==='mtb' && (!timeline.mtb || !validMtbReference(plan)))throw Error('Referencia del motor MTB no disponible para esta ruta.');
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
 }
 const at=(p,values,d)=>timeAt(p,values,d);

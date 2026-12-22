@@ -130,11 +130,30 @@ export function statusHtml(d,kind){
     </fieldset>
     <p class="step-note">Puedes aplicar con datos parciales. Se reintentan las consultas activas que hayan fallado.</p>`;
 }
+const scenarioNotes={
+  central:'Sigue el ritmo elegido.',
+  slow:'Añade un margen de tiempo.',
+  precision:'Ajuste por tramos y viento lateral.',
+  mtb:'Rampas, frenadas y relanzamientos.'
+};
 export function scenariosHtml(models,selected){
-  return `<p class="step-note">Elige el horario de referencia para la portada y para compartir. El cálculo de autonomía conserva el margen prudente.</p>
-  ${models.map(m=>`<label class="step-scenario"><input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
-  <b>${esc(m.name)}${m.key==='precision'?'<small>En prueba</small>':''}</b>
-  <span>${m.ready?esc(m.duration):'—'}</span><span>${m.ready?esc(m.work||'—'):'—'}</span>
-  <small>${m.ready?'Llegada '+esc(m.arrival):'Horario no disponible'}</small></label>`).join('')}
-  <p class="step-note">Central usa el ritmo elegido. Conservador añade tiempo de margen y Motor 2.0 revisa los tramos y el viento lateral en asfalto.</p>`;
+  const options=models.map(m=>{
+    const trial=m.key==='precision'||m.key==='mtb';
+    return `<label class="step-scenario">
+      <input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
+      <b>${esc(m.name)}${trial?' <small>En prueba</small>':''}</b>
+      <span class="step-duration">${m.ready?esc(m.duration):'—'}</span>
+      ${m.ready?`<span class="step-estimates">
+        <span>Llegada ${esc(m.arrival)}</span>
+        ${m.work?`<span>${esc(m.work)}</span>`:''}
+        ${m.np?`<span>NP ${esc(m.np)}</span>`:''}
+      </span>
+      <small>${esc(scenarioNotes[m.key])}</small>`:'<small>Horario no disponible</small>'}
+    </label>`;
+  }).join('');
+  return `<p class="step-note">
+      ${selected?'':'<span class="step-default">En automático, se reserva margen para el agua y las tomas. Elige un motor para unificar el plan.</span>'}
+      <span class="step-applied">El motor calcula el horario para la ruta y Garmin. También ajusta las tomas y los bidones si los usas. Respeta tus ajustes manuales.</span>
+    </p>
+    <div class="step-scenarios" role="radiogroup" aria-label="Motor de estrategia">${options}</div>`;
 }

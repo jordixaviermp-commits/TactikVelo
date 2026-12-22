@@ -1656,6 +1656,11 @@ export function paceWatts(pace) {
   if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
+// El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
+// conserva sus dos cabeceras y transporta los tiempos resultantes.
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB'});
+const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
+
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
 export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1, terrainFactors } = {}) {
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
@@ -2770,11 +2775,13 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, engine, dry = false, stale = false, ...opts }) {
   const scenarios = [['Central',central || []],['Conservador',slow || []]];
-  if (precision) scenarios.push(['Motor 2.0',precision]);
+  if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
+  if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
   const reports = [], reasons = [], groups = new Map();
-  if (dry) reasons.push({ level:'bad', text:'Falta agua en el escenario conservador' });
+  if (dry) reasons.push({ level:'bad', text:active?'Falta agua · '+active:'Falta agua en el escenario conservador' });
   for (const [name,along] of scenarios) {
     const report = rideVerdict({...opts,along});
     if (!report) continue;
@@ -2797,7 +2804,7 @@ export function planVerdict({ central = [], slow = [], precision = null, dry = f
     const { sun, start, end } = opts;
     if (Number.isFinite(sun?.set)) {
       const margin = (sun.set-end)/60000;
-      if (margin < 0) reasons.push({ level:'bad', text:'Llegada conservadora de noche' });
+      if (margin < 0) reasons.push({ level:'bad', text:active?'Llegada de noche · '+active:'Llegada conservadora de noche' });
       else if (margin < VERDICT_LIMITS.sunMarginMin) reasons.push({ level:'warn', text:'Margen de ocaso: '+Math.floor(margin)+' min' });
     }
     if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});
@@ -3246,6 +3253,27 @@ export const workRanges = {
   backupMin:[10,180],budget:[0,99999],reserve:[0,99999]
 };
 
+// Las estrategias previas pueden guardar únicamente una referencia para
+// compartir. El motor elegido es independiente de esa opción de exportación.
+function validEngineSettings({exp,pace}) {
+  if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
+  if(exp?.reference!=null && typeof exp.reference!=='string')return false;
+  return (exp?.engine!=='mtb' && exp?.reference!=='mtb') || mtbBike(pace);
+}
+
+// La referencia MTB elegida debe corresponder al mismo tiempo de marcha
+// que sus sectores. La comparación opcional v113 conserva su reloj original.
+export function validMtbReference(plan) {
+  const end=plan.points.at(-1).d;
+  if(!validMtbSnapshot(plan.mtb,end))return false;
+  if(plan.mode!=='mtb')return plan.mode==null || typeof plan.mode==='string';
+  if(!mtbBike(plan.pace) || !plan.mtb)return false;
+  const sectors=plan.mtb.sectors;
+  return sectors[0].a===0 && Math.abs(sectors.at(-1).b-end)<.01 &&
+    sectors.every((s,i)=>!i || Math.abs(s.a-sectors[i-1].b)<.01) &&
+    Math.abs(sectors.reduce((n,s)=>n+s.predictedMs,0)-plan.moving.at(-1))<.01;
+}
+
 // Copia portable: formatos cerrados, sin ejecutar contenido ni restaurar claves arbitrarias.
 export function readProjectBackup(text){
   if(typeof text!=='string'||text.length>64*1024*1024)throw Error('La copia supera el límite de 64 MB.');
@@ -3299,7 +3327,7 @@ export function readProjectBackup(text){
     ids.add(r.id);
   }
   for(const p of x.strategies){
-    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
+    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validEngineSettings(p)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
       !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
       (p.workKj!=null&&(!finite(p.workKj)||p.workKj<0))||(p.fuel!=null&&!validFuel(p.fuel))||
       (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');
@@ -3311,7 +3339,7 @@ export function readProjectBackup(text){
       !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!p.stops.every(s=>pointValid(s)&&finite(s.ms)&&typeof s.name==='string')||!array(p.surfaces,60000)||!p.surfaces.every(s=>object(s)&&finite(s.d0)&&finite(s.d1)&&['carretera','pista','sendero',''].includes(s.cls))||!array(p.climbs,1000)||!p.climbs.every(c=>object(c)&&finite(c.start)&&finite(c.end)&&typeof c.name==='string')||!array(p.watts,60000)||!p.watts.every(finite))throw Error('Referencia de Analytics no válida.');
     if(p.nutrition!=null){const n=p.nutrition, validReminder=(q)=>pointValid(q)&&q.d<=p.points.at(-1).d&&finite(q.ms)&&q.ms>=0&&q.ms<=p.total+1000;
       if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
-    if(!validMtbSnapshot(p.mtb,p.points.at(-1).d))throw Error('Sectores MTB no válidos.');
+    if(!validMtbReference(p))throw Error('Sectores MTB no válidos.');
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.

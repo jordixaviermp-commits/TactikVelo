@@ -27,10 +27,39 @@ try{
     const scenarios=page.locator('[data-act=step-scenarios]:visible');
     await scenarios.first().click();
     const dialog=page.locator('#dialog[open]');
-    assert.match(await dialog.locator('[data-mtb-compare]').innerText(),/MTB/i);
-    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(el=>el.map(x=>x.value)),['central','slow','precision']);
+    assert.match(await dialog.locator('.step-scenario:has([value=mtb])').innerText(),/MTB/i);
+    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(el=>el.map(x=>x.value)),['central','slow','precision','mtb']);
+    const radio=key=>dialog.locator('[name=scenario][value='+key+']');
+    const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
+    const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);
+    await radio('mtb').check();
+    await apply.click();
+    const created=await confirmStrategy(page,{mode});
+    assert.equal(created.exp.engine,'mtb');
+    const motor=page.locator('#top .pv-engine');
+    assert.match(await motor.innerText(),/Motor MTB/i);
+    if(process.env.MTB_PREVIEW&&width===390)await page.screenshot({path:process.env.MTB_PREVIEW+'-route.png'});
+    await motor.click();
+    assert.ok(await radio('mtb').isChecked());
+    await radio('slow').check();
     await page.keyboard.press('Escape');
-    await confirmStrategy(page,{mode});
+    assert.equal(await chosen(),'mtb');
+    for(const key of ['slow','precision','central','mtb']){
+      await motor.click();
+      await radio(key).check();
+      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if(process.env.MTB_PREVIEW&&key==='mtb')await page.screenshot({path:process.env.MTB_PREVIEW+'-selector-'+width+'.png'});
+      await apply.click();
+      await dialog.waitFor({state:'hidden'});
+      assert.equal(await chosen(),key);
+    }
+    await page.reload();
+    await page.locator('.welcome [data-act=resume]').click();
+    assert.match(await motor.innerText(),/Motor MTB/i);
+    await motor.click();
+    await dialog.locator('[name=automatic]').click();
+    assert.equal(await chosen(),undefined);
+    assert.match(await motor.innerText(),/Automático/i);
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('[data-sec=mtb-study]');
     const summary=panel.locator(':scope > summary');
@@ -85,7 +114,7 @@ try{
     await toggle.waitFor();
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('reports',id)).mtb.approved,id),false);
     assert.deepEqual(errors,[]);
-    console.log('MTB paralelo · '+mode+' · '+width+' px · resumen, desvío y aprendizaje opcional');
+    console.log('MTB · selección por ruta · '+mode+' · '+width+' px · resumen, desvío y aprendizaje opcional');
     await page.close();
   }
 }finally{await browser.close();}

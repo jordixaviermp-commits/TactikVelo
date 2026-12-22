@@ -1,7 +1,7 @@
 // Trabajo mecánico estimado al pedal. Distancias en metros, tiempos en ms.
 // seg.dt es tiempo en movimiento. El reloj tl.t ya lleva las paradas y
 // nunca se debe usar para integrar la potencia.
-import { gradeAt, paceTimeline, timeAt, timeline } from './logic.js';
+import { gradeAt, paceTimeline, timeAt, timeline, STRATEGY_ENGINES } from './logic.js';
 
 export function workCurve(points, tl) {
   const { w, dt } = tl?.seg || {};
@@ -39,7 +39,7 @@ export function workAt(curve, d) {
 // Respetar íntegramente el ritmo original en descensos, senderos conocidos
 // y desde el pie del último puerto. La suma de los cambios locales no es
 // una nueva previsión meteorológica ni modifica el plan guardado.
-function alternatives(points, tl, pace, options, protectAt) {
+function alternatives(points, tl, pace, options, protectAt, engine) {
   if (!pace || points.some(p => !Number.isFinite(p.es))) return {};
   const dwells = (tl.t?.dw || []).map(({d, ms}) => ({d, min:ms / 60000}));
   const base = paceTimeline(pace, dwells, options);
@@ -54,6 +54,9 @@ function alternatives(points, tl, pace, options, protectAt) {
     eligible[i] = 1;
   }
   if (!eligible.includes(1)) return {};
+  // Un motor derivado ya lleva su margen de marcha y, en MTB, cambios de
+  // potencia locales. Solo trasladar el efecto relativo de variar el ritmo.
+  const reference = engine && engine !== 'central' ? timeline(points,base).seg : null;
   function project(factor) {
     const ftp = Number.isFinite(pace.ftp) && pace.ftp >= 80 ? Math.min(600, pace.ftp) : null;
     const watts = (w, max) => factor > 1
@@ -64,12 +67,21 @@ function alternatives(points, tl, pace, options, protectAt) {
     const sim = timeline(points, { ...base, pFlat, pClimb });
     let delta = 0;
     for (let i = 0; i < eligible.length; i++) {
-      if (!eligible[i]) {
-        sim.seg.dt[i] = tl.seg.dt[i];
-        sim.seg.w[i] = tl.seg.w[i];
+      const dt=tl.seg.dt[i], w=tl.seg.w[i];
+      if (!eligible[i] || reference && (!reference.dt[i] || !reference.w[i] || !w)) {
+        sim.seg.dt[i] = dt;
+        sim.seg.w[i] = w;
+      } else if (reference) {
+        const requested = w * (sim.seg.w[i] / reference.w[i] - 1);
+        const deltaW = factor > 1
+          ? Math.max(0, Math.min(requested, (ftp ?? w) - w, w * .05))
+          : Math.min(0, Math.max(requested, -w * .05));
+        const fraction = requested ? deltaW / requested : 0;
+        sim.seg.w[i] = w + deltaW;
+        sim.seg.dt[i] = dt * (1 + fraction * (sim.seg.dt[i] / reference.dt[i] - 1));
       }
       delta += sim.seg.dt[i] - tl.seg.dt[i];
-      // Conservar el reloj central, con las mismas paradas incluso entre muestras.
+      // Conservar el reloj elegido, con las mismas paradas incluso entre muestras.
       sim.t[i + 1] = tl.t[i + 1] + delta;
     }
     const curve = workCurve(points, sim);
@@ -81,7 +93,7 @@ function alternatives(points, tl, pace, options, protectAt) {
 const positive = v => Number.isFinite(v) && v > 0 ? v : 0;
 const difference = (curve, a, b) => workAt(curve, b) - workAt(curve, a);
 
-function analyse({points, tl, slow, pace, options = {}, climbs = []}) {
+function analyse({points, tl, slow, pace, options = {}, climbs = [], engine}) {
   const curve = workCurve(points, tl);
   if (!curve || !tl.t || tl.t.length !== points.length || !Number.isFinite(tl.total)) return null;
   const end = points.at(-1).d;
@@ -99,8 +111,10 @@ function analyse({points, tl, slow, pace, options = {}, climbs = []}) {
     const d = i * step;
     if (!key.some(c => d >= c.start - step / 4 && d <= c.end + step / 4)) cuts.add(d);
   }
-  const { faster, saving } = alternatives(points, tl, pace, options, last?.start ?? end);
-  const long = workCurve(points, slow);
+  const { faster, saving } = alternatives(points, tl, pace, options, last?.start ?? end, engine);
+  const long = engine==='slow' || slow===tl ? null : workCurve(points, slow);
+  const label = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : STRATEGY_ENGINES.central;
+  const plan = engine==='mtb' ? 'plan MTB' : engine==='precision' ? 'plan del Motor 2.0' : 'plan '+label.toLowerCase();
   const bounds = [...cuts].sort((a,b) => a - b);
   const sectors = bounds.slice(1).map((b, i) => {
     const a = bounds[i], hill = key.find(c => c.start === a && c.end === b);
@@ -115,7 +129,7 @@ function analyse({points, tl, slow, pace, options = {}, climbs = []}) {
   const peak = sectors.reduce((p,s) => p.perKm >= s.perKm ? p : s);
   const best = sectors.filter(s => s.faster?.ms < -1000 && s.faster.kj >= .5)
     .sort((a,b) => a.faster.ms / a.faster.kj - b.faster.ms / b.faster.kj)[0];
-  return { curve, last, sectors, peak, best, faster, saving, long };
+  return { curve, last, sectors, peak, best, faster, saving, long, label, plan };
 }
 
 // El presupuesto es un techo elegido por el ciclista. La reserva es la parte
@@ -153,7 +167,7 @@ const cost = delta => signed(delta.ms, duration) + ' · ' + signed(delta.kj, kj)
 const places = n => Number(n.toFixed(2));
 
 // Remuestreo uniforme en distancia. Limitar el SVG aunque el GPX tenga muchos puntos.
-function workChart({curve, long, budget, last}, points) {
+function workChart({curve, long, budget, last, label}, points) {
   const length = points.at(-1).d, high = Math.max(curve.total, long?.total || 0, budget, 1);
   const x = d => places(400 * d / length), y = k => places(110 - k * 104 / high);
   function path(c) {
@@ -165,7 +179,7 @@ function workChart({curve, long, budget, last}, points) {
   const route = path(curve);
   return `<figure class="tv-work-chart">
     <figcaption><b>Trabajo acumulado</b><span>${kj(high)}</span></figcaption>
-    <svg role="img" aria-label="Trabajo acumulado por distancia. Plan central de ${number(curve.total)} kJ${long ? ' y conservador de ' + number(long.total) + ' kJ' : ''}." viewBox="0 0 400 112" preserveAspectRatio="none">
+    <svg role="img" aria-label="Trabajo acumulado por distancia. ${label} de ${number(curve.total)} kJ${long ? ' y conservador de ' + number(long.total) + ' kJ' : ''}." viewBox="0 0 400 112" preserveAspectRatio="none">
       <path d="M0 6H400M0 58H400M0 110H400M100 6V110M200 6V110M300 6V110" fill="none" stroke="var(--line)"/>
       ${last ? `<rect x="${x(last.start)}" width="${x(last.end-last.start)}" y="6" height="104" fill="var(--accent-2)"/>` : ''}
       <path d="${route}L400 110H0Z" fill="var(--volt)" fill-opacity=".4"/>
@@ -174,16 +188,16 @@ function workChart({curve, long, budget, last}, points) {
       <path d="M0 ${y(budget)}H400" stroke="var(--warn)" stroke-width="2" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
     </svg>
     <div class="tv-work-axis"><span>0 km</span><span>${km(length/2)} km</span><span>${km(length)} km</span></div>
-    <div class="tv-work-key"><span>Central</span>${long ? '<span class="tv-work-key-long">Conservador</span>' : ''}<span class="tv-work-key-budget">Objetivo</span>${last ? '<span class="tv-work-key-last">Última subida</span>' : ''}</div>
+    <div class="tv-work-key"><span>${label}</span>${long ? '<span class="tv-work-key-long">Conservador</span>' : ''}<span class="tv-work-key-budget">Objetivo</span>${last ? '<span class="tv-work-key-last">Última subida</span>' : ''}</div>
   </figure>`;
 }
 
-function budgetText({ budget, margin, slowProtection, long, finalCost, reserve, last, atFoot }, config) {
+function budgetText({ budget, margin, slowProtection, long, finalCost, reserve, last, atFoot, plan }, config) {
   const exceeds = margin < -.001;
   const slowOver = long && long.total + slowProtection > budget + .001;
   return `<div class="tv-work-note${exceeds ? ' tv-work-warning' : ''}">
     <b>${positive(config.budget) ? 'Objetivo' : 'Objetivo automático'} · ${kj(budget)}</b>
-    <p>${exceeds ? 'Faltan ' + kj(-margin) + ' para cubrir el plan central y su reserva.' : margin > .001 ? 'Quedan ' + kj(margin) + ' de margen en el plan central.' : 'El plan central encaja sin margen adicional.'}
+    <p>${exceeds ? 'Faltan ' + kj(-margin) + ' para cubrir el ' + plan + ' y su reserva.' : margin > .001 ? 'Quedan ' + kj(margin) + ' de margen en el ' + plan + '.' : 'El ' + plan + ' encaja sin margen adicional.'}
     ${long ? (slowOver ? 'El conservador supera el objetivo en ' + kj(long.total + slowProtection - budget) + '.' : 'El conservador también encaja.') : ''}</p>
     ${last ? `<b>Última subida · km ${km(last.start)}–${km(last.end)}</b>
       <p>Coste previsto de ${kj(finalCost)}. ${atFoot >= 0 ? 'Al pie quedan ' + kj(atFoot) + ' del objetivo.' : 'El objetivo se supera antes del pie.'}
@@ -214,7 +228,7 @@ function variants(study, total) {
     ${best ? `<p><b>Mayor ahorro de tiempo por kJ · ${interval(best)}</b><br>
       Con más potencia en ese sector se ganan ${duration(-best.faster.ms)} por ${kj(best.faster.kj)} extra.
       ${best.faster.kj > margin + .001 ? 'Supera el margen disponible.' : 'Cabe en el objetivo.'}</p>` : ''}
-    <p>Estimación con el modelo de la ruta y las mismas paradas. Los cambios se comparan con el plan central, que se conserva.</p>
+    <p>Estimación con el modelo de la ruta y las mismas paradas. Los cambios se comparan con el ${study.plan}, que se conserva.</p>
   </details>`;
 }
 
@@ -247,10 +261,10 @@ export function workPlanHtml(input = {}) {
   </details>`;
   if (!points?.length || !tl) return '';
   let study = cache.get(tl);
-  if (!study || study.points !== points || study.slow !== slow || study.climbs !== input.climbs) {
+  if (!study || study.points !== points || study.slow !== slow || study.climbs !== input.climbs || study.engine !== input.engine) {
     const data = analyse(input);
     if (!data) return panel('Trabajo sin estimar', 'Faltan datos de potencia', '<p>Se necesita la potencia por tramo para calcular los kJ.</p>');
-    study = { ...data, points, slow, climbs:input.climbs };
+    study = { ...data, points, slow, climbs:input.climbs, engine:input.engine };
     cache.set(tl, study);
   }
   const view = withBudget(study, config);
@@ -261,7 +275,7 @@ export function workPlanHtml(input = {}) {
   return panel('<span class="num">' + number(Math.round(curve.total)) + ' kJ</span> previstos', note, `
     <p><b>Estrategia por trabajo</b> · ${number(curve.total * 1000 / points.at(-1).d)} kJ/km</p>
     <div class="tv-work-stats">
-      <div>Central<strong>${kj(curve.total)}</strong>${duration(tl.total)}</div>
+      <div>${view.label}<strong>${kj(curve.total)}</strong>${duration(tl.total)}</div>
       ${long ? `<div>Conservador<strong>${kj(long.total)}</strong>${duration(slow.total)}</div>` : ''}
     </div>
     ${workChart(view, points)}

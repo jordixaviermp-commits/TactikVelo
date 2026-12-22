@@ -2,14 +2,14 @@ import { reminderCoverage } from './hydration-reminders.js';
 import { precisionCalibration } from './precision-engine.js';
 import { analyzeRide, calibrationCandidate, clock, delta, stopScenario } from './analytics.js';
 import * as db from './analytics-store.js';
-import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES } from './logic.js';
+import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES, STRATEGY_ENGINES } from './logic.js';
 import { mountRideMap } from './analytics-map.js';
 import { mountRideChart } from './analytics-chart.js';
 import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, segmentTables, signed, tone } from './analytics-report.js';
 
 const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
 const pct=n=>n<.99999&&n>=.995?'&gt;99 %':Math.round(n*100)+' %';
-const mode=p=>p.mode==='precision'?'Motor 2.0':p.mode==='slow'?'Conservador':'Central';
+const mode=p=>Object.hasOwn(STRATEGY_ENGINES,p.mode)?STRATEGY_ENGINES[p.mode]:STRATEGY_ENGINES.central;
 const origin=p=>p.source==='reconstruido'?'Referencia reconstruida':p.raceId?'Race Display · TV'+p.raceId:p.source==='fit'?'FIT exportado':p.source==='gpx'?'GPX exportado':'Referencia guardada';
 const tabs=['Resumen','Tramos','Paradas','Calibrar'];
 const icons=['panel','route','pin','clockmenu'];
@@ -316,7 +316,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     view='report';
     const r=report,p=plan;
     const limited=partial(r);
-    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km','Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
+    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',p.mode==='mtb'?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
       <h2>${esc(p.name)}</h2><p>${subtitle}</p></div>
