@@ -77,8 +77,8 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step .ss-footer .tv-action { min-height:50px; min-width:15rem; font-weight:740; gap:8px; }
 
 @media (max-width:860px) {
-  main:has(> .strategy-step) { max-width:620px; padding:8px var(--tv-pad) 0; }
-  .strategy-step { --ss-gap:10px; }
+  main:has(> .strategy-step) { max-width:620px; padding:8px 0 0; }
+  .strategy-step { --ss-gap:10px; padding-inline:var(--ss-gutter); }
   .strategy-step .ss-head { margin-bottom:8px; gap:9px; }
   .strategy-step .ss-head .tv-title { font-size:var(--tv-title-fit); }
   .strategy-step .ss-layout { grid-template-columns:minmax(0,1fr); gap:var(--ss-gap); }
@@ -119,7 +119,6 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-method { gap:8px; }
 }
 @media (max-width:370px) {
-  main:has(> .strategy-step) { padding-inline:10px; }
   .strategy-step { --ss-gutter:10px; }
   .strategy-step .ss-route { padding-inline:10px; }
   .strategy-step .ss-metrics .tv-value { font-size:1.1875rem; }
