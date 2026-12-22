@@ -593,6 +593,7 @@ class DeviceRaceView extends RaceView {
             RaceView.onUpdate(dc);
             return;
         }
+        if(initialLoadPending){loadMode(true);}
         advanceReplay(System.getTimer());
         prepareFonts();
         paintTheme();
