@@ -3850,8 +3850,8 @@ function pvMetrics(label,entries){
   const cells=entries.map(([key,value])=>`<div><small>${esc(key)}</small><b>${esc(String(value??'—'))}</b></div>`).join('');
   return `<section class="tv-ui tv-panel pv-priority" aria-label="${esc(label)}"><div class="pv-priority-metrics">${cells}</div></section>`;
 }
-function pvSecondary(key,title,html,openByDefault=false){
-  return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key,openByDefault)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
+function pvSecondary(key,title,html){
+  return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
 }
 function pvDetailSummary(page,{temp,wind}){
   const track=S.track, distance=km(track.distance)+' km', gain=track.hasEle?int(track.gain)+' m+':'—';
@@ -6575,8 +6575,10 @@ function renderRest0() {
       <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll && !officialOnly() ? 'checked' : ''} ${fountains().length && !officialOnly() ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
+    </div>
     <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
-    ${S.wps.length?pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`,S.wps.length<=3):wpCleanHtml()}
+    ${exportWaypointsHtml()}
+    <div class="export">
       ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
       ${gearHtml()}
       ${FA('pasa', 'Pásasela a tu grupeta', true)}
@@ -6621,6 +6623,12 @@ function simpHtml() {
   return `<label class="simp">Puntos del track en el archivo<select data-expn="simp"><option value="0" ${cur ? '' : 'selected'}>Todos (${f(n)})</option>${opts.map((m) => `<option value="${m}" ${cur === m ? 'selected' : ''}>Simplificar a ${f(m)} puntos</option>`).join('')}</select></label>
       <p class="hint">${idx ? `Referencia geométrica: ${f(idx.length)} de ${f(n)} puntos. El FIT con horario puede conservar puntos adicionales para limitar el error de tiempo.` : 'Un track con muchos puntos puede ir lento o no cargar en un Garmin o Wahoo antiguo.'}</p>`;
 }
+function exportWaypointsHtml() {
+  if(!S.wps.length)return '';
+  const list=`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`;
+  return S.wps.length<=3 ? list : pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,list);
+}
+
 /** «Quitar todos los de…»: un botón por tipo de waypoint (sin las paradas oficiales, que son datos del plan: esas se quitan una a una). */
 function wpCleanHtml() {
   const by = new Map();

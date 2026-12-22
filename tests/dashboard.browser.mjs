@@ -8,6 +8,7 @@ import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
 await import('./strategy-step.browser.mjs');
+await import('./mtb-planner.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
@@ -1623,7 +1624,6 @@ await import('./race-map.browser.mjs');
 await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');
 await import('./mtb-simulator.browser.mjs');
-await import('./mtb-planner.browser.mjs');
 await import('./analytics.browser.mjs');
 await import('./work-plan.browser.mjs');
 await import('./work-app.browser.mjs');
