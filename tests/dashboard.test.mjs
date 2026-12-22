@@ -829,6 +829,7 @@ test('BTT · los cinco avisos repetidos se agrupan en frío y rachas, con eviden
   const weather=api.noticeEntries().filter(x=>x.category==='clima');
   assert.equal(weather.length,1);
   assert.match(api.noticeButton(weather),/notice-count">1</);
+  assert.match(weather[0].text,/Conservador/);
   const events=weather[0].weatherDetails;
   assert.equal(events.length,2,JSON.stringify(events));
   for(const kind of ['cold','gust']){

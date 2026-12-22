@@ -36,6 +36,10 @@ test('Los valores sin cobertura no generan alertas ni extremos, el aire no se et
   assert.match(v.line,/52 km\/h/);
   assert.doesNotMatch(v.line,/Sensación|Tormenta|96/);
   assert.deepEqual(weatherStats(rows),{air:'2',feels:'—',wind:'—',gust:'52'});
+  assert.equal(plan([{...point,feels:undefined}]).level,'warn');
+  const empty=plan([rows[1]],[rows[1]]);
+  assert.equal(empty.level,'warn');
+  assert.match(empty.line,/Sin previsión/);
 });
 test('Límites exactos y redondeo en los cambios de nivel',()=>{
   assert.equal(plan([{...point,gust:50,feels:5,rainProb:40}]).level,'go');

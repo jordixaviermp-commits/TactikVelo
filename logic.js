@@ -2095,7 +2095,7 @@ export function safetyAlerts({ along = [], climbs = [], off = 0 } = {}) {
     if (top.gust > VERDICT_LIMITS.gustWarn) out.push({ id: 'rachas', weatherEvent:'gust', sample:top, level: top.gust > VERDICT_LIMITS.gustBad ? 'bad' : 'warn', d: top.d, text: `Rachas ${weatherNumber(top.gust)} km/h hacia el km ${Math.round((top.d + off) / 1000)}` });
   }
   const f = a.filter((w) => Number.isFinite(coldReading(w)));
-  const cold = f.filter((w) => (coldReading(w)) < 0);
+  const cold = f.filter(w=>coldReading(w)<0);
   if (cold.length) {
     const low = cold.reduce((b, w) => (coldReading(w) < coldReading(b) ? w : b), cold[0]);
     const onClimb = (w) => climbs.some((c) => w.d >= c.start - 500 && w.d <= c.end + 6000);
@@ -2669,7 +2669,7 @@ export function weatherStats(rows) {
  *  warn (ámbar): rachas > 50 km/h, sensación < 5 °C, lluvia > 40 %, ocaso a menos de 45 min de la llegada, o salir antes del amanecer.
  *  bad (rojo): rachas > 75 km/h en la cima de un puerto con categoría (zona expuesta), tormenta (96 o 99, o un 95 con lluvia ≥ 50 % o repetido) o llegar de noche.
  * `sun`: { rise, set } en ms; `fmt(ms)` da la hora legible (así esta función no depende de la zona horaria).
- * Sin previsión (`along` sin viento) devuelve null: no hay veredicto que dar.
+ * Devuelve null si no hay ninguna variable meteorológica con cobertura.
  * Devuelve { level, label, reasons: [{ level, text, d }], line }. `line` son las razones y, si se sabe, el margen del ocaso;
  * con todo en orden, los máximos de rachas y lluvia.
  */
@@ -2743,7 +2743,7 @@ function forecastEvent(kind, entries, {off=0, fmt=ms=>new Date(ms).toISOString()
     : kind==='cold'?(Number.isFinite(w.feels)?'Sensación ':'Aire ')+weatherNumber(coldReading(w))+' °C'
     : kind==='rain'?'Lluvia '+weatherNumber(w.rainProb)+' %'
     : level==='bad'?'Tormenta prevista':'Posible tormenta';
-  return {id:'wx-'+kind, weatherEvent:kind, category:'clima', level, d, short, text:text+' · '+name, hint:evidence.join('\n')};
+  return {id:'wx-'+kind, weatherEvent:kind, category:'clima', level, d, short, scenario:name, text:text+' · '+name, hint:evidence.join('\n')};
 }
 
 // Una sola tarjeta ámbar por recorrido. Se lee de una vez y conserva dentro
@@ -2753,8 +2753,11 @@ export function weatherDigest(risks) {
   const details=risks.filter(moderate);
   if (!details.some(r=>r.weatherEvent) && details.length<2) return risks;
   const others=risks.filter(r=>!moderate(r));
+  const names=new Set(details.map(r=>r.scenario).filter(Boolean));
+  const parts=details.map(r=>r.short ? r.short+(names.size>1?' ('+r.scenario+')':'') : r.text);
+  const scope=names.size===1?' · '+[...names][0]:'';
   const summary={id:'wx-review',level:'warn',category:'clima',
-    text:details.map(r=>r.short||r.text).join(' · '),weatherDetails:details};
+    text:parts.slice(0,3).join(' · ')+scope+(parts.length>3?' · +'+(parts.length-3):''),weatherDetails:details};
   return [...others,summary];
 }
 
@@ -2789,11 +2792,11 @@ export function planVerdict({ central = [], slow = [], precision = null, dry = f
       else if (margin < VERDICT_LIMITS.sunMarginMin) reasons.push({ level:'warn', text:'Margen de ocaso: '+Math.floor(margin)+' min' });
     }
     if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});
-    if (!reasons.length && Number.isFinite(sun?.set)) return null;
+    if (!reasons.length && Number.isFinite(sun?.set) && !scenarios.some(([,rows])=>rows.length)) return null;
   }
   if (!Number.isFinite(opts.sun?.set)) reasons.push({level:'warn',text:'Ocaso sin confirmar'});
   const incomplete = scenarios.some(([,rows]) => !rows.length || rows.some(w => !covered(w) ||
-    ![w.wind,w.rainProb,w.gust,w.code].every(Number.isFinite) || w.windFrom === null || w.temp === null || w.feels === null));
+    ![w.wind,w.windFrom,w.rainProb,w.gust,w.code,w.temp,w.feels].every(Number.isFinite)));
   if (incomplete || stale) {
     const missing = reports.length ? 'Previsión incompleta' : 'Sin previsión';
     const text = stale && reports.length ? 'Previsión guardada, sin actualizar'+(incomplete?' · Cobertura parcial':'') : missing;
