@@ -108,7 +108,11 @@ export function makeView(route,canMap,canDownload){
       <p class="tv-meta rm-paths"></p>
       ${canDownload?'<button class="tv-action" data-rm-download>Preparar caminos sin conexión</button><p class="tv-meta">Se consulta el entorno del track en OpenStreetMap. No se envía la posición GPS.</p>':''}
       <h3 class="tv-section">Estrategia de la etapa</h3>
-      <p class="rm-arrival" hidden></p><div class="rm-work"></div>
+      <p class="rm-arrival" hidden></p>
+      <div class="rm-work">
+        <b></b><small></small><progress aria-label="Trabajo previsto completado"></progress>
+        <span></span><small class="rm-protection" hidden></small>
+      </div>
       <p class="tv-meta">Horas y kJ previstos según el plan. Tachar un punto solo significa que has pasado su kilómetro. Puedes marcar las tomas manualmente durante esta sesión.</p>
       <div class="rm-climbs"></div>
       ${canMap?'<button class="tv-action" data-rm-planner>Ver capas del Planner</button>':''}

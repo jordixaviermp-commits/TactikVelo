@@ -29,6 +29,7 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   const ascent=gainProfile(hasEle?points:[]);
   const events=mobilePlan(route),meals=events.filter(isIntake);
   const reminders=createRouteReminders(meals,{grace:45});
+  const work=Number.isFinite(route.work?.total)&&route.work.samples?.length?route.work:null;
   const arrows=cleanTurns(route.turns??turns);
   const bends=routeTurns(points);
   const raw=route.timeline?.t,dw=route.timeline?.dw;
@@ -128,7 +129,45 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
     const rows=meals.filter(p=>Math.abs(p.d-state.meal.d)<1);
     alarm.textContent=rows.map(p=>p.label).join(' + ');
     clearTimeout(reminderTimer);
-    reminderTimer=setTimeout(()=>{alarm.hidden=true},Math.max(1,state.expiresAt-Date.now()));
+    reminderTimer=setTimeout(()=>{
+      alarm.hidden=true;
+      if(modal.open)drawWork(look?.d??d,!look);
+    },Math.max(1,state.expiresAt-Date.now()+10));
+  }
+  // El perfil se puede consultar sin mover el GPS ni consumir avisos.
+  // Los kJ y minutos se calculan sobre la estrategia, no sobre sensores del teléfono.
+  function drawWork(at,following){
+    const box=find('.rm-work'),kj=workAt(work,at);
+    box.hidden=!work&&!meals.length;
+    const label=box.querySelector('b'),remaining=box.querySelector('small'),bar=box.querySelector('progress');
+    const reserve=box.querySelector('.rm-protection'),next=box.querySelector('span');
+    label.hidden=remaining.hidden=bar.hidden=!work;
+    if(work){
+      label.textContent='Plan · '+workLabel(kj)+' en el km '+numberKm(at);
+      remaining.textContent='Quedan '+workLabel(Math.max(0,work.total-kj));
+      bar.max=work.total||1;bar.value=kj;
+      const last=route.last;
+      reserve.hidden=!(last&&last.start>=0&&last.start<last.end&&last.end<=total&&route.protection>0&&at<last.end);
+      if(!reserve.hidden)reserve.textContent=at<last.start?'Reserva para la última subida · '+workLabel(route.protection):
+        'Hasta la última cima · '+workLabel(Math.max(0,workAt(work,last.end)-kj));
+    }
+    next.hidden=!meals.length;
+    if(!meals.length)return;
+    const state=following?reminders.current(at,Date.now()):reminders.preview(at);
+    const item=state.meal;
+    if(!item){next.textContent='Sin más avisos previstos';return}
+    if(state.active){
+      next.textContent=(item.drink?'AVISO DE BEBIDA':'AVISO DE COMIDA')+' · '+item.label;
+      return;
+    }
+    const labelMeal=item.drink?item.label:'Toma '+meals.slice(0,state.index+1).filter(p=>!p.drink).length;
+    let delta=gap(item.d-at);
+    if(!item.drink&&route.strategy?.mode==='time'&&Number.isFinite(item.ms)&&times?.length===points.length){
+      delta=Math.ceil(Math.max(0,item.ms-timeAt(points,times,at))/60000)+' min previstos';
+    }else if(!item.drink&&route.strategy?.enabled&&Number.isFinite(item.kj)&&Number.isFinite(kj)){
+      delta=workLabel(Math.max(0,item.kj-kj))+' previstos';
+    }
+    next.textContent=labelMeal+(item.d<=at?' · aquí':' en '+delta);
   }
   function drawCue(live){
     const cue=find('.rm-cue'),arrow=arrows.find(t=>t.d>=d-1&&t.d<=total);
@@ -160,12 +199,7 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
     find('.rm-read strong').textContent=km(at);
     find('.rm-read span').textContent=planned(at)?'Plan '+planned(at):'Sin horario';
     find('.rm-read b').textContent=hasEle?Math.round(pos.es)+' m':'Sin altitud';
-    const work=route.work,kj=workAt(work,d);
-    if(kj!==null){
-      const end=route.last?.end;
-      find('.rm-work').textContent=workLabel(kj)+' previstos · Quedan '+workLabel(Math.max(0,work.total-kj))+
-        (route.protection>0&&end>d?' · Reserva para la última subida '+workLabel(route.protection):'');
-    }
+    drawWork(at,live&&!look);
     for(const slot of slots){
       const k=slot.dataset.next;
       const p=events.find(p=>p.d>=d-1&&(k==='stop'?p.kind==='stop'||p.kind==='water':p.kind===k));
@@ -245,8 +279,8 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   screen.onchange=wake;
   for(const p of route.stops||[]){
     if(p.kind!=='climb'||!Number.isFinite(p.d)||p.d<0||p.d>total)continue;
-    const btn=document.createElement('button');btn.className='tv-row';
-    btn.textContent=km(p.d)+' · '+p.name;
+    const btn=document.createElement('button');btn.className='tv-row rm-climb';
+    btn.textContent=km(p.d)+' · '+p.name+(work?' · '+workLabel(workAt(work,p.d))+' previstos':'');
     btn.onclick=()=>{setSettings(false);setExpanded(false);select({d:p.d,label:p.name})};
     find('.rm-climbs').append(btn);
   }

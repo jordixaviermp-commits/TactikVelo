@@ -2037,7 +2037,10 @@ function openPlannerMobile(from){
     const route=mobileRoute();
     const fromQuick=document.getElementById('qv')?.open;
     openRaceMobile({route,preparePaths:prepareMobilePaths,focusD:Number.isFinite(S.cursorD)?S.cursorD:undefined,
-      onExit:()=>{if(!from?.isConnected)document.querySelector('.pv-board [data-act="er-open"]')?.focus({preventScroll:true})},
+      onExit:()=>{
+        const fallback=fromQuick?'#qv[open] [data-act="er-open"]':'.pv-board [data-act="er-open"]';
+        if(!from?.isConnected)document.querySelector(fallback)?.focus({preventScroll:true});
+      },
       onPlannerMap:!fromQuick&&map?()=>enrutaEnter(from):null});
   } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
 }
@@ -8634,7 +8637,7 @@ function ensureQuick() {
     if(libraryShare?.overlay==='quick'){libraryShare.overlay=null;restoreLibraryShare();return;}
     if (S.enruta) return; // el modo En ruta conserva el bloqueo de scroll y su propio foco
     if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
-    (QV.from && document.contains(QV.from) ? QV.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
+    (QV.from?.isConnected ? QV.from : document.querySelector('.pv-board [data-act="qv-open"]') || document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
   });
   return dlg;
 }
@@ -8930,7 +8933,7 @@ function enrutaExit(o = {}) {
   if (o.silent) return;
   if(libraryShare?.overlay==='enruta'){libraryShare.overlay=null;restoreLibraryShare();return;}
   map?.invalidateSize(); windAnimToggle(); windCanvasReset(); layersUi();
-  (ER.from && document.contains(ER.from) ? ER.from : document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
+  (ER.from?.isConnected ? ER.from : document.querySelector('.pv-board [data-act="er-open"]') || document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
 }
 /** Sale con el botón o con Escape: si hay una entrada de historial puesta al entrar, se retira con «atrás». */
 function erLeave() { if (history.state?.enruta) history.back(); else enrutaExit(); }
