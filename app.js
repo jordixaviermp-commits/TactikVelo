@@ -839,7 +839,8 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     } else result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
     // Las respuestas parciales solo cambian la vista previa de una ruta nueva.
     if(S.stage==='strategy'&&!S.strategyRevision&&k+1<chunks.length){
-      S.surf={...result,segs:result.segs.slice()};retime();update();
+      const remaining=chunks.slice(k+1).map(([d0,d1])=>({d0,d1,cls:'',miss:1}));
+      S.surf={...result,segs:[...result.segs,...remaining]};retime();update();
     }
   }
   S.sLoading = false; S.sProg = '';
@@ -2282,7 +2283,7 @@ function render() {
 // La configuración vive en un borrador local. Las consultas pertenecen a la ruta,
 // no al formulario. No copiar los puntos del GPX ni el histórico del ciclista.
 function startStepSearches(retry=false){
-  if(!S.surfaceAttempted||retry&&S.sErr)void fetchSurface();
+  if(!S.surfaceAttempted||(retry&&S.sErr))void fetchSurface();
   if(S.view==='completa'){
     if(!S.fountains&&(!S.fErr||retry))void fetchFountains();
     if((!S.services||S.services.partial)&&(!S.svErr||retry))void fetchServices();
@@ -2322,7 +2323,7 @@ function stepTimeline(){
 function stepMetrics(tl){
   if(!tl||!(tl.total>0))return {ready:false,duration:'—',arrival:'—',work:''};
   const work=routeWork(tl)?.total;
-  return {ready:true,duration:clockDuration(tl.total)+' h',arrival:hm(S.start+tl.total),
+  return {ready:true,duration:clockDuration(tl.total)+' h',arrival:pvClock(S.start+Math.round(tl.total/60000)*60000),
     work:Number.isFinite(work)?int(work)+' kJ':''};
 }
 function stepDelta(before,after){
@@ -2332,7 +2333,7 @@ function stepDelta(before,after){
 function stepMode(view){
   S.view=view;
   const was=S.feeding;
-  S.feeding=view!=="sencilla"||S.stepSession.before.feeding||officialOnly();
+  S.feeding=view!=='sencilla'||S.stepSession.before.feeding||officialOnly();
   if(!S.feeding)S.exp.tomas=false;
   else if(!was)S.exp.tomas=S.stepSession.before.feeding?S.stepSession.before.exp.tomas:true;
   BKEY=null;WMEMO=null;
@@ -2361,6 +2362,7 @@ function finishStep(save){
     const selected=strategyEvaluate(S.start);
     if(!commitStrategy(selected,strategyStatus(selected),true))return toast('Revisa la ruta y el horario antes de guardar.',true);
     SMART_UNDO.stepBefore=session.before;
+    if(S.sources.surface&&S.sLoading&&S.surf)rememberSurface(surfKey(),S.surf);
     S.newWorkRoute=false;S.stage='plan';
   }else{
     if(S.start!==session.before.start||!S.sources.weather){
@@ -2388,7 +2390,7 @@ function renderStrategyStep(){
   const focused=main.contains(document.activeElement)?document.activeElement.dataset.act:null;
   const t=S.track,tl=stepTimeline(),d=stepDiagnostics(),metrics=stepMetrics(tl);
   const scenario=tl===S.tl?REFERENCES.central:REFERENCES[S.exp.reference];
-  main.innerHTML=strategyStepHtml({...d,...metrics,scenario,view:S.view,manual:S.pace.intent==='custom',
+  main.innerHTML=strategyStepHtml({...metrics,...d,scenario,view:S.view,manual:S.pace.intent==='custom',
     name:S.name,format:S.routeFormat,km:km(t.distance),ascent:t.hasEle?int(t.gain):'—',
     climbs:t.hasEle?S.climbs.filter(c=>c.kind==='puerto').length:'—',profile:Wizard.profileOf(t),
     editing:session.editing,disabled:!metrics.ready,
@@ -3125,7 +3127,8 @@ function infoWrap(root) {
     const summary=anchor.closest('summary');
     if (summary) {
       const body=summary.nextElementSibling;
-      if(body) body.prepend(el);
+      // En una ficha compacta la propia ayuda ya puede seguir al resumen.
+      if(body&&body!==el)body.prepend(el);
     } else {
       const line=anchor.closest('.info-line, .row, p, h3, .lbl') || anchor.parentElement;
       if(line!==el && !line.contains(el)) line.after(el);
@@ -3225,7 +3228,7 @@ function tacticWaterHtml(){
 }
 function tacticStateHtml() {
   if (!S.feeding&&!S.strategyRevision) return '';
-  const manual = tacticaOwn().length > 0;
+  const manual = S.feeding&&tacticaOwn().length > 0;
   const hints = [];
   if (S.feeding&&!pantry().some(f => f.on && f.kind !== 'bebida')) hints.push('Revisa tu despensa');
   if (!S.along?.length || S.wxErr || S.wxStale) hints.push('Previsión pendiente de confirmar');
@@ -3653,7 +3656,7 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,temp,wind,RL,v,bhMain}) 
   const ref=S.exp?.reference&&referenceTimeline(S.exp.reference)||S.tl;
   const t=S.track, jump=plannerButton, has=t.hasEle, mov=ref.moving, work=routeWork(ref)?.total;
   const climbN=S.climbs.filter(c=>c.kind==='puerto').length;
-  const arrival=pvArrival(ref===S.tl?end:S.start+ref.total);
+  const arrival=pvArrival(ref===S.tl?end:S.start+Math.round(ref.total/60000)*60000);
   const arr=jump('ruta','<span>Llegada <strong>'+arrival.at+'</strong></span><small>'+arrival.range+'</small>','pv-arrival');
   const stats=pvStat('ruta','Distancia',km(t.distance),'km')+pvStat('profbox','Desnivel',has?'+'+int(t.gain):'—',has?'m':'')+
     pvStat('climbs','Puertos',has?climbN:'—')+pvStat('ruta','Duración',clockDuration(ref.total),'h');
@@ -8844,7 +8847,7 @@ document.addEventListener('click', async (e) => {
     if(SMART_UNDO.what==='strategy'){S.start=SMART_UNDO.start;S.strategyRevision=SMART_UNDO.revision;S.strategyLock=SMART_UNDO.lock;}
     SMART_SHOWN = null;
     S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas;
-    if(SMART_UNDO.stepBefore)restoreStep(SMART_UNDO.stepBefore);
+    if(SMART_UNDO.stepBefore){restoreStep(SMART_UNDO.stepBefore);startStepSearches();}
     if(SMART_UNDO.surfaceBefore){
       S.surf=SMART_UNDO.surfaceBefore.surf;rememberSurface(surfKey(),S.surf);
     }

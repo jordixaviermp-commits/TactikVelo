@@ -24,6 +24,9 @@ test('el botón de ayuda no activa el encabezado y conserva su estado',()=>{
   const ctx=vm.createContext({document:{createElement:()=>btn},CSS:{escape:x=>x}});
   vm.runInContext(code+'\nthis.wrap=infoWrap;',ctx);ctx.wrap(root);
   assert.equal(el.hidden,true);assert.equal(btn.attrs['aria-expanded'],'false');
+  summary.nextElementSibling=el;
+  el.prepend=()=>assert.fail('La ayuda ya está justo después del resumen');
+  ctx.wrap(root);
   let prevented=0,stopped=0;const ev={preventDefault(){prevented++},stopPropagation(){stopped++}};
   btn.click(ev);assert.equal(el.hidden,false);assert.equal(summary.parentElement.open,true);
   assert.equal(btn.attrs['aria-expanded'],'true');assert.equal(prevented,1);assert.equal(stopped,1);

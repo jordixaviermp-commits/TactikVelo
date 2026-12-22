@@ -7,6 +7,8 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
+await import('./strategy-step.browser.mjs');
+
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
 const server = createServer(async (req,res)=>{
@@ -1623,4 +1625,3 @@ await import('./race-layout.browser.mjs');
 await import('./precision.browser.mjs');
 await import('./library-codes.browser.mjs');
 await import('./identidad.browser.mjs');
-await import('./strategy-step.browser.mjs');

@@ -63,6 +63,7 @@ try{
     assert.ok(await step.locator('.ss-profile svg').isVisible());
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
+    assert.match(await act('step-data').textContent(),/\d+\/8/);
     assert.equal(await act('step-nutrition').count(),0);
     assert.equal(await act('step-logistics').count(),0);
     assert.equal((await saved())?.strategyRevision??null,null);
