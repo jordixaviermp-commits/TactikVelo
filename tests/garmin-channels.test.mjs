@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { GARMIN_STORE_ID } from '../config.js';
+import { storeListing } from '../garmin-transfer.js';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -13,7 +14,9 @@ test('Garmin mantiene identidades beta y pública verificadas',()=>{
  assert.equal(channels.beta.id,'695a242852eb4ed2b639cc1770ce47ac');
  assert.equal(channels.publica.id,'cabd7dafb68046b9846413fcc0d7c790');
  assert.notEqual(channels.beta.id,channels.publica.id);
- assert.equal(GARMIN_STORE_ID.replaceAll('-',''),channels.publica.id);
+ assert.equal(storeListing(GARMIN_STORE_ID),'https://apps.garmin.com/es-ES/apps/f030a7ea-f528-4350-86db-d3f24d58a42a');
+ // El UUID de la ficha web no cambia los IDs de compilación/firma.
+ assert.notEqual(GARMIN_STORE_ID.replaceAll('-',''),channels.publica.id);
  assert.notEqual(GARMIN_STORE_ID.replaceAll('-',''),channels.beta.id);
  assert.equal(channels.beta.suffix,'BETA');
  assert.equal(channels.publica.suffix,'PUBLICA');

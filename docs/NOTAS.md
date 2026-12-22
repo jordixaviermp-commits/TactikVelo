@@ -661,3 +661,9 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 
 ## v104 · Compartir códigos Garmin
 - Los códigos TV1 y TD aparecen antes de los avisos de planificación: agua, revisión, curva de trabajo y precisión temporal se consultan en un desplegable cerrado por defecto, sin borrar avisos ni alterar los códigos. La revisión de compatibilidad de pantalla queda tras su botón de copia; los errores reales de generación y los cambios pendientes de Planner se mantienen visibles. No requiere actualizar Race Display de Garmin.
+
+
+## v105 · Simulador web: texto visible en el Edge
+- Las fuentes de la réplica web se generan como máscaras alfa desde los mismos atlas Garmin (`node tools/edge-font-masks.mjs`). Ya no se leen píxeles de canvas para crear glifos, operación que puede devolver datos vacíos o alterados por la protección del navegador. Se conservan las métricas, la geometría, los datos de ruta y la compatibilidad Garmin. No cambia el firmware ni los códigos.
+
+- Actualiza la ficha pública Connect IQ al enlace exacto indicado por el titular: `https://apps.garmin.com/es-ES/apps/f030a7ea-f528-4350-86db-d3f24d58a42a`. El UUID de la ficha es independiente de los dos IDs de compilación existentes; se conservan ambos sin modificar el manifest ni la firma.
