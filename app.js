@@ -33,7 +33,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v112';
+const APP_VERSION = 'v113';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -7411,6 +7411,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
             <li>Activa la navegación y espera al GPS en la salida. Cuando veas <b>LISTO PARA SALIR</b> o <b>PLAN LISTO</b>, inicia la actividad. El signo − indica adelanto y + indica retraso. El margen de «En tiempo» es de 10 segundos.</li>
             <li><b>CARGA EL PLAN</b> o <b>CODIGO INVALIDO</b>. Copia otra vez el código completo del mismo plan.</li>
             <li><b>SIN REFERENCIA</b> o <b>TRAYECTO DISTINTO</b>. Revisa la señal GPS y el trayecto activo.</li>
+            <li><b>PLAN ESTIMADO · Race Display v60</b>. En un desvío, el perfil avanza según la distancia registrada. Las tomas por tiempo o kJ siguen activas. Usa el mapa del Garmin para orientarte. El campo vuelve a enlazar al detectar varias posiciones seguidas en el sentido del recorrido.</li>
           </ul>
         </details>
         ${storeUrl ? '' : `<details class="race-guide-part"><summary>Pruebas técnicas por USB</summary>

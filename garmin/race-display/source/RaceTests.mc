@@ -49,15 +49,23 @@ function raceNavigation(logger as Test.Logger) as Boolean {
     info.timerState=Activity.TIMER_STATE_ON;
     info.currentLocation=new Position.Location({:latitude=>42.0,:longitude=>0.0,:format=>:degrees});
     v.compute(info);
-    Test.assertEqual("REVISA TRAYECTO",v.status);
+    Test.assert(v.estimated && !v.verified && v.reference!=null);
     info.currentLocation=new Position.Location({:latitude=>41.0,:longitude=>0.0,:format=>:degrees});
     info.elapsedTime=45000;
     v.compute(info);
     Test.assert(v.verified);
     info.currentLocationAccuracy=Position.QUALITY_POOR;
     v.compute(info);
-    Test.assert(v.delta==null && v.reference==null);
+    Test.assert(v.estimated && v.delta!=null && v.reference!=null && v.lastProgress==0);
     info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.currentSpeed=5.0;
+    for(var i=0;i<3;i++){
+        info.elapsedTime=2355000+i*1000;
+        info.elapsedDistance=9985.0+5*i;
+        info.distanceToDestination=10015.0-5*i;
+        v.compute(info);
+    }
+    Test.assert(!v.estimated && v.lastProgress==9995);
     info.elapsedTime=2358000;
     info.elapsedDistance=10000.0;
     info.distanceToDestination=10000.0;
@@ -450,9 +458,13 @@ function raceFitTurns(logger as Test.Logger) as Boolean {
     info.distanceToDestination=null;
     v.compute(info);
     Test.assertEqual(0,v.turnKind());
-    info.distanceToDestination=20000.0;
-    v.compute(info);
-    Test.assertEqual(1,v.turnKind());
+    for(var step=1;step<=3;step++){
+        info.elapsedTime=step*1000;
+        info.elapsedDistance=5.0*step;
+        info.distanceToDestination=20000.0-5.0*step;
+        v.compute(info);
+        Test.assertEqual(step==3?1:0,v.turnKind());
+    }
     v.onTimerPause();
     Test.assertEqual(0,v.turnKind());
     v.onTimerResume();
@@ -850,5 +862,78 @@ function raceProfileReentry(logger as Test.Logger) as Boolean {
         Application.Properties.setValue("displayCode",oldDisplay==null?"":oldDisplay);
         Application.Properties.setValue("raceMode",oldMode==null?0:oldMode);
     }
+    return true;
+}
+
+// Desvío realista al salir, 300 m de rodeo y retorno lejos del origen.
+// La pantalla sigue mostrando el plan, incluso al faltar temporalmente el GPS.
+(:test)
+function raceDetour60(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW082Y",p));
+    var info=new Activity.Info();
+    info.currentLocation=new Position.Location({:latitude=>41.01,:longitude=>0.0,:format=>:degrees});
+    info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.timerState=Activity.TIMER_STATE_ON;
+    info.nameOfDestination="TVX77 Ruta";info.currentPower=250;info.currentSpeed=5.0;
+    info.nameOfNextPoint="TVX77-IZQ";info.distanceToNextPoint=60.0;
+    info.offCourseDistance=92.0;
+    for(var i=0;i<=120;i++){
+        info.elapsedTime=i*1000;info.timerTime=i*1000;
+        info.elapsedDistance=i*5.0;info.distanceToDestination=20000.0-i*5;
+        v.compute(info);
+    }
+    Test.assert(v.estimated && !v.verified && v.progress==600 && v.lastProgress==null);
+    Test.assert(v.reference!=null && v.workKj==30 && v.turnKind()==0);
+    Test.assert(v.pendingKinds().size()>0 && v.studio.stops.size()==4);
+    info.offCourseDistance=0.0;
+    for(var j=1;j<=3;j++){
+        info.elapsedTime=120000+j*1000;info.timerTime=info.elapsedTime;
+        info.elapsedDistance=600.0+5*j;info.distanceToDestination=19700.0-5*j;
+        v.compute(info);v.compute(info);
+        Test.assertEqual(j==3?1:0,v.turnKind());
+    }
+    Test.assert(!v.estimated && v.verified && v.progress==315 && v.workKj==30.75);
+    info.elapsedTime=840000;info.timerTime=840000;info.elapsedDistance=4200.0;
+    info.distanceToDestination=16100.0;v.compute(info);
+    Test.assert(v.progress==3900 && !v.estimated && v.delta==-96);
+    info.currentLocationAccuracy=Position.QUALITY_POOR;
+    info.elapsedTime=841000;info.timerTime=841000;info.elapsedDistance=4205.0;
+    v.compute(info);
+    Test.assert(v.progress==3905 && v.lastProgress==3900 && v.turnKind()==0);
+    Test.assert(v.estimated && v.studio.stops.size()==4);
+    v.resetMeasures();
+    Test.assert(!v.estimated && !v.verified && v.lastProgress==null && v.anchorMeters==null);
+    return true;
+}
+
+(:test)
+function raceOffCourseIntake60(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC0MJ",p));
+    var info=new Activity.Info();
+    info.timerState=Activity.TIMER_STATE_ON;
+    info.currentPower=400;info.currentSpeed=5.0;
+    info.currentLocationAccuracy=Position.QUALITY_POOR;
+    for(var i=0;i<=600;i++){
+        info.elapsedTime=i*1000;info.timerTime=i*1000;info.elapsedDistance=i*5.0;
+        v.compute(info);
+    }
+    Test.assert(v.estimated && v.finishTime==null && v.stopIndex<0 && v.progress==3000);
+    Test.assert(v.workKj==240 && v.intake.count==1 && v.intake.showMs==15000);
+    Test.assert(v.normalizedPower().equals("400") && v.workDifference().equals("--"));
+    Test.assert(v.cueDistance(15).equals("AHORA") && v.cueDistance(32).equals("EST."));
+    v.onTimerPause();info.timerState=Activity.TIMER_STATE_PAUSED;
+    info.elapsedTime=800000;v.compute(info);
+    Test.assert(v.workKj==240 && v.intake.count==1 && v.intake.showMs==15000);
+    info.timerState=Activity.TIMER_STATE_ON;v.onTimerResume();
+    info.elapsedTime=5000000;info.timerTime=4800000;info.elapsedDistance=22000.0;v.compute(info);
+    Test.assert(v.estimated && v.progress<20000 && v.finishTime==null);
     return true;
 }

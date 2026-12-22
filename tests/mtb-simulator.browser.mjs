@@ -106,10 +106,14 @@ try {
       await view.click();
       assert.equal(await time.inputValue(), crossing);
       assert.match(await label(), /DERECHA/);
-      for (const [value, warning] of [['lost', /SIN GPS/], ['off', /FUERA DE TRAYECTO/]]) {
+      for (const [value, warning] of [['lost', /SIN GPS - PLAN ESTIMADO/], ['off', /DESVIO - PLAN ESTIMADO/]]) {
         await signal.selectOption(value);
-        assert.match(await label(), warning);
-        assert.doesNotMatch(await label(), /IZQUIERDA|DERECHA|RECTO|DESFASE|VS. PLAN|RECARGA/);
+        const text=await label();
+        assert.match(text, warning);
+        assert.doesNotMatch(text, /IZQUIERDA|DERECHA|RECTO|DESFASE|AQUI|ADELANTADO|RETRASADO|EN TIEMPO/);
+        assert.match(text, view===map ? /EST\. .*POT\. 3 s W.*km EST\./ :
+          /VS\. PLAN ESTIMADO.*POTENCIA 3 s.*COMIDA.*BEBIDA.*RECARGA.*Recarga km/);
+        assert.ok(await sim.locator('[data-sim-turn]').isHidden());
       }
       await signal.selectOption('ok');
       assert.match(await label(), /DERECHA/);
@@ -165,7 +169,12 @@ try {
     assert.doesNotMatch(await label(), directions);
     await seek(244);
     assert.match(await label(), /IZQUIERDA/);
+    await signal.selectOption('off');
     await seek(460);
+    assert.match(await label(),/DESVIO - PLAN ESTIMADO/);
+    assert.doesNotMatch(await label(),/TRAYECTO COMPLETADO|EN META|TIEMPO FINAL/);
+    assert.match(await play.textContent(),/Repetir/);
+    await signal.selectOption('ok');
     assert.match(await label(), /TRAYECTO COMPLETADO/);
     assert.doesNotMatch(await label(), directions);
     await close();

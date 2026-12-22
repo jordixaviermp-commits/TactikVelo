@@ -1,4 +1,6 @@
-# TactikVelo Race Display v59 · Garmin
+# TactikVelo Race Display v60 · Garmin
+
+**[Desvíos, recuperación automática y puntos en el perfil](CAMBIOS-v60.md)**
 
 **[Perfil con puestos, recargas y próximas tomas](CAMBIOS-v59.md)**
 
@@ -48,9 +50,9 @@ El formato compacto de página completa prioriza el desfase, la potencia, los co
 
 La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
-En **Personalizar**, activa **Puestos y recargas en el perfil · v59+** para enviar los puntos de la estrategia a un campo v59. La posición prevista de la siguiente comida por tiempo o kJ se ajusta durante la marcha. Las referencias de consumo se basan en la estrategia y los avisos no confirman la ingesta. Los puntos fijos corresponden a la logística del plan. Una fuente sin confirmar se distingue de una recarga confirmada.
+En **Personalizar**, activa **Puestos y recargas en el perfil · v59+** para enviar los puntos de la estrategia a un campo v59 o posterior. La posición prevista de la siguiente comida por tiempo o kJ se ajusta durante la marcha. Las referencias de consumo se basan en la estrategia y los avisos no confirman la ingesta. Los puntos fijos corresponden a la logística del plan. Una fuente sin confirmar se distingue de una recarga confirmada.
 
-La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
+La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal del potenciómetro interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
 
 **Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Código del plan TV1» y el código de Display Studio en «Configuración TD1 / TD2 / TD3». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican al recibir los ajustes fuera de una actividad. Durante una salida real se aplazan hasta el reinicio. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
 
@@ -100,7 +102,7 @@ La versión con plan fijo oculta el ajuste de texto. Para reemplazar el plan, re
 ## Contrato y límites
 
 - El código TV1 contiene modalidad, coordenadas aproximadas del inicio, hasta 73 puntos de control, tiempos acumulados, segundos de parada y potencia media modelada por intervalo. No incluye datos personales de cuenta ni envía datos a servidores. `race-plan.js` reduce los puntos adaptativamente según error temporal y conserva paradas y extremos. No se debe compartir el código si se quiere mantener privada la posición de salida.
-- `RacePlan.mc` valida cada campo y el checksum. `RaceView.mc` recibe `Activity.Info` y utiliza la distancia restante y el desvío de Garmin; se exige curso activo, calidad GPS y comprobación del inicio. Si se pierde la referencia, un salto sospechoso o un trayecto incorrecto impiden mostrar diferencia. No se usa odómetro como sustituto del progreso. Se muestra **ESTIM.** porque la API de Garmin no garantiza que la distancia usada refleje el km exacto del FIT en todos los firmwares, cruces ni recálculos. La identificación por nombre se comprueba manualmente; se rechaza un nombre con prefijo TV distinto cuando la API lo devuelve.
+- El campo valida TV1 y los datos de navegación de Garmin. Tras START mantiene la estrategia por distancia estimada en cuanto pierde el enlace. Comprueba las muestras del trayecto y recupera la posición de forma automática, incluso si se perdió la comprobación inicial. Descarta los trayectos con un identificador TV distinto. El [detalle de la v60](CAMBIOS-v60.md) explica los límites en cruces, desvíos y pérdidas de GPS.
 - El tiempo transcurrido de la actividad incluye el tiempo parado según la API. Una parada planificada se acredita hasta su presupuesto; fuera del radio y al reanudar el movimiento se aplica el horario de salida. Tolerancia espacial del piloto: 25 m. No es un cronometraje oficial. La potencia se muestra como dato de referencia, sin instrucciones de aumentar esfuerzo.
 - La referencia está congelada para la sesión. Se vuelve a leer la propiedad al reiniciar. Se confirma el código, no se hace sincronización automática ni se publica en la Store. Garmin aporta el mapa y la posición. El campo reconoce los giros confirmados si Garmin comunica el identificador de maniobra y la distancia. El perfil de alta resolución, la proyección independiente del GPS, los circuitos multivuelta y la sincronización en un paso son trabajo futuro. TD1 añade el perfil simplificado y los próximos puntos visuales, sin alertas sonoras propias.
 

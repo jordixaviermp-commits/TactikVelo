@@ -129,30 +129,30 @@ class DeviceRaceView extends RaceView {
         }
     }
     function banner(dc as Graphics.Dc,diff as Number,done as Boolean) as Void {
-        var color=diff < -10?LIME:diff>10?GOLD:SKY;
+        var color=estimated?GRAY:diff < -10?LIME:diff>10?GOLD:SKY;
         rect(dc,0,43,420,102,color);
-        dc.setColor(diff < -10?0xA8DC11:diff>10?0xDE9020:0x32B7DE,Graphics.COLOR_TRANSPARENT);
+        dc.setColor(estimated?0xCFD8E2:diff < -10?0xA8DC11:diff>10?0xDE9020:0x32B7DE,Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon([[233,43],[243,43],[213,145],[203,145]]);
         dc.fillPolygon([[248,43],[252,43],[222,145],[218,145]]);
         digits(dc,110,93,signedTime(diff),"",64,204,BLACK);
         centerText(dc,328,76,lab,done?"EN META":"VS. PLAN",BLACK);
-        caption(dc,328,108,diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,171);
+        caption(dc,328,108,estimated?"ESTIMADO":diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,171);
     }
     function meter(dc as Graphics.Dc,x as Number,y as Number,key as String,title as String,
                    color as Number,v as String,u as String,size as Number) as Void {
         named(dc,x,y,key,title,color);
         digits(dc,x,y+(size==45?40:32),v,u,size,194,ink);
     }
-    function liveBlock(dc as Graphics.Dc,lost as Boolean,done as Boolean) as Void {
+    function liveBlock(dc as Graphics.Dc,done as Boolean) as Void {
         var speed=speedNow==null?"--":decimal(speedNow*3.6);
         var avg=averageSpeed==null?"--":decimal(averageSpeed);
         var ref=reference;
-        if(!npStarted && (lost || done)){
+        if(!npStarted && done){
             meter(dc,105,163,"d","VELOCIDAD",blue,speed,"km/h",35);
             meter(dc,315,163,"d","VEL. MEDIA",blue,avg,"km/h",35);
             rect(dc,209,145,3,95,rule);
             rect(dc,0,237,420,3,rule);
-            centerText(dc,210,280,lab,done?"TIEMPO FINAL ABAJO":"SIN DATOS DE POTENCIA",muted);
+            centerText(dc,210,280,lab,"TIEMPO FINAL ABAJO",muted);
             return;
         }
         if(npStarted){
@@ -166,7 +166,7 @@ class DeviceRaceView extends RaceView {
             meter(dc,105,163,"d","VELOCIDAD",blue,speed,"km/h",35);
             meter(dc,105,257,"k","TIEMPO",blue,hasClock?clock(elapsed.toNumber()):"--","",29);
         }
-        if(lost || done){
+        if(done){
             meter(dc,315,163,"d","VELOCIDAD",blue,speed,"km/h",35);
         }else if(ref!=null && ref[1]>=0){
             meter(dc,315,163,"b","PLAN TRAMO",green,ref[1].format("%d"),"W",45);
@@ -234,7 +234,7 @@ class DeviceRaceView extends RaceView {
             rect(dc,marker-1,yt+3,3,yb-yt,WHITE);
             dc.setColor(WHITE,Graphics.COLOR_TRANSPARENT);dc.fillCircle(marker,markY,yb-yt<50?7:10);
             dc.setColor(BLACK,Graphics.COLOR_TRANSPARENT);dc.fillCircle(marker,markY,yb-yt<50?5:8);
-            dc.setColor(LIME,Graphics.COLOR_TRANSPARENT);dc.fillCircle(marker,markY,yb-yt<50?3:5);
+            dc.setColor(estimated?GOLD:LIME,Graphics.COLOR_TRANSPARENT);dc.fillCircle(marker,markY,yb-yt<50?3:5);
         }
     }
 
@@ -529,7 +529,7 @@ class DeviceRaceView extends RaceView {
             else{named(dc,x,495,glyph,label,color);}
         }
         if(!pre && at<=d+(portion?50:0)){
-            centerText(dc,x,528,strong,"AQUI",ink);
+            centerText(dc,x,528,strong,estimated?"EST.":"AQUI",ink);
         }else if(pre){
             var unit=at<1000?"m":"km";
             var value=at<1000?at.format("%d"):decimal(at/1000.0);
@@ -566,13 +566,13 @@ class DeviceRaceView extends RaceView {
         centerText(dc,26,579,marks,key,c);
         caption(dc,229,579,s,WHITE,364);
     }
-    function footer(dc as Graphics.Dc,r as RacePlan,lost as Boolean,done as Boolean,turn as Number) as Void {
+    function footer(dc as Graphics.Dc,r as RacePlan,done as Boolean,turn as Number) as Void {
         rect(dc,0,558,420,42,NIGHT);
         if(studioInvalid){infoBar(dc,"REVISA CONFIG. PANTALLA","n",GOLD);return;}
         if(changed){infoBar(dc,"AJUSTES TRAS REINICIO","n",GOLD);return;}
         if(done){infoBar(dc,"TRAYECTO COMPLETADO","g",LIME);return;}
-        if(lost){infoBar(dc,"REVISA LA NAVEGACION","l",SKY);return;}
         if(paused){infoBar(dc,"ACTIVIDAD EN PAUSA","k",GOLD);return;}
+        if(estimated){infoBar(dc,estimateLabel()+" - PLAN ESTIMADO","n",GOLD);return;}
         if(stopIndex>=0){infoBar(dc,"PARADA PLANIFICADA","k",SKY);return;}
         var ref=reference;
         if(ref==null){return;}
@@ -584,18 +584,6 @@ class DeviceRaceView extends RaceView {
         rect(dc,221,567,2,24,0x637084);
         centerText(dc,260,579,lab,"PLAN",0xD6DEEB);
         digits(dc,353,579,clock(point[0].toNumber()),"",21,123,WHITE);
-    }
-    function unlinked(dc as Graphics.Dc) as Void {
-        rect(dc,0,43,420,102,GOLD);
-        centerText(dc,34,94,marks,"n",BLACK);
-        caption(dc,231,94,status,BLACK,360);
-        rect(dc,0,325,420,233,terrain);
-        named(dc,210,355,"i","DISTANCIA RECORRIDA",blue);
-        if(measuredMeters==null){centerText(dc,210,399,strong,"--",ink);}
-        else{distanceLabel(dc,210,399,measuredMeters,45,395,ink);}
-        rect(dc,0,441,420,3,rule);
-        named(dc,210,473,"k","TIEMPO TRANSCURRIDO",blue);
-        digits(dc,210,517,hasClock?clock(elapsed.toNumber()):"--","",45,390,ink);
     }
     function emptyPanel(dc as Graphics.Dc) as Void {
         rect(dc,0,43,420,114,status.equals("CODIGO INVALIDO")?GOLD:LIME);
@@ -617,7 +605,7 @@ class DeviceRaceView extends RaceView {
         var diff=delta;if(diff==null){return;}
         var ref=reference;
         rect(dc,0,43,210,90,tint());rect(dc,210,43,210,90,terrain);
-        energyCell(dc,105,47,"VS. TIEMPO",signedTime(diff),BLACK,true);
+        energyCell(dc,105,47,estimated?"VS. T. EST.":"VS. TIEMPO",signedTime(diff),BLACK,true);
         energyCell(dc,315,47,"VS. PLAN kJ",workDifference(),ink,false);
         rect(dc,0,133,420,2,rule);
         energyCell(dc,105,137,mode==2?"CIMA kJ EST.":fieldLabel(8),mode==2?summitWorkText():workTotal(),ink,false);
@@ -643,7 +631,7 @@ class DeviceRaceView extends RaceView {
             var remaining=spec==null?"--":Math.floor(RaceView.maxValue(0,spec.points[spec.points.size()-1]-spec.plannedKj(progress))+0.5).toNumber().format("%d");
             digits(dc,210,538,remaining," kJ",35,392,ink);
         }
-        footer(dc,r,false,false,kinds.size()>0?turn:0);
+        footer(dc,r,false,kinds.size()>0?turn:0);
     }
     function onUpdate(dc as Graphics.Dc) as Void {
         if(dc.getWidth()!=420 || dc.getHeight()!=600){
@@ -661,22 +649,22 @@ class DeviceRaceView extends RaceView {
         topBar(dc,r);
         if(r==null){emptyPanel(dc);return;}
         var done=finishTime!=null && finishDelta!=null;
-        var lost=started && !done && (!verified || reference==null || delta==null);
         if(!started){startPanel(dc,r);return;}
         var kinds=pendingKinds();
         var turn=turnKind();
         var mode=strategyMode();
         if(mode!=0){energyView(dc,r,mode,kinds,turn);return;}
-        var grow=!lost && !done && !studioInvalid && kinds.size()==0 && turn==0 && studio.profile.size()==24;
-        if(lost){unlinked(dc);}
+        var grow=!done && !studioInvalid && kinds.size()==0 && turn==0 && studio.profile.size()==24;
+        var diff=done?finishDelta:delta;
+        if(diff!=null){banner(dc,diff,done);}
         else{
-            var diff=done?finishDelta:delta;
-            if(diff!=null){banner(dc,diff,done);}
-            terrainPanel(dc,r,done,grow?82:0);
+            rect(dc,0,43,420,102,GRAY);
+            caption(dc,210,94,hasClock?"ENLAZANDO":"SIN RELOJ",BLACK,390);
         }
-        liveBlock(dc,lost,done);
+        terrainPanel(dc,r,done,grow?82:0);
+        liveBlock(dc,done);
         rect(dc,0,322,420,3,rule);
-        if(!lost && !grow){
+        if(!grow){
             rect(dc,0,473,420,3,rule);
             var arrival=finishTime;
             if(done && arrival!=null){
@@ -691,6 +679,6 @@ class DeviceRaceView extends RaceView {
                 digits(dc,302,516,fieldValue(7),"",35,216,ink);
             }
         }
-        footer(dc,r,lost,done,kinds.size()>0?turn:0);
+        footer(dc,r,done,kinds.size()>0?turn:0);
     }
 }

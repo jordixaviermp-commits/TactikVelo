@@ -86,6 +86,13 @@ function shell(hasRoute, route) {
           <button type="button" data-sim-reset aria-label="Reiniciar" title="Reiniciar">${glyph('M4 10a8 8 0 1 1 1 7M4 4v6h6')}</button>
           <select data-sim-speed aria-label="Velocidad de reproducción">${[10,30,60,120].map(v=>`<option value="${v}" ${v===60?'selected':''}>${v}×</option>`).join('')}</select>
         </div>
+        <label class="sim-keyframe"><span>Trayecto</span>
+          <select data-sim-signal>
+            <option value="ok">En el trayecto</option>
+            <option value="off">Desvío</option>
+            <option value="lost">Sin GPS</option>
+          </select>
+        </label>
         ${hasRoute && (route.work?.samples?.length || route.strategy?.enabled && route.foodCount) ? workPanel(route) : '<div class="sim-work"></div>'}
         ${hasRoute&&route.drinkReminders?.length?'<p class="sim-hint" data-sim-drink></p>':''}
         ${hasRoute?`<label class="sim-keyframe"><span>Ir a un punto</span><select data-sim-stop></select></label>`:''}
@@ -94,17 +101,14 @@ function shell(hasRoute, route) {
         ${hasRoute?'<p class="sim-hint" data-sim-eta hidden></p>':''}
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
-        <p class="sim-hint"></p>
+        <p class="sim-hint" data-sim-note></p>
         <details class="sim-help"><summary>Cómo probar tu pantalla</summary>
           ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo reproduce los avisos desde la salida. Puedes saltar a cada aviso para comprobarlo. No se requiere confirmación ni se registra una ingesta.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
           <p>«Mi pantalla» reproduce tu configuración y subida automática. Los botones Race Original, Race kJ y Subida permiten comparar los diseños en el mismo instante sin modificar el Garmin. Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
           <p>Los sensores son simulados. Los avisos dinámicos dependen del trabajo o del tiempo en marcha. Los puntos fijos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
-          <label>Señal en carrera<select data-sim-signal>
-            <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
-            <option value="off">Fuera de trayecto</option>
-          </select></label>
+          <p>Selecciona «Desvío» o «Sin GPS» y avanza. La posición y el desfase se estiman con la distancia recorrida. Los avisos por tiempo o kJ siguen activos. Vuelve a «En el trayecto» para simular la recuperación sin reiniciar.</p>
           <label>Estado de salida<select data-sim-status>
             <option value="PLAN LISTO">Plan listo</option><option value="ESPERANDO GPS">Buscando GPS</option>
             <option value="ACTIVA EL TRAYECTO">Falta activar el trayecto</option><option value="TRAYECTO DISTINTO">Trayecto distinto</option>
@@ -183,11 +187,17 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     }
     nextTurn=state.nextTurn;
     get('[data-sim-turn]').hidden=nextTurn==null;
-    if (state.finished) pause();
+    if (second>=field.duration) pause();
     frame=state;
     routeView?.draw(state.progress);
     const drinkBox=get('[data-sim-drink]');
-    if(drinkBox){const next=route.drinkReminders.find(q=>q.d>=state.progress-50);drinkBox.textContent=get('[data-sim-signal]').value!=='ok'?'Bebida prevista · sin referencia de navegación':next&&!state.finished?'Bebida prevista · '+next.label+(Math.abs(next.d-state.progress)<=50?' · AQUÍ':' en '+distance(next.d-state.progress)):'Sin más recordatorios de bebida previstos';}
+    if(drinkBox){
+      const next=route.drinkReminders.find(q=>q.d>=state.progress-50);
+      const near=next && Math.abs(next.d-state.progress)<=50;
+      const where=near ? (state.estimated?' · punto estimado':' · AQUÍ') :
+        next ? ' en '+distance(next.d-state.progress)+(state.estimated?' aprox.':'') : '';
+      drinkBox.textContent=next&&!state.finished?'Bebida prevista · '+next.label+where:'Sin más recordatorios de bebida previstos';
+    }
     range.max=field.duration;
     range.value=second;
     range.setAttribute('aria-valuetext',clock(second)+' de '+clock(field.duration));
@@ -196,8 +206,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     get('.sim-now').textContent=clock(second);
     get('.sim-end').textContent=clock(field.duration);
     get('.sim-km').textContent=start ? 'Salida' : state.finished ? 'Meta' :
-      (state.stopped?'Parada · ':'')+distance(state.progress);
-    get('.sim-verb').textContent=timer!==null?'Pausar':state.finished?'Repetir':second?'Continuar':'Reproducir';
+      (state.estimated?'Est. ':state.stopped?'Parada · ':'')+distance(state.progress);
+    get('.sim-verb').textContent=timer!==null?'Pausar':second>=field.duration?'Repetir':second?'Continuar':'Reproducir';
     get('.sim-play-icon').classList.toggle('playing',timer!==null);
   }
   function controls() {
@@ -210,7 +220,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
-    get('.sim-hint').textContent=map ?
+    get('[data-sim-note]').textContent=!start&&get('[data-sim-signal]').value!=='ok' ?
+      'La posición es aproximada. Los giros vuelven al recuperar el trayecto. Los avisos por tiempo o kJ siguen activos.' : map ?
       (demo?'Esquema de demostración. ':navigation?.turns?.length ?
         'Esquema del track con los giros confirmados del FIT. ' :
         'Esquema del track sin giros confirmados en el FIT. ')+
@@ -289,7 +300,6 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if ('simPlay' in d) return play();
     if ('simScene' in d) return void load(Number(d.simScene));
     if ('simAlert' in d) {
-      if(get('[data-sim-signal]').value!=='ok')return;
       pause(); cursor=field.advanceToAlert(); start=false;
     }
     if ('simView' in d) {
@@ -382,6 +392,10 @@ function mountEnergy(get, route) {
         'Trabajo parcial. Faltan muestras de potencia.';
       return;
     }
+    if (state.estimated) {
+      at('margin').textContent='Posición estimada. La comparación de kJ se reanuda al recuperar el trayecto.';
+      return;
+    }
     const reserved = last && state.progress < last.start ? extra : 0;
     const margin = Math.round(budget - state.projectedKj - reserved);
     at('margin').textContent = 'Presupuesto '+round(budget)+' kJ · '+
@@ -397,14 +411,13 @@ function mountEnergy(get, route) {
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
     else if (now) message = 'Aviso '+index+' de '+count+' · '+reasons[event.reason]+' · Ahora';
     else if (next.reason === 'complete') message = 'Se han emitido todos los avisos.';
-    else if (get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera: sin referencia de navegación.';
     else if (next.reason === 'blocked') message = 'Aviso pendiente hasta reanudar la marcha.';
     else if (next.remainingKj > 1e-8) message = 'Próximo aviso en '+Math.ceil(next.remainingKj)+' kJ o en '+realTime(next.remainingSec)+' como máximo.';
     else message = 'Próximo aviso en '+realTime(next.remainingSec)+
       (next.reason === 'partial' ? ' · Reloj por falta de potencia.' : mode==='kj' ? ' · Intervalo mínimo.' : '.');
     const meal = route.meals?.[now ? index - 1 : index];
     at('next').textContent = !finished && meal?.label ? message+' · '+meal.label : message;
-    at('alert').disabled = finished || index >= count || get('[data-sim-signal]').value!=='ok';
+    at('alert').disabled = second>=field.duration || index >= count;
     // No reconstruir una lista larga en cada fotograma.
     const key = alerts.map(a=>[a.second,a.d,a.reason].join(':')).join('|');
     if (log.dataset.key === key) return;

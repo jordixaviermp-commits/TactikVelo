@@ -31,6 +31,17 @@ class RaceView extends WatchUi.DataField {
     var progress as Float = 0.0;
     var lastProgress as Float?;
     var lastElapsed as Float = 0.0;
+    // lastProgress y anchorMeters pertenecen exclusivamente a un enlace confirmado.
+    // La proyección provisional nunca realimenta el filtro de navegación.
+    var estimated as Boolean = false;
+    var anchorMeters as Float?;
+    private var furthest as Float = 0.0;
+    private var fixOdo as Float?;
+    private var fixes as Number = 0;
+    private var fixStart as Float = 0.0;
+    private var fixTime as Float = 0.0;
+    private var fixMeters as Float = 0.0;
+    private var fixOrigin as Float = 0.0;
     var status as String = "CARGA EL PLAN";
     var delta as Number?;
     var reference as Array<Number or Float>?;
@@ -81,6 +92,7 @@ class RaceView extends WatchUi.DataField {
     function resetMeasures() as Void {
         started=false;paused=false;verified=false;changed=false;
         elapsed=0.0;progress=0.0;lastProgress=null;lastElapsed=0.0;
+        estimated=false;anchorMeters=null;fixes=0;fixOdo=null;furthest=0.0;
         stopIndex=-1;stopEntered=0.0;lastStop=-1;
         averageSpeed=null;measuredMeters=null;hasClock=false;
         heart=null;cadence=null;speedNow=null;altitudeNow=null;
@@ -133,8 +145,8 @@ class RaceView extends WatchUi.DataField {
         if(!started){verified=false;}
         started=true; paused=false; clearPower(); clearTurn();
     }
-    function onTimerPause() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
-    function onTimerStop() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerPause() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;fixes=0;intake.detach();clearPower();clearTurn();}
+    function onTimerStop() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;fixes=0;intake.detach();clearPower();clearTurn();}
     function onTimerResume() as Void {onTimerStart();}
     function onTimerReset() as Void {loadMode(true);}
 
@@ -250,6 +262,7 @@ class RaceView extends WatchUi.DataField {
         heart=info.currentHeartRate;cadence=info.currentCadence;
         speedNow=info.currentSpeed;altitudeNow=info.altitude;
         if(timer!=null){paused=timer==Activity.TIMER_STATE_PAUSED || timer==Activity.TIMER_STATE_STOPPED;}
+        var previous=measuredMeters;
         var recordedDistance=info.elapsedDistance;
         measuredMeters=(recordedDistance!=null && recordedDistance>=0)?recordedDistance:null;
         hasClock=ms!=null && ms>=0;
@@ -260,50 +273,138 @@ class RaceView extends WatchUi.DataField {
         if(finishTime==null || studio.work==null){sampleTimedPower(info.currentPower,ms,info.timerTime);}
         else{clearPower();}
         if(paused || !hasClock){intake.detach();}
-        if(started && (ms==null || ms<0)){suppress("SIN RELOJ");return;}
-        elapsed=(started && ms!=null)?ms/1000.0:0.0;
-
-        // Un trayecto incompatible se rechaza incluso ANTES de pulsar START.
-        var dest=info.nameOfDestination;
-        if(dest!=null && dest.length()>=5 && dest.find("TV")==0 && !(dest.substring(0,5) as String).equals("TV"+route.id)){
-            suppress("TRAYECTO DISTINTO");return;
+        if(finishTime!=null){clearTurn();return;}
+        var before=elapsed;
+        if(!started){elapsed=0.0;}
+        else if(ms!=null && ms>=0){elapsed=ms/1000.0;}
+        var wasStopped=stopIndex>=0;
+        var issue=navigationIssue(info,route);
+        if(!started){suppress(issue==null?"PLAN LISTO":issue);return;}
+        if(issue==null){
+            confirmPosition(info,route);
+        }else{
+            if(!issue.equals("ENLAZANDO")){fixes=0;}
+            estimatePosition(route,issue,previous,elapsed-before);
         }
-        // El odómetro solo descarta saltos. Nunca sustituye a la navegación.
-        var left=info.distanceToDestination;
-        var deviation=info.offCourseDistance;
+        // El reloj de las tomas pertenece a la actividad, también durante el desvío.
+        var spec=studio.work;
+        if(spec!=null && spec.mode!=0 && !paused && hasClock && finishTime==null){
+            var dt=intake.clockStep(ms,info.timerTime);
+            intake.advance(spec,wasStopped?0:dt,workKj,stopIndex<0,15000);
+        }
+        if(estimated || paused || stopIndex>=0 || finishTime!=null){clearTurn();}
+        else{nextName=info.nameOfNextPoint;nextDistance=info.distanceToNextPoint;}
+    }
+
+    private function navigationIssue(info as Activity.Info,route as RacePlan) as String? {
+        var dest=info.nameOfDestination;
+        var tagged=dest!=null && dest.length()>=5 && dest.find("TV")==0;
+        if(tagged && dest!=null && !(dest.substring(0,5) as String).equals("TV"+route.id)){
+            return "TRAYECTO DISTINTO";
+        }
+        if(started && !hasClock){return "SIN RELOJ";}
         var gps=info.currentLocationAccuracy;
         var location=info.currentLocation;
         if(location==null || gps==null || gps<Position.QUALITY_USABLE){
-            suppress(started?"SIN GPS":"ESPERANDO GPS");return;
+            return started?"SIN GPS":"ESPERANDO GPS";
         }
+        var left=info.distanceToDestination;
+        var deviation=info.offCourseDistance;
         if(left==null || deviation==null){
-            // Una referencia parcial no basta para decidir si el curso está activo.
             var noCourse=left==null && deviation==null && (dest==null || dest.equals(""));
-            suppress(!started && noCourse?"ACTIVA EL TRAYECTO":"SIN REFERENCIA");return;
+            return !started && noCourse?"ACTIVA EL TRAYECTO":"SIN REFERENCIA";
         }
         var d=route.distance-left;
-        if(!(deviation>=0 && deviation<=35 && left>=0 && d>=-150)){suppress("FUERA DE RUTA");return;}
-        var recorded=info.elapsedDistance;
-        if(!verified || !started){
-            // Permite que el GPS tarde en fijar la salida, pero no validar desde
-            // mitad de la ruta ni al regresar al origen de una ruta circular.
-            if(d>150 || !nearStart(location,route) || (elapsed>30 && (recorded==null || recorded>150))){
-                suppress("REVISA TRAYECTO");return;
-            }
-            if(!started){suppress("PLAN LISTO");return;}
-        }
+        if(!(deviation>=0 && deviation<=35 && left>=0 && d>=-150)){return "FUERA DE RUTA";}
         if(d<0){d=0.0;}
-        if(lastProgress!=null){
-            var gap=elapsed-lastElapsed;
-            if(gap<0 || d<lastProgress-50 || d>lastProgress+50+gap*25){suppress("SIN REFERENCIA");return;}
+        // Vía rápida en salida. Una vez en marcha ya no es la única entrada al plan.
+        if(!verified || !started){
+            if((!estimated || (measuredMeters!=null && measuredMeters<5 && d<5)) &&
+               d<=150 && d<route.distance && nearStart(location,route) &&
+               (elapsed<=30 || (measuredMeters!=null && measuredMeters<=150))){return null;}
+            if(!started){return "REVISA TRAYECTO";}
         }
-        if(recorded!=null && d>recorded+150){suppress("SIN REFERENCIA");return;}
-        var wasStopped=stopIndex>=0;
-        var currentStop=wasStopped?stopIndex:lastStop;
-        if(currentStop>=0 && d<route.rows[currentStop][0]-25){suppress("SIN REFERENCIA");return;}
-        verified=true;
-        progress=d;lastProgress=d;lastElapsed=elapsed;
+        // Un salto del GPS al destino durante una pausa no cierra la sesión.
+        if(d>=route.distance && (paused || (lastProgress!=null && anchorMeters!=null &&
+           measuredMeters!=null && d-lastProgress>measuredMeters-anchorMeters+25))){return "SIN REFERENCIA";}
+        if(!estimated && verified && continuous(d)){return null;}
+        if(!plausible(route,d,tagged)){return "SIN REFERENCIA";}
+        if(paused || (speedNow!=null && speedNow<=0)){return "SIN REFERENCIA";}
+        return stableFix(d)?null:"ENLAZANDO";
+    }
+
+    // Los límites ordinarios se refieren al último enlace, no al km 0.
+    // Así un atajo no invalida indefinidamente el resto del recorrido.
+    private function continuous(d as Float) as Boolean {
+        var last=lastProgress;
+        var gap=elapsed-lastElapsed;
+        if(last==null || gap<0 || d<furthest-50 || d>last+50+gap*25){return false;}
+        if(measuredMeters!=null && anchorMeters!=null && d-last>measuredMeters-anchorMeters+150){return false;}
+        return true;
+    }
+
+    private function plausible(route as RacePlan,d as Float,tagged as Boolean) as Boolean {
+        var last=lastProgress;
+        if(last==null){last=0.0;}
+        var gap=elapsed-lastElapsed;
+        if(gap<0){return false;}
+        // No enganchar la llegada de un circuito al pasar por el origen.
+        if(d>=route.distance && (!verified || last<route.distance-150)){return false;}
+        var travel=measuredMeters;
+        if(travel!=null && anchorMeters!=null){travel-=anchorMeters;}
+        if(travel!=null && travel<0){travel=null;}
+        // Sin el ID del FIT, exigir además proximidad con los metros de la actividad.
+        if(!tagged && travel==null && !verified){return false;}
+        var distance=RaceView.absValue(d-last);
+        if(distance>150+gap*25){return false;}
+        if(travel!=null && distance>150+travel*(tagged?2.0:1.35)){return false;}
+        // Un rodeo puede sumar kilómetros antes del primer enlace. La distancia
+        // ya rodada no impone un mínimo de avance sobre el trayecto original.
+        return true;
+    }
+
+    // Tres lecturas separadas en el tiempo y avance en el sentido de la ruta.
+    // Descartar duplicados, cruces aislados, retrocesos y huecos entre muestras.
+    private function stableFix(d as Float) as Boolean {
+        var dt=elapsed-fixTime;
+        if(fixes==0 || dt<0 || dt>5 || elapsed-fixStart>15 || d<fixOrigin-5 || d<fixMeters-5 || d>fixMeters+15+25*dt){
+            fixes=1;fixStart=elapsed;fixOrigin=d;fixOdo=measuredMeters;
+        }else if(dt>0){
+            if(fixes<3){fixes++;}
+        }else{return false;}
+        fixTime=elapsed;fixMeters=d;
+        if(fixOdo!=null && measuredMeters!=null && measuredMeters<fixOdo+2){return false;}
+        return fixes>=3 && elapsed-fixStart>=2 && d>=fixOrigin+3;
+    }
+
+    private function estimatePosition(route as RacePlan,issue as String,previous as Float?,dt as Float) as Void {
+        estimated=true;
+        var now=measuredMeters;
+        if(!paused && hasClock && now!=null && dt>0){
+            // Si el sensor desaparece o se reinicia, conservar el último punto útil.
+            var movement=previous!=null?now-previous:(!verified && progress==0?now:0.0);
+            if(movement>=0 && movement<=50+dt*25){
+                progress=RaceView.minValue(progress+movement,route.distance-1.0).toFloat();
+            }
+        }
+        // No abrir paradas estimadas. Mantener una ya iniciada si seguimos detenidos.
+        if(stopIndex>=0 && ((speedNow!=null && speedNow>1.5) || RaceView.absValue(progress-route.rows[stopIndex][0])>25)){
+            lastStop=stopIndex;stopIndex=-1;
+        }
+        alignSchedule(route);
+        status=issue;
+    }
+
+    private function confirmPosition(info as Activity.Info,route as RacePlan) as Void {
+        var left=info.distanceToDestination;
+        if(left==null){return;}
+        var d=RaceView.maxValue(0.0,route.distance-left).toFloat();
+        // Tolerancia acumulada de 50 m, sin permitir kilómetros en sentido contrario.
+        if(estimated || !verified || d>furthest){furthest=d;}
+        verified=true;estimated=false;fixes=0;
+        progress=d;lastProgress=d;lastElapsed=elapsed;anchorMeters=measuredMeters;
         var speed=info.currentSpeed;
+        var timer=info.timerState;
         // Acredita la parada una vez. Al reanudar, conserva la referencia
         // de salida aunque el GPS siga unos metros antes del control.
         if(stopIndex>=0 && (RaceView.absValue(d-route.rows[stopIndex][0])>25 || (speed!=null && speed>1.5))){
@@ -316,24 +417,22 @@ class RaceView extends WatchUi.DataField {
                 if(k>lastStop && r[2]>0 && RaceView.absValue(d-r[0])<=25){stopIndex=k;stopEntered=elapsed;break;}
             }
         }
-        var ref=route.reference(d,stopIndex,elapsed-stopEntered);
-        if(stopIndex<0 && lastStop>=0 && d<=route.rows[lastStop][0]){
-            var prev=route.rows[lastStop];
-            ref=[prev[1]+prev[2],prev[3],route.rows[lastStop+1][0]];
-        }
-        reference=ref;
-        updateDelta(ref[0]);
+        alignSchedule(route);
         if(finishTime==null && progress>=route.distance){
             finishTime=Math.floor(elapsed+0.5).toNumber();
             finishDelta=delta;
         }
-        var spec=studio.work;
-        if(spec!=null && spec.mode!=0 && !paused && finishTime==null){
-            var dt=intake.clockStep(ms,info.timerTime);
-            intake.advance(spec,wasStopped?0:dt,workKj,stopIndex<0,15000);
+    }
+
+    private function alignSchedule(route as RacePlan) as Void {
+        var d=progress;
+        var ref=route.reference(d,stopIndex,elapsed-stopEntered);
+        if(stopIndex<0 && lastStop>=0 && d<=route.rows[lastStop][0] && d>=route.rows[lastStop][0]-25){
+            var prev=route.rows[lastStop];
+            ref=[prev[1]+prev[2],prev[3],route.rows[lastStop+1][0]];
         }
-        if(paused || stopIndex>=0 || finishTime!=null){clearTurn();}
-        else{nextName=info.nameOfNextPoint;nextDistance=info.distanceToNextPoint;}
+        reference=ref;
+        if(hasClock){updateDelta(ref[0]);}else{delta=null;}
     }
 
     // Los controles de TV1 son referencias horarias. Solo un punto FIT
@@ -343,7 +442,7 @@ class RaceView extends WatchUi.DataField {
     const STRAIGHT=3;
     function turnKind() as Number {
         var route=plan, name=nextName, gap=nextDistance;
-        if(route==null || replay!=null || !started || !verified || paused || stopIndex>=0 ||
+        if(route==null || replay!=null || !started || !verified || estimated || paused || stopIndex>=0 ||
            studioInvalid || changed || finishTime!=null || progress>=route.distance ||
            reference==null || delta==null || name==null || gap==null || !(gap>=0 && gap<=200)){return 0;}
         var key="TV"+route.id+"-";
@@ -401,7 +500,13 @@ class RaceView extends WatchUi.DataField {
         if(npWindows<571 || npSize<30){return "--";}
         return Math.sqrt(Math.sqrt(npFourth/npWindows)).format("%.0f");
     }
-    function tint() as Number {return delta==null?GRAY:delta<-10?VOLT:delta>10?AMBER:GRAY;}
+    function estimateLabel() as String {
+        if(status.equals("FUERA DE RUTA")){return "DESVIO";}
+        if(status.equals("SIN REFERENCIA")){return "SIN RUTA";}
+        if(status.equals("TRAYECTO DISTINTO")){return "OTRA RUTA";}
+        return status;
+    }
+    function tint() as Number {return estimated || delta==null?GRAY:delta<-10?VOLT:delta>10?AMBER:GRAY;}
     function write(dc as Graphics.Dc,x as Numeric,y as Numeric,font as Graphics.FontType,text as String,color as Number,width as Numeric) as Void {
         // Evitar partir etiquetas o perder las unidades al final del texto.
         if(dc.getTextWidthInPixels(text,font)+2>width){font=Graphics.FONT_XTINY;}
@@ -468,7 +573,7 @@ class RaceView extends WatchUi.DataField {
         if(id==4){return altitudeNow==null?"--":altitudeNow.format("%.0f");}
         if(id==5){return plan==null||reference==null?"--":(RaceView.maxValue(0,plan.distance-progress)/1000.0).format("%.1f");}
         if(id==6){return started?clock(elapsed.toNumber()):"--";}
-        if(id==7){return !verified||!started||plan==null||reference==null?"--":clock(RaceView.maxValue(0,plan.total-reference[0]).toNumber());}
+        if(id==7){return (!verified && !estimated)||!started||plan==null||reference==null?"--":clock(RaceView.maxValue(0,plan.total-reference[0]).toNumber());}
         return "";
     }
     function pair(dc as Graphics.Dc, x as Numeric, y as Numeric, width as Numeric, height as Numeric, label as String, value as String, color as Number) as Void {
@@ -478,9 +583,9 @@ class RaceView extends WatchUi.DataField {
         writeValue(dc,x,y+labelHeight+1+valueHeight/2.0,value,color,width-8,valueHeight);
     }
     function strategyMode() as Number {
-        if(!started || studioInvalid || changed || !verified || reference==null || delta==null ||
+        if(!started || studioInvalid || changed || (!verified && !estimated) || reference==null || delta==null ||
            paused || stopIndex>=0 || finishTime!=null){return 0;}
-        if(studio.activeClimb(progress)>=0){return 2;}
+        if(!estimated && studio.activeClimb(progress)>=0){return 2;}
         return studio.layout%2;
     }
     function plannedWorkText() as String {
@@ -498,9 +603,9 @@ class RaceView extends WatchUi.DataField {
     function strategyPanel(dc as Graphics.Dc,w as Number,h as Number,mode as Number,ink as Number) as Void {
         var kinds=pendingKinds(),turn=turnKind(),ref=reference;
         rect(dc,0,0,w,h*0.075,NAVY);
-        writeSummary(dc,w/2,h*0.0375,(replay!=null?replayTitle()+" ":"")+(mode==2?"SUBIDA":"RACE kJ"),WHITE,w-8,h*0.07);
+        writeSummary(dc,w/2,h*0.0375,(replay!=null?replayTitle()+" ":"")+(estimated?estimateLabel()+" - EST.":mode==2?"SUBIDA":"RACE kJ"),WHITE,w-8,h*0.07);
         rect(dc,0,h*0.08,w/2,h*0.16,tint());
-        pair(dc,w/4,h*0.08,w/2,h*0.16,"VS. TIEMPO",difference(),NAVY);
+        pair(dc,w/4,h*0.08,w/2,h*0.16,estimated?"VS. T. EST.":"VS. TIEMPO",difference(),NAVY);
         pair(dc,w*3/4,h*0.08,w/2,h*0.16,"VS. PLAN kJ",workDifference(),ink);
         pair(dc,w/4,h*0.245,w/2,h*0.16,mode==2?"CIMA kJ EST.":fieldLabel(8),mode==2?summitWorkText():workTotal(),ink);
         pair(dc,w*3/4,h*0.245,w/2,h*0.16,mode==2?"km A CIMA":"PLAN kJ",mode==2?summitDistanceText():plannedWorkText(),ink);
@@ -518,7 +623,7 @@ class RaceView extends WatchUi.DataField {
     }
     function workDifference() as String {
         var spec=studio.work;
-        if(spec==null || !workValid || npIncomplete || studioInvalid ||
+        if(spec==null || !workValid || npIncomplete || studioInvalid || estimated ||
            (finishTime==null && (!verified || reference==null))){return "--";}
         var d=finishTime==null?progress:spec.points[spec.points.size()-2].toFloat();
         var diff=Math.floor(workKj+0.5).toNumber()-Math.floor(spec.plannedKj(d)+0.5).toNumber();
@@ -542,7 +647,7 @@ class RaceView extends WatchUi.DataField {
         if(typ==15 && spec!=null && spec.mode!=0){return intake.countdown(spec,workKj);}
         if(replay!=null && replay.cueNow(typ)){return "AQUI";}
         var d=studio.nextCue(typ,(typ==26 || typ==17)?progress-50:progress);
-        if((typ==26 || typ==17) && d!=null && d-progress<=50){return "AQUI";}
+        if(d!=null && d-progress<=((typ==26 || typ==17)?50:0)){return estimated?"EST.":"AQUI";}
         if(d==null){return "--";}
         return formatDistance(d-progress);
     }
@@ -621,7 +726,7 @@ class RaceView extends WatchUi.DataField {
     }
     function mapBand(dc as Graphics.Dc,w as Number,h as Number,ink as Number) as Void {
         var alert=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":
-            !started || reference==null || delta==null?status:paused?"PAUSA":stopIndex>=0?"PARADA":"";
+            !started || reference==null || (delta==null && !estimated)?status:paused?"PAUSA":stopIndex>=0?"PARADA":"";
         var sim=replay;
         if(!alert.equals("")){
             rect(dc,0,0,w,h,finishTime!=null || alert.equals("PLAN LISTO")?VOLT:AMBER);
@@ -640,9 +745,9 @@ class RaceView extends WatchUi.DataField {
         }
         var span=w*0.40, cell=(w-span)/2;
         var seconds=sim==null?elapsed.toNumber():System.getTimer()/1000;
-        var compare=studio.work!=null && workValid && !npIncomplete && (seconds/5)%2==1;
-        var labels=["DESFASE","POT. 3 s W","REST. km",compare?"kJ VS PLAN":npIncomplete?"kJ PARC.":"TRABAJO kJ","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m"];
-        var shortNames=["PLAN","3 s W","R. km",compare?"kJ +/-":npIncomplete?"kJ*":"kJ","ppm","rpm","km/h","m"];
+        var compare=!estimated && studio.work!=null && workValid && !npIncomplete && (seconds/5)%2==1;
+        var labels=[estimated?"EST.":"DESFASE","POT. 3 s W",estimated?"km EST.":"REST. km",compare?"kJ VS PLAN":npIncomplete?"kJ PARC.":"TRABAJO kJ","PULSO ppm","CAD. rpm","VEL. km/h","ALT. m"];
+        var shortNames=[estimated?"EST.":"PLAN","3 s W",estimated?"EST.":"R. km",compare?"kJ +/-":npIncomplete?"kJ*":"kJ","ppm","rpm","km/h","m"];
         for(var col=0;col<3;col++){
             var id=studio.mapFields[col];
             var left=col==0?0:span+(col-1)*cell;
@@ -775,7 +880,7 @@ class RaceView extends WatchUi.DataField {
                 return;
             }
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);
-            var value=studioInvalid?"REVISAR":paused?"PAUSA":delta==null?(status.equals("SIN GPS")?"SIN GPS":status.equals("FUERA DE RUTA")?"DESVIO":"SIN REF"):difference();
+            var value=studioInvalid?"REVISAR":paused?"PAUSA":estimated?estimateLabel():delta==null?(status.equals("SIN GPS")?"SIN GPS":status.equals("FUERA DE RUTA")?"DESVIO":"SIN REF"):difference();
             if(replay!=null){
                 writeSummary(dc,w/2,h*0.23,replayTitle(),NAVY,w-6,h*0.4);
                 writeValue(dc,w/2,h*0.69,value,NAVY,w-6,h*0.5);
@@ -823,16 +928,16 @@ class RaceView extends WatchUi.DataField {
         if(tier==1){
             write(dc,w/2,h*0.045,Graphics.FONT_XTINY,replay!=null?replayTitle():route==null?"TACTIKVELO":"TV"+route.id+" · ESTIM.",ink,w-12);
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,h*0.09,w,h*0.29);
-            write(dc,w/2,h*0.125,Graphics.FONT_XTINY,"DIFERENCIA PLAN",NAVY,w-12);
+            write(dc,w/2,h*0.125,Graphics.FONT_XTINY,estimated?"DIF. ESTIMADA":"DIFERENCIA PLAN",NAVY,w-12);
             writeValue(dc,w/2,h*0.23,difference(),NAVY,w-16,h*0.18);
-            write(dc,w/2,h*0.34,Graphics.FONT_XTINY,status,NAVY,w-12);
+            write(dc,w/2,h*0.34,Graphics.FONT_XTINY,estimated?estimateLabel():status,NAVY,w-12);
             if(route==null){write(dc,w/2,h*0.60,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);return;}
             pair(dc,w/4,h*0.39,w/2,h*0.18,"POTENCIA 3 s",actual==null?"--":actual.format("%d"),ink);
             pair(dc,w*3/4,h*0.39,w/2,h*0.18,"PLAN TRAMO",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink);
             cueStrip(dc,w,h*0.59,h*0.18,ink,kinds,turn);
             if(turn!=0 && kinds.size()>0){turnLine(dc,w,h*0.83,h*0.10,turn,ink);}
             else{writeSummary(dc,w/2,h*0.83,"OBJETIVO "+clock(route.total),ink,w-12,h*0.07);}
-            var compactBottom=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
+            var compactBottom=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":estimated?"PLAN ESTIMADO":ref==null?"REVISA NAVEGACION":(progress/1000.0).format("%.1f")+" / "+(route.distance/1000.0).format("%.1f")+" km";
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
         }
@@ -853,7 +958,7 @@ class RaceView extends WatchUi.DataField {
         }else{
             writeValue(dc,w/2,h*0.172,difference(),ink,w-16,h*0.11);
             rect(dc,w*0.24,h*0.23,w*0.52,h*0.046,tint());
-            writeSummary(dc,w/2,h*0.253,status,NAVY,w*0.52-6,h*0.046);
+            writeSummary(dc,w/2,h*0.253,estimated?estimateLabel():status,NAVY,w*0.52-6,h*0.046);
         }
         if(route==null){
             write(dc,w/2,h*0.48,Graphics.FONT_SMALL,"Ajustes Connect IQ",ink,w-12);
@@ -911,7 +1016,7 @@ class RaceView extends WatchUi.DataField {
                         dc.drawLine(sx,sy-6,sx+3,sy-2);
                     }
                 }
-                rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),accent);
+                rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),estimated?AMBER:accent);
             }
         }
         if(extras){
@@ -931,7 +1036,7 @@ class RaceView extends WatchUi.DataField {
         rect(dc,0,h*0.94,w,h*0.06,NAVY);
         if(turn!=0 && kinds.size()>0){turnLine(dc,w,h*0.97,h*0.06,turn,VOLT);return;}
         var bottom=studioInvalid?"REVISA PANTALLA":changed?"AJUSTES TRAS RESET":finishTime!=null?"META":
-            ref==null?"REVISA NAVEGACION":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":"";
+            estimated?"PLAN ESTIMADO":ref==null?"REVISA NAVEGACION":paused?"PAUSA":stopIndex>=0?"PARADA PLANIFICADA":"";
         if(bottom.equals("") && ref!=null){
             var control=route.reference(ref[2],-1,0);
             bottom=(ref[2]>=route.distance?"META ":"CONTROL ")+formatDistance(ref[2]-progress)+" · "+clock(control[0].toNumber());

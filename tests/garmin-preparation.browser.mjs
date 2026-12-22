@@ -49,14 +49,20 @@ try{
           sim.render(sim.arrivalAt(d),options);
           return canvas.getAttribute('aria-label');
         }
-        return [frame(0,{start:true}),frame(6100),frame(6100,{signal:'lost'}),frame(plan.distance)];
+        return [frame(0,{start:true}),frame(6100),frame(6100,{signal:'lost'}),frame(plan.distance),
+          frame(3000,{signal:'off'}),frame(9200,{signal:'off'}),frame(9200)];
       });
       assert.match(frames[0],/BEBIDA 1\/4 km 9,2/);
       assert.match(frames[1],/BEBIDA 1\/4 3,1 km/);
       assert.match(frames[0],/Comida km 4,1 · Bebida km 9,2 · Recarga km 3,0 · Avituallamiento km 3,0 · Agua sin confirmar km 6,0 · Agua no disponible km 18,0/);
       assert.match(frames[1],/Bebida km 9,2 · Agua no disponible km 18,0/);
       assert.doesNotMatch(frames[1],/Avituallamiento|Comida km|Recarga km|sin confirmar/);
-      for(const frame of frames.slice(2))assert.doesNotMatch(frame,/Bebida km|Avituallamiento|Agua no disponible/);
+      assert.match(frames[2],/SIN GPS - PLAN ESTIMADO.*Bebida km 9,2 · Agua no disponible km 18,0/);
+      assert.doesNotMatch(frames[3],/Bebida km|Avituallamiento|Agua no disponible/);
+      assert.match(frames[4],/AGUA EST\..*DESVIO - PLAN ESTIMADO.*Recarga km 3,0 · Avituallamiento km 3,0/);
+      assert.match(frames[5],/BEBIDA 1\/4 EST\..*DESVIO - PLAN ESTIMADO/);
+      assert.doesNotMatch(frames[4]+frames[5],/AQUI/);
+      assert.match(frames[6],/BEBIDA 1\/4 AQUI/);
     }
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();

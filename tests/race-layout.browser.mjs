@@ -75,6 +75,18 @@ try{
  await at(3000);assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);
  await at(1500,{signal:'lost'});assert.match(await label(),/SIN GPS/);
  assert.doesNotMatch(await label(),/SUBIDA AUTOMATICA/);
+ const detour=await at(1500,{signal:'off'});
+ assert.ok(detour.estimated);
+ assert.equal(detour.workKj,climb.workKj);
+ assert.equal(detour.progress,climb.progress);
+ assert.equal(detour.deltaKj,null);
+ assert.match(await label(),/VS\. PLAN ESTIMADO.*POTENCIA 3 s.*DESVIO - PLAN ESTIMADO/);
+ await at(1500,{signal:'off',layout:'climb'});
+ assert.match(await label(),/VS\. T\. EST\..*SUBIDA AUTOMATICA.*DESVIO - PLAN ESTIMADO/);
+ const recovered=await at(1500);
+ assert.deepEqual(recovered,climb);
+ assert.match(await label(),/SUBIDA AUTOMATICA/);
+ assert.doesNotMatch(await label(),/PLAN ESTIMADO/);
  await load({layout:'kj',autoClimb:true,theme:'light'},'lost');
  await at(1500);assert.match(await label(),/VS. PLAN kJ --/);
  assert.match(await label(),/kJ PARC. --/);
