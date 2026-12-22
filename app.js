@@ -5930,7 +5930,7 @@ function fuelHtmlPlan(tomas) {
     <div class="row"><button class="chipbtn" data-act="bottle-add" ${F.bottles.length >= 6 ? 'disabled' : ''}>+ Añadir bidón</button></div>
     ${drink.over > 0 ? `<p class="warn-inline">Solo caben ${holders} en la bici y has puesto ${holders + drink.over} al salir. Ajusta los bidones de salida o marca su recogida.</p>
       <div class="row"><button class="btn small" data-act="over-refill">Son rellenos: rellenar en el km ${km(xSug)}</button><button class="btn small ghost" data-act="over-pick">Los cojo en el km ${km(xSug)}</button></div>` : ''}
-      <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Contenido común y rellenos<span data-info-anchor="bidon-campos"></span></summary>
+      <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Contenido común y rellenos<span data-info-anchor="bidon-campos"></span></summary><p class="hint info" data-info="bidon-campos">Abre «Contenido y recogida» en cada bidón si quieres editar sus datos individuales.</p>
     
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
     <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option><option value="agua" ${F.refillWith === 'agua' ? 'selected' : ''}>Solo agua (lo demás, en las tomas)</option>${drinks.filter((f) => f.id !== 'agua').map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
