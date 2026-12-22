@@ -720,3 +720,13 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 - **Salida y exportación.** El Roadbook prioriza los filtros, el equipo muestra el material pendiente y los controles de descarga preceden al listado de waypoints. El acceso desde Analytics abre la comparación rápida.
 
 **Race Display.** La reorganización web conserva el campo y los formatos de transferencia. Simular o cerrar el comparador mantiene el plan. Si se aplican ajustes que cambian las tomas o los horarios de una ruta ya enviada, revisa los códigos actualizados en Compartir.
+
+## v113 · Motor MTB en paralelo
+
+- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB · en prueba** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
+- La simulación conserva las pausas y parte del horario central. Si el GPX tiene altitud y suficientes muestras, busca rampas breves y estima cambios de esfuerzo, frenadas y relanzamientos. Con vatios personalizados respeta los límites del plan. Las curvas y los cruces conectados en el mapa son indicios. La dificultad real del sendero sigue sin verificarse.
+- Los márgenes de terreno son provisionales. Se suma el 4 %, 11 % o 20 % del tiempo en marcha por sector según la confianza alta, media o baja. El margen de navegación requiere tres salidas comparables de longitud similar y al menos dos con desvíos. Ningún margen genera trabajo mecánico.
+- En **Race Display → En ruta** del móvil, la estimación de llegada usa el horario elegido y solo traslada el ritmo observado a terreno similar con suficientes datos. Una posición dudosa interrumpe el ajuste y conserva el último punto fiable. El campo Connect IQ se mantiene sin cambios.
+- Guarda la referencia antes de salir. Al importar la actividad en **Analytics**, el tiempo de desvíos reconocidos con regreso cuenta en el total y se separa de la marcha en el recorrido. Los dos motores se comparan sobre los mismos metros fiables. Las pérdidas de señal no se interpretan automáticamente como errores de navegación.
+- En **Calibrar**, el ciclista puede incluir o retirar una salida individual comparable. El ajuste personal por terreno solo se activa si mejora el error en al menos tres comprobaciones cronológicas en conjunto y no empeora el peor caso. Se limita al 10 % en cada sentido. La calibración general queda separada.
+- Las pruebas sintéticas cubren una rampa de 50 m al 15 %, curvas enlazadas, señal irregular, paradas y dos desvíos con regreso a 120 y 240 m del trazado. Queda por contrastar el error de ambos motores con salidas reales de MTB.

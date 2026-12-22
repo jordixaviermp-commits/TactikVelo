@@ -1,5 +1,6 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
+import { validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { normalizeHabits } from './rider-profile.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
@@ -569,11 +570,11 @@ export function surfaceChunks(points, size = 30000) {
   return out;
 }
 /** Consulta de Overpass: los caminos a menos de 20 m de la ruta entre d0 y d1, con su forma. */
-export function surfaceQuery(points, d0, d1) {
+export function surfaceQuery(points, d0, d1, topology=false) {
   // un punto cada ~120 m (como mucho 300): la consulta es más ligera y el margen de 30 m cubre las curvas
   const n = Math.min(300, Math.max(2, Math.ceil((d1 - d0) / 120) + 1)), line = [];
   for (let k = 0; k < n; k++) { const p = pointAt(points, d0 + ((d1 - d0) * k) / (n - 1)); line.push(`${p.lat.toFixed(5)},${p.lon.toFixed(5)}`); }
-  return `[out:json][timeout:90];way["highway"](around:30,${line.join(',')});out tags geom;`;
+  return `[out:json][timeout:90];way["highway"](around:30,${line.join(',')});out ${topology?'body':'tags'} geom;`;
 }
 
 /**
@@ -3310,6 +3311,7 @@ export function readProjectBackup(text){
       !Array.isArray(p.base)||p.base.length!==p.points.length||!p.base.every(finite)||!finite(p.total)||!object(p.pace)||!array(p.stops,2000)||!p.stops.every(s=>pointValid(s)&&finite(s.ms)&&typeof s.name==='string')||!array(p.surfaces,60000)||!p.surfaces.every(s=>object(s)&&finite(s.d0)&&finite(s.d1)&&['carretera','pista','sendero',''].includes(s.cls))||!array(p.climbs,1000)||!p.climbs.every(c=>object(c)&&finite(c.start)&&finite(c.end)&&typeof c.name==='string')||!array(p.watts,60000)||!p.watts.every(finite))throw Error('Referencia de Analytics no válida.');
     if(p.nutrition!=null){const n=p.nutrition, validReminder=(q)=>pointValid(q)&&q.d<=p.points.at(-1).d&&finite(q.ms)&&q.ms>=0&&q.ms<=p.total+1000;
       if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
+    if(!validMtbSnapshot(p.mtb,p.points.at(-1).d))throw Error('Sectores MTB no válidos.');
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.
@@ -3322,6 +3324,9 @@ export function readProjectBackup(text){
     s.end>=s.start&&(!i||s.start>=rows[i-1].end)&&optionalNum(s,['watts','planWatts'])&&
     ['pista','sendero','carretera',''].includes(s.cls)&&['subida','bajada','llano','tramo'].includes(s.type);
   for(const r of x.reports){
+    if(!validMtbComparison(r?.mtb,r?.elapsed)||r?.navigation!=null&&(!object(r.navigation)||
+       !['detourMs','uncertainMs','workMs'].every(k=>finite(r.navigation[k])&&r.navigation[k]>=0)||
+       !nonnegative(r.navigation.workKj)||r.navigation.detourMs>r.elapsed))throw Error('Informe MTB no válido.');
     if(object(r)&&(!validWork(r.work)||['surfaceRows','sections','splits'].some(k=>r[k]!=null&&
       (!Array.isArray(r[k])||!r[k].every(row=>object(row)&&validWork(row.work))))||
       Array.isArray(r.graph)&&!r.graph.every(q=>object(q)&&nonnegative(q.planKj)&&nonnegative(q.realKj))))

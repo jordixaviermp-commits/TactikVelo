@@ -1,3 +1,5 @@
+import { mtbArrival } from './mtb-route.js';
+import { mtbPositionOK } from './mtb-navigation.js';
 import { arrivalForecast } from './precision-engine.js';
 // Mapa de consulta. No toca el mapa, el cursor ni los ajustes de la ruta abierta en Planner.
 import { indexAt, pointAt, timeAt, routePos, nearestD } from './logic.js';
@@ -275,15 +277,19 @@ export function openRaceMobile({route, focusD, onExit}) {
   const gps = find('[data-rm-gps]');
   let watch = null, generation = 0, stale, previous, lastFix;
   let observations=[];
+  // La ventana de ritmo es de 10 min. Una parada planificada puede ser más larga.
+  const memory=route.mtb?(times?.dw||[]).reduce((max,q)=>Math.max(max,q.ms+30000),600000):600000;
   const etaBox=find('.rm-arrival');
   const etaTime=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
   function clearArrival(){observations=[];etaBox.hidden=true;}
   function updateArrival(d,now,timestamp){
     if(!observations.length||now-observations.at(-1).t>=10000)observations.push({d,t:now});
-    observations=observations.filter(o=>now-o.t<=600000);
-    const f=arrivalForecast(points,times,d,now,observations,timestamp);
+    observations=observations.filter(o=>now-o.t<=memory);
+    const f=route.mtb?.sectors?.length
+      ? mtbArrival(points,times,route.mtb.sectors,d,now,observations,timestamp)
+      : arrivalForecast(points,times,d,now,observations,timestamp);
     if(!f){etaBox.hidden=true;return;}
-    etaBox.hidden=false;etaBox.textContent='Llegada orientativa '+etaTime(f.eta)+' · '+etaTime(f.lower)+'–'+etaTime(f.upper)+(f.adapted?' · según tramo observado':' · según horario pendiente');
+    etaBox.hidden=false;etaBox.textContent='Llegada orientativa '+etaTime(f.eta)+' · '+etaTime(f.lower)+'–'+etaTime(f.upper)+(f.adapted?(route.mtb?' · según terreno similar':' · según tramo observado'):' · según horario pendiente');
   }
   function stopGps(message = 'Seguimiento detenido.') {
     if (watch === null && gps.getAttribute('aria-pressed') === 'false') return;
@@ -318,6 +324,10 @@ export function openRaceMobile({route, focusD, onExit}) {
         }
         const pos = routePos(sampled(),coords.latitude,coords.longitude,{prevD:previous,dtMs:previous===null ? 0 : now-lastFix,maxOff:100});
         if (!pos || pos.outside) { clearArrival();suspendReminders();notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
+        if(route.mtb&&!mtbPositionOK(points,coords,pos,previous,previous===null?0:now-lastFix)){
+          clearArrival();suspendReminders();notice.textContent='Posición MTB dudosa. Se conserva el último punto.';return;
+        }
+        if(route.mtb&&previous!==null&&now-lastFix>30000)clearArrival();
         show(pos.d,true,previous===null);
         previous = pos.d; lastFix = now;updateArrival(pos.d,now,timestamp);
         notice.textContent = 'GPS activo · Quedan ' + km(total-pos.d);

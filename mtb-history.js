@@ -1,0 +1,162 @@
+// Motor MTB en paralelo. Se comparan sólo los mismos metros de marcha de
+// ambos horarios. El historial conserva agregados por tipo, nunca la traza.
+const labels = Object.freeze({
+  carretera:'Asfalto', pista:'Pista', fluido:'Sendero continuo', ratonero:'Curvas enlazadas',
+  subida:'Subida pronunciada', bajada:'Bajada pronunciada', desconocido:'Firme sin confirmar'
+});
+export { labels as mtbLabels };
+const finite = Number.isFinite;
+const positive = x => finite(x) && x > 0;
+const known = k => typeof k === 'string' && Object.hasOwn(labels,k);
+const msFields = ['realMs','baseMs','rawMs','predictedMs'];
+const sum = (rows,k) => rows.reduce((a,r)=>a+r[k],0);
+
+// Clave sin JSON ni texto libre para que viaje en las copias portables.
+// Un cambio en los vatios manuales, el peso o la deriva abre otra serie.
+function profileKey(p){
+  if(p?.profile!=='mtb' || (p.terrain && p.terrain!=='mtb') ||
+     !['z2','tempo','sweet','race','custom'].includes(p.intent)) return null;
+  const watts=p.intent==='custom'?[p.pFlat,p.pClimb,p.pDown]:[p.ftp];
+  const drift=p.drift?.on?[p.drift.afterH,p.drift.afterKm,p.drift.pct]:[];
+  const values=[p.rider,p.bike,...watts,...drift];
+  return values.every(positive)?[p.intent,...values].join(':'):null;
+}
+
+export function validMtbSnapshot(m,total) {
+  return m==null || (m.version===1 && positive(total) && Array.isArray(m.sectors) &&
+    m.sectors.length>0 && m.sectors.length<=1500 && m.sectors.every((s,i,a)=>
+      known(s?.kind) && ['alta','media','baja'].includes(s.level) &&
+      finite(s.a) && s.a>=0 && (!i || s.a>=a[i-1].b) && finite(s.b) && s.b>s.a && s.b<=total+.001 &&
+      positive(s.baseMs) && positive(s.rawMs) && positive(s.predictedMs) &&
+      (s.uncertaintyMs==null || finite(s.uncertaintyMs) && s.uncertaintyMs>=0)));
+}
+
+export function validMtbComparison(m,elapsed) {
+  return m==null || (m.version===1 && (m.key===null || typeof m.key==='string' && /^[a-z0-9:.]{1,160}$/.test(m.key)) &&
+    ['approved','eligible','navEligible'].every(k=>typeof m[k]==='boolean') &&
+    (!m.eligible || !!m.key) && (!m.approved || m.eligible) && (!m.navEligible || (m.eligible && m.unknownMs===0)) &&
+    positive(m.routeM) && Number.isInteger(m.detourCount) && m.detourCount>=0 &&
+    ['detourMs','unknownMs'].every(k=>finite(m[k])&&m[k]>=0) &&
+    (m.detourMs>0)===(m.detourCount>0) && (elapsed==null || positive(elapsed) && m.realMs+m.detourMs+m.unknownMs<=elapsed+.01) &&
+    Array.isArray(m.rows) && m.rows.length<=6 && new Set(m.rows.map(r=>r?.kind)).size===m.rows.length &&
+    m.rows.every(r=>known(r?.kind) && r.kind!=='desconocido' && r.label===labels[r.kind] &&
+      positive(r.distance) && msFields.every(k=>positive(r[k]))) && m.distance<=m.routeM+.01 &&
+    ['distance',...msFields].every(k=>finite(m[k]) && Math.abs(sum(m.rows,k)-m[k])<.01));
+}
+
+// No se ajusta un sendero por una aceleración breve o una pérdida extrema.
+function usable(row){
+  const ratio=row.realMs/row.rawMs;
+  return row.distance>=500 && row.rawMs>=120000 && ratio>=.6 && ratio<=1.8;
+}
+
+export function mtbComparison(plan,report,intervals,deviations={}) {
+  const snapshot=plan?.mtb, routeM=plan?.points?.at(-1)?.d;
+  if(plan?.pace?.profile!=='mtb' || !snapshot || !validMtbSnapshot(snapshot,routeM))return null;
+  const sectors=snapshot.sectors;
+  const events=deviations.events||[];
+  const distance=new Float64Array(sectors.length), actual=new Float64Array(sectors.length);
+  let i=0, e=0, unknownMs=report.unknown||0;
+  // Los cortes de señal ya constan en report.unknown. Se suman sólo las
+  // muestras dudosas que sí entraron en los intervalos reconocidos.
+  for(const it of intervals){
+    while(e<events.length && events[e].end<=it.t0)e++;
+    if(e<events.length && events[e].start<it.t1 && events[e].end>it.t0){
+      if(events[e].type==='uncertain')unknownMs+=it.ms+it.stop;
+      continue;
+    }
+    const span=it.b-it.a;
+    if(!(it.ms>0) || span<0)continue;
+    while(i<sectors.length && sectors[i].b<=it.a)i++;
+    // Un instante sin avance puede ser una maniobra. Sólo un desvío, una
+    // duda o una pausa acreditados se descuentan del tiempo de marcha.
+    if(!span){
+      if(i<sectors.length && it.a>=sectors[i].a)actual[i]+=it.ms;
+      continue;
+    }
+    for(let j=i;j<sectors.length && sectors[j].a<it.b;j++){
+      const s=sectors[j],len=Math.min(it.b,s.b)-Math.max(it.a,s.a);
+      if(len>0){distance[j]+=len;actual[j]+=it.ms*len/span;}
+    }
+  }
+  const groups=new Map();
+  for(let j=0;j<sectors.length;j++){
+    const s=sectors[j],kind=s.kind;
+    // Un sector con huecos no permite comparar su previsión completa.
+    if(kind==='desconocido'||s.level==='baja'||!(actual[j]>0)||Math.abs(distance[j]-(s.b-s.a))>.001)continue;
+    if(!groups.has(kind))groups.set(kind,{kind,label:labels[kind],distance:0,realMs:0,baseMs:0,rawMs:0,predictedMs:0});
+    const row=groups.get(kind);
+    row.distance+=distance[j];row.realMs+=actual[j];
+    row.baseMs+=s.baseMs;row.rawMs+=s.rawMs;row.predictedMs+=s.predictedMs;
+  }
+  const rows=[...groups.values()],key=profileKey(plan.pace);
+  const comparable=!!key && plan.calibrationModel===4 && plan.source!=='reconstruido' &&
+    finite(plan.start) && finite(report.at) && Math.abs(plan.start-report.at)<=1800000 &&
+    !(plan.head>15) && report.coverage>=.8;
+  const navEligible=comparable && report.coverage>=.98 && !unknownMs;
+  const eligible=navEligible || (comparable && rows.some(usable));
+  return {version:1,key,approved:false,eligible,navEligible,rows,routeM,
+    distance:sum(rows,'distance'),realMs:sum(rows,'realMs'),baseMs:sum(rows,'baseMs'),
+    rawMs:sum(rows,'rawMs'),predictedMs:sum(rows,'predictedMs'),unknownMs,
+    detourMs:deviations.detourMs||0,detourCount:events.filter(e=>e.type==='detour').length};
+}
+
+function median(values){
+  if(!values.length)return null;
+  const x=[...values].sort((a,b)=>a-b);
+  return (x[(x.length-1)>>1]+x[x.length>>1])/2;
+}
+const estimate = rows => Math.max(.9,Math.min(1.1,median(rows.map(r=>r.ratio))));
+// Cada prueba ignora las salidas futuras y todas las repeticiones del
+// trazado evaluado. Se compara con la previsión MTB sin ajuste personal.
+function validate(rows){
+  const before=[],after=[];
+  for(let i=3;i<rows.length;i++){
+    const r=rows[i],history=rows.slice(0,i).filter(q=>q.track!==r.track && q.end<=r.at);
+    if(history.length<3)continue;
+    before.push(Math.abs(r.ratio-1));
+    after.push(Math.abs(r.ratio-estimate(history)));
+  }
+  const a=median(before),b=median(after);
+  return {n:rows.length,checks:before.length,before:a,after:b,
+    validated:before.length>=3 && b+.005<a && Math.max(...after)<=Math.max(...before)};
+}
+
+export function mtbProfile(reports,pace,{before=Date.now(),distance,trackId}={}){
+  const result={factors:{},checks:{},n:0,navN:0,navMs:null};
+  const key=profileKey(pace);
+  if(!key || !Array.isArray(reports) || !finite(before))return result;
+  const unique=new Map();
+  for(const r of reports){
+    const m=r?.mtb,track=r?.work?.trackId;
+    if(!m?.approved || !validMtbComparison(m,r.elapsed) || m.key!==key || !positive(r.at) ||
+       !positive(r.elapsed) || r.at+r.elapsed>before || !track || typeof track!=='string')continue;
+    unique.set(r.at,{m,track,at:r.at,end:r.at+r.elapsed});
+  }
+  const past=[...unique.values()].sort((a,b)=>a.at-b.at).slice(-20);
+  result.n=past.length;
+  for(const kind of Object.keys(labels)){
+    const samples=[];
+    for(const r of past){
+      const row=r.m.rows.find(x=>x.kind===kind);
+      // rawMs ya incorpora la calibración general del plan congelado.
+      // predictedMs también lleva el factor personal y no se vuelve a usar.
+      if(row && usable(row))samples.push({at:r.at,end:r.end,track:r.track,ratio:row.realMs/row.rawMs});
+    }
+    if(!samples.length)continue;
+    const c=result.checks[kind]=validate(samples);
+    if(c.validated)result.factors[kind]=estimate(samples);
+  }
+  if(!positive(distance))return result;
+  const similar=past.filter(({m})=>m.navEligible && m.routeM>=.75*distance && m.routeM<=distance/.75);
+  const known=similar.filter(r=>r.track===trackId);
+  const nav=known.length>=3?known:similar;
+  result.navN=nav.length;
+  // El cuartil incluye salidas sin desvíos y sólo estima margen, nunca
+  // movimiento ni trabajo. Una incidencia aislada no establece un patrón.
+  if(nav.length>=3 && nav.filter(r=>r.m.detourMs>0).length>=2){
+    const rates=nav.map(r=>r.m.detourMs/r.m.routeM).sort((a,b)=>a-b);
+    result.navMs=Math.round(distance*rates[Math.ceil(.75*rates.length)-1]) || null;
+  }
+  return result;
+}
