@@ -58,11 +58,13 @@ try {
     await page.locator('#top [data-act="tactica-info"]').click();
     assert.match(await ui.locator('.tactic-work').innerText(),/Trabajo de la ruta.*kJ previstos/s);
     assert.ok(await ui.locator('[data-act="tactica-work-settings"]').isVisible());
-    await act('tactica-create-configured',ui);
-    await ui.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    await act('strategy-details',ui);
+    await ui.locator('.strategy-kpis').waitFor({timeout:20000});
     assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await act('strategy-apply',ui);
+    await act('close',ui.locator('.strategy-dlg h3'));
     await ui.waitFor({state:'hidden'});
+    await act('tactica',page.locator('#top'));
+    await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision?.stamp,{},{timeout:20000});
     assert.equal(await ui.count(),0);
     const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
     const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();

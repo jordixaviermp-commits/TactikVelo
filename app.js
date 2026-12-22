@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v102';
+const APP_VERSION = 'v103';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2632,11 +2632,11 @@ function waterStatusText(w){
 function waterAckKey(w){const value=[w.state,waterStatusText(w),Math.round((w.runOut??w.confirmedRunOut??0)/60000),w.over||0,w.pending.map(p=>p.key||Math.round(p.d)).join('|')].join(':');let hash=2166136261;for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);return 'v83-'+(hash>>>0).toString(16)}
 
 function waterStatusHtml(edit=false){
-  const w=waterAssessment(),pending=!!fuel().waterPending,cls=w.state==='deficit'?'bad':w.state==='covered'?'':'warn';
+  const w=waterAssessment(),cls=w.state==='deficit'?'bad':w.state==='covered'?'':'warn';
   const label=w.state==='deficit'?'NO-GO · Agua insuficiente':w.state==='pending'?'REVISAR · Agua pendiente':w.state==='covered'?'Agua · Calculada':'Agua · Incompleta';
   const points=[...new Map(w.points.filter(p=>p.key).map(p=>[p.key,p])).values()];
   const acknowledged=fuel().waterAck===waterAckKey(w);
-  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`<label class="check"><input type="checkbox" data-act="water-pending" ${pending?'checked':''}> Rellenos pendientes de localizar o verificar</label>${pending?'<p class="hint">Puedes seguir editando y guardando. Los déficits calculados permanecen visibles.</p>':''}${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Verificar puntos previstos (${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
+  return `<div class="water-v83 ${cls}"><div class="water-v83-head"><b>${label}</b>${w.state==='covered'?'':`<button type="button" class="btn small" data-act="water-ack" ${acknowledged?'disabled':''}>${acknowledged?'Leído':'Marcar leído'}</button>`}</div><p>${esc(waterStatusText(w))}</p>${w.integrated?'<p class="hint">Cobertura contrastada con el clima por tramos.</p>':climateAutoMode()&&!w.climate?'<p class="hint">Clima por tramos pendiente de previsión completa.</p>':''}${w.state==='pending'||w.state==='deficit'?'<p class="hint">Confirma agua potable y suficiente antes de salir. El aviso permanece hasta resolverlo.</p>':''}${edit?`${plannerPage==='f-paradas'?'':'<div class="row"><button class="btn small" data-act="goto" data-to="f-paradas">Editar paradas</button>'+(officialOnly()?'':'<button class="btn small" data-act="goto" data-to="f-agua">Buscar fuentes</button>')+'</div>'}${points.length?`<details class="setup-details"><summary>Estado de los puntos (opcional · ${points.length})</summary>${points.map(p=>`<div class="water-v83-point"><div><b>km ${km(p.d)} · ${esc(p.name||p.font||'Relleno / asistencia')}</b><p class="hint">${p.confirmed?'Disponibilidad registrada':'Provisional'} · verifica potabilidad</p></div><button class="btn small" data-act="water-verify" data-d="${p.d}" data-v="${p.local?'clear':'working'}">${p.local?'Quitar confirmación':p.confirmed?'Confirmar personalmente':'Confirmar disponibilidad'}</button></div>`).join('')}</details>`:''}`:''}</div>`;
 }
 
 function riskList() { return withPlan(() => riskListPlan()); }
@@ -4469,7 +4469,7 @@ function poiPopup(kind,v) {
     <small>${v.off < 30 ? 'Junto al recorrido' : 'A '+int(v.off)+' m del recorrido · Desvío no incluido'}${kind === 'service' ? ' · '+esc(v.hours || 'Horario sin confirmar') : ' · Comprueba el estado y la potabilidad'}</small>
     ${saved ? '<span class="poi-added">Añadido a la ruta</span>' : ''}
     <label class="inline">Parada <select data-poi-stop aria-label="Duración de la parada">${[...new Set([...STOP_MIN,stop])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===stop?'selected':''}>${m?m+' min':'Sin parar'}</option>`).join('')}</select></label>
-    ${waterAllowed ? `<label class="check"><input type="checkbox" data-poi-water ${saved?.water?'checked':''}> Rellenar agua (he confirmado disponibilidad y potabilidad)</label>` : '<small>Recarga de agua no disponible o sin confirmar.</small>'}
+    ${waterAllowed ? `<label class="check"><input type="checkbox" data-poi-water ${saved?.water?'checked':''}> Prever un relleno de agua</label><small>${waterPointInfo(v.d).confirmed?'Disponibilidad registrada · verifica potabilidad':'Disponibilidad sin comprobar · relleno provisional'}</small>` : '<small>Punto marcado sin agua. Puedes guardarlo como parada.</small>'}
     <button type="button" class="btn go block poi-add" data-act="poi-save" data-kind="${kind}" data-id="${esc(v.id)}">${saved?'Guardar cambios':'+ Añadir a mi ruta'}</button>
     ${saved?`<button type="button" class="linkbtn" data-act="del-wp" data-i="${S.wps.indexOf(saved)}">Quitar de la ruta</button>`:''}
   </div>`;
@@ -4558,7 +4558,7 @@ function waterWorkspaceData(){
   });
 }
 function waterRowStatus(r){
-  return r.dry?'Sin agua':(!r.planned&&r.avoid)?'No usar':r.planned?(r.verified?'En el plan':'Relleno provisional'):r.late?'Después del déficit':r.verified?'Con agua (registro)':r.check?.status==='expired'?'Registro antiguo':'Sin verificar';
+  return r.dry?'Sin agua':(!r.planned&&r.avoid)?'No usar':r.planned?(r.verified?'Añadido · registrado':'Añadido · provisional'):r.late?'Después del déficit':r.verified?'Con agua (registro)':r.check?.status==='expired'?'Registro antiguo':'Sin verificar';
 }
 function waterWorkspace(el,settings){
   const m=waterWorkspaceData(),c=m.coverage,rows=m.rows;
@@ -4566,36 +4566,37 @@ function waterWorkspace(el,settings){
   const row=rows.find(r=>r.key===WATER_VIEW.key)||rows.filter(r=>!r.dry&&!r.avoid&&!r.late&&r.verified).at(-1)||rows.filter(r=>!r.dry&&!r.avoid&&!r.late).at(-1)||rows[0];
   WATER_VIEW.key=row?.key||null;
   const level=!c||c.state==='pending'?'warn':c.state==='deficit'?'bad':'';
-  const notice=!c?'Activa el plan de agua para calcular la autonomía':c.over?'Capacidad insuficiente en la bici':c.cut!=null?(c.state==='pending'?'Sin confirmar: falta agua desde el km ':'Falta agua desde el km ')+km(c.cut):'Cobertura de agua calculada';
+  const notice=!c?'Plan de agua sin calcular':c.over?'Capacidad insuficiente en la bici':c.cut!=null?(c.state==='pending'?'Sin confirmar: falta agua desde el km ':'Falta agua desde el km ')+km(c.cut):'Cobertura de agua calculada';
   const desc=!c?'Puedes consultar la ubicación de las fuentes igualmente.':c.over?'Revisa los bidones que salen contigo.':c.cut!=null?'Paso conservador '+hm(S.start+c.ms)+' · '+(c.state==='pending'?'El plan depende de suministros sin verificar.':'Revisa alternativas antes de ese punto.'):'Revisa los rellenos y deja margen para cambios de tiempo o disponibilidad.';
   const metric=(label,value,extra='')=>'<div><small>'+label+'</small><b>'+esc(value)+'</b>'+(extra?'<span>'+esc(extra)+'</span>':'')+'</div>';
-  const op=m.active?metric('Salgo con',m.load,m.count+' bidones de salida')+metric('Consumo',int(m.rate)+' ml/h',fuel().mlh?'Personalizado':m.climate?'Referencia del plan':'Del plan')+metric('Sin rellenar',c?.over?'—':m.aut,m.climate?'Referencia fija':'')+metric('Total previsto',m.need,m.climate?'Con clima por tramos':''):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
+  const op=m.active?metric('Salgo con',m.load)+metric('Autonomía sin rellenar',c?.over?'—':m.aut)+metric('Rellenos previstos',String(rows.filter(r=>r.planned).length))+metric('Total previsto',m.need):metric('Plan de agua','Pendiente')+metric('Fuentes',String(rows.length))+metric('Ruta',km(S.track.distance)+' km')+metric('Duración',durShort(planTotal()));
   const status='<div class="wm-alert '+level+'" role="status"><div><strong>'+esc(notice)+'</strong><p>'+esc(desc)+'</p></div>'+(c&&c.cut!=null?'<button type="button" class="btn small" data-wm="risk">Ver km '+km(c.cut)+'</button>':'')+'</div>';
   const legend='<div class="wm-legend"><span><i></i>Track</span>'+(c?.cut!=null?'<span class="wm-gap '+(c.state==='pending'?'pending':'')+'"><i></i>'+(c.state==='pending'?'Sin agua confirmada':'Sin agua prevista')+'</span>':'')+'<span class="wm-off"><i></i>En línea recta</span></div>';
   const list=rows.map(r=>'<button type="button" data-wm-source="'+esc(r.key)+'" aria-pressed="'+(r.key===WATER_VIEW.key)+'"><span class="wm-pin '+(r.dry?'dry':r.planned?(r.verified?'used':'pending'):r.late?'late':'')+(r.key===WATER_VIEW.key?' chosen':'')+'">'+r.number+'</span><span><b>'+esc(r.name)+'</b><small>'+esc([r.place,r.off<=5?'Sobre el track':int(r.off)+' m en línea recta'].filter(Boolean).join(' · '))+'</small></span><span class="wm-distance"><b>km '+km(r.d)+'</b><small>'+esc(waterRowStatus(r))+'</small></span></button>').join('');
   const percent=d=>Math.max(0,Math.min(100,d/S.track.distance*100)).toFixed(3);
   const profile=c?'<section class="wm-route"><h3>Agua a lo largo de la ruta</h3><div class="wm-prof">'+(S.track.hasEle?plannerPlot(S.track):'')+c.gaps.map(([a,b])=>'<i class="wm-dry '+(c.state==='pending'?'pending':'')+'" style="left:'+percent(a)+'%;width:'+(Number(percent(b))-Number(percent(a))).toFixed(3)+'%"></i>').join('')+rows.filter(r=>r.planned).map(r=>'<i class="wm-dot '+(r.verified?'used':'')+'" style="left:'+percent(r.d)+'%"></i>').join('')+'</div><div class="wm-axis"><span>Salida</span><span>Meta · '+km(S.track.distance)+' km</span></div></section>':'';
-  el.innerHTML='<section id="sec-avit" class="pv-sheet wm-page"><div class="wm-metrics'+(m.active?' editable':'')+'">'+op+(m.active?'<div class="wm-adjust"><button type="button" class="btn small" data-wm="settings">Ajustar</button></div>':'')+'</div>'+status+
+  const panel=(key,title,content)=>'<details class="wm-settings wm-settings-'+key+'" data-sec="wm-settings-'+key+'" '+(isOpen('wm-settings-'+key)?'open':'')+'><summary>'+title+'</summary><div>'+content+'</div></details>';
+  el.innerHTML='<section id="sec-avit" class="pv-sheet wm-page"><div class="wm-metrics">'+op+'</div>'+status+
+    '<div class="wm-controls">'+(m.active?panel('basic','Mis bidones',settings.basic):'<button class="btn go block" data-act="feed-on" data-to="f-bidones">Activar plan de agua</button>')+'</div>'+
     '<div class="wm-layout"><section class="wm-map-card"><div class="wm-head"><h3>Fuentes en el recorrido</h3><div class="wm-tools"><button type="button" class="btn small" data-wm="full">Ruta completa</button><button type="button" class="btn small" data-wm="expand" aria-label="Ampliar mapa">'+ic('expand')+'</button></div></div><div class="wm-map" aria-label="Mapa de fuentes y cobertura de agua"></div><p class="wm-tile-error" hidden>Mapa base no disponible. El track y los puntos guardados siguen visibles; comprueba el acceso cuando tengas conexión.</p>'+legend+'</section>'+
-    '<section class="wm-sources"><div class="wm-head"><h3>Fuentes y rellenos</h3><button type="button" class="btn small" data-act="fuentes-reload" '+(S.fLoading?'disabled':'')+'>'+(S.fLoading?'Buscando…':S.fountains?'Actualizar':'Buscar')+'</button></div><div class="wm-list">'+(list||'<p class="wm-empty">'+(S.fLoading?'Buscando fuentes…':S.fErr?'No se han podido consultar las fuentes. Reintenta.':'No hay fuentes guardadas cerca del track.')+'</p>')+'</div><div class="wm-detail" aria-live="polite"></div><p class="wm-source-note">'+(S.fountains?rows.length+' puntos · OpenStreetMap y paradas del plan. ':'')+'Comprueba el acceso, la disponibilidad y la potabilidad. Los desvíos no se incluyen en el cálculo.</p></section></div>'+profile+
-    '<div class="wm-controls">'+(m.active?'<details class="wm-settings" data-sec="wm-settings" '+(S.open['wm-settings']?'open':'')+'><summary>Ajustar bidones y comparar autonomía</summary><div>'+settings+'</div></details>':'<button class="btn go block" data-act="feed-on" data-to="f-bidones">Activar el plan y ajustar bidones</button>')+
-    '<button class="btn block" data-act="goto" data-to="f-paradas">Paradas y avituallamientos</button><button class="btn block" data-act="goto" data-to="f-serv">Buscar otros servicios</button></div></section>';
+    '<section class="wm-sources"><div class="wm-head"><h3>Fuentes y rellenos</h3><button type="button" class="btn small" data-act="fuentes-reload" '+(S.fLoading?'disabled':'')+'>'+(S.fLoading?'Buscando…':S.fountains?'Actualizar':'Buscar')+'</button></div><div class="wm-list">'+(list||'<p class="wm-empty">'+(S.fLoading?'Buscando fuentes…':S.fErr?'No se han podido consultar las fuentes. Reintenta.':'No hay fuentes guardadas cerca del track.')+'</p>')+'</div><div class="wm-detail" aria-live="polite"></div><p class="wm-source-note">'+(S.fountains?rows.length+' puntos · OpenStreetMap y paradas del plan. ':'')+'Comprueba el acceso, la disponibilidad y la potabilidad. Los desvíos no se incluyen en el cálculo.</p></section></div>'+(profile?'<div class="wm-controls">'+panel('profile','Perfil de autonomía',profile)+'</div>':'')+
+    '<div class="wm-controls">'+(m.active?panel('refills','Editar rellenos por km',settings.refills)+panel('analysis','Comparar autonomía y ver detalles',settings.analysis):'')+'</div></section>';
   const root=el.querySelector('.wm-page'),layout=root.querySelector('.wm-layout'),detail=root.querySelector('.wm-detail'),mapEl=root.querySelector('.wm-map');
   let chosen=row, controller=null;
   const showDetail=()=>{
     if(!chosen){detail.innerHTML='<p class="wm-empty">Selecciona una fuente cuando haya resultados. Puedes añadir una parada manual desde Paradas.</p>';return;}
-    const r=chosen,late=r.late&&!r.planned;
+    const r=chosen;
     const coord=r.off<=5?'Sobre el track.':int(r.off)+' m en línea recta desde el track. Desvío real por camino sin verificar.';
-    const add=!m.active?'':r.refIndex>=0?'<button type="button" class="btn block" data-act="refill-del" data-i="'+r.refIndex+'">Quitar relleno</button>':r.station?'<button type="button" class="btn block" data-act="goto" data-to="f-paradas">Editar parada o recogida</button>':r.dry||r.avoid?'<button class="btn block" disabled>Fuente no disponible</button>':late?'<button class="btn block" disabled>Hace falta agua antes de este punto</button>':r.source&&r.d>0&&r.d<S.track.distance?'<button type="button" class="btn go block" data-act="refill-add" data-d="'+r.d+'" data-name="'+esc(r.name)+'">'+(r.verified?'Rellenar aquí':'Añadir relleno provisional')+'</button>':'';
-    const checks=r.source?'<div class="row"><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="working">Con agua hoy</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="dry">Sin agua</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="unknown">Sin comprobar</button></div><div class="row"><button class="linkbtn" data-act="poi-edit" data-kind="water" data-id="'+esc(r.id)+'">'+(savedPoi('water',r.id)?'Editar en ruta':'Guardar como punto')+'</button>'+(r.planned?'':'<button class="linkbtn" data-act="fuente-avoid" data-d="'+r.d+'">'+(r.avoid?'Volver a usar':'No usar')+'</button>')+'</div>':'';
-    detail.innerHTML='<div class="wm-head" style="padding:0;border:0;min-height:0"><h3>'+esc(r.name)+'</h3><button type="button" class="btn small" data-wm="focus">Ver acceso</button></div><p><b>km '+km(r.d)+'</b> · '+hm(r.time)+(r.place?' · '+esc(r.place):'')+'</p><p>'+esc(coord)+'</p><p class="wm-state">'+esc(waterRowStatus(r))+(r.check?.at?' · '+new Date(r.check.at).toLocaleDateString('es-ES'):'')+(r.unsure?' · Acceso o disponibilidad inciertos':'')+'</p>'+add+checks;
+    const add=!m.active?'':r.refIndex>=0?'<button type="button" class="btn block" data-act="refill-del" data-i="'+r.refIndex+'">Quitar relleno</button>':r.station?'<button type="button" class="btn block" data-act="goto" data-to="f-paradas">Editar parada o recogida</button>':r.dry||r.avoid?'<p class="hint">'+(r.dry?'Punto marcado sin agua.':'Has marcado esta fuente como «No usar».')+'</p>':r.source&&r.d>0&&r.d<S.track.distance?'<button type="button" class="btn go block" data-act="refill-add" data-d="'+r.d+'" data-name="'+esc(r.name)+'">'+'Añadir relleno</button>':'';
+    const checks=r.source?'<details class="setup-details"><summary>Opciones de la fuente</summary><div class="row"><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="working">Con agua hoy</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="dry">Sin agua</button><button class="btn small" data-act="source-check" data-id="'+esc(r.id)+'" data-v="unknown">Sin comprobar</button></div><div class="row"><button class="linkbtn" data-act="poi-edit" data-kind="water" data-id="'+esc(r.id)+'">'+(savedPoi('water',r.id)?'Editar en ruta':'Guardar como punto')+'</button>'+(r.planned?'':'<button class="linkbtn" data-act="fuente-avoid" data-d="'+r.d+'">'+(r.avoid?'Volver a usar':'No usar')+'</button>')+'</div></details>':'';
+    detail.innerHTML='<div class="wm-head" style="padding:0;border:0;min-height:0"><h3>'+esc(r.name)+'</h3><button type="button" class="btn small" data-wm="focus">Ver acceso</button></div><p><b>km '+km(r.d)+'</b> · '+hm(r.time)+(r.place?' · '+esc(r.place):'')+'</p><p>'+esc(coord)+'</p><p class="wm-state">'+esc(waterRowStatus(r))+(r.check?.at?' · '+new Date(r.check.at).toLocaleDateString('es-ES'):'')+(r.unsure?' · Acceso o disponibilidad inciertos':'')+'</p>'+(r.late&&!r.planned?'<p class="hint">El cálculo indica que hace falta agua antes de este punto.</p>':'')+add+checks;
   };
   function choose(key,zoom){
     const r=rows.find(x=>x.key===key);if(!r)return;
     chosen=r;WATER_VIEW.key=r.key;
     for(const b of root.querySelectorAll('[data-wm-source]')){const on=b.dataset.wmSource===key;b.setAttribute('aria-pressed',String(on));b.querySelector('.wm-pin')?.classList.toggle('chosen',on);if(on){const list=b.parentElement;list.scrollTop=Math.max(0,b.offsetTop-list.offsetTop-list.clientHeight/2);}}
     showDetail();controller?.select(r);
-    if(zoom){WATER_VIEW.view='focus';controller?.focus(r);if(innerWidth<=720&&!WATER_VIEW.full)root.querySelector('.wm-map-card').scrollIntoView({block:'start'});}
+    if(zoom){WATER_VIEW.view='focus';controller?.focus(r);if(innerWidth<=720&&!WATER_VIEW.full)detail.scrollIntoView({block:'nearest'});}
   }
   function full(v){
     WATER_VIEW.full=v;layout.classList.toggle('wm-full',v);
@@ -4611,11 +4612,16 @@ function waterWorkspace(el,settings){
   }else root.querySelector('.wm-tile-error').hidden=false;
   WATER_UI={controller,collapse:()=>full(false)};
   full(WATER_VIEW.full);showDetail();
+  root.addEventListener('toggle',e=>{
+    if(e.target.matches('.wm-settings')&&e.target.open){
+      for(const other of root.querySelectorAll('.wm-settings[open]'))if(other!==e.target)other.open=false;
+    }
+  },true);
   root.addEventListener('click',e=>{
     const b=e.target.closest('[data-wm],[data-wm-source]');if(!b)return;
     if(b.dataset.wmSource){choose(b.dataset.wmSource,true);return;}
     const act=b.dataset.wm;
-    if(act==='settings'){const d=root.querySelector('.wm-settings');if(d){d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary')?.focus({preventScroll:true});}}
+    
     if(act==='expand')full(!WATER_VIEW.full);
     if(act==='risk'){WATER_VIEW.view='risk';controller?.risk();mapEl.scrollIntoView({block:'nearest'});}
     if(act==='full'){WATER_VIEW.view='all';controller?.full();}
@@ -4633,11 +4639,11 @@ function fountainsPickerHtml() {
     const k = rf.findIndex((r) => Math.abs(r.d - f.d) <= 300), isAv = avoided(f.d);
     const add = `<button class="btn small" data-act="poi-edit" data-kind="water" data-id="${esc(f.id)}">${savedPoi('water',f.id)?'Editar':'+ Añadir a ruta'}</button>`;
     const act = isAv || f.check.status==='dry' ? '' : k >= 0 ? `<button class="btn small" data-act="refill-del" data-i="${k}">Quitar relleno</button>` : `<button class="btn small" data-act="refill-add" data-d="${f.d}">Rellenar aquí</button>`;
-    return `<li class="tappable${isAv ? ' avoided' : ''}${k >= 0 ? ' used' : ''}"><button class="sv-item" data-act="fuente-go" data-d="${f.d}"><b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.unsure ? ' · puede no tener agua siempre' : ''}</small></button>${add}${act}<button type="button" class="chipbtn fav" data-act="fuente-avoid" data-d="${f.d}" aria-pressed="${isAv}">${isAv ? 'Usarla' : 'No usar'}</button><div class="source-check"><small class="muted">${f.check.at ? (f.check.status==='dry'?'Sin agua':f.check.status==='expired'?'Comprobación antigua':'Operativa según tu registro')+' · '+new Date(f.check.at).toLocaleDateString('es-ES') : 'Sin comprobar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${f.id}" data-v="unknown">Borrar estado</button></div></div></li>`;
+    return `<li class="tappable${isAv ? ' avoided' : ''}${k >= 0 ? ' used' : ''}"><button class="sv-item" data-act="fuente-go" data-d="${f.d}"><b>km ${km(f.d)} · ${esc(f.name || f.kind)}</b><small class="muted">${hm(at(f.d))} · ${f.off < 30 ? 'en la ruta' : `a ${int(f.off)} m de la ruta`}${f.name ? ` · ${f.kind.toLowerCase()}` : ''}${f.check.status==='dry'?' · Sin agua':f.check.status==='working'?' · Disponibilidad registrada':' · Sin comprobar'}</small></button>${add}${act}<button type="button" class="chipbtn fav" data-act="fuente-avoid" data-d="${f.d}" aria-pressed="${isAv}">${isAv ? 'Usarla' : 'No usar'}</button><details class="source-check"><summary>Estado de la fuente (opcional)</summary><small class="muted">${f.check.at ? (f.check.status==='dry'?'Sin agua':f.check.status==='expired'?'Comprobación antigua':'Operativa según tu registro')+' · '+new Date(f.check.at).toLocaleDateString('es-ES') : 'Sin comprobar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${f.id}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${f.id}" data-v="unknown">Borrar estado</button></div></details></li>`;
   };
   return `<details class="card2 sub fsub" data-sec="f-agua" ${isOpen('f-agua', false) ? 'open' : ''}><summary class="subhead"><h3>Puntos de agua<span data-info-anchor="fuentes-osm"></span><small class="fsum">${sum}</small></h3>${detailTab}</summary><div class="cbody">
     ${savedPoiRows('water')}
-    ${S.wps.filter(w=>w.poi?.category==='water').map(w=>{const check=R.waterVerification(sourceChecks()[w.poi.id]);return `<div class="source-check"><small class="muted">${esc(w.name)} · ${check.status==='dry'?'Sin agua':check.status==='working'?'Operativa según tu registro':'Sin confirmar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="unknown">Borrar estado</button></div></div>`;}).join('')}
+    ${S.wps.filter(w=>w.poi?.category==='water').map(w=>{const check=R.waterVerification(sourceChecks()[w.poi.id]);return `<details class="source-check"><summary>Estado de ${esc(w.name)} (opcional)</summary><small class="muted">${esc(w.name)} · ${check.status==='dry'?'Sin agua':check.status==='working'?'Operativa según tu registro':'Sin confirmar'} · no acredita potabilidad</small><div class="row"><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="working">Operativa hoy</button><button class="btn small" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="dry">Sin agua</button><button class="linkbtn" data-act="source-check" data-id="${esc(w.poi.id)}" data-v="unknown">Borrar estado</button></div></details>`;}).join('')}
     ${S.fLoading ? '<p class="hint">Buscando fuentes de agua en OpenStreetMap… (puede tardar unos segundos por cada 30 km)</p>' : ''}
     ${S.fErr ? `<p class="warn">${esc(S.fErr)}</p><button class="linkbtn" data-act="fuentes-reload">Volver a buscar</button>` : ''}
     ${S.fountains ? `<p>${list.length ? `<b>${list.length}</b> fuente${list.length > 1 ? 's' : ''}` : 'Ninguna fuente'} a menos de 500 m de la ruta <span class="muted">(OpenStreetMap, ${when})</span>. <button class="linkbtn" data-act="fuentes-reload">Buscar las más recientes</button></p>
@@ -4668,7 +4674,7 @@ function servicesPickerHtml() {
       ${all.length ? `<div class="seg tabs3 svkinds">${[['todos', `Todos (${all.length})`], ...kinds.map((k) => [k, `${R.SERVICE_KINDS[k]} (${all.filter((v) => v.kind === k).length})`])].map(([k, l]) => `<button type="button" data-act="serv-kind" data-k="${k}" class="${S.svKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="info-line"><input id="servq" class="svsearch" type="search" placeholder="Buscar por nombre" value="${esc(S.svQ)}" autocomplete="off"><span data-info-anchor="servicios-bar"></span></div>
       <ul class="mini-list fuentes" id="spick">${list.filter(v=>!savedPoi('service',v.id)).map(row).join('')}</ul>
-      <p class="hint info" data-info="servicios-bar">Añade cualquier servicio como punto de ruta. Marca recarga únicamente si has confirmado agua disponible y potable.</p>` : ''}`
+      <p class="hint info" data-info="servicios-bar">Añade cualquier servicio como punto de ruta. Puedes prever una recarga sin confirmar su estado. Comprueba disponibilidad y potabilidad antes de salir.</p>` : ''}`
       : (!S.svLoading && !S.svErr ? '<p class="hint">Aún no se han buscado.</p>' : '')}
     </div></details>`;
 }
@@ -5908,52 +5914,47 @@ function fuelHtmlPlan(tomas) {
     ${F.tomas ? '' : `<p class="hint">${onFoods.length ? `Plan montado solo con lo que llevas: ${esc(onFoods.map((f) => f.name).join(', '))}${bottleHc ? ` y ${int(bottleHc)} g en los bidones` : ''}.` : `No has marcado ningún alimento: el plan solo cuenta con ${bottleHc ? `los ${int(bottleHc)} g de los bidones` : 'la bebida'}. Márcalos en tu despensa. <button class="linkbtn small" data-act="pantry-edit">Elegir y editar</button>`}</p>`}
     ${FZ}`;
   const bottles = `${FA('bidones', 'Bidones', false, true, `${F.bottles.length} ${F.bottles.length === 1 ? 'bidón' : 'bidones'} · ${nf1.format(drink.need / 1000)} l`)}
-    ${['f-bidones','f-agua'].includes(plannerPage)?waterComparisonHtml():''}
-    ${waterStatusHtml(true)}
-    ${(() => {
-      const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null;
-      const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(runKm ?? R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
-      return `<div class="smartbar"><div class="info-line"><div class="seg narrow" role="group" aria-label="Cómo se reparte el agua"><button type="button" data-act="drinkmode" data-v="smart" class="${sm ? 'on' : ''}">Automática</button><button type="button" data-act="drinkmode" data-v="manual" class="${sm ? '' : 'on'}">Planificada</button></div><span data-info-anchor="rellenos"></span></div>
-      <p class="hint info" data-info="rellenos">${sm ? 'La app busca dónde recargar antes de agotar el agua. Verifica cada punto propuesto.' : 'Elige dónde recargar y comprueba la disponibilidad.'}</p>${warns ? `<ul class="plain">${warns}</ul>` : ''}</div>`;
-    })()}
-    <div class="reco">
-    ${drink.runOut !== null && !F.bottles.length ? '<p class="hint">Sin bidones: añade al menos uno arriba.</p>' : ''}
-    ${stNext ? `<button class="btn small" data-act="st-water" data-i="${stNext.i}">${ic('flag')} Rellenar en el avituallamiento del km ${km(stNext.d)}</button>` : ''}
-    ${drink.runOut !== null && F.bottles.length && runKm > 500 ? `<div class="row">${fNext && fNext.d > 300 ? `<button class="btn small" data-act="refill-add" data-d="${fNext.d}">${ic('drop')} Rellenar en la fuente del km ${km(fNext.d)}</button>` : ''}
-      <button class="btn small" data-act="refill-add" data-d="${runKm > 4000 ? runKm - 3000 : runKm * 0.8}">Añadir relleno provisional en el km ${km(runKm > 4000 ? runKm - 3000 : runKm * 0.8)}</button></div>` : ''}
-    </div>
-    ${F.bottles.length && mlh > 0 ? `<p class="hint">A ${int(mlh)} ml/h, un bidón de ${b0.ml} ml te dura ${durShort(b0.ml / mlh * 3600000)}${F.bottles.some((b) => b.ml !== b0.ml) ? ' (los demás varían con su tamaño)' : ''}.</p>` : ''}
-    <p class="hint info" data-info="bidon-campos">Pon en cada bidón sus hidratos y su sodio (0 g si es agua). Se vacían por orden. Si no sale contigo, elige dónde lo coges en «Lo llevo».</p>
-    <div class="smartbar bsm">${bottlesSmart()
-      ? `<p class="hint">Los bidones los decide el plan: ${BWHY ? `${BWHY.n === 1 ? '1 bidón' : `${BWHY.n} bidones`} de ${BWHY.ml} ml, que a ${int(BWHY.mlh)} ml/h duran ${durShort(BWHY.durMin * 60000)}. Llevan ${int(BWHY.hcL)} g de hidratos y ${int(BWHY.naL)} mg de sodio por litro.` : 'según el agua que necesitas.'} Si cambias uno, pasan a ser tuyos.<span data-info-anchor="bidon-campos"></span></p>`
-      : `<p class="hint">Estos bidones los has puesto tú.<span data-info-anchor="bidon-campos"></span></p><div class="row"><button class="btn small" data-act="bottles-smart">Que los decida el plan</button></div>`}
-      ${bottlesSmart() ? `<label class="inline">Tus bidones son de <select data-fuel="bottleSize" aria-label="Tamaño de tus bidones">${[500, 600, 750, 950].map((v) => `<option value="${v}" ${(F.bottleSize || 600) === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>` : ''}
-      <label class="check sw refpow"><input type="checkbox" data-fuel="refillPowder" ${F.refillWith === 'igual' ? 'checked' : ''}> Los rellenos llevan polvo (hidratos y sodio como al salir)</label></div>
-    <div class="bottles">${F.bottles.map((b, k) => `<div class="bottle"><b class="bn">${k + 1}</b>
-      <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label>
+    
+    <div class="wm-setting-group" data-wm-setting="basic">
+      <div class="wm-basic-mode">${bottlesSmart()? `<label class="inline">Tamaño habitual <select data-fuel="bottleSize" aria-label="Tamaño de tus bidones">${[500,600,750,950].map(v=>`<option value="${v}" ${(F.bottleSize||600)===v?'selected':''}>${v} ml</option>`).join('')}</select></label>`:'<button type="button" class="btn small" data-act="bottles-smart">Volver a bidones automáticos</button>'}
+    <label class="inline">Sitios para bidón en la bici <select data-fuel="holders">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="wm-bottle-list">${F.bottles.map((b, k) => `<div class="wm-bottle"><div class="wm-bottle-main"><b>Bidón ${k + 1}<small>${b.pick?`km ${km(b.pick.d)}`:'Salida'}</small></b>
+      <label>Tamaño<select data-bottle="ml" data-i="${k}" aria-label="Tamaño del bidón ${k + 1}">${[...new Set([500, 600, 750, 950, b.ml])].sort((x, y) => x - y).map((v) => `<option value="${v}" ${b.ml === v ? 'selected' : ''}>${v} ml</option>`).join('')}</select></label><button class="chipbtn" data-act="bottle-del" data-i="${k}" aria-label="Quitar el bidón ${k + 1}">Quitar</button></div><details class="setup-details wm-bottle-extra" data-sec="wm-bottle-${k}" ${isOpen(`wm-bottle-${k}`)?'open':''}><summary>Contenido y recogida</summary><div class="wm-bottle-extra-fields">
       <label>Hidratos<span class="unit"><input type="number" data-bottle="hc" data-i="${k}" value="${b.hc}" min="0" max="250" step="1" inputmode="numeric" aria-label="Gramos de hidratos del bidón ${k + 1}"> g</span></label>
       <label>Sodio<span class="unit"><input type="number" data-bottle="na" data-i="${k}" value="${b.na}" min="0" max="3000" step="10" inputmode="numeric" aria-label="Miligramos de sodio del bidón ${k + 1}"> mg</span></label>
       <label class="bpick">Lo llevo<select data-bpick="${k}" aria-label="Cuándo coges el bidón ${k + 1}"><option value="start" ${!b.pick ? 'selected' : ''}>al salir</option>${sts.map((x) => `<option value="st:${Math.round(x.d)}" ${b.pick && Math.abs(b.pick.d - x.d) < 300 ? 'selected' : ''}>lo cojo en ${esc(x.name)} (km ${km(x.d)})</option>`).join('')}<option value="km" ${b.pick && !sts.some((x) => Math.abs(b.pick.d - x.d) < 300) ? 'selected' : ''}>lo cojo en un km que indico</option></select></label>
       ${b.pick && !sts.some((x) => Math.abs(b.pick.d - x.d) < 300) ? `<label class="bpick">Km<span class="unit"><input type="number" data-bpickkm="${k}" value="${(b.pick.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km donde coges el bidón ${k + 1}"> km</span></label>` : ''}
       ${b.pick && b.pick.d >= S.track.distance ? '<small class="warn-inline">Ese km está después de la meta: el bidón no cuenta.</small>' : ''}
       <small class="muted bnote">${b.auto === false ? 'Sodio puesto por ti (0 si lo tomas aparte, en cápsulas)' : 'Sodio automático: unos 10 mg por g de hidratos'}</small>
-      <button class="chipbtn" data-act="bottle-del" data-i="${k}" aria-label="Quitar el bidón ${k + 1}">Quitar</button></div>`).join('')}</div>
+      </div></details></div>`).join('')}</div>
     <div class="row"><button class="chipbtn" data-act="bottle-add" ${F.bottles.length >= 6 ? 'disabled' : ''}>+ Añadir bidón</button></div>
-    ${drink.over > 0 ? `<p class="warn-inline">Solo caben ${holders} en la bici y has puesto ${holders + drink.over} al salir. ¿Son rellenos o los coges más adelante?</p>
+    ${drink.over > 0 ? `<p class="warn-inline">Solo caben ${holders} en la bici y has puesto ${holders + drink.over} al salir. Ajusta los bidones de salida o marca su recogida.</p>
       <div class="row"><button class="btn small" data-act="over-refill">Son rellenos: rellenar en el km ${km(xSug)}</button><button class="btn small ghost" data-act="over-pick">Los cojo en el km ${km(xSug)}</button></div>` : ''}
-    <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Más ajustes de los bidones</summary>
-    <label class="inline">Sitios para bidón en la bici <select data-fuel="holders">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${holders === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <details class="more bsets" data-sec="bsets" ${S.open.bsets ? 'open' : ''}><summary>Contenido común y rellenos<span data-info-anchor="bidon-campos"></span></summary><p class="hint info" data-info="bidon-campos">Abre «Contenido y recogida» en cada bidón si quieres editar sus datos individuales.</p>
+    
     ${F.bottles.length ? `<div class="lbl">Los mismos hidratos en todos</div><div class="chipsrow">${[0, 30, 60, 90, 120].map((g) => `<button class="chipbtn" data-act="bottle-all" data-g="${g}">${g} g</button>`).join('')}</div>` : ''}
     <label>Al rellenar, los bidones llevan<select data-fuel="refillWith"><option value="igual" ${F.refillWith === 'igual' ? 'selected' : ''}>Lo mismo que al salir</option><option value="agua" ${F.refillWith === 'agua' ? 'selected' : ''}>Solo agua (lo demás, en las tomas)</option>${drinks.filter((f) => f.id !== 'agua').map((f) => `<option value="${esc(f.id)}" ${F.refillWith === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
     </details>
-    <div class="lbl">Dónde rellenas</div>
+    </div>
+    <div class="wm-setting-group" data-wm-setting="refills">
+      ${(() => {
+      const sm = drinkMode() === 'smart', w = sm ? smartWaterNow() : null;
+      const warns = !w ? '' : w.warnings.map((x) => x.kind === 'sin-fuente' ? `<li class="warn-inline">Sin punto de agua conocido hacia el km ${km(runKm ?? R.distAtTime(S.track.points, S.tl.t, x.ms))}: busca un pueblo, un bar o una gasolinera${S.fountains ? '' : ', o busca antes las fuentes en el bloque «Fuentes de agua»'}.</li>` : '<li class="warn-inline">Entre rellenos tus bidones no llegan: añade bidones o pon más grandes.</li>').join('');
+      return `<div class="smartbar"><div class="info-line"><div class="seg narrow" role="group" aria-label="Cómo se reparte el agua"><button type="button" data-act="drinkmode" data-v="smart" class="${sm ? 'on' : ''}">Automática</button><button type="button" data-act="drinkmode" data-v="manual" class="${sm ? '' : 'on'}">Planificada</button></div><span data-info-anchor="rellenos"></span></div>
+      <p class="hint info" data-info="rellenos">${sm ? 'La app busca dónde recargar antes de agotar el agua. Los puntos sin comprobar son provisionales.' : 'Elige dónde recargar y comprueba la disponibilidad.'}</p>${warns ? `<ul class="plain">${warns}</ul>` : ''}</div>`;
+    })()}
+      
     <ul class="mini-list">${refillsNow().map((r, i) => `<li><div><b>${ic('drop')} ${r.font ? esc(r.font) : 'Relleno'}</b><small class="muted">${hm(S.start + r.ms)} · con ${esc(refillName())}</small></div><span class="unit"><input type="number" data-refkm="${i}" value="${(r.d / 1000).toFixed(1)}" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" aria-label="Km del relleno ${i + 1}" style="width:5rem"> km</span><button class="btn small ghost" data-act="refill-del" data-i="${i}" aria-label="Quitar el relleno ${i + 1}">✕</button></li>`).join('')}${stRef.map((x) => `<li><div><b>${ic('flag')} ${esc(x.name)}</b><small class="muted">${hm(S.start + x.ms)} · parada en el km ${km(x.d)}: se cuenta como relleno</small></div></li>`).join('')}</ul>
     ${!refillsNow().length && !stRef.length ? `<p class="hint">${drinkMode() === 'smart' ? (drink.runOut!==null?'No se ha encontrado un relleno adecuado antes del déficit.':'Con el plan actual no hace falta rellenar.') : 'Todavía no has marcado dónde rellenas. Añade una fuente o un km y la app calcula dónde se acaba el agua.'}</p>` : ''}
     <p class="hint">Las fuentes de OpenStreetMap no son una garantía de agua disponible. Confirma su estado y potabilidad; los puntos dudosos no se añaden automáticamente.</p>
-    ${waterLegsHtml()}${failureHtml()}
-    <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
+      <div class="refadd"><label>O en otro punto: km<span class="unit"><input id="refill-km" type="number" min="0.5" max="${(S.track.distance / 1000).toFixed(1)}" step="0.5" inputmode="decimal" placeholder="p. ej. 40" style="width:5rem"> km</span></label>
       <button class="btn small" data-act="refill-pick">+ Añadir relleno</button></div>
-
+    </div>
+    <div class="wm-setting-group" data-wm-setting="analysis">
+      ${['f-bidones','f-agua'].includes(plannerPage)?waterComparisonHtml():''}
+    ${waterStatusHtml(true)}
+      ${waterLegsHtml()}${failureHtml()}
+    </div>
     ${FZ}`;
   const route = onRouteHtml(bottles);
   const warning = runKm === null ? '' : `<button class="linkbtn bad" data-act="goto" data-to="f-bidones">Falta agua a partir del km ${km(runKm)} · Revisar bidones</button>`;
@@ -6076,7 +6077,8 @@ function renderRest0() {
   el.innerHTML=`<section class="pv-sheet" id="sec-avit" data-sec="avit">${avit}</section>`;
   const host=el.firstElementChild;
   if(!officialOnly()&&['f-bidones','f-agua'].includes(page)){
-    const settings=host.querySelector('[data-sec="f-bidones"] .subbody')?.innerHTML||'';
+    const editor=host.querySelector('[data-sec="f-bidones"] .subbody');
+    const settings=Object.fromEntries(['basic','refills','analysis'].map(key=>[key,editor?.querySelector('[data-wm-setting="'+key+'"]')?.innerHTML||'']));
     waterWorkspace(el,settings);return;
   }
   const selected=host.querySelector(`[data-sec="${page}"]`);
@@ -8431,7 +8433,7 @@ document.addEventListener('click', async (e) => {
     if (w?.type==='cruce' && !w.poi) { map?.closePopup(); wpDialog(w.d, 'cruce', i); }
   }
   else if (act === 'cancelwp') setAdding(false);
-  else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Rellenarás en ese avituallamiento'); } }
+  else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Relleno previsto en ese avituallamiento'); } }
   else if (act === 'st-add') {
     const inp = document.getElementById('stkm'), ds = (officialOnly()?R.parseOfficialKmList(inp?.value,S.track.distance):R.parseKmList(inp?.value,S.track.distance)).filter((d) => !S.wps.some((w) => w.type === 'oficial' && (!officialOnly() || !w.poi) && Math.abs(w.d - d) < (officialOnly()?1:300)));
     if (!ds.length) return toast('Escribe los km de los avituallamientos, por ejemplo «42, 85, 131»', true);
@@ -8752,7 +8754,7 @@ document.addEventListener('change', (e) => {
     if (!officialOnly() && !keepOwn()) { t.value = String(w.stop || 0); return; }
     w.stop = Math.max(0, Math.min(180, parseInt(t.value, 10) || 0)); if (!officialOnly()) fuel().tomas = null; retime(); update();
   }
-  else if (t.dataset.stwater !== undefined) { const w = S.wps[+t.dataset.stwater]; if (w) { if (w.poi && t.checked && (!poiWaterAllowed(w.poi.category,poiData(w.poi.category,w.poi.id)) || !confirm('¿Has confirmado que hay agua potable disponible?'))) { t.checked=false; return; } w.water=t.checked; if(w.poi && w.water && !w.stop) { if(!keepOwn()){w.water=false;t.checked=false;return;} w.stop=Math.max(1,S.pace.refillMin||5); fuel().tomas=null; retime(); } } update(); }
+  else if (t.dataset.stwater !== undefined) { const w = S.wps[+t.dataset.stwater]; if (w) { if (w.poi && t.checked && !poiWaterAllowed(w.poi.category,poiData(w.poi.category,w.poi.id))) { t.checked=false; return; } w.water=t.checked; if(w.poi && w.water && !w.stop) { if(!keepOwn()){w.water=false;t.checked=false;return;} w.stop=Math.max(1,S.pace.refillMin||5); fuel().tomas=null; retime(); } } update(); }
   else if (t.dataset.stfood !== undefined) {
     const w = S.wps[+t.dataset.stfood]; if (!w) return;
     if (!keepOwn()) { t.value = w.food || 'no'; return; }
