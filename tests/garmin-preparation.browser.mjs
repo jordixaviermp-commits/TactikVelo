@@ -31,6 +31,33 @@ try{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Prueba');}}});
     });
     await page.goto(base);
+    if(width===390){
+      // La ruta de ejemplo de Planner puede no tener fuentes. Este vector
+      // garantiza que el canvas real pinta y retira los puntos del TD.
+      const frames=await page.evaluate(async()=>{
+        const {createEdge850}=await import('./lib/edge850-v50.js');
+        const {decodeRacePlan}=await import('./race-plan.js');
+        const {encodeDisplay}=await import('./display-studio.js');
+        const planCode='TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77';
+        const plan=decodeRacePlan(planCode);
+        const cues=[{type:'F',d:4100},{type:'Q',d:9200},{type:'W',d:3000}];
+        const stops=[{type:'R',d:3000},{type:'S',d:3000},{type:'P',d:6000},{type:'X',d:18000}];
+        const displayCode=encodeDisplay(plan,{profile:true},Array.from({length:24},(_,i)=>i),cues,null,[],stops);
+        const canvas=document.createElement('canvas');
+        const sim=await createEdge850(canvas,{planCode,displayCode});
+        function frame(d,options){
+          sim.render(sim.arrivalAt(d),options);
+          return canvas.getAttribute('aria-label');
+        }
+        return [frame(0,{start:true}),frame(6100),frame(6100,{signal:'lost'}),frame(plan.distance)];
+      });
+      assert.match(frames[0],/BEBIDA 1\/4 km 9,2/);
+      assert.match(frames[1],/BEBIDA 1\/4 3,1 km/);
+      assert.match(frames[0],/Comida km 4,1 · Bebida km 9,2 · Recarga km 3,0 · Avituallamiento km 3,0 · Agua sin confirmar km 6,0 · Agua no disponible km 18,0/);
+      assert.match(frames[1],/Bebida km 9,2 · Agua no disponible km 18,0/);
+      assert.doesNotMatch(frames[1],/Avituallamiento|Comida km|Recarga km|sin confirmar/);
+      for(const frame of frames.slice(2))assert.doesNotMatch(frame,/Bebida km|Avituallamiento|Agua no disponible/);
+    }
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     const created=await confirmStrategy(page,{undo:width===320});
