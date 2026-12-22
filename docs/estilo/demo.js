@@ -81,7 +81,7 @@ function race(){
  btn('Simular en la web','live','play','is-primary');
  const other=panel(title(state.raceTab==='Móvil'?'En ruta con el móvil':'Simulador de recorrido')+profile('live',85,state.km)+`<p>${state.raceTab==='Móvil'?'Prueba la vista de marcha con una ruta de ejemplo. La demo no usa el GPS.':'Avanza por la ruta para ver cómo cambian la siguiente parada y el perfil.'}</p>`,'pad small-stack')+btn('Abrir simulación','live','play','is-primary');
  return heading('Race Display','Serra del Vent · 54,0 km',icon('share','Compartir ejemplo','share'))+
- tabs('r',raceTabs,state.raceTab)+columns(left,state.raceTab==='Garmin'?garmin:other,'balanced');
+ tabs('r',raceTabs,state.raceTab)+(state.raceTab==='Garmin'?columns(garmin,panel('<details><summary>Avisos y detalles del plan</summary>'+left+'</details>','pad'),'balanced'):columns(left,other,'balanced'));
 }
 function live(){
  return columns(`<div id="next"></div><div id="performance"></div>`,

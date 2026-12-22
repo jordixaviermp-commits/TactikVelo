@@ -172,3 +172,9 @@
   .studio-letter { width:18px;height:18px; }
   .studio-field-row select { font-size:.74rem; }
 }
+
+/* Compartir: primero ambos códigos, después los detalles del plan. */
+.rd-prep-codes .rd-code-head { margin-bottom:8px; }
+.rd-prep-codes .rd-destination { margin:4px 0 8px; }
+.rd-prep-codes .rd-share-details,.rd-prep-codes .rd-code-compat { margin:8px 0 0; }
+.rd-prep-codes .rd-code-compat > summary { min-height:var(--tv-hit); padding:8px 0; font-size:var(--tv-meta); }

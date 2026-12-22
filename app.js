@@ -30,7 +30,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v103';
+const APP_VERSION = 'v104';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -6577,9 +6577,10 @@ function studioCodeHtml(){
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
     : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'');
-  return `${notice?`<p class="warn">${notice}</p>`:''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
+  return `<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
-    <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>`;
+    <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>
+    ${notice?`<details class="race-install rd-code-compat"><summary><b>Compatibilidad · revisar</b>${ic('chevronright')}</summary><div class="race-guide-body"><p class="warn">${notice}</p></div></details>`:''}`;
 }
 function changeMapSlot(index,value){
   const mapFields=mapSlots(displayPrefs);
@@ -6826,6 +6827,16 @@ function workTransferHtml(snap) {
   const precision=error>2?` Diferencia máxima estimada al simplificar la curva para Garmin · ${Math.ceil(error)} kJ.`:'';
   return `<p class="wk-transfer"><b>${label}</b><br>${info}${route?.timingNotice?' '+esc(route.timingNotice):''}${precision}</p>`;
 }
+function raceShareDetailsHtml(snap){
+  const water=snap.displayData?.waterSummary, state=snap.strategyReview?.state;
+  const critical=state==='conflict'||water?.state==='deficit';
+  const review=!water||state==='review'||water.state==='pending'||water.points.some(p=>p.status!=='confirmed');
+  const label=critical?'Avisos críticos del plan':review?'Avisos y detalles · revisar':'Avisos y detalles del plan';
+  return `<details class="race-install rd-share-details tv-ui"><summary><b class="${critical?'tv-state is-error':review?'tv-state is-warn':''}">${label}</b>${ic('chevronright')}</summary><div class="race-guide-body" data-rd-share-details>
+    ${raceWaterHtml(snap)}${workTransferHtml(snap)}
+    ${snap.plan.maxError>15?`<p class="warn race-info">El horario simplificado puede variar hasta ${snap.plan.maxError} s en marcha.</p>`:''}
+  </div></details>`;
+}
 function courseNotice(fit) {
   const nav=fit.navigation;
   if(!nav) return '';
@@ -6996,20 +7007,17 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
         <div><b class="race-route-name">${esc(raceSnapshot.route?.name||S.name)}</b><p class="race-summary">${esc('TV'+plan.id)} · ${raceClock(plan.total)} · ${km(plan.distance)} km</p></div>
         <select data-race-mode aria-label="Plan Race Display">${referenceOptions(mode,true)}</select>
       </div>
-      ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
-      ${plan.maxError>15?`<p class="warn race-info">El horario simplificado puede variar hasta ${plan.maxError} s en marcha.</p>`:''}
       <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se conservan los códigos y el FIT anteriores.<button type="button" class="btn block" data-act="rd-compare">Comparar cambios</button></div>
       <p class="warn race-info" role="status" data-rd-storage hidden></p>
       ${studioStepperHtml()}
       ${studioCompareHtml()}
       ${displayStudioHtml()}
-      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Configuración lista para compartir</h4><div class="rd-prep-grid">
+      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Copiar códigos</h4><div class="rd-prep-grid">
         <div class="rd-prep-codes">
-          <p class="rd-destination"><b>Connect IQ · TactikVelo Race Display</b><br>En Configuración, pega cada código en su casilla.</p>
+          <p class="rd-destination">Connect IQ → TactikVelo Race Display → Configuración</p>
           <div class="race-code-tools">
             <div class="rd-code-head"><span class="rd-section">Casilla 1 · Plan</span><b>TV1</b></div>
-            <p class="hint race-info">Objetivo de ${raceClock(plan.total)}, potencia de cada tramo y ${plan.rows.length} controles.</p>
-            <button class="btn primary block" data-act="race-copy">${ic('clip')} Copiar plan TV1</button>
+             <button class="btn primary block" data-act="race-copy">${ic('clip')} Copiar plan TV1</button>
             <p id="race-copy-status" role="status" class="hint race-info" hidden></p>
             <details class="race-code-manual"><summary>Ver código TV1</summary><label class="race-guide-code">Código del plan TV1<textarea id="race-code-text" rows="3" readonly>${esc(plan.code)}</textarea></label></details>
           </div>
@@ -7020,6 +7028,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
           <div class="rd-sync-row"><p class="hint race-info">Guarda y sincroniza en Connect IQ.</p><button class="linkbtn" data-act="rd-check">${ic('check')} Comprobar el Edge</button></div>
           <button class="btn block" data-act="rd-share-codes" ${raceSnapshot.transfer?.code?'':'disabled'}>${ic('share')} Compartir códigos</button>
           <p class="hint race-info">El plan incluye la ubicación aproximada de salida.</p>
+          ${raceShareDetailsHtml(raceSnapshot)}
           <div id="rd-share-manual" hidden>
             <label>Selecciona y copia el mensaje para compartirlo.<textarea rows="5" readonly></textarea></label>
           </div>

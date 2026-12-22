@@ -62,6 +62,15 @@ try{
     assert.ok(await panel.locator('[data-studio-step="2"]').isVisible());
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);
     await step(3);
+    const details=panel.locator('.rd-share-details');
+    assert.equal(await details.getAttribute('open'),null);
+    assert.equal(await panel.locator('.notice-transfer').isVisible(),false);
+    assert.ok(await panel.locator('[data-act="race-copy"]').isVisible());
+    assert.ok(await panel.locator('[data-act="studio-copy"]').isVisible());
+    assert.ok(await panel.evaluate(el=>el.querySelector('[data-act="studio-copy"]').compareDocumentPosition(el.querySelector('.rd-share-details')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    await details.locator('summary').click();
+    assert.equal(await panel.locator('.notice-transfer').isVisible(),true);
+    await details.locator('summary').click();
     const canvas=panel.locator('#rd-start-image canvas');
     await canvas.waitFor();
     assert.ok((await canvas.getAttribute('aria-label')).includes('TV'+plan.id));

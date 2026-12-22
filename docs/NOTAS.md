@@ -657,3 +657,7 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 
 ## v101 · Crear estrategia en un toque
 - El botón de portada calcula y guarda inmediatamente con los datos disponibles. No abre un formulario intermedio ni propone cambiar la hora elegida. Solo se indica el cálculo en curso y la confirmación breve. Los avisos siguen en la campana; el estado guardado no valida la salida. Se puede deshacer desde la ayuda. Los detalles de horarios y precisión quedan disponibles de forma opcional desde la «i» y las alertas correspondientes.
+
+
+## v104 · Compartir códigos Garmin
+- Los códigos TV1 y TD aparecen antes de los avisos de planificación: agua, revisión, curva de trabajo y precisión temporal se consultan en un desplegable cerrado por defecto, sin borrar avisos ni alterar los códigos. La revisión de compatibilidad de pantalla queda tras su botón de copia; los errores reales de generación y los cambios pendientes de Planner se mantienen visibles. No requiere actualizar Race Display de Garmin.
