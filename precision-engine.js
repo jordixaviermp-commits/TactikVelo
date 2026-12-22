@@ -1,5 +1,6 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
+import { calibrationWindow } from './logic.js';
 import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -10,9 +11,7 @@ export const precisionColors={alta:'#23764c',media:'#bd7900',baja:'#b12d35'};
 // Validación cronológica: cada salida de prueba se predice exclusivamente con
 // salidas anteriores. Los ajustes sin mejora observada no se aplican.
 export function precisionCalibration(rows,key) {
-  const unique=new Map();
-  for(const r of rows||[])if(r?.key===key&&typeof r.id==='string'&&finite(r.ratio)&&r.ratio>=.6&&r.ratio<=1.8)unique.set(r.id,r);
-  const recent=[...unique.values()].sort((a,b)=>(Number(a.id)||a.at||0)-(Number(b.id)||b.at||0)).slice(-20);
+  const recent=calibrationWindow(rows,key,true);
   function fit(values) {
     if(values.length<4)return {n:values.length,factor:1,validated:false,before:null,after:null};
     const before=[],after=[];

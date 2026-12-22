@@ -256,3 +256,20 @@ export function segmentTables(r,plan,sorted){
     <section class="an-card"><h3>Por superficie</h3><p class="hint">Firme del plan y tiempos en marcha. Toca una fila para ver el primer punto.</p>${table(r.surfaceRows,'surface')}</section>
     </div>`;
 }
+
+// Comparación de marcha por pendiente, sin atribuir las pausas al terreno.
+// Cada parcial pertenece a un tipo. Los firmes son otro desglose de esos metros.
+export function routeBalance(r){
+  const kinds={subida:'Subidas',bajada:'Bajadas',llano:'Llano',tramo:'Sin clasificar por pendiente'};
+  const slopes=Object.entries(kinds).map(([type,label])=>{
+    const rows=(r.splits||[]).filter(s=>s.type===type&&s.distance>0);
+    const sum=k=>rows.reduce((n,s)=>n+s[k],0);
+    return {label,distance:sum('distance'),plan:sum('reference'),real:sum('moving')};
+  }).filter(s=>s.distance>0);
+  const surfaces=(r.surfaceRows||[]).map(s=>({label:s.label||s.name,distance:s.distance,plan:s.plan,real:s.real}));
+  const block=(title,rows)=>'<div class="an-learning-module"><h4>'+title+'</h4>'+(!rows.length?'<p class="hint">Sin datos reconocidos suficientes.</p>':rows.map(s=>{
+    const difference=s.real-s.plan;
+    return '<div class="an-learn-row"><span><b>'+esc(s.label)+'</b><small>'+km(s.distance)+' km · '+compact(s.plan)+' plan · '+compact(s.real)+' real</small></span><b class="num '+tone(difference)+'">'+signed(difference)+'</b></div>';
+  }).join(''))+'</div>';
+  return '<section class="an-card tv-ui"><h3>Balance de rendimiento</h3><div class="an-learning-grid">'+block('Por pendiente',slopes)+block('Por firme',surfaces)+'</div><p class="hint">Tiempo en marcha frente al plan en los metros comparables. Los dos desgloses se solapan. Las paradas, los desvíos y los cortes de GPS se detallan por separado.</p></section>';
+}

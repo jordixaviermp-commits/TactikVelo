@@ -20,7 +20,7 @@ export function mtbTrailKey(pace){
 
 // Clave sin JSON ni texto libre para que viaje en las copias portables.
 // Cada dificultad, perfil de potencia, peso y deriva tiene su propia serie.
-function profileKey(p){
+export function mtbProfileKey(p){
   if(p?.profile!=='mtb' || (p.terrain && p.terrain!=='mtb') ||
      !['z2','tempo','sweet','race','custom'].includes(p.intent)) return null;
   const trail=mtbTrailKey(p);
@@ -81,7 +81,7 @@ function eligibility(plan,report,{key,rows,unknownMs}){
 export function reviewMtb(report,plan){
   const m=report?.mtb;
   if(!m)return report;
-  const matches=plan?.mtb && plan.id===report.planId && m.key===profileKey(plan.pace) &&
+  const matches=plan?.mtb && plan.id===report.planId && m.key===mtbProfileKey(plan.pace) &&
     m.routeM===plan.points?.at(-1)?.d && validMtbSnapshot(plan.mtb,m.routeM) &&
     validMtbComparison(m,report.elapsed);
   const {eligible,navEligible}=matches?eligibility(plan,report,m):{eligible:false,navEligible:false};
@@ -128,7 +128,7 @@ export function mtbComparison(plan,report,intervals,deviations={}) {
     row.distance+=distance[j];row.realMs+=actual[j];
     row.baseMs+=s.baseMs;row.rawMs+=s.rawMs;row.predictedMs+=s.predictedMs;
   }
-  const rows=[...groups.values()],key=profileKey(plan.pace);
+  const rows=[...groups.values()],key=mtbProfileKey(plan.pace);
   const {eligible,navEligible}=eligibility(plan,report,{key,rows,unknownMs});
   return {version:1,key,approved:false,eligible,navEligible,rows,routeM,
     distance:sum(rows,'distance'),realMs:sum(rows,'realMs'),baseMs:sum(rows,'baseMs'),
@@ -157,9 +157,9 @@ function validate(rows){
     validated:before.length>=3 && b+.005<a && Math.max(...after)<=Math.max(...before)};
 }
 
-export function mtbProfile(reports,pace,{before=Date.now(),distance,trackId}={}){
+export function mtbProfile(reports,pace,{before=Date.now(),distance,trackId,used}={}){
   const result={factors:{},checks:{},n:0,navN:0,navMs:null};
-  const key=profileKey(pace);
+  const key=mtbProfileKey(pace);
   if(!key || !Array.isArray(reports) || !finite(before))return result;
   const unique=new Map();
   for(const r of reports){
@@ -170,6 +170,8 @@ export function mtbProfile(reports,pace,{before=Date.now(),distance,trackId}={})
   }
   const past=[...unique.values()].sort((a,b)=>a.at-b.at).slice(-20);
   result.n=past.length;
+  // Analytics puede identificar qué salidas siguen dentro de la ventana.
+  if(used)for(const r of past)used.add(r.at);
   for(const kind of Object.keys(labels)){
     const samples=[];
     for(const r of past){

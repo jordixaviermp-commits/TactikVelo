@@ -126,3 +126,7 @@ node tests/bidones-autonomia.browser.mjs
 Las pruebas comprueban familias, medidas, contraste y navegación. También detectan si aumentan las excepciones de color o tipografía en las hojas de `css/`. Las excepciones corresponden a estilos previos a esta guía. Los colores de datos y los diseños del dispositivo conservan sus significados específicos. Al eliminarlas, reduce su límite en la prueba. Para incorporar un color con un significado nuevo, defínelo en la paleta compartida.
 
 Revisa también el módulo modificado junto a su pantalla de origen en 320, 390, 768 y 1280 px. Comprueba el recorrido de ida y vuelta, un nombre largo, un dato ausente, un aviso activo, el teclado y el aumento del tamaño del texto. Confirma que las barras fijas dejan accesible el último botón y que la vista no obliga a desplazar toda la página en horizontal.
+
+### Analytics · v117
+
+La portada empieza por el estado del aprendizaje. Los contadores se agrupan en un panel y cada motor usa filas compactas con el estado textual compartido. En las salidas se conserva la fila de acceso al informe y se añaden acciones visibles para calibrar, editar y borrar. El resumen mantiene los gráficos de comparación como centro del análisis y añade el balance por pendiente y firme.

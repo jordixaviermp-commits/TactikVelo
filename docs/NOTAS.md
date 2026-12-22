@@ -782,3 +782,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Los giros aislados y las curvas enlazadas afectan a la frenada y al relanzamiento. Se aprovecha la geometría aunque falte la etiqueta de firme. Estos tramos permanecen sin identificar y fuera del aprendizaje por firme.
 - En **Analytics → Resumen → Motor MTB**, las referencias anteriores a la estimación MTB permiten probar distintas dificultades cuando el tramo común incluye senderos. La simulación es temporal. Se conserva la referencia y el registro de la actividad. Los ajustes personales requieren confirmación en **Calibrar**.
 - El motor sigue en prueba. Una comprobación retrospectiva sobre una sola actividad permite detectar errores de modelado, pero hace falta contrastar los resultados en otros recorridos. Las pruebas del repositorio usan geometrías sintéticas.
+
+## v117 · Analytics y estado del aprendizaje
+
+- La portada separa informes, salidas distintas, posibles duplicados, incluidas y pendientes de confirmar. Una coincidencia de relojes y distancia solo identifica posibles copias, sin borrar archivos ni cambiar la estrategia original.
+- Elige un perfil para ver muestras y factor general, muestras por firme (incluidos parciales), validación del Motor 2.0 y aprendizaje MTB por clase y navegación. Cada informe explica sus propias contribuciones y motivos de exclusión.
+- La lista permite editar el nombre visible y las observaciones, abrir la ficha de análisis o Calibrar y borrar con confirmación. Al borrar una muestra vinculada se retira su aportación; se mantienen las ambiguas de versiones antiguas hasta retirarlas expresamente. Los planes permanecen.
+- El resumen prioriza desfase, perfil y mapa, ganancia/pérdida por pendiente y firme, trabajo mecánico medido y observaciones de tomas. Un FIT no verifica las ingestas.

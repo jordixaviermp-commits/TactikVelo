@@ -184,3 +184,37 @@ export async function setMtbApproval(id,approved){
     };
   });
 }
+
+// El nombre y las observaciones son independientes de las medidas originales.
+export async function editReport(id,routeName,comment){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('reports','readwrite'), store=tx.objectStore('reports');
+    tx.oncomplete=()=>resolve(true);
+    tx.onabort=tx.onerror=()=>reject(tx.error||Error('Informe no disponible.'));
+    const req=store.get(id);
+    req.onsuccess=()=>{
+      if(!req.result){tx.abort();return;}
+      const r=req.result;
+      store.put({...r,routeName,notes:{...r.notes,comment}});
+    };
+  });
+}
+
+// Las anotaciones pueden llegar desde dos pestañas; ninguna recrea informes eliminados.
+export async function setReportNote(id,key,value){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('reports','readwrite'), store=tx.objectStore('reports');
+    let next;
+    tx.oncomplete=()=>resolve(next);
+    tx.onabort=tx.onerror=()=>reject(tx.error||Error('Informe no disponible.'));
+    const req=store.get(id);
+    req.onsuccess=()=>{
+      if(!req.result){tx.abort();return;}
+      const r=req.result;
+      next={...r,notes:{...r.notes,[key]:value}};
+      store.put(next);
+    };
+  });
+}

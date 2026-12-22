@@ -437,7 +437,7 @@ export function calibrationCandidate(report,plan,{comparable=false,group=false}=
     const relative=row.real/row.base/sample.ratio;
     if(relative>=.6&&relative<=1.8)terrain[row.cls]=relative;
   }
-  return {...sample,terrain};
+  return {...sample,terrain,...(report.id?{reportId:report.id}:{})};
 }
 
 // Las dos vías son excluyentes. Un parcial nunca es una muestra del ritmo
@@ -481,7 +481,7 @@ export function calibrationReview(r,p,{comparable=false,group=false}={}){
   if(bySurface){
     const sum=k=>result.rows.reduce((s,q)=>s+q[k],0);
     result.sample={key:terrainCalibrationKey(p.pace),id:String(start),at:Date.now(),
-      ratio:Math.max(.6,Math.min(1.8,sum('real')/sum('base'))),terrain:Object.fromEntries(result.rows.map(q=>[q.cls,q.real/q.base]))};
+      ratio:Math.max(.6,Math.min(1.8,sum('real')/sum('base'))),terrain:Object.fromEntries(result.rows.map(q=>[q.cls,q.real/q.base])),...(r.id?{reportId:r.id}:{})};
   }else result.sample=calibrationCandidate(r,p,{comparable,group});
   return result.sample?result:reject('El resultado queda fuera de los límites válidos de calibración.');
 }

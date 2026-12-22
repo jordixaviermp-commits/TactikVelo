@@ -1,4 +1,7 @@
 import { reminderCoverage } from './hydration-reminders.js';
+import { learningHistory, learningProgress } from './analytics-learning.js';
+import { activityStatus, activityReasons, progressPanel, contributionPanel } from './analytics-panel.js';
+import { sameRide } from './analytics-duplicates.js';
 import { precisionCalibration } from './precision-engine.js';
 import { analyzeRide, calibrationReview, clock, delta, stopScenario } from './analytics.js';
 import { reviewMtb, usableMtbRow } from './mtb-history.js';
@@ -8,10 +11,10 @@ import * as db from './analytics-store.js';
 import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, terrainCalibrationKey, BIKE_PROFILES, STRATEGY_ENGINES } from './logic.js';
 import { mountRideMap } from './analytics-map.js';
 import { mountRideChart } from './analytics-chart.js';
-import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, replayCaption, replayRows, segmentTables, signed, tone } from './analytics-report.js';
+import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, replayCaption, replayRows, routeBalance, segmentTables, signed, tone } from './analytics-report.js';
 
 const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
-const pct=n=>n<.99999&&n>=.995?'&gt;99 %':Math.round(n*100)+' %';
+const pct=n=>n<.99999&&n>=.995?'&gt;99 %':(n<.98&&n>.975?'&lt;98':(Math.round(n*1000)/10).toLocaleString('es-ES'))+' %';
 const mode=p=>Object.hasOwn(STRATEGY_ENGINES,p.mode)?STRATEGY_ENGINES[p.mode]:STRATEGY_ENGINES.central;
 const origin=p=>p.source==='reconstruido'?'Referencia reconstruida':p.raceId?'Race Display · TV'+p.raceId:p.source==='fit'?'FIT exportado':p.source==='gpx'?'GPX exportado':'Referencia guardada';
 const tabs=['Resumen','Tramos','Paradas','Calibrar'];
@@ -19,11 +22,13 @@ const icons=['panel','route','pin','clockmenu'];
 const filePicker=id=>`<input type="file" id="${id}" accept=".fit,.gpx" hidden>`;
 const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p>';
 
-export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,onMtb,homeRefresh,ic,version}){
+export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,onMtb,homeRefresh,onReportDelete,ic,version}){
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let active=false,processing=false,refreshing=false,view='list';
   let chart=null,map=null,selection=null,sorted=false,motion=true,work=false,previous=null;
-  let noteWrites=Promise.resolve(),replay=null,replayRoute=null;
+  let noteWrites=Promise.resolve(),learning=null,profile=null,editing=null,replay=null,replayRoute=null;
+  const readLearning=async()=>learningHistory(await db.all('plans'),await db.all('reports'),calRows());
+  const action=(act,id,label,cls='')=>'<button type="button" class="tv-action '+cls+'" data-an="'+act+'" data-id="'+esc(id)+'">'+label+'</button>';
   const find=s=>dialog.querySelector(s);
   function destroyExplorer(){
     chart?.destroy();
@@ -78,11 +83,14 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(!reports.length)return '<p class="hint">Aquí aparecerá tu primera salida al comparar el archivo grabado con un plan.</p>';
     return reports.sort((a,b)=>b.at-a.at).map((r,i)=>{
       const diff=r.moving+r.stopped+(r.navigation?.detourMs||0)-r.reference-r.plannedStop;
-      return `<button type="button" class="an-list" data-an="report" data-id="${esc(r.id)}">
+      const entry=learning.entries.get(r.id);
+      return `<article class="an-activity tv-ui"><button type="button" class="an-list" data-an="report" data-id="${esc(r.id)}">
         <span>${i===0?'<span class="an-kicker">Última salida</span>':''}<b>${esc(r.routeName)}</b>
-        <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small>
+        <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small><small>Ver análisis de la salida</small>
         ${Number.isFinite(r.work?.realKj)?`<small>${kilojoules(r.work.realKj)} ${r.work.missingMs?'medidos · señal parcial':'medidos'}</small>`:''}</span>
-        <span><strong class="num ${tone(diff)}">${signed(diff)}</strong><small>${partial(r)?'Tramo común':'En meta'}</small></span>${ic('chevronright')}</button>`;
+        <span><strong class="num ${tone(diff)}">${signed(diff)}</strong><small>${partial(r)?'Tramo común':'En meta'}</small></span>${ic('chevronright')}</button>
+        <div class="an-activity-info">${activityStatus(entry)}<small>${esc(activityReasons(entry))}</small></div>
+        <div class="an-activity-actions">${action('review',r.id,'Calibrar')}${action('edit',r.id,'Editar')}${action('delete',r.id,'Borrar','an-danger')}</div></article>`;
     }).join('');
   }
   function nutritionHistory(plans,reports){
@@ -104,9 +112,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     show('<p class="hint" role="status">Cargando salidas…</p>',true);
     try{
       const [plans,reports]=await Promise.all([db.all('plans'),db.all('reports')]);
+      learning=learningHistory(plans,reports,calRows());
+      if(!learning.profiles.has(profile))profile=learning.profiles.keys().next().value;
+      editing=null;
       if(token!==seq||!active)return;
       const list=plans.sort((a,b)=>b.createdAt-a.createdAt);
-      show(`<div class="an-heading"><div><h2>Después de la salida</h2><p>Compara la actividad grabada con su estrategia original.</p></div></div>
+      show(`<div class="an-heading"><div><h2>Después de la salida</h2><p>Compara la actividad con su estrategia, encuentra dónde ganaste o perdiste tiempo y revisa cómo aprende TactikVelo.</p></div></div>
+        <div id="an-learning-home">${progressPanel(learning,profile,{overview:true})}</div><div id="an-edit-host"></div>
         <div class="an-pair an-home">
         <section class="an-card"><h3>Importar actividad</h3>${list.length?`
           <label class="an-select">Plan de referencia<select id="an-reference">${list.map(p=>`<option value="${esc(p.id)}" ${p.id===preselect?'selected':''}>${esc(p.name)} · ${date(p.start)} · ${mode(p)} · ${esc(origin(p))} · ${clock(p.total)} · ${esc(p.id.slice(-6).toUpperCase())}</option>`).join('')}</select></label>
@@ -117,7 +129,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
           <details class="an-legacy"><summary>Rutas antiguas sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales. Esta comparación queda fuera de la calibración.</p>${recentRoutes().map(r=>`<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>Abrir en Planner</small></span>${ic('chevronright')}</button>`).join('')||'<p class="hint">No hay rutas recientes.</p>'}</details>
         </section>
         <section class="an-card"><h3>Salidas analizadas</h3>${reportList(reports)}</section>
-        </div>${nutritionHistory(plans,reports)}`);
+        </div>${nutritionHistory(plans,learning.unique)}`);
       if(previousOpen)find('.an-legacy').open=true;
       if(refresh){message('Actividades actualizadas.');dialog.scrollTop=scroll;find('[data-an="refresh"]')?.focus({preventScroll:true});}
     }catch(e){if(token===seq&&active)show(`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
@@ -125,23 +137,24 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   async function legacy(p){
     if(await savePlan(p))open(p.id);
   }
-  async function selectReport(id,{preserve=false}={}){
+  async function selectReport(id,{preserve=false,review=false}={}){
     const token=++seq,scroll=dialog.scrollTop;
     const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy')].map(d=>d.open):[];
     try{
       await noteWrites;
       const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
-      const prior=r?.work?.coverage===1?previousRide(r,await history()):null;
+      const prior=r?.work?.coverage===1?previousRide(r,(await history()).filter(x=>!sameRide(r,x))):null;
+      const state=await readLearning();
       const historical=p?.pace.profile==='mtb'&&!p.mtb&&!r.mtb&&p.source!=='reconstruido';
       const route=historical&&p.routeId?await db.get('routes',p.routeId):null;
       if(token!==seq||!active)return false;
       if(!r||!p)throw Error('No se encuentra la referencia del informe.');
-      report=reviewMtb(r,p);plan=p;previous=prior;
+      report=reviewMtb(r,p);plan=p;previous=prior;learning=state;
       replay=historical?mtbReplay(p,r,route):null;
       // Solo cuentan los senderos observados en el recorrido común.
       if(replay&&r.surfaceRows?.some(q=>q.cls==='sendero'&&q.distance>0))replay.trailPace=p.pace;
       replayRoute=replay?.trailPace?route:null;
-      if(!preserve){tab=0;position=lastPoint(r);group=false;comparable=false;selection=null;sorted=false;motion=true;work=false;}
+      if(!preserve){tab=review?3:0;position=lastPoint(r);group=false;comparable=!!state.entries.get(r.id)?.saved||!!report.mtb?.approved;selection=null;sorted=false;motion=true;work=false;}
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
       if(preserve){
@@ -256,9 +269,9 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const n=plan.nutrition;if(!n||!Array.isArray(n.meals)||!Array.isArray(n.drinks))return '';
     const label={kj:'Por kJ',time:'Por tiempo',adaptive:'Adaptativa',off:'Horario del plan'}[n.mode]||'Plan guardado';
     const covered=xs=>reminderCoverage(xs,report.ranges||[]);
-    return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El archivo no acredita que el aviso se haya mostrado ni lo que tomaste. Los avisos dinámicos pueden cambiar de punto.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones después de la salida<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
+    return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El FIT permite comparar trabajo mecánico medido con el previsto; no acredita el consumo de comida o bebida ni el momento de una toma. Los avisos dinámicos pueden cambiar de punto. Registra aquí tus observaciones si quieres revisar la estrategia.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones de las tomas y sensaciones<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
   }
-  function summary(){return overview(report,ic,replay,mode(plan))+nutritionReview()+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function summary(){return overview(report,ic,replay,mode(plan))+explorer(plan,report,tab,position,motion,work)+routeBalance(report)+nutritionReview()+rideComparison(report,previous);}
   function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
     const r=report,notes=r.notes||{},diff=r.stopped-r.plannedStop;
@@ -288,18 +301,16 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(!m)return '';
     const usable=m.rows.filter(usableMtbRow),distance=usable.reduce((s,q)=>s+q.distance,0);
     const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
-      !m.eligible?'<p class="hint">Falta una referencia comparable o sectores completos con suficiente señal.</p>':
+      !learning.entries.get(r.id)?.canApprove?'<p class="hint">Faltan datos válidos o ya hay una copia registrada.</p>':
       comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'';
     return `<h3>Motor MTB · en prueba</h3>
       <p class="hint">${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
       ${action}<p class="hint">Solo ajusta la estimación MTB si mejora en pruebas con otras salidas.</p>`;
   }
-  function sameCalibration(row){
-    return row.id===String(report.c.t0)&&(row.key===keyOf(plan.pace)||row.key===terrainCalibrationKey(plan.pace));
-  }
   function calibrate(){
-    const r=report,p=plan,rows=calRows(),saved=rows.find(sameCalibration);
-    const {sample,bySurface,reason,needsFile,distance,returned,rows:usable}=calibrationReview(r,p,{group,comparable});
+    const r=report,p=plan,rows=calRows(),entry=learning.entries.get(r.id),saved=entry.saved?entry.sample:null;
+    const review=calibrationReview(r,p,{group,comparable});
+    const {bySurface,reason,needsFile,distance,returned,rows:usable}=review,sample=entry.canSave?review.sample:null;
     const current=timeCalibration(rows,p.pace),next=sample&&!saved?timeCalibration([...rows,sample],p.pace):current;
     const validation=precisionCalibration(rows,keyOf(p.pace));
     const label={carretera:'Carretera',pista:'Pista',sendero:'Sendero'};
@@ -312,8 +323,9 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <p class="hint">Solo se ajusta cada firme confirmado. Se excluyen paradas, desvíos y huecos del GPS. El factor general se mantiene.</p>
       <details class="an-legacy"><summary>¿Qué tramos cuentan?</summary><p class="hint">Por firme se suman al menos 2 km y 10 minutos previstos de marcha fiable. El tiempo real debe estar entre el 60 % y el 180 % de la previsión base. El ajuste se aplica a partir de tres salidas comparables en ese firme.</p></details>`:'';
     const state=saved?(saved.key===terrainCalibrationKey(p.pace)?'Tramos registrados por firme.':'Salida registrada para calibración.'):
-      reason||(bySurface?'El ajuste se activa con tres salidas por firme.':'Factor previsto tras registrar · '+next.factor.toFixed(3).replace('.',','));
-    return `<div class="an-pair"><section class="an-card"><h3>${bySurface?'Calibración por tramos':'Valorar esta salida'}</h3>
+      (entry.issues[0]||reason)||(bySurface?'El ajuste se activa con tres salidas por firme.':'Factor previsto tras registrar · '+next.factor.toFixed(3).replace('.',','));
+    const progress=learningProgress(learning,entry.profile,{plan:entry.plan,report:entry.r});
+    return `${contributionPanel(entry,progress)}<div class="an-pair"><section class="an-card"><h3>${bySurface?'Calibración por tramos':'Valorar esta salida'}</h3>
       ${detail}
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
       <p class="hint" role="status">${state}</p>
@@ -329,7 +341,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <details class="an-legacy"><summary>Motor 2.0 · validación cronológica</summary>
       <p class="hint">Cada prueba utiliza solo salidas completas anteriores. Se conservan las referencias guardadas.</p>
       ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${label[k]||esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}</details>
-      </section></div>`;
+      </section></div>${progressPanel(learning,entry.profile,{focus:{plan:entry.plan,report:entry.r}})}`;
   }
   function render(){
     view='report';
@@ -338,7 +350,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',p.mode==='mtb'?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
-      <h2>${esc(p.name)}</h2><p>${subtitle}</p></div>
+      <h2>${esc(r.routeName||p.name)}</h2><p>${subtitle}</p><small>${esc(r.notes?.comment||'')}</small></div>
       <details class="an-confidence">
         <summary>${ic(limited?'warn':'check')} ${pct(r.coverage)} reconocido ${ic('chevdn')}</summary>
         <p>${km(r.distance)} km comunes · Archivo ${clock(r.elapsed)}</p>
@@ -346,10 +358,11 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
         <p>Plan de ${date(p.start)} · Versión ${esc(p.id.slice(-6).toUpperCase())} · ${clock(p.total)}</p>
         ${r.warn.map(w=>'<p>'+esc(w)+'</p>').join('')}</details>
     </div>
+    <div id="an-edit-host"></div><div class="an-report-manage tv-ui">${action('edit',r.id,'Editar informe')}${action('delete',r.id,'Borrar informe','an-danger')}</div>
     <nav class="an-tabs" aria-label="Análisis">${tabs.map((t,i)=>`<button type="button" data-an="tab" data-i="${i}" aria-pressed="${tab===i}">${ic(icons[i])}${t}</button>`).join('')}</nav>
     <div id="an-panel">${[summary,segments,stops,calibrate][tab]()}</div>
     ${(!r.splits||!r.work)&&tab<2?completePrompt():''}
-    <details class="an-legacy an-manage"><summary>Gestionar informe</summary>${button('delete','Borrar informe','danger small')}</details>`);
+    `);
     if(tab<2)mountExplorer();
   }
   function changeTab(next){
@@ -377,17 +390,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   dialog.addEventListener('input',e=>{if(e.target.id==='an-position')focusPoint(+e.target.value);});
   dialog.addEventListener('change',async e=>{
-    const t=e.target;if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
+    const t=e.target;if(t.id==='an-profile'){profile=t.value;find('#an-learning-home').innerHTML=progressPanel(learning,profile,{overview:true});find('#an-profile')?.focus();return;}
+    if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
     else if(t.matches('[data-mtb-report] select[name="mtbTrail"]'))simulateTrail(t);
     else if(t.id==='an-complete-file'&&t.files[0]){const f=t.files[0];t.value='';await importFile(f,plan.id,true);}
     else if(t.id==='an-comparable'||t.id==='an-group'){if(t.id==='an-comparable')comparable=t.checked;else group=t.checked;dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();}
     else if(t.matches('.an-note')&&report){
       const id=report.id,i=t.dataset.i,value=t.value;
       noteWrites=noteWrites.then(async()=>{
-        const saved=await db.get('reports',id);
-        if(!saved)throw Error('Informe no disponible');
-        const r={...saved,notes:{...saved.notes,[i]:value}};
-        await db.put('reports',r);
+        const r=await db.setReportNote(id,i,value);
         if(report?.id===id){
           report=reviewMtb(r,plan);
           const status=dialog.querySelector('#an-note-status');if(status)status.textContent='Anotación guardada.';
@@ -401,7 +412,11 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(processing||refreshing)return;
     if(act==='refresh')return refresh();
     if(act==='import'){dialog.querySelector('#an-file')?.click();return;}
-    if(act==='report')return selectReport(b.dataset.id);
+    if(act==='report'||act==='review')return selectReport(b.dataset.id,{review:act==='review'});
+    if(act==='edit')return editReport(b.dataset.id);
+    if(act==='cancel-edit'){editing=null;find('#an-edit-host').innerHTML='';return;}
+    if(act==='save-edit')return saveEdit();
+    if(act==='delete')return deleteReport(b.dataset.id);
     if(act==='back')return open(plan?.id||null);
     if(act==='tab')return changeTab(+b.dataset.i);
     if(act==='complete'){find('#an-complete-file')?.click();return;}
@@ -447,7 +462,10 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       processing=true;
       try{
         await noteWrites;
+        const fresh=await readLearning();
+        if(enable&&!fresh.entries.get(id)?.canApprove)return notify('Esta salida ya tiene una copia registrada o no es comparable.',true);
         const saved=await db.setMtbApproval(id,enable);
+        learning=await readLearning();
         await onMtb?.();
         if(active&&report?.id===id){
           report=saved;render();
@@ -458,22 +476,65 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       finally{processing=false;}
       return;
     }
-    if(act==='cal-save'||act==='terrain-save'){
-      const {sample,bySurface}=calibrationReview(report,plan,{comparable,group});
-      if(!sample||bySurface!==(act==='terrain-save'))return;
-      const rows=calRows();if(!rows.some(sameCalibration)){
-        if(!writeCal([...rows,sample]))return notify('No se pudo guardar la calibración.',true);
-        onCal();notify(bySurface?'Tramos registrados por firme.':'Actividad registrada.');
-      }render();find('[data-an="undo"]')?.focus({preventScroll:true});
-    }
     if(act==='undo'){
-      if(!writeCal(calRows().filter(x=>!sameCalibration(x))))return notify('No se pudo guardar.',true);
-      onCal();notify('Salida retirada de la calibración.');render();
-      find('[data-an="terrain-save"],[data-an="cal-save"],#an-comparable')?.focus({preventScroll:true});
+      const entry=learning.entries.get(report.id);
+      if(!entry?.saved)return;
+      if(!writeCal(calRows().filter(x=>!(x.id===entry.sample.id&&x.key===entry.sample.key))))return notify('No se pudo guardar.',true);
+      processing=true;
+      try{
+        learning=await readLearning();onCal();notify('Salida retirada de la calibración.');render();
+        find('[data-an="terrain-save"],[data-an="cal-save"],#an-comparable')?.focus({preventScroll:true});
+      }catch(e){notify(e.message,true);}finally{processing=false;}
+      return;
     }
-    if(act==='delete'&&confirm('¿Borrar este informe? Las referencias y la calibración general se conservan. Se retirará su aportación al motor MTB.')){
-      try{await noteWrites;await db.remove('reports',report.id);await onMtb?.();homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}
+    if(act==='cal-save'||act==='terrain-save'){
+      processing=true;
+      try{
+        const fresh=await readLearning(),entry=fresh.entries.get(report.id);
+        const review=calibrationReview(report,plan,{comparable,group});
+        const sample=entry?.canSave&&review.bySurface===(act==='terrain-save')?review.sample:null;
+        if(!sample)return notify('Revisa el estado de esta salida.',true);
+        if(!writeCal([...calRows(),sample]))return notify('No se pudo guardar la calibración.',true);
+        learning=await readLearning();onCal();notify(review.bySurface?'Tramos registrados por firme.':'Actividad registrada.');render();
+        find('[data-an="undo"]')?.focus({preventScroll:true});
+      }catch(e){notify(e.message,true);}finally{processing=false;}
     }
   });
+  function editReport(id){
+    const entry=learning?.entries.get(id);if(!entry)return;
+    editing=id;
+    find('#an-edit-host').innerHTML='<section class="an-card tv-ui"><h3>Editar informe</h3><label>Nombre de la salida<input id="an-title" maxlength="160" value="'+esc(entry.r.routeName)+'"></label><label>Observaciones<textarea id="an-comment" maxlength="1000" rows="3">'+esc(entry.r.notes?.comment||'')+'</textarea></label><div class="an-report-manage">'+action('save-edit',id,'Guardar','is-primary')+action('cancel-edit',id,'Cancelar')+'</div><p class="hint">Se conservan los datos originales y la estrategia de referencia.</p></section>';
+    find('#an-title').focus();
+  }
+  async function saveEdit(){
+    if(!editing)return;
+    const id=editing,name=find('#an-title').value.trim(),comment=find('#an-comment').value;
+    if(!name)return notify('Introduce un nombre.',true);
+    processing=true;
+    try{
+      await noteWrites;await db.editReport(id,name,comment);
+      homeRefresh();
+      if(view==='report')await selectReport(id,{preserve:true});
+      else await open(find('#an-reference')?.value);
+      notify('Informe actualizado.');
+    }catch(e){notify(e.message,true);}finally{processing=false;}
+  }
+  async function deleteReport(id){
+    const state=await readLearning(),entry=state.entries.get(id);if(!entry)return;
+    const removes=entry.linked;
+    const detail=removes?' También se retirará su muestra de tiempo y Motor 2.0.':entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
+    if(!confirm('¿Borrar el informe «'+entry.r.routeName+'»? Se conservarán la ruta y la referencia original.'+detail+(entry.r.mtb?.approved?' Se retirarán sus datos MTB.':'')))return;
+    processing=true;
+    try{
+      await noteWrites;
+      const previous=calRows();
+      if(removes&&!writeCal(previous.filter(x=>!(x.key===entry.sample.key&&x.id===entry.sample.id))))throw Error('No se pudo retirar la muestra.');
+      try{await db.remove('reports',id);}catch(e){if(removes)writeCal(previous);throw e;}
+      if(removes)onCal();
+      onReportDelete?.(entry.r,entry.plan);
+      await onMtb?.();homeRefresh();await open(plan?.id||find('#an-reference')?.value||null);
+      notify('Informe borrado.');
+    }catch(e){notify(e.message,true);}finally{processing=false;}
+  }
   return {open,history,savePlan,saveComparison,legacy,openReport:async id=>{active=true;await selectReport(id);}};
 }

@@ -642,7 +642,7 @@ test('Registro: explica comparabilidad, valida la actividad y confirma el guarda
   assert.equal(api.registerTimeActivity(),false);
   X.comparable=true;
   X.group=true;assert.match(api.timeRegistration(X).reason,/grupo/);X.group=false;
-  X.c.coverage=.85;assert.match(api.timeRegistration(X).reason,/90 %/);X.c.coverage=1;
+  X.c.coverage=.97;assert.match(api.timeRegistration(X).reason,/98 %/);X.c.coverage=1;
   X.head=20;assert.match(api.timeRegistration(X).reason,/viento/);X.head=null;
   assert.ok(api.timeRegistration(X).sample);
   assert.equal(api.registerTimeActivity(),true);
