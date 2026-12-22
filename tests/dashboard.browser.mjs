@@ -880,7 +880,8 @@ try {
       await analytics.locator('[data-an="tab"][data-i="3"]').click();
       await analytics.getByText('Muestra válida',{exact:true}).waitFor();
       const compareCheck=analytics.locator('#an-comparable');
-      assert.deepEqual(await compareCheck.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[22,22]);
+      assert.deepEqual(await compareCheck.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[18,18]);
+      assert.ok(await compareCheck.evaluate(el=>el.closest('label').getBoundingClientRect().height>=44),'Fila completa pulsable');
       await compareCheck.check();
       await refresh.click();
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();

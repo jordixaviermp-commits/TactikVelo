@@ -136,13 +136,13 @@ main:has(> .strategy-step) { max-width:1080px; }
 /* El botón central sigue actualizando en un toque. Ajustes y ayuda tienen acciones propias. */
 .dash-tactic .tv-ui.tv-strategy-bar {grid-template-columns:minmax(0,1fr) repeat(2,var(--tv-hit));}
 .dash-tactic [data-act="step-review-data"] {margin:var(--tv-step) 0 0;}
-.step-dialog .step-body, .step-dialog .step-label, .step-dialog .step-search {display:grid;min-width:0;gap:var(--tv-step);}
+.step-dialog .step-body, .step-dialog .step-label {display:grid;min-width:0;gap:var(--tv-step);}
 .step-dialog .step-body {gap:var(--tv-gap);}
 .step-dialog .tv-action {width:100%;margin-top:var(--tv-gap);}
 .step-dialog h3 {display:flex;align-items:center;justify-content:space-between;gap:var(--tv-gap);}
 .step-dialog h3 .linkbtn {min-width:var(--tv-hit);min-height:var(--tv-hit);}
 .step-dialog .step-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:var(--tv-gap);}
-.step-dialog .step-label, .step-dialog .step-search legend {font:650 var(--tv-label)/1.35 var(--font);}
+.step-dialog .step-label {font:650 var(--tv-label)/1.35 var(--font);}
 .step-dialog .step-label :is(input, select) {display:block;width:100%;min-width:0;max-width:100%;min-height:var(--tv-hit);padding:8px;font-size:var(--tv-body);}
 .step-dialog .step-note, .step-dialog small {font:500 var(--tv-meta)/1.45 var(--font);color:var(--muted);margin:0;overflow-wrap:anywhere;}
 .step-dialog .step-list {list-style:none;padding:0;margin:0;}
@@ -153,9 +153,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .step-dialog .step-stat.is-ok strong {color:var(--tv-ok);}
 .step-dialog .step-stat.is-loading strong {color:var(--meteo);}
 .step-dialog .step-stat:is(.is-partial,.is-missing) strong {color:var(--tv-warn);}
-.step-dialog .step-search {border:1px solid var(--line);padding:0 var(--tv-gap);margin:0;}
-.step-dialog .step-check {display:flex;align-items:center;gap:8px;min-height:var(--tv-hit);font-size:var(--tv-label);cursor:pointer;}
-.step-dialog :is(.step-check,.step-scenario) input {width:19px;height:19px;flex:none;margin:0;accent-color:var(--navy);}
+.step-dialog .step-scenario input {width:19px;height:19px;min-height:0;padding:0;flex:none;margin:0;accent-color:var(--navy);}
 .step-dialog .step-scenario {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:var(--tv-gap);row-gap:var(--tv-step);border:1px solid var(--line);padding:var(--tv-gap);cursor:pointer;font-size:var(--tv-label);}
 .step-dialog .step-scenario:has(:checked) {background:var(--bg);border-color:var(--navy);}
 .step-dialog .step-scenario input {grid-row:1/3;}

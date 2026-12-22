@@ -125,10 +125,10 @@ export function statusHtml(d,kind){
     <p class="step-note">${surf.gaps.length?distance(surf.missing)+' sin datos. '+surf.gaps.slice(0,3).map(g=>'Km '+fmt(g.d0/1000,3)+'–'+fmt(g.d1/1000,3)).join(' · ')+(surf.gaps.length>3?' y '+(surf.gaps.length-3)+' tramos más.':''):'Firme identificado en toda la ruta.'} Se respetan los tramos identificados.</p>`;
   return `<p class="step-note" role="status">${weather?'Previsión y viento en ruta':d.ready+' de '+d.total+' datos listos · Confianza '+d.confidence}</p>
     <ul class="step-list">${visible.map(rowHtml).join('')}</ul>${ground}
-    <fieldset class="step-search"><legend>Consultas activas</legend>
+    <fieldset class="step-search tv-check-group"><legend>Consultas activas</legend>
      ${group.map(q=>`<label class="step-check"><input type="checkbox" name="${q.key}"${checked(prefs[q.key])}>${esc(q.name)}</label>`).join('')}
     </fieldset>
-    <p class="step-note">Puedes continuar con datos parciales. Al aplicar se reintentan las consultas fallidas que sigan activas.</p>`;
+    <p class="step-note">Puedes aplicar con datos parciales. Se reintentan las consultas activas que hayan fallado.</p>`;
 }
 export function scenariosHtml(models,selected){
   return `<p class="step-note">Elige el horario de referencia para la portada y para compartir. El cálculo de autonomía conserva el margen prudente.</p>
