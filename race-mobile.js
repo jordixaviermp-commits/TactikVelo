@@ -1,350 +1,377 @@
-import { arrivalForecast } from './precision-engine.js';
-// Mapa de consulta. No toca el mapa, el cursor ni los ajustes de la ruta abierta en Planner.
-import { indexAt, pointAt, timeAt, routePos, nearestD } from './logic.js';
-import { workAt } from './work-plan.js';
-import { createRouteReminders } from './route-reminders.js';
+// Una sola sesión de recorrido por diálogo. Las pestañas cambian la
+// distribución, no la suscripción GPS, la distancia o el estado de las tomas.
+import {arrivalForecast} from './precision-engine.js';
+import {pointAt,timeAt} from './logic.js';
+import {workAt} from './work-plan.js';
+import {createRouteReminders} from './route-reminders.js';
+import {mobilePlan,gainProfile} from './en-ruta-plan.js';
+import {routeTurns,turnAt,matchFix} from './en-ruta-nav.js';
+import {makeRideMap} from './en-ruta-map.js';
+import {makeView,makeSheet,drawProfile,icon,km,gap,numberKm} from './en-ruta-view.js';
 
-const decimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const km = d => decimal.format(d / 1000) + ' km';
-const surfaceTypes = {
-  carretera: ['Carretera', '#4b5563'], pista: ['Pista', '#a65413'],
-  sendero: ['Sendero', '#167239'], '': ['Sin datos', '#8793a0']
+const clock=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const workLabel=kj=>Math.round(kj)+' kJ';
+const directions={IZQ:['left','Izquierda'],DER:['right','Derecha'],RECTO:['straight','Recto']};
+const isIntake=p=>p.kind==='food'||p.kind==='drink';
+const cleanTurns=turns=>{
+  const all=Array.isArray(turns)?turns.filter(t=>Number.isFinite(t?.d)&&Object.hasOwn(directions,t.dir)):[];
+  const count=new Map();
+  for(const t of all)count.set(Math.round(t.d),(count.get(Math.round(t.d))||0)+1);
+  return all.filter(t=>count.get(Math.round(t.d))===1).sort((a,b)=>a.d-b.d);
 };
-const symbols = {
-  climb: 'M2 19 10 5 15 13 18 9 23 19Z', water: 'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z',
-  stop: 'M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12ZM10 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
-  flag: 'M5 22V3h14l-4 5 4 5H5', gps: 'M2 10 22 2 14 22 11 13Z', full: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6'
-};
-const icon = kind => `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="${symbols[kind]}"/></svg>`;
-const ll = p => [p.lat, p.lon];
 
-// Recorta a la distancia exacta. Agrupa por firme para no crear una capa Leaflet por tramo.
-function surfaceLines(points, segments) {
-  const groups = new Map();
-  for (const {d0, d1, cls} of segments) {
-    if (!cls || !Object.hasOwn(surfaceTypes, cls) || !(d0 >= 0 && d1 > d0 && d1 <= points.at(-1).d)) continue;
-    const line = [ll(pointAt(points, d0))];
-    for (let i = indexAt(points, d0); i < points.length && points[i].d < d1; i++) line.push(ll(points[i]));
-    line.push(ll(pointAt(points, d1)));
-    if (!groups.has(cls)) groups.set(cls, []);
-    groups.get(cls).push(line);
-  }
-  return groups;
-}
-
-// Un GPX simplificado puede separar los vértices varios cientos de metros.
-// Muestrear solo esos segmentos evita saltos y falsos avisos fuera de ruta.
-function samples(points, total) {
-  const step = Math.max(40, total / 30000);
-  const out = [points[0]];
-  for (let i=1; i<points.length; i++) {
-    for (let d=points[i-1].d+step; d<points[i].d; d+=step) out.push(pointAt(points,d));
-    out.push(points[i]);
-  }
-  return out;
-}
-
-function profile(points, total, stops, hasEle) {
-  const elev = Array.from({length: 241}, (_,i) => hasEle ? pointAt(points, total * i / 240).es : 0);
-  const min = Math.min(...elev), span = Math.max(1, Math.max(...elev) - min);
-  const y = h => Math.max(16, Math.min(61, 61 - (h - min) / span * 44)).toFixed(1);
-  const line = elev.map((h,i) => (1.5 * i) + ',' + y(h)).join(' ');
-  const marks = stops.filter(s => s.kind !== 'flag').map(s => {
-    const x = Math.round(s.d / total * 360), h = y(hasEle ? pointAt(points,s.d).es : 0);
-    return `<path class="rm-${s.kind}" transform="translate(${x} ${h})" d="${s.kind === 'climb' ? 'M-5 -3 0 -12 5 -3Z' : 'M-4 -6a4 4 0 1 0 8 0 4 4 0 1 0-8 0'}"/>`;
-  }).join('');
-  return `<div class="rm-profile"><svg viewBox="0 0 360 64" aria-hidden="true" preserveAspectRatio="none">
-    <polygon points="0,64 ${line} 360,64" fill="#d9ed9d" stroke="#22344a" stroke-width="1" vector-effect="non-scaling-stroke"/>
-    <g class="rm-marks">${marks}</g></svg>
-    <i></i><input aria-label="Explorar la ruta por distancia" type="range" min="0" max="${total}" step="any" value="0">
-  </div><div class="rm-axis">${[0,.25,.5,.75,1].map(f => '<span>'+(f ? decimal.format(total*f/1000) : '0')+(f===1?' km':'')+'</span>').join('')}</div>`;
-}
-
-const workLabel = kj => Math.round(kj) + ' kJ';
-
-export function openRaceMobile({route, focusD, onExit}) {
-  if (document.getElementById('race-mobile')) return;
-  const total = route?.points?.at(-1)?.d;
-  if (!Number.isFinite(total) || total <= 0 || !window.L) { onExit?.(); return; }
-  const points = route.points.map(p => ({lat:p.lat, lon:p.lon, d:p.d, es:p.es ?? p.ele}));
-  const hasEle = route.hasEle && points.every(p=>Number.isFinite(p.es));
-  const stops = [{d:0, name:'Salida', kind:'flag'}, ...(route.stops || [])
-    .filter(s => s.d > 0 && s.d < total && Number.isFinite(s.d))
-    .map(s => ({...s, kind:['water','climb'].includes(s.kind) ? s.kind : 'stop'}))
-    .sort((a,b) => a.d-b.d), {d:total, name:'Meta', kind:'flag'}];
-  const raw = route.timeline?.t, dw = route.timeline?.dw;
-  const times = raw && !raw.dw && dw?.length ? Object.assign(Array.from(raw),{dw}) : raw;
-  const work = route.work?.samples?.length && Number.isFinite(route.work.total) ? route.work : null;
-  const meals = Array.isArray(route.meals)
-    ? route.meals.filter(m => Number.isFinite(m?.d) && m.d >= 0 && m.d <= total).sort((a,b)=>a.d-b.d) : [];
-  const drinks=(route.drinkReminders||[]).filter(m=>Number.isFinite(m?.d)&&m.d>0&&m.d<total).map(m=>({...m,drink:true}));
-  const hasWork = work || meals.length || drinks.length;
-  const combined=[...meals,...drinks].sort((a,b)=>a.d-b.d||Number(!!a.drink)-Number(!!b.drink));
-  const reminders = createRouteReminders(combined);
-  const waterStops = stops.filter(s=>s.kind==='water');
-  const last = work && route.last?.start >= 0 && route.last.start < route.last.end && route.last.end <= total
-    && Number.isFinite(route.protection) && route.protection > 0 ? route.last : null;
-  const planned = d => {
-    if (times?.length !== points.length || !Number.isFinite(route.start)) return '';
-    const ms = timeAt(points,times,d);
-    return Number.isFinite(ms) ? new Date(route.start + ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}) : '';
-  };
-  const modal = document.createElement('dialog');
-  modal.id = 'race-mobile';
-  modal.setAttribute('aria-labelledby','rm-title');
-  modal.innerHTML = `<div class="rm-top">
-    <div><small id="rm-title">En ruta con el móvil</small><h2></h2></div>
-    <button class="btn small" data-rm-back autofocus>Volver</button></div>
-    <div class="rm-grid"><section class="rm-view" aria-label="Trazado y perfil">
-      <div class="rm-mapbox"><div class="rm-map" aria-label="Mapa del recorrido"></div>
-        <button class="btn" data-rm-fit aria-label="Ver toda la ruta">${icon('full')}</button>
-      </div>
-      <small class="rm-offline" role="status" hidden>Falta cartografía · Trazado disponible</small>
-      <div class="rm-read"><strong></strong><span></span><b></b></div>
-      <div class="rm-next"></div>
-      ${waterStops.length ? '<div class="rm-next-water"></div>' : ''}
-      <p class="hint rm-arrival" hidden></p>
-      ${hasWork ? `<div class="rm-work">
-        ${work ? '<b></b><small></small><progress aria-label="Trabajo previsto completado"></progress>' : ''}
-        ${combined.length ? '<span class="rm-meal" role="status" aria-live="polite"></span>' : ''}
-        ${last ? '<small class="rm-protection"></small>' : ''}
-      </div>` : ''}
-      ${profile(points,total,stops,hasEle)}
-    </section>
-    <aside><div class="rm-select" role="group" aria-label="Vista del mapa">
-      <button class="btn small" data-rm-layer="track" aria-pressed="true">Recorrido</button>
-      <button class="btn small" data-rm-layer="surface" aria-pressed="false">Pistas y senderos</button>
-    </div>
-    <div class="rm-legend" hidden></div>
-    <div class="rm-tools"><label class="check"><input type="checkbox" checked>Puntos del plan</label>
-      <button class="btn small" data-rm-gps aria-pressed="false">${icon('gps')}Seguir GPS</button>
-    </div>
-    <p class="rm-status hint" role="status">Desliza el perfil o elige un punto. El GPS es opcional.</p>
-    ${combined.length ? '<p class="hint rm-intake-info">Avisos automáticos según el punto del plan. No hay que confirmar tomas. El móvil no mide lo que comes ni bebes.</p>' : ''}
-    <h3>Rutómetro</h3><div class="rm-stops"></div>
-    <p class="hint">${work ? 'Los kJ son los previstos en este punto del plan. El GPS indica tu posición. ' : ''}Las horas son las previstas en el plan. El mapa de fondo requiere conexión. El seguimiento se detiene al salir u ocultar la pantalla.</p>
-    </aside></div>`;
-  const find = sel => modal.querySelector(sel);
-  find('h2').textContent = route.name;
+export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePaths}){
+  if(document.getElementById('race-mobile'))return;
+  const total=route?.points?.at(-1)?.d;
+  if(!Number.isFinite(total)||total<=0||!window.L){onExit?.();return}
+  const points=route.points.map(p=>({lat:p.lat,lon:p.lon,d:p.d,es:p.es??p.ele}));
+  const hasEle=route.hasEle&&points.every(p=>Number.isFinite(p.es));
+  const ascent=gainProfile(hasEle?points:[]);
+  const events=mobilePlan(route),meals=events.filter(isIntake);
+  const reminders=createRouteReminders(meals,{grace:45});
+  const arrows=cleanTurns(route.turns??turns);
+  const bends=routeTurns(points);
+  const raw=route.timeline?.t,dw=route.timeline?.dw;
+  const times=raw&&!raw.dw&&dw?.length?Object.assign(Array.from(raw),{dw}):raw;
+  const planned=d=>times?.length===points.length&&Number.isFinite(route.start)?clock(route.start+timeAt(points,times,d)):'';
+  const clamp=d=>Math.min(total,Math.max(0,d));
+  const life=new AbortController(),{signal}=life;
+  const modal=makeView(route,!!onPlannerMap,!!preparePaths&&!!route.pathKey);
+  const find=s=>modal.querySelector(s),all=s=>modal.querySelectorAll(s);
+  const gps=find('[data-rm-gps]'),notice=find('.rm-status'),eta=find('.rm-arrival');
+  const controls=find('.rm-settings'),slider=find('input[type=range]'),profile=find('.rm-elevation');
+  const bar=find('[data-rm-sheet]'),peek=find('.rm-peek'),alarm=find('.rm-meal');
+  const pointSwitch=find('[data-rm-points]'),orientation=find('[data-rm-heading]');
+  const sound=find('[data-rm-audio]'),screen=find('[data-rm-wake]');
+  let d=Number.isFinite(focusD)?clamp(focusD):0,look=null,nav=false,expanded=false;
+  let previous=null,lastFix=null,latest=null,nearD=null,hintD=null,off=false,uncertain=false,stale=false;
+  let watch=null,wanted=false,generation=0,staleTimer,reminderTimer,view,deviceLock=null;
+  let pendingLock=false,lockProblem=false,audio=null,lastTone=null,lastTurn=null,observations=[];
+  let lastMode='preview',toPlanner=false,committed=false;
+  const origin=document.activeElement;
   document.body.append(modal);
   modal.showModal();
-  const map = L.map(find('.rm-map'), {zoomAnimation:false, fadeAnimation:false, maxZoom:18});
-  map.attributionControl.setPrefix(false);
-  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom:18, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
-  }).addTo(map);
-  let failed = false;
-  tiles.on('loading',()=>{failed=false;});
-  tiles.on('tileerror',()=>{failed=true;find('.rm-offline').hidden=false;});
-  tiles.on('load',()=>{find('.rm-offline').hidden=!failed;});
-
-  const coords = points.map(ll);
-  const outer = L.polyline(coords,{color:'#0b111e',weight:8,interactive:false}).addTo(map);
-  const track = L.polyline(coords,{color:'#d2ff00',weight:5,interactive:false}).addTo(map);
-  const fit = () => map.fitBounds(outer.getBounds(),{padding:[35,35],maxZoom:16,animate:false});
-  fit();
-  const markers = L.layerGroup().addTo(map);
-  const cursor = L.circleMarker(coords[0],{radius:8,color:'white',weight:3,fillColor:'#125bc4',fillOpacity:1,interactive:false}).addTo(map);
-  const slider = find('[type=range]'), read = find('.rm-read'), notice = find('.rm-status');
-  const buttons = [];
-  let distance = 0, lines, samplesCache;
-  const sampled = () => samplesCache ??= samples(points,total);
-  const reminderBox = find('.rm-meal');
-  let reminderTimer;
-  function paintReminder(state, d, kj, ms, following) {
-    if(!reminderBox)return;
-    const item=state.meal;
-    let label='Sin más avisos previstos';
-    if(item) {
-      const delta=route.strategy?.mode==='time' && Number.isFinite(item.ms)&&Number.isFinite(ms)
-        ? Math.ceil(Math.max(0,item.ms-ms)/60000)+' min previstos'
-        : route.strategy?.enabled && Number.isFinite(item.kj)&&Number.isFinite(kj)
-          ? workLabel(Math.max(0,item.kj-kj))+' previstos'
-          : km(Math.max(0,item.d-d));
-      label=item.drink?(state.active?'AVISO DE BEBIDA · '+item.label:item.label+' · en '+km(Math.max(0,item.d-d))):
-        state.active?'AVISO DE COMIDA · '+(item.label||'Punto del plan'):
-        'Toma '+(combined.slice(0,state.index+1).filter(x=>!x.drink).length)+(item.d<=d?' · aquí':' en '+delta);
-    }
-    if(reminderBox.textContent!==label)reminderBox.textContent=label;
-    reminderBox.classList.toggle('rm-meal-active',!!state.active&&following);
+  const sheet=makeSheet(modal,events,select);
+  const map=makeRideMap(modal,route,points,events,p=>{sheet.choose(p,false);select(p)},explore,signal);
+  map.setInitial(focusD);
+  function message(text,kind='preview'){
+    if(notice.textContent!==text)notice.textContent=text;
+    lastMode=kind;notice.dataset.state=kind;
+    find('.rm-resolve').hidden=kind!=='uncertain';
+    find('.rm-head span:last-child').textContent=['lost','off','uncertain'].includes(kind)?'Desde km '+numberKm(d):'Faltan';
   }
-  function refreshReminder(d,kj,ms,following) {
-    clearTimeout(reminderTimer);
+  function showDevices(){
+    const flags=[];
+    if(screen.checked)flags.push(!navigator.wakeLock?'Pantalla fija no disponible':lockProblem?'El móvil no permite mantener la pantalla activa':deviceLock?'Pantalla activa':'Pantalla fija al navegar');
+    if(sound.checked)flags.push(!window.AudioContext&&!window.webkitAudioContext?'Sonido no disponible':audio&&audio.state!=='running'?'Sonido en pausa':'Sonido según los permisos del teléfono');
+    find('.rm-device').textContent=flags.join(' · ');
+  }
+  function wantsLock(){return modal.open&&nav&&screen.checked&&!document.hidden&&!signal.aborted}
+  async function wake(){
+    if(!wantsLock()){
+      const old=deviceLock;deviceLock=null;
+      try{await old?.release()}catch{}
+    }else if(!deviceLock&&!pendingLock&&navigator.wakeLock){
+      pendingLock=true;
+      try{
+        const lock=await navigator.wakeLock.request('screen');
+        if(!wantsLock())await lock.release();
+        else{
+          deviceLock=lock;lockProblem=false;
+          lock.addEventListener('release',()=>{if(deviceLock===lock){deviceLock=null;lockProblem=wantsLock();showDevices()}},{once:true});
+        }
+      }catch{lockProblem=true}
+      finally{pendingLock=false}
+    }
+    showDevices();
+  }
+  function unlockAudio(){
+    if(!sound.checked)return;
+    try{
+      const Engine=window.AudioContext||window.webkitAudioContext;
+      if(Engine)audio??=new Engine();
+      if(audio?.state==='suspended')audio.resume().then(showDevices,showDevices);
+    }catch{}
+  }
+  function tone(kind){
+    if(!sound.checked||audio?.state!=='running'||document.hidden)return;
+    const now=audio.currentTime;
+    if(lastTone!==null&&now-lastTone<2&&kind!=='off')return;
+    lastTone=now;
+    try{
+      (kind==='off'?[650,440,330]:kind==='turn'?[720,980]:[920]).forEach((hz,i)=>{
+        const t=now+i*.21,osc=audio.createOscillator(),gain=audio.createGain();
+        osc.frequency.value=hz;gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.11,t+.018);
+        gain.gain.exponentialRampToValueAtTime(.001,t+.17);
+        osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+.18);
+      });
+    }catch{}
+  }
+  function updateArrival(timestamp){
+    if(times?.length!==points.length)return;
     const now=Date.now();
-    const state=following?reminders.update(d,now):reminders.preview(d);
-    paintReminder(state,d,kj,ms,following);
-    if(state.active)reminderTimer=setTimeout(()=>{
-      if(!modal.open)return;
-      paintReminder(reminders.current(d,Date.now()),d,kj,ms,true);
-    },Math.max(1,state.expiresAt-now+10));
-  }
-  function suspendReminders() {
-    clearTimeout(reminderTimer);
-    reminders.suspend();
-    const d=distance;
-    paintReminder(reminders.preview(d),d,workAt(work,d),times?.length===points.length?timeAt(points,times,d):null,false);
-  }
-  function show(d, center = false, zoom = false) {
-    distance = Math.min(total,Math.max(0,d));
-    const pos = pointAt(points,distance), stamp = planned(distance);
-    slider.value = distance;
-    const kj = workAt(work,distance);
-    if (work) {
-      find('.rm-work b').textContent = 'Plan · ' + workLabel(kj);
-      find('.rm-work small:first-of-type').textContent = 'Quedan ' + workLabel(Math.max(0,work.total-kj));
-      find('.rm-work progress').max = work.total || 1;
-      find('.rm-work progress').value = kj;
-      if (last) {
-        const protection = find('.rm-protection');
-        protection.hidden = distance >= last.end;
-        protection.textContent = distance < last.start
-          ? 'Reserva para la última subida · ' + workLabel(route.protection)
-          : 'Hasta la última cima · ' + workLabel(Math.max(0,workAt(work,last.end)-kj));
-      }
-    }
-    refreshReminder(distance,kj,times?.length === points.length ? timeAt(points,times,distance) : null,gps.getAttribute('aria-pressed') === 'true');
-    const water=waterStops.find(s=>s.d>=distance);
-    if(waterStops.length)find('.rm-next-water').textContent=water?'Agua prevista · '+km(water.d-distance)+' · '+water.name:'Sin más puntos de agua en el plan';
-    slider.setAttribute('aria-valuetext',km(distance) + (work ? ' · ' + workLabel(kj) + ' previstos' : ''));
-    find('.rm-profile i').style.left = (distance/total*100)+'%';
-    read.querySelector('strong').textContent = km(distance);
-    read.querySelector('span').textContent = stamp ? 'Plan ' + stamp : '';
-    read.querySelector('b').textContent = hasEle ? Math.round(pos.es) + ' m' : 'Sin altitud';
-    const currentStop = stops.find(s=>Math.abs(s.d-distance)<1);
-    const next = stops.find(s=>s.d>distance+1);
-    find('.rm-next').textContent = currentStop && currentStop.d>0 ? currentStop.name
-      : next ? next.name + ' en ' + km(next.d-distance) : 'Meta';
-    cursor.setLatLng(ll(pos)).setRadius(currentStop && toggle.checked ? 16 : 8);
-    if (center) map.setView(ll(pos),zoom ? Math.max(map.getZoom(),15) : map.getZoom(),{animate:false});
-    for (const [i,button] of buttons.entries()) button.setAttribute('aria-current',String(Math.abs(stops[i].d-distance)<1));
-  }
-  function select(s) {
-    stopGps();
-    show(s.d,true,true);
-    find('.rm-view').scrollIntoView({block:'nearest'});
-    notice.textContent = s.name + ' · ' + km(s.d);
-  }
-  stops.forEach(s => {
-    const btn = document.createElement('button');
-    btn.className = 'rm-point rm-' + s.kind;
-    btn.innerHTML = icon(s.kind)+'<span></span><b>'+km(s.d)+'</b><small>'+planned(s.d)+'</small>';
-    btn.querySelector('span').textContent = s.name;
-    if (work) {
-      const energy = document.createElement('small');
-      energy.textContent = workLabel(workAt(work,s.d));
-      btn.append(energy);
-      btn.classList.add('rm-point-work');
-    }
-    btn.addEventListener('click',()=>select(s));
-    buttons.push(btn);
-    find('.rm-stops').append(btn);
-    L.marker(ll(pointAt(points,s.d)),{
-      icon:L.divIcon({className:'rm-pin rm-'+s.kind,iconSize:[25,25],html:icon(s.kind)}),
-      title:s.name,alt:s.name,bubblingMouseEvents:false
-    }).on('click',()=>select(s)).addTo(markers);
-  });
-  const toggle = find('.rm-tools [type=checkbox]');
-  toggle.addEventListener('change',()=>{
-    if (toggle.checked) markers.addTo(map); else markers.remove();
-    find('.rm-marks').style.display = toggle.checked ? '' : 'none';
-    show(distance);
-  });
-  const segments = route.surface || [];
-  function setSurface(on) {
-    for (const b of modal.querySelectorAll('[data-rm-layer]')) b.setAttribute('aria-pressed',String((b.dataset.rmLayer==='surface')===on));
-    const legend = find('.rm-legend');
-    legend.hidden = !on;
-    if (!on) { lines?.remove(); track.setStyle({color:'#d2ff00'}); return; }
-    if (!lines) {
-      lines = L.layerGroup();
-      const groups = surfaceLines(points,segments);
-      for (const [cls, paths] of groups) L.polyline(paths,{color:surfaceTypes[cls][1],weight:5,interactive:false}).addTo(lines);
-      if (!groups.size) legend.textContent = 'Este plan no incluye datos de firme. Se muestra el recorrido.';
-      else legend.innerHTML = Object.values(surfaceTypes).map(([c,color])=>`<span><i style="background:${color}"></i>${c}</span>`).join('');
-    }
-    if (lines.getLayers().length) {
-      track.setStyle({color:surfaceTypes[''][1]});
-      lines.addTo(map);
-      cursor.bringToFront();
-    }
-  }
-  for (const b of modal.querySelectorAll('[data-rm-layer]')) b.onclick = () => setSurface(b.dataset.rmLayer==='surface');
-
-  // El punto azul siempre indica una distancia sobre la ruta. Si el GPS no es fiable
-  // se conserva el último punto consultado y se explica el motivo.
-  const gps = find('[data-rm-gps]');
-  let watch = null, generation = 0, stale, previous, lastFix;
-  let observations=[];
-  const etaBox=find('.rm-arrival');
-  const etaTime=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-  function clearArrival(){observations=[];etaBox.hidden=true;}
-  function updateArrival(d,now,timestamp){
     if(!observations.length||now-observations.at(-1).t>=10000)observations.push({d,t:now});
     observations=observations.filter(o=>now-o.t<=600000);
     const f=arrivalForecast(points,times,d,now,observations,timestamp);
-    if(!f){etaBox.hidden=true;return;}
-    etaBox.hidden=false;etaBox.textContent='Llegada orientativa '+etaTime(f.eta)+' · '+etaTime(f.lower)+'–'+etaTime(f.upper)+(f.adapted?' · según tramo observado':' · según horario pendiente');
+    eta.hidden=!f;
+    if(f)eta.textContent='Llegada orientativa '+clock(f.eta)+' · '+clock(f.lower)+'–'+clock(f.upper)+(f.adapted?' · según tramo observado':' · según horario pendiente');
   }
-  function stopGps(message = 'Seguimiento detenido.') {
-    if (watch === null && gps.getAttribute('aria-pressed') === 'false') return;
-    generation++;
-    clearArrival();
-    clearTimeout(stale);
-    if (watch !== null) {
-      navigator.geolocation.clearWatch(watch);
-      notice.textContent = message;
-      watch = null;
+  function suspend(){
+    clearTimeout(staleTimer);clearTimeout(reminderTimer);
+    reminders.suspend();alarm.hidden=true;eta.hidden=true;observations=[];
+  }
+  function notifyIntake(){
+    const state=reminders.update(d,Date.now());
+    if(!state.active)return;
+    if(state.emitted!==null)tone('meal');
+    alarm.hidden=false;
+    const rows=meals.filter(p=>Math.abs(p.d-state.meal.d)<1);
+    alarm.textContent=rows.map(p=>p.label).join(' + ');
+    clearTimeout(reminderTimer);
+    reminderTimer=setTimeout(()=>{alarm.hidden=true},Math.max(1,state.expiresAt-Date.now()));
+  }
+  function drawCue(live){
+    const cue=find('.rm-cue'),arrow=arrows.find(t=>t.d>=d-1&&t.d<=total);
+    const bend=turnAt(bends,d);
+    const next=arrow&&(!bend||arrow.d-d<=300)?arrow:bend;
+    cue.hidden=!nav||!live||!next;
+    if(!cue.hidden){
+      const [k,label]=next.dir?directions[next.dir]:[next.side,'Curva '+(next.side==='left'?'izquierda':'derecha')+' · GPX'];
+      cue.innerHTML=icon(k)+'<span>'+label+'</span><b>'+gap(next.d-d)+'</b>';
+      if(next.dir&&next.d-d<=100&&lastTurn!==next){tone('turn');lastTurn=next}
     }
-    gps.setAttribute('aria-pressed','false');
-    suspendReminders();
-    gps.innerHTML = icon('gps') + 'Seguir GPS';
+    return next;
   }
-  gps.onclick = () => {
-    if (watch !== null) return stopGps();
-    if (!navigator.geolocation) { notice.textContent='GPS no disponible. Puedes explorar el perfil.'; return; }
-    const current = ++generation;
-    previous = null;clearArrival();
-    notice.textContent = 'Buscando señal GPS…';
-    gps.setAttribute('aria-pressed','true');
-    gps.innerHTML = icon('gps') + 'Parar GPS';
-    try {
-      watch = navigator.geolocation.watchPosition(({coords,timestamp})=>{
-        if (generation !== current || !modal.open) return;
-        clearTimeout(stale);
-        const now = Date.now();
-        if (coords.accuracy > 100 || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude) || now - timestamp > 30000) {
-          clearArrival();suspendReminders();notice.textContent = 'Señal GPS imprecisa. Se conserva el último punto.';
-          return;
-        }
-        const pos = routePos(sampled(),coords.latitude,coords.longitude,{prevD:previous,dtMs:previous===null ? 0 : now-lastFix,maxOff:100});
-        if (!pos || pos.outside) { clearArrival();suspendReminders();notice.textContent='Fuera del recorrido. Se conserva el último punto.'; return; }
-        show(pos.d,true,previous===null);
-        previous = pos.d; lastFix = now;updateArrival(pos.d,now,timestamp);
-        notice.textContent = 'GPS activo · Quedan ' + km(total-pos.d);
-        stale = setTimeout(()=>{clearArrival();suspendReminders();notice.textContent='Sin señal GPS reciente. Se conserva el último punto.';},30000);
-      }, e=>{
-        if (generation !== current) return;
-        stopGps(e.code===1 ? 'Ubicación denegada. Puedes consultar el mapa sin GPS.' : 'GPS sin señal. Puedes volver a intentarlo.');
-      },{enableHighAccuracy:true,maximumAge:5000,timeout:25000});
-    } catch { stopGps(); notice.textContent='No se pudo activar el GPS. Puedes consultar el mapa.'; }
+  function redrawProfile(){
+    view=drawProfile(profile,points,hasEle,pointSwitch.checked?events:[],d,wanted,look?.d);
+    slider.min=view.from;slider.max=view.from+view.span;slider.value=look?Math.min(+slider.max,Math.max(+slider.min,look.d)):d;
+    slider.setAttribute('aria-valuetext',km(+slider.value));
+  }
+  const slots=[...all('[data-next]')];
+  function draw(){
+    const live=!!(wanted&&latest&&!stale&&!off&&!uncertain&&lastMode==='active');
+    const invalid=off||stale||uncertain;
+    const next=drawCue(live);
+    const at=look?.d??d,pos=pointAt(points,at);
+    find('.rm-km-label').textContent=invalid?(previous===null?'Referencia':'Último km'):live?'Km actual':'Km del plan';
+    find('.rm-km').textContent=numberKm(d);
+    find('.rm-left').textContent=km(total-d);
+    find('.rm-gain').textContent=hasEle?ascent(d)+' m':'—';
+    find('.rm-read strong').textContent=km(at);
+    find('.rm-read span').textContent=planned(at)?'Plan '+planned(at):'Sin horario';
+    find('.rm-read b').textContent=hasEle?Math.round(pos.es)+' m':'Sin altitud';
+    const work=route.work,kj=workAt(work,d);
+    if(kj!==null){
+      const end=route.last?.end;
+      find('.rm-work').textContent=workLabel(kj)+' previstos · Quedan '+workLabel(Math.max(0,work.total-kj))+
+        (route.protection>0&&end>d?' · Reserva para la última subida '+workLabel(route.protection):'');
+    }
+    for(const slot of slots){
+      const k=slot.dataset.next;
+      const p=events.find(p=>p.d>=d-1&&(k==='stop'?p.kind==='stop'||p.kind==='water':p.kind===k));
+      slot.disabled=!p;
+      slot.querySelector('b').textContent=p?gap(p.d-d):'—';
+      slot.querySelector('small').textContent=p?.refill&&!p.confirmed&&!p.pickup?'Sin verificar':p?p.label:'Sin previsión';
+      slot.title=p?.label||'';
+      slot.onclick=()=>{if(p){setExpanded(true);sheet.choose(p)}};
+    }
+    sheet.update(d);redrawProfile();
+    if(onPlannerMap)find('[data-rm-planner]').hidden=wanted;
+    map.update({d,nav,live,nearD,actual:latest?[latest.coords.latitude,latest.coords.longitude]:null,hasProgress:previous!==null,
+      off:off||uncertain,stale,heading:latest?.coords.heading,speed:latest?.coords.speed,turn:next});
+  }
+  function layout(){
+    modal.dataset.mode=nav?'nav':'consult';
+    modal.classList.toggle('rm-expanded',expanded);
+    for(const btn of all('[data-rm-mode]')){
+      const active=btn.dataset.rmMode===modal.dataset.mode;
+      btn.setAttribute('aria-pressed',String(active));btn.classList.toggle('is-navy',active);
+    }
+    bar.setAttribute('aria-expanded',String(expanded));
+    const b=find('[data-rm-expand]');
+    b.title=expanded?'Volver al mapa':'Ampliar chuleta';b.setAttribute('aria-label',b.title);
+    b.innerHTML=icon(expanded?'close':'fit');
+    draw();sheet.align();
+  }
+  function setExpanded(value){expanded=value;layout()}
+  function setMode(value){
+    nav=value;expanded=false;setSettings(false);
+    if(nav&&wanted){unlockAudio();locate()}
+    void wake();layout();
+  }
+  for(const b of all('[data-rm-mode]'))b.onclick=()=>setMode(b.dataset.rmMode==='nav');
+  let startY,swiped=false;
+  bar.onclick=e=>{
+    if(e.detail&&swiped){swiped=false;return}
+    setExpanded(!expanded);
   };
-  slider.oninput = () => { stopGps(); show(slider.valueAsNumber,true); notice.textContent='Punto del perfil · '+km(distance); };
-  map.on('dragstart',()=>stopGps());
-  map.on('click', e=>{ stopGps(); show(nearestD(sampled(),e.latlng.lat,e.latlng.lng)); notice.textContent='Punto del trazado · '+km(distance); });
-  find('[data-rm-fit]').onclick = () => { stopGps(); fit(); notice.textContent='Recorrido completo · '+km(total); };
-  show(Number.isFinite(focusD) ? focusD : 0, Number.isFinite(focusD), Number.isFinite(focusD));
-  const observer = new ResizeObserver(()=>map.invalidateSize({pan:true, animate:false}));
-  observer.observe(find('.rm-map'));
-  const life = new AbortController(), options = {signal:life.signal};
-  document.addEventListener('visibilitychange',()=>{if (document.hidden) stopGps('GPS en pausa. Pulsa Seguir GPS para reanudar.');},options);
-  window.addEventListener('pagehide',()=>stopGps(),options);
-  let pushed = false;
-  try { history.pushState({raceMobile:true},''); pushed = true; } catch { /* sigue funcionando el botón Volver */ }
-  window.addEventListener('popstate',()=>{pushed=false;modal.close();},options);
-  const back = () => { if (pushed && history.state?.raceMobile) history.back(); else modal.close(); };
-  find('[data-rm-back]').onclick = back;
-  modal.addEventListener('cancel',e=>{ e.preventDefault(); back(); });
+  find('[data-rm-expand]').onclick=()=>setExpanded(!expanded);
+  bar.onpointerdown=e=>{swiped=false;startY=e.clientY;bar.setPointerCapture(e.pointerId)};
+  bar.onpointerup=e=>{
+    swiped=startY-e.clientY>25;
+    if(swiped)setExpanded(true);
+  };
+  function select(p,openMap=false){
+    look=p;peek.hidden=!p;
+    if(p)peek.querySelector('span').textContent='Km '+numberKm(p.d)+' · '+p.label;
+    if(openMap)setExpanded(false);
+    map.inspect(p);draw();
+  }
+  function locate(){
+    look=null;peek.hidden=true;sheet.reset();map.locate();draw();
+  }
+  peek.onclick=find('[data-rm-locate]').onclick=find('[data-rm-now]').onclick=locate;
+  function explore(meters){
+    if(!Number.isFinite(meters))return;
+    sheet.reset();
+    if(wanted||previous!==null){select({d:clamp(meters),label:'Punto del perfil'});return}
+    d=clamp(meters);locate();message('Vista previa · '+km(d));
+  }
+  slider.oninput=()=>explore(slider.valueAsNumber);
+  function setSettings(open){
+    controls.hidden=!open;
+    find('.rm-grid').inert=open;
+    const b=find('[data-rm-options]');
+    b.setAttribute('aria-expanded',String(open));b.classList.toggle('is-navy',open);
+    b.innerHTML=icon(open?'close':'options');
+    if(open){controls.scrollTop=0;showDevices()}
+    else if(controls.contains(document.activeElement))b.focus({preventScroll:true});
+  }
+  find('[data-rm-options]').onclick=()=>setSettings(controls.hidden);
+  find('[data-rm-done]').onclick=()=>setSettings(false);
+  pointSwitch.onchange=draw;
+  orientation.addEventListener('change',()=>{if(!look)draw()});
+  sound.onchange=()=>{unlockAudio();showDevices()};
+  screen.onchange=wake;
+  for(const p of route.stops||[]){
+    if(p.kind!=='climb'||!Number.isFinite(p.d)||p.d<0||p.d>total)continue;
+    const btn=document.createElement('button');btn.className='tv-row';
+    btn.textContent=km(p.d)+' · '+p.name;
+    btn.onclick=()=>{setSettings(false);setExpanded(false);select({d:p.d,label:p.name})};
+    find('.rm-climbs').append(btn);
+  }
+  const manual=find('.rm-manual input'),note=find('.rm-manual-note');
+  find('.rm-resolve').onclick=()=>{setSettings(true);manual.focus()};
+  find('[data-rm-set]').onclick=()=>{
+    const n=manual.value.trim().replace(',','.');
+    if(!/^\d+(?:\.\d+)?$/.test(n)||Number(n)*1000>total+1){
+      note.textContent='Indica un kilómetro entre 0 y '+numberKm(total)+'.';manual.focus();return;
+    }
+    hintD=clamp(Number(n)*1000);
+    setSettings(false);manual.value='';
+    if(wanted){
+      const check=latest;
+      previous=null;lastFix=null;
+      if(check)receive(check);else message('Esperando GPS con referencia en '+km(hintD));
+    }else{
+      d=hintD;previous=null;latest=null;stale=false;off=false;uncertain=false;
+      message('Referencia manual · '+km(d));
+    }
+    locate();
+  };
+  function displayFix(){
+    const box=find('.rm-fix'),copy=find('[data-rm-copy]');
+    copy.hidden=!latest;
+    box.textContent=latest?(stale?'Última posición':'GPS')+' · '+latest.coords.latitude.toFixed(6)+', '+latest.coords.longitude.toFixed(6)+' · ±'+Math.ceil(latest.coords.accuracy)+' m · '+clock(latest.timestamp):'Sin posición GPS';
+  }
+  find('[data-rm-copy]').onclick=async e=>{
+    if(!latest)return;
+    const b=e.currentTarget;
+    try{await navigator.clipboard.writeText(find('.rm-fix').textContent);b.textContent='Copiado'}
+    catch{b.textContent='Selecciona las coordenadas para copiar'}
+    setTimeout(()=>{b.textContent='Copiar coordenadas'},2500);
+  };
+  const download=find('[data-rm-download]');
+  if(download)download.onclick=async()=>{
+    download.disabled=true;const original=download.textContent;
+    try{
+      const result=await preparePaths(route,signal,t=>download.textContent=t);
+      if(!signal.aborted){await map.loadPaths();find('.rm-paths').textContent=result}
+    }catch{find('.rm-paths').textContent='No se pudieron guardar caminos. El track sigue disponible.'}
+    finally{download.disabled=false;download.textContent=original}
+  };
+  function signalLost(reason){
+    suspend();stale=true;off=false;uncertain=false;displayFix();
+    message(reason+(previous===null?'':' · Último km '+numberKm(d)),'lost');
+    draw();
+  }
+  function receive(fix){
+    const {coords,timestamp}=fix,now=Date.now();
+    if(latest&&timestamp<latest.timestamp)return;
+    if(!Number.isFinite(timestamp)||now-timestamp>30000||!Number.isFinite(coords.accuracy)||coords.accuracy>80||coords.accuracy<0){
+      signalLost('Señal GPS imprecisa');return;
+    }
+    const pos=matchFix(points,coords,{prevD:previous,dtMs:lastFix==null?0:now-lastFix,hintD});
+    if(!pos){signalLost('Sin posición fiable');return}
+    const wasOff=off;
+    latest=fix;nearD=pos.nearestD??null;stale=false;off=pos.outside;uncertain=pos.ambiguous;
+    clearTimeout(staleTimer);
+    if(off||uncertain){
+      suspend();
+      if(off&&!wasOff)tone('off');
+      message(off?'Fuera del recorrido · '+gap(pos.off):'Varias pasadas · Progreso en pausa',off?'off':'uncertain');
+    }else{
+      d=clamp(pos.d);previous=d;lastFix=now;hintD=null;
+      message(total-d<1?'En meta':'GPS · Km '+numberKm(d)+' · Quedan '+km(total-d),'active');
+      notifyIntake();updateArrival(timestamp);
+    }
+    displayFix();draw();
+    staleTimer=setTimeout(()=>signalLost('Sin señal GPS reciente'),Math.max(1,30000-(now-timestamp)));
+  }
+  function stop(messageText,pause=false){
+    generation++;
+    if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
+    wanted=pause;
+    suspend();
+    gps.setAttribute('aria-pressed',String(wanted));
+    gps.classList.toggle('is-primary',!wanted);gps.querySelector('span').textContent=wanted?'Parar GPS':'Seguir GPS';
+    if(messageText)signalLost(messageText);
+  }
+  function start(){
+    if(!navigator.geolocation){stop('GPS no disponible');return}
+    if(watch!==null)return;
+    wanted=true;const current=++generation;
+    gps.setAttribute('aria-pressed','true');gps.classList.remove('is-primary');gps.querySelector('span').textContent='Parar GPS';
+    message('Buscando señal GPS…','waiting');locate();
+    try{
+      const id=navigator.geolocation.watchPosition(fix=>{
+        if(current===generation&&modal.open&&!document.hidden)receive(fix);
+      },e=>{
+        if(current!==generation||!modal.open)return;
+        if(e.code===1)stop('Ubicación denegada');
+        else signalLost('Buscando señal GPS…');
+      },{enableHighAccuracy:true,maximumAge:5000,timeout:25000});
+      if(current===generation)watch=id;else navigator.geolocation.clearWatch(id);
+    }catch{stop('No se pudo activar el GPS')}
+  }
+  gps.onclick=()=>{
+    if(wanted){stop('Seguimiento detenido');return}
+    unlockAudio();start();
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&wanted)stop('GPS en pausa',true);
+    else if(!document.hidden&&wanted)start();
+    void wake();
+  },{signal});
+  window.addEventListener('pagehide',()=>{if(wanted)stop('GPS en pausa',true)},{signal});
+  window.addEventListener('pageshow',()=>{if(wanted&&!document.hidden)start()},{signal});
+  const observer=new ResizeObserver(()=>{redrawProfile();sheet.align()});
+  observer.observe(profile);observer.observe(find('.rm-scroll'));
+  try{history.pushState({raceMobile:true},'');committed=true}catch{}
+  window.addEventListener('popstate',()=>{committed=false;modal.close()},{signal});
+  const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};
+  find('[data-rm-back]').onclick=back;
+  if(onPlannerMap)find('[data-rm-planner]').onclick=()=>{toPlanner=true;back()};
+  modal.addEventListener('cancel',e=>{
+    e.preventDefault();
+    if(!controls.hidden)setSettings(false);else if(expanded)setExpanded(false);else back();
+  });
   modal.addEventListener('close',()=>{
-    life.abort(); stopGps(); clearTimeout(reminderTimer); observer.disconnect(); map.remove(); modal.remove(); onExit?.();
+    observer.disconnect();life.abort();stop();void wake();audio?.close().catch(()=>{});
+    modal.remove();
+    if(origin?.isConnected)origin.focus({preventScroll:true});
+    onExit?.();
+    if(toPlanner)onPlannerMap();
   },{once:true});
+  setSettings(false);displayFix();layout();
 }

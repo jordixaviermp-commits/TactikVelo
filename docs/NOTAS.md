@@ -2,6 +2,15 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v113 · En ruta desde el móvil
+
+- **Planner → En ruta**, **Mis rutas → En ruta** en las rutas con estrategia y **Race Display → En ruta con el móvil** abren la misma pantalla. Consulta es la vista inicial. Cambiar a Navegación mantiene la posición, la suscripción al GPS y las tomas marcadas en esta sesión. El acceso desde Planner o Mis rutas funciona sin Garmin.
+- En **Consulta**, el mapa y el perfil permiten inspeccionar puntos de la estrategia. La chuleta tacha los kilómetros pasados y destaca el próximo punto. Pasar por una toma no la confirma. Toca una fila para consultarla, verla en el mapa o marcar una toma que ya tocaba. Usa **Volver a mi km** para recuperar el seguimiento.
+- En **Navegación**, el mapa se orienta y ajusta el zoom según la marcha. Los giros de Planner son los que ha confirmado el ciclista. Una curva deducida de la geometría se identifica con «GPX». La app sigue el trazado y avisa de desvíos, sin recalcular el itinerario. Desliza la chuleta hacia arriba o tócala para ver el listado.
+- **Seguir GPS** pide permiso al navegador. Si faltan lecturas fiables o te desvías, el plan se queda en el último km conocido. En los cruces con varias pasadas puedes indicar el km aproximado en Ajustes. Allí también puedes consultar la precisión y copiar las coordenadas. Al ocultar la app se pausa el GPS. El sonido y la pantalla siempre encendida dependen del dispositivo y sus permisos.
+- **Antes de salir**, abre la web con conexión y conserva la estrategia en el móvil. En Ajustes puedes preparar caminos y comprobar el resultado con **Usar solo el mapa local**. Si falta el fondo de mapa, quedan el track, el perfil, la chuleta y las vías cercanas que se hayan podido guardar. Los caminos se obtienen de las consultas de firme o de la preparación explícita. El esquema tiene cobertura parcial y depende de que el navegador conserve los datos del sitio.
+- Esta entrega afecta a la web. Conserva los códigos y el formato de transferencia de Race Display.
+
 ## v112 · Planificación automática o personalizada
 
 - En **Mi perfil**, un desplegable guarda los bidones y geles habituales junto con el FTP y el peso. No modifica rutas guardadas. Se conserva la sincronización del perfil.
@@ -223,7 +232,10 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - Los valores de cada serie salen de `valueAt` en el instante del cursor y llevan su muestra de color: sustituyen a la leyenda de cada gráfica.
 - `.wstack` usa `touch-action: pan-y`: el arrastre horizontal marca el punto y el vertical sigue moviendo la página.
 
-## Modo «En ruta» (pantalla aparte)
+## Vista histórica de capas del Planner
+
+Desde v113 esta vista se abre desde los ajustes de En ruta en Planner con el seguimiento detenido. Las notas siguientes documentan el funcionamiento anterior.
+
 - Entrada: menú de la cabecera → «En ruta», o el botón «En ruta · mapa y panel» bajo «Vista rápida». Salida: botón «Salir», Escape o «atrás» (se añade una entrada de historial al entrar). No se guarda: al recargar se vuelve a la página.
 - **La página de secciones no cambia.** El mapa Leaflet (`#mapwrap`) se **mueve** a `#er-map` y vuelve a su sitio con un marcador de comentario (`ER.ph`); después se llama a `invalidateSize()`, `windAnimToggle()` y `windCanvasReset()`. Las gráficas y la hoja de ruta **no se mueven**: se pintan otra vez en `#er-charts` y `#er-road` (ids únicos; las gráficas se identifican por clase, `.wroot`, y `chartCursorUpdate` actualiza todas las que haya).
 - `renderHome`, `renderSetup` y `renderPlan` llaman antes a `enrutaExit({ silent: true })` (hacen `map.remove()` y reescriben `main`), y `goTo` sale del modo antes de ir a una sección.

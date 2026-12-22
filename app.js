@@ -16,6 +16,7 @@ import { hydrationReminders, portionTag, portionName } from './hydration-reminde
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategyReview } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
+import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
@@ -34,7 +35,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v112';
+const APP_VERSION = 'v113';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -305,6 +306,7 @@ async function libraryDuplicate(id){
 }
 async function libraryDelete(id){
   unpinRoute(id);
+  for(const side of ['n','r'])void clearPaths(id+'|'+side).catch(()=>{});
   LIB_REMOVED.add(id);LIB_ROUTES.delete(id);LIB_PLANS.delete(id);
   store.set(K_REC,store.get(K_REC,[]).filter(x=>x.id!==id));
   store.del(K_GEAR(id));store.del(K_INV(id));store.del(K_ROUTE_PLAN(id));
@@ -974,7 +976,11 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
       // ese trozo queda «sin datos», pero se sigue con los demás
       result.segs.push({ d0, d1, cls: '', miss: 1 });
       failed.push(`km ${Math.round(d0 / 1000)}-${Math.round(d1 / 1000)}`); lastErr = error;
-    } else result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
+    } else {
+      result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
+      // Reutilizar la geometría ya consultada. No se descargan teselas en lote.
+      if(!LIB_REMOVED.has(S.id))void savePaths(key,d0,d1,pathSketch(json.elements||[])).catch(()=>{});
+    }
     // Las respuestas parciales solo cambian la vista previa de una ruta nueva.
     if(S.stage==='strategy'&&!S.strategyRevision&&k+1<chunks.length){
       const remaining=chunks.slice(k+1).map(([d0,d1])=>({d0,d1,cls:'',miss:1}));
@@ -1416,7 +1422,11 @@ function eventWork(tl) {
   const meals=(schedule?.tomas||[]).filter(f=>f.items.some(it=>it.food?.kind!=='bebida')).map(f=>({
     d:f.d,ms:f.ms,kj:workAt(work,f.d),label:tomaLabel(f)
   }));
-  return {work,strategy,last,protection,meals,drinkReminders:drinkRemindersFor(tl,schedule,c),foodCount:strategy.enabled?schedule.count:0,
+  const mobileMeals=(schedule?.tomas||[]).map(f=>({
+    d:f.d,ms:f.ms,kj:workAt(work,f.d),label:tomaLabel(f),
+    items:f.items.map(({n,food})=>({n,kind:food?.kind,name:food?.name,hc:food?.hc,ml:food?.ml}))
+  }));
+  return {work,strategy,last,protection,meals,mobileMeals,drinkReminders:drinkRemindersFor(tl,schedule,c),foodCount:strategy.enabled?schedule.count:0,
     timingNotice:c.enabled&&schedule?schedule.reason:''};
 }
 function eventRoute(snap) {
@@ -1433,7 +1443,16 @@ function eventRoute(snap) {
     if(q.d>0&&q.d<track.distance&&!stops.some(s=>s.kind==='stop'&&Math.abs(s.d-q.d)<1&&s.name.startsWith('Agua ')))stops.push({d:q.d,kind:'stop',name:q.unavailable?'Agua no disponible':'Agua por verificar'});
   }
   stops.sort((a,b)=>a.d-b.d);
-  return { ...eventWork(snap.timeline),id:S.id,name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
+  const mobileWaypoints=S.wps.filter(w=>!officialOnly()||(w.type==='oficial'&&!w.poi)).map(w=>{
+    const waterPoi=w.poi?.category==='water';
+    const info=w.water||waterPoi||['agua','fuente','oficial'].includes(w.type)?waterPointInfo(w.d):{};
+    return {d:w.d,name:w.name,type:w.type,water:w.water,stop:w.stop,waterPoi,poiCategory:w.poi?.category,
+      unavailable:info.unavailable,confirmed:info.confirmed};
+  });
+  const mobileWater=water.map(({d,name,confirmed,unavailable,k,ml})=>({d,name,confirmed,unavailable,k,ml}));
+  const turns=S.wps.filter(confirmedTurn).map(w=>({d:w.d,dir:w.turn}));
+  return { ...eventWork(snap.timeline),mobileWaypoints,mobileWater,turns,
+    pathKey:S.sources?.surface===false?null:surfKey(),id:S.id,name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
     points:track.points,hasEle:track.hasEle,gain:track.gain,distance:track.distance,
     minEle:track.minEle,maxEle:track.maxEle,stops,surface:surfSegs(),reversed:S.reversed };
 }
@@ -1620,7 +1639,7 @@ function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
       <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Copia los códigos del plan y la pantalla.</small></span>
         <span aria-hidden="true" id="rd-start-image"></span><span id="rd-start-caption" hidden></span></button>
       ${action('race-sim','play','Simular en la web','Prueba el plan en la pantalla y el mapa.')}
-      ${action('hub-enruta','phone','En ruta con el móvil','Consulta el trazado, las subidas y las paradas.')}
+      ${action('hub-enruta','phone','En ruta con el móvil','Consulta la chuleta o navega con el GPS del móvil.')}
       <button class="rd-review" data-act="rd-check"><span><b>Comprobar el Edge</b><small>Referencia TV${plan.id}</small></span><strong class="${reviewed?'done':''}">${reviewed?'Revisado':'Pendiente'}</strong></button>
       <div class="rd-foot"><button class="linkbtn" data-act="rd-fit">${ic('downloadmenu')} Trayecto FIT</button>
       <button class="linkbtn" data-act="rd-book">${ic('route')} Rutómetro</button></div>
@@ -1958,7 +1977,7 @@ async function loadLibraryCodes(box){
 // Solo para la primera preparación solicitada expresamente. Reutiliza el
 // cálculo del Planner con ajustes clonados, sin abrir la ruta, mover su fecha
 // ni guardar cambios en la estrategia activa. Este bloque es síncrono.
-function firstLibraryRace(route,settings){
+function withLibraryStrategy(route,settings,read){
   if(route.pts.length>60000)throw Error('El recorrido requiere revisión.');
   const active=S, memo=precisionMemo, key=BKEY, why=BWHY;
   try{
@@ -1971,6 +1990,13 @@ function firstLibraryRace(route,settings){
     const wxKey=wxKeyNow(), wx=savedWx(wxKey);
     if(wx){S.wx=wx.json;S.wxKey=wxKey;S.wxStale=wx.at;retime();}
     settleRefills();
+    return read();
+  }finally{
+    S=active;precisionMemo=memo;BKEY=key;BWHY=why;
+  }
+}
+function firstLibraryRace(route,settings){
+  return withLibraryStrategy(route,settings,()=>{
     const {state,slot,prefs}=readRaceScreen(), terrain=state.terrain!==false;
     const snap=buildRacePair(plannerRaceMode(),terrain);
     snap.transfer=studioTransfer(snap,prefs);
@@ -1978,9 +2004,53 @@ function firstLibraryRace(route,settings){
     snap.screen={slot,prefs,terrain};
     snap.checks=[false,false,false];
     return snap;
-  }finally{
-    S=active;precisionMemo=memo;BKEY=key;BWHY=why;
+  });
+}
+
+// El teléfono necesita el plan vigente, incluso si nunca se preparó un Garmin.
+// Trabajamos con la misma referencia de tiempo y tomas que en la hoja de ruta.
+function mobileRoute(){
+  return withSharePlan(()=>eventRoute({timeline:S.tl,plan:{rows:[]}}),true);
+}
+// Preparación voluntaria sin tocar el ritmo, el firme aceptado ni las paradas.
+// Se solicita la geometría del plan, nunca una lectura del GPS.
+async function prepareMobilePaths(route,signal,progress){
+  if(!navigator.onLine)return 'Sin datos móviles. Inténtalo antes de salir cuando tengas conexión.';
+  const chunks=R.surfaceChunks(route.points);
+  let count=0;
+  for(const [i,[d0,d1]] of chunks.entries()){
+    if(i)await sleep(1500,signal);
+    if(signal.aborted)return '';
+    progress('Preparando caminos · '+(i+1)+' de '+chunks.length);
+    const {json}=await overpass(R.surfaceQuery(route.points,d0,d1),75000,signal);
+    if(signal.aborted||LIB_REMOVED.has(route.id))return '';
+    const sketch=pathSketch(json?.elements);
+    if(sketch.length&&await savePaths(route.pathKey,d0,d1,sketch))count++;
   }
+  return count?'Caminos guardados en '+count+' de '+chunks.length+' tramos. Esquema parcial de las vías próximas al track.':
+    'No se pudieron guardar caminos nuevos. Se mantiene el recorrido de la ruta.';
+}
+function openPlannerMobile(from){
+  if(!S.track||!S.tl)return;
+  closeMenu();
+  try {
+    const route=mobileRoute();
+    const fromQuick=document.getElementById('qv')?.open;
+    openRaceMobile({route,preparePaths:prepareMobilePaths,focusD:Number.isFinite(S.cursorD)?S.cursorD:undefined,
+      onExit:()=>{if(!from?.isConnected)document.querySelector('.pv-board [data-act="er-open"]')?.focus({preventScroll:true})},
+      onPlannerMap:!fromQuick&&map?()=>enrutaEnter(from):null});
+  } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
+}
+function openLibraryMobile(id,reference){
+  const route=libraryRoutes().find(r=>r.id===id),settings=recentPlan(id);
+  if(!route||settings?.stage!=='plan')return;
+  try {
+    const data=withLibraryStrategy(route,settings,()=>{
+      if(reference!==undefined)S.exp.reference=reference;
+      return mobileRoute();
+    });
+    openRaceMobile({route:data,preparePaths:prepareMobilePaths});
+  } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
 }
 async function prepareLibraryCodes(button){
   const box=button.closest('[data-lib-route]');
@@ -2045,6 +2115,7 @@ function libraryListHtml(){
     (LIB_LOADING?'<p class="hint" role="status">Cargando biblioteca local…</p>':!LIB_READY||LIB_UNSAVED?'<p class="warn">No se ha podido confirmar toda la biblioteca local. Exporta una copia antes de cerrar.</p>':'');
   return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li>
     <button class="recent-info recent-open" data-act="open-rec" data-id="${esc(r.id)}" aria-label="Abrir ${esc(r.name)} en Planner">${libraryTrace(r)}<span class="library-route-name"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}${r.favorite?' · Favorita':''}</small><small class="library-route-state" data-lib-route="${esc(r.id)}">${recentPlan(r.id)?.stage==='plan'?'Plan guardado':'Solo ruta'}</small></span></button>
+    ${recentPlan(r.id)?.stage==='plan'?`<button class="btn library-ride-btn" data-act="lib-enruta" data-id="${esc(r.id)}" aria-label="En ruta · ${esc(r.name)}" title="En ruta">${ic('navmenu')}<span>En ruta</span></button>`:''}
     <button class="btn library-share-btn" data-act="lib-share" data-id="${esc(r.id)}" aria-label="Compartir ${esc(r.name)}" title="Llevar y compartir">${ic('share')}</button>
     <button class="iconbtn library-more" data-act="lib-options" aria-expanded="false" aria-label="Opciones de ${esc(r.name)}">⋮</button>
     <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-plan" data-id="${esc(r.id)}">Abrir en Planner</button><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select><button class="btn small" data-act="lib-delete" data-id="${esc(r.id)}">Eliminar ruta</button></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
@@ -2092,6 +2163,7 @@ function restoreLibraryShare(){
 async function libraryRun(what,button){
   const ctx=libraryShare;
   if(!ctx||ctx.previous||button.disabled)return;
+  if(what==='enruta')return openLibraryMobile(ctx.id,ctx.reference);
   const route=libraryRoutes().find(r=>r.id===ctx.id),settings=recentPlan(ctx.id);
   if(!route||settings?.stage!=='plan')return;
   try{
@@ -2100,11 +2172,10 @@ async function libraryRun(what,button){
     const wx=savedWx(wxKeyNow());if(wx){S.wx=wx.json;S.wxKey=wxKeyNow();S.wxStale=wx.at;retime();}
     if(ctx.reference&&!referenceTimeline(ctx.reference))throw Error('El horario seleccionado no está disponible para esta ruta.');
     setShareReference(ctx.reference);
-    if(what==='quick'||what==='enruta'){
+    if(what==='quick'){
       ctx.overlay=what;
       dialog.close();
-      if(what==='quick')openQuick(button);else enrutaEnter(button);
-      if(what==='enruta'&&!S.enruta){ctx.overlay=null;restoreLibraryShare();}
+      openQuick(button);
       return;
     }
     if(what==='race'||what==='fit'){
@@ -9013,6 +9084,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
+  else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
   else if(act==='lib-share')showLibraryShare(b.dataset.id);
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
   else if(act==='lib-options'){const details=b.parentElement.querySelector('.library-tools');details.open=!details.open;b.setAttribute('aria-expanded',String(details.open));}
@@ -9050,7 +9122,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='rd-fit'&&raceSnapshot)showEventFit();
   else if(act==='rd-book'&&raceSnapshot)eventBook();
   else if ((act==='hub-enruta'||act==='rd-point')&&raceSnapshot) {
-    openRaceMobile({race:true,route:raceSnapshot.route,focusD:act==='rd-point'?Number(b.dataset.d):undefined});
+    openRaceMobile({route:raceSnapshot.route,preparePaths:prepareMobilePaths,turns:raceSnapshot.fit?.navigation?.turns,focusD:act==='rd-point'?Number(b.dataset.d):undefined});
   }
   else if (act === 'close') {if(libraryShare?.previous&&!libraryShare.overlay)restoreLibraryShare();else dialog.close();}
   else if (act === 'example') {
@@ -9121,7 +9193,7 @@ document.addEventListener('click', async (e) => {
     if(!store.set(K_WATER_CHECK,checks))return toast('No se pudo guardar la confirmación',true); WMEMO=null;update();
   }
   else if (act === 'qv-open') openQuick(b);
-  else if (act === 'er-open') { e.preventDefault(); enrutaEnter(b); }
+  else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
   else if (act === 'gph-suggest') { const v = +b.dataset.v; if (v > 0 && v <= 200 && keepOwn()) { S.gph = v; fuel().tomas = null; update(); } }
   else if (act === 'er-exit') erLeave();
   else if (act === 'qv-close') document.getElementById('qv')?.close();
