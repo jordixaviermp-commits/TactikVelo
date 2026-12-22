@@ -62,6 +62,27 @@ try {
     await open('race-demo');
     assert.equal(await speed.inputValue(), '60');
     assert.equal(await time.getAttribute('max'), '2160');
+    // La demo web v62 usa el mismo TD2 que Planner. El ejemplo histórico
+    // del Edge sigue disponible como comparación sin modificar el plan.
+    const ready=()=>page.waitForFunction(()=>!document.querySelector('#race-simulator')?.hasAttribute('aria-busy'));
+    const canvasLabel=()=>screen.getAttribute('aria-label');
+    assert.match(await canvasLabel(),/GEL 30 g/);
+    assert.equal(await sim.locator('[data-sim-pick]').count(),4);
+    for(const [d,caption] of [[1500,'GEL 30 g'],[5200,'SOLIDO 40 g'],[11300,'BEBIDA 20 g'],[14600,'GEL 50 g']]){
+      await sim.locator('[data-sim-pick="'+d+'"]').click();
+      assert.ok((await canvasLabel()).includes(caption+' AQUI'));
+    }
+    const held=await seconds();
+    await sim.locator('[data-sim-variant="current"]').click();await ready();
+    assert.equal(await seconds(),held);
+    assert.doesNotMatch(await canvasLabel(),/GEL 50 g/);
+    await sim.locator('[data-sim-variant="v62"]').click();await ready();
+    assert.equal(await seconds(),held);
+    assert.match(await canvasLabel(),/GEL 50 g AQUI/);
+    await sim.locator('[data-sim-descent]').click();await ready();
+    assert.match(await canvasLabel(),/POTENCIA 3 s 0 W NP RUTA [1-9]\d+ W/);
+    await sim.locator('[data-sim-reset]').click();await ready();
+    assert.equal(await seconds(),0);
     const start = await image();
     await play.click();
     await page.clock.runFor(1000);

@@ -34,7 +34,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v115';
+const APP_VERSION = 'v116';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1569,7 +1569,7 @@ async function hubChoose(module, choose=false) {
     }).join('')}</ul>`:'<p class="muted">Carga una ruta en Planner y guarda tu estrategia.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
     ${isRace?`<details class="rd-extra" ${!list.length?'open':''}><summary>Probar con una ruta de ejemplo</summary>
       <p class="hint">Recorre 18 km ficticios para conocer la pantalla sin preparar un plan.</p>
-      <button class="btn block" data-act="race-demo">Ver ejemplo en la web</button>
+      <button class="btn block" data-act="race-demo">Ver ejemplo en la web · v62</button>
       <button class="btn block" data-act="race-demo-guide">Guía de prueba en el Edge</button></details>
       ${list.length?'':raceInstallGuide()}`:''}</div>`;
   if(!dialog.open)dialog.showModal();
@@ -1827,7 +1827,7 @@ function showRaceGuide(demo=false,rate=60,back='menu') {
     <h4 class="rd-section">2 · En el Garmin</h4>
     <div class="rd-guide-panel"><p>Abre Race Display con el cronómetro a cero. <b>No pulses START.</b></p><p><strong class="rd-sim-tag">${demo?'DEMO':'SIM'} ${rate}X</strong> La NP simulada aparece aproximadamente a los ${Math.round(600/rate)} s.</p></div>
     <p class="rd-tip">Antes de salir, vuelve a <b>Real · GPS</b> en Connect IQ. Guarda y sincroniza.</p>
-    <details class="race-install"><summary>¿Solo ves los códigos o no arranca?</summary><div class="race-guide-body"><p>Comprueba que tienes el campo v50, cierra y vuelve a abrir Connect IQ y sincroniza. Abre el campo a pantalla completa con el cronómetro a cero, sin actividad abierta.</p></div></details>
+    <details class="race-install"><summary>¿Solo ves los códigos o no arranca?</summary><div class="race-guide-body"><p>Comprueba que el campo admite tu código. Para las tomas con gramos necesitas la v62 o posterior. Vuelve a abrir Connect IQ y sincroniza. Abre el campo a pantalla completa con el cronómetro a cero, sin actividad abierta.</p></div></details>
     <details class="race-install"><summary>Otros escenarios y cómo repetir</summary><div class="race-guide-body"><p>Elige Adelantado o Retrasado para cambiar el tiempo en marcha un 5 %. Las paradas se mantienen. Cambia velocidad o escenario y sincroniza para repetir.</p></div></details>
     ${demo?'':'<div class="race-update warn" role="status" hidden>Planner ha recalculado la ruta. Se conserva el plan anterior. <button class="btn block" data-act="race-guide-refresh">Revisar códigos</button></div>'}
     <button class="btn block" data-act="${demo?'race-demo':'race-sim'}">${ic('play')} Simular también en la web</button>
@@ -1839,9 +1839,18 @@ function showRaceGuide(demo=false,rate=60,back='menu') {
 function simulateRace(demo) {
   const snapshot=demo?null:raceSnapshot;
   if (!demo && !snapshot) return toast('Abre primero un plan guardado.',true);
+  // La comparación usa exclusivamente la preparación abierta. No se guarda
+  // el TD alternativo ni se cambian las preferencias de transferencia.
+  let previewCode,previewError;
+  if(snapshot?.transfer?.code && snapshot.displayData?.portions?.length && !snapshot.transfer.decoded?.portions?.length){
+    try{
+      const comparison=studioTransfer(snapshot,displayPrefs,true,true,true);
+      if(comparison.decoded.portions?.length && comparison.code!==snapshot.transfer.code)previewCode=comparison.code;
+    }catch(e){previewError=e.message;}
+  }
   // La simulación y el FIT comparten el trazado y los giros del plan preparado.
   showRaceSimulator({
-    owner:dialog, demo, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
+    owner:dialog, demo, preview62:demo, previewCode, previewError, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
     planCode:snapshot?.plan.code, displayCode:snapshot?.transfer.code,
     mode:raceMode(snapshot?.plan), displayError:snapshot?.transfer.error,
     navigation:snapshot?.fit?.navigation,
@@ -7645,7 +7654,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
             <li><b>CARGA EL PLAN</b> o <b>CODIGO INVALIDO</b>. Copia otra vez el código completo del mismo plan.</li>
             <li><b>SIN REFERENCIA</b> o <b>TRAYECTO DISTINTO</b>. Revisa la señal GPS y el trayecto activo.</li>
             <li><b>TOMAS · v62</b>. El aviso distingue gel, sólido, bebida o mezcla e indica los gramos de hidratos de esa toma. En el rutómetro tienes los productos y las unidades. En una toma por tiempo o kJ, el punto del perfil es una estimación.</li>
-            <li><b>PERFIL · v61</b>. Al pedalear se desplaza una ventana de hasta 20 km. La gota marca la siguiente bebida, el gel la comida y la bandera una parada prevista. Activa «Perfil detallado» y copia de nuevo el código TD para aumentar la resolución.</li>
+            <li><b>PERFIL · v61</b>. Al pedalear se desplaza una ventana de hasta 20 km. La gota indica bebida y la bandera una parada prevista. Con v62 el sobre naranja identifica un gel y el rombo amarillo un sólido. Activa «Perfil detallado» y copia de nuevo el código TD para aumentar la resolución.</li>
             <li><b>NP RUTA · v61</b>. Potencia normalizada estimada desde la salida. Aparece tras unos diez minutos válidos. Si faltan lecturas, «NP PARC.» conserva la estimación con las muestras disponibles.</li>
             <li><b>PLAN ESTIMADO · Race Display v60+</b>. En un desvío, el perfil avanza según la distancia registrada. Las tomas por tiempo o kJ siguen activas. Usa el mapa del Garmin para orientarte. El campo vuelve a enlazar al detectar varias posiciones seguidas en el sentido del recorrido.</li>
           </ul>
@@ -7673,7 +7682,7 @@ async function renderInstallPreview(){
   try{
     const {createEdge850}=await import('./lib/edge850-v50.js');
     const canvas=document.createElement('canvas');
-    const edge=await createEdge850(canvas,demo?{demo:true}:{planCode:snap.plan.code,displayCode:key,route:snap.route,navigation:snap.fit?.navigation});
+    const edge=await createEdge850(canvas,demo?{demo:true,preview62:true}:{planCode:snap.plan.code,displayCode:key,route:snap.route,navigation:snap.fit?.navigation});
     if(!current())return;
     if(demo)edge.render(Math.max(1,Math.floor(edge.duration/4)));
     else edge.render(0,{start:true,status:'VISTA PREVIA'});
