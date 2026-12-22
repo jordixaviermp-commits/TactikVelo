@@ -256,7 +256,9 @@ class DeviceRaceView extends RaceView {
     private var pinLeft as Number = 0;
     private var pinRight as Number = 420;
     private function pinColor(kind as Number) as Number {
-        return kind==28?0xC099FF:cueAccent(kind);
+        if(kind==28){return 0xC099FF;}
+        if(kind==16){return 0xFFE062;}
+        return cueAccent(kind==26?26:15);
     }
     private function pinAnchor(dc as Graphics.Dc,kind as Number,at as Number,cy as Number) as Void {
         if(at<profileLeft || at>profileRight){return;}
@@ -287,6 +289,11 @@ class DeviceRaceView extends RaceView {
             dc.fillRectangle(x-3,y-4,7,9);
             dc.setColor(GOLD,Graphics.COLOR_TRANSPARENT);
             dc.drawLine(x-2,y+2,x+2,y-2);
+        }else if(kind==16){
+            dc.fillPolygon([[x,y-6],[x+5,y],[x,y+6],[x-5,y]]);
+        }else if(kind==18 || kind==19){
+            dc.fillRectangle(x-1,y-5,3,11);
+            dc.fillRectangle(x-5,y-1,11,3);
         }else{
             dc.fillPolygon([[x,y-6],[x-4,y+1],[x+4,y+1]]);
             dc.fillCircle(x,y+1,4);
@@ -308,9 +315,10 @@ class DeviceRaceView extends RaceView {
         pinLeft=0;pinRight=420;
         if(!pre){profileScale(dc,r,cy);}
         var meal=profileFood(r,d);
-        var drink=studio.profileDrink(d,r.rows);
+        var pin=foodPin(foodPortion(d));
+        var drink=profileBeverage(r,d,meal,pin);
         dc.setPenWidth(2);
-        if(meal!=null){pinAnchor(dc,15,meal,cy);}
+        if(meal!=null){pinAnchor(dc,pin,meal,cy);}
         if(drink!=null){pinAnchor(dc,26,drink,cy);}
         collectFlags(r,d,pre,400);
         for(var k=0;k<flagCount;k++){pinAnchor(dc,28,profileFlags[k],cy);}
@@ -457,14 +465,39 @@ class DeviceRaceView extends RaceView {
             option(dc,a>0?315:210,b,extra+(pins?6:0));
         }
     }
+    // Labels y Strong no contienen la g de gramos. Reservar 11 px para
+    // dibujarla evita perder la unidad o confundir gramos con otra medida.
+    private function foodCaption(dc as Graphics.Dc,x as Number,y as Number,product as Number,
+                                 color as Number,w as Number) as Void {
+        var unit=product%1296==1295?0:11;
+        var text="";
+        var size=0;
+        for(var level=0;level<3;level++){
+            text=portionLabel(product,level);
+            if(unit>0){text=text.substring(0,text.length()-1) as String;}
+            size=widthOf(dc,lab,text)+unit;
+            if(size<=w-8){break;}
+        }
+        centerText(dc,x-unit/2,y,lab,text,color);
+        if(unit==0){return;}
+        var left=x-size/2+size-unit;
+        dc.fillRectangle(left+2,y-4,7,3);
+        dc.fillRectangle(left,y-3,3,9);
+        dc.fillRectangle(left+1,y+4,7,3);
+        dc.fillRectangle(left+6,y-4,3,14);
+        dc.fillRectangle(left,y+9,8,2);
+    }
     // En salida mostramos km absolutos. En carrera, la distancia pendiente.
     function cueCell(dc as Graphics.Dc,kind as Number,d as Float,pre as Boolean,x as Number,w as Number) as Void {
+        var product=kind==15?foodPortion(d):-1;
+        var tintKind=product>=0 && foodPin(product)==26?26:kind;
         if(kind==15 && studio.liveFood()){
             var now=intake.showMs>0;
-            var tone=now?NIGHT:cueInk(kind);
-            rect(dc,x-w/2,pre?424:476,w,pre?100:82,now?GOLD:cuePaper(kind));
-            if(pre){rect(dc,x-w/2,424,w,4,cueAccent(kind));}
-            if(now){caption(dc,x,495,cueTitle(kind),NIGHT,w-12);}
+            var tone=now?NIGHT:cueInk(tintKind);
+            rect(dc,x-w/2,pre?424:476,w,pre?100:82,now?GOLD:cuePaper(tintKind));
+            if(pre){rect(dc,x-w/2,424,w,4,cueAccent(tintKind));}
+            if(product>=0){foodCaption(dc,x,pre?446:495,product,tone,w);}
+            else if(now){caption(dc,x,495,cueTitle(kind),NIGHT,w-12);}
             else{named(dc,x,pre?446:495,cueGlyph(kind),cueTitle(kind),tone);}
             var value=cueDistance(kind);
             var space=value.find(" ");
@@ -477,20 +510,26 @@ class DeviceRaceView extends RaceView {
             return;
         }
         var portion=kind==26 || kind==17;
-        var at=studioInvalid?null:studio.nextCue(kind,!pre && portion?d-50:d);
+        var at=studioInvalid?null:studio.nextCue(kind,kind==15?foodFrom(d):!pre && portion?d-50:d);
         if(!pre && replay!=null && replay.cueNow(kind)){at=d.toNumber();}
         if(at==null){return;}
-        var title=cueTitle(kind);
-        var color=cueInk(kind);
-        var glyph=cueGlyph(kind);
-        rect(dc,x-w/2,pre?424:476,w,pre?100:82,cuePaper(kind));
-        if(pre){
-            rect(dc,x-w/2,424,w,4,cueAccent(kind));
-            startLabel(dc,x,446,title,glyph,color,color,w-6);
+        var color=cueInk(tintKind);
+        rect(dc,x-w/2,pre?424:476,w,pre?100:82,cuePaper(tintKind));
+        if(pre){rect(dc,x-w/2,424,w,4,cueAccent(tintKind));}
+        if(product>=0){
+            foodCaption(dc,x,pre?446:495,product,color,w);
+        }else if(portion && studio.portions.size()>0){
+            // Con tres o cuatro avisos no cabe la gota junto al rótulo completo.
+            var drinkTitle=cueTitle(kind);
+            if(widthOf(dc,lab,drinkTitle)>w-8){drinkTitle=kind==26?"BEB. 1/4":"BEB. 1/2";}
+            caption(dc,x,pre?446:495,drinkTitle,color,w-8);
+        }else if(pre){
+            startLabel(dc,x,446,cueTitle(kind),cueGlyph(kind),color,color,w-6);
         }else{
+            var title=cueTitle(kind);
             var label=at>d && w>140 && !portion?title+" EN":title;
             if(portion){caption(dc,x,495,label,color,w-12);}
-            else{named(dc,x,495,glyph,label,color);}
+            else{named(dc,x,495,cueGlyph(kind),label,color);}
         }
         if(!pre && at<=d+(portion?50:0)){
             centerText(dc,x,528,strong,estimated?"EST.":"AQUI",ink);

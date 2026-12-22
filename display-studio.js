@@ -202,10 +202,57 @@ function compactSummits(summits,step,distance){
   return 'E'+enc(POSITION_STEPS.indexOf(step),1)+enc(summits.length,2)+body;
 }
 
-export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=[]){
-  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops);
+// v62. N + número de tomas + tamaño de tabla. Un producto repetido
+// ocupa un solo dígito por aviso. Sin tabla cada aviso ocupa tres dígitos.
+// Se conserva el orden de las tomas aunque cambie su hora por los kJ.
+const PORTION_TYPES=['gel','solid','drink','mixed','food'];
+function validateOrder(n,cues,work){
+  const fixed=cues.filter(q=>q.type==='F').length;
+  const live=work?.mode==='kj'||work?.mode==='time';
+  if(n<1||n>160||(live?(fixed!==0||n!==work.count):n!==fixed))
+    throw Error('Las tomas no coinciden con los avisos del plan. Regenera la preparación.');
 }
-export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[]){
+function encodePortions(items,cues,work){
+  if(!items.length)return '';
+  validateOrder(items.length,cues,work);
+  const words=items.map(({kind,grams})=>{
+    const tag=PORTION_TYPES.indexOf(kind)+1;
+    if(!tag||!(grams===null||(Number.isInteger(grams)&&grams>=0&&grams<1295)))
+      throw Error('Tipo o gramos de la toma inválidos.');
+    return tag+enc(grams??1295,2);
+  });
+  const table=[...new Set(words)];
+  const head='N'+enc(words.length,2);
+  if(table.length<=35&&table.length*3+words.length<words.length*3)
+    return head+enc(table.length,1)+table.join('')+words.map(w=>enc(table.indexOf(w),1)).join('');
+  return head+'0'+words.join('');
+}
+function readPortions(code,start,end){
+  const bad=()=>{throw Error('Bloque de tomas v62 inválido');};
+  if(start+4>end)bad();
+  const n=parseInt(code.slice(start+1,start+3),36),size=parseInt(code[start+3],36);
+  start+=4;
+  if(n<1||n>160||size>n||start+3*(size||n)+(size?n:0)>end)bad();
+  const table=[];
+  for(let i=0;i<(size||n);i++){
+    const kind=PORTION_TYPES[Number(code[start])-1],g=parseInt(code.slice(start+1,start+3),36);
+    if(!kind)bad();
+    table.push({kind,grams:g===1295?null:g});
+    start+=3;
+  }
+  if(!size)return {portions:table,next:start};
+  const portions=[];
+  for(let i=0;i<n;i++){
+    const row=table[parseInt(code[start++],36)];
+    if(!row)bad();
+    portions.push({...row});
+  }
+  return {portions,next:start};
+}
+export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=[],portions=[]){
+  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops,portions);
+}
+export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[],portions=[]){
   const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length>=24&&profile.length<=192?profile:[];
   const ordered=displayCues(cues,plan.distance).concat(displayStops(stops,plan.distance)).sort(pointOrder);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
@@ -215,7 +262,7 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
   const climbs=view?sortedRanges(ranges,plan.distance):[];
   const prefix=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L');
   const band=(p.mapFields?'M'+p.mapFields.join(''):'');
-  const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
+  const marks=encodePortions(portions,ordered,work)+ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
   let settings='',summits=[];
   if(work!==null){
@@ -329,6 +376,11 @@ export function decodeDisplay(code,plan) {
     work=parsed.work;
     start=parsed.next;
   }
+  let portions;
+  if(start<end&&code[start]==='N'){
+    const parsed=readPortions(code,start,end);
+    portions=parsed.portions;start=parsed.next;
+  }
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
     let i=start;
@@ -381,8 +433,9 @@ export function decodeDisplay(code,plan) {
     last=d;
     (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
-  const requiredVersion=detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
-  return {fields,...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
+  if(portions)validateOrder(portions.length,cues,work);
+  const requiredVersion=portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  return {fields,...(portions?{portions}:{}),...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
     ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
     ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};
 }

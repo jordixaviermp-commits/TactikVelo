@@ -1,3 +1,4 @@
+import {courseStops} from '../race-event.js';
 import * as habits from '../nutrition-habits.js';
 import { PRIORITIES } from '../rider-profile.js';
 import * as strategy from '../strategy-engine.js';
@@ -12,7 +13,7 @@ import * as water from '../water-comparison.js';
 import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
-import { scheduleFuel } from '../work-fuel.js';
+import { scheduleFuel, effectiveWorkConfig } from '../work-fuel.js';
 import {freezePlan,analyzeRide,calibrationCandidate,fingerprint,delta as analyticsDelta} from '../analytics.js';
 import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay, displayTerrain } from "../display-studio.js";
 import * as fit from '../fit.js';
@@ -28,9 +29,9 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,studioTransfer,currentDisplayData,prepareRacePair})', {
-    ...habits, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,studioTransfer,currentDisplayData,prepareRacePair,racePortion,racePortionPlan,eventRoute,chuletaDataPlan,tuboDataPlan})', {
+    ...habits, courseStops, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -1021,4 +1022,78 @@ test('Race Display v61 solo lleva paradas y recogidas elegidas, sin duplicados n
   assert.deepEqual(detail.cues,old.decoded.cues);
   delete pair.displayData.profileStops;
   assert.equal(api.studioTransfer(pair,prefs,true).code,old.code);
+});
+
+test('v62 · la estrategia decide qué gel toca y conserva productos, sólidos y bebida en TD, móvil y chuletas',()=>{
+  const {api,S,F}=briefingFixture();
+  S.exp.tomas=true;
+  const row=(stepDistance,name,kind,hc,n=1)=>({ms:stepDistance*100,stepDistance,items:[{id:name,n,food:{id:name,name,kind,hc}}]});
+  F.tomas=[row(1000,'Limón','gel',30),row(2200,'Barrita de arroz','solido',40),
+    row(3400,'Naranja','gel',50),row(4600,'Isotónica','bebida',25),row(6100,'Cacao','solido',15,2)];
+  S.wps=[{type:'oficial',name:'Puesto 1',d:3000,water:false},
+    {type:'oficial',name:'Fuente del valle',d:5200,water:true,stop:3,poi:{category:'water',id:'6'}},
+    {type:'oficial',name:'Fuente incidental',d:7250,water:false,poi:{category:'water',id:'7'}},
+    {type:'fuente',name:'Fuente seca',d:8500,water:false,poi:{category:'water',id:'8'}}];
+  api.store.set('tv-fuentes-verificadas-v1',{8:{status:'dry',at:Date.now()-1}});
+  const snap=api.prepareRacePair('central',true);
+  const old=api.studioTransfer(snap,normalizeDisplay({profile:true}),true,true,false);
+  const hd=api.studioTransfer(snap,normalizeDisplay({profile:true}),true,true,true);
+  assert.equal(old.decoded.portions,undefined);
+  assert.equal(hd.decoded.requiredVersion,62);
+  assert.deepEqual(hd.decoded.portions.map(p=>p.kind+p.grams),['gel30','solid40','gel50','drink25','solid30']);
+  assert.deepEqual(hd.decoded.cues.filter(q=>q.type==='F').map(q=>q.d),[1000,2200,3400,4600,6100]);
+  assert.equal(hd.decoded.cues.filter(q=>q.d===4600&&q.type==='W').length,0);
+  assert.equal(old.code,api.studioTransfer(snap,normalizeDisplay({profile:true}),true,true,false).code);
+  const route=api.eventRoute(snap);
+  assert.match(route.meals[0].label,/Gel 30 g HC · Limón/);
+  assert.match(route.meals[2].label,/Gel 50 g HC · Naranja/);
+  assert.match(route.meals.at(-1).label,/2 × Cacao .*15 g HC/);
+  assert.ok(route.drinkReminders.some(q=>/Bebida 25 g HC/.test(q.label)));
+  assert.ok(route.stops.some(q=>q.name==='Fuente del valle'));
+  assert.ok(route.stops.some(q=>q.name==='Puesto 1'));
+  assert.doesNotMatch(JSON.stringify(route.stops),/incidental|seca|verificar|no disponible/);
+  const meals=api.feedingPlan();
+  const sheet=api.chuletaDataPlan(meals),tube=api.tuboDataPlan(meals);
+  for(const rows of [sheet.items,tube.rows]){
+    const text=JSON.stringify(rows);
+    assert.match(text,/Gel 30 g HC/);assert.match(text,/Gel 50 g HC/);assert.match(text,/Sólido 40 g HC/);
+    assert.match(text,/Bebida 25 g HC/);
+    assert.doesNotMatch(text,/incidental|seca|verificar|no disponible/);
+  }
+  S.exp.tomas=false;
+  const quiet=api.studioTransfer(api.prepareRacePair('central',true),normalizeDisplay({}),true,true,true);
+  assert.equal(quiet.decoded.portions,undefined);
+});
+
+test('v62 · tomas al mismo metro, combinadas, raciones incompletas y HC desconocidos',()=>{
+  const {api}=briefingFixture();
+  const gel={food:{name:'Gel',kind:'gel',hc:30},n:1},bar={food:{name:'Pan',kind:'solido',hc:20},n:1};
+  const mixed=api.racePortion([gel,bar]);
+  assert.equal(mixed.kind,'mixed');assert.equal(mixed.grams,50);
+  assert.match(mixed.label,/Gel .*30 g.*Pan .*20 g/);
+  assert.equal(api.racePortion([{food:{kind:'solido',name:'Pan 90 g'}}]).grams,null);
+  assert.equal(api.racePortion([{food:{kind:'bebida',hc:0}}]).grams,0);
+  assert.equal(api.racePortion([{food:{kind:'gel',hc:60},n:0.5}]).grams,30);
+  const fixed=[{d:1000.2,items:[bar]},{d:999.8,items:[gel]}];
+  assert.equal(api.racePortionPlan(fixed,9000,false)[0].kind,'mixed');
+  assert.equal(api.racePortionPlan(fixed,9000,true).length,2);
+});
+
+test('v62 · el FIT vinculado limpia las referencias de agua, mantiene el producto, los giros y los peligros',async()=>{
+  const {api,S,F}=briefingFixture();
+  Object.assign(S.exp,{tomas:true,wps:true,fuentes:true,fuentesAll:true});
+  S.wps=[{type:'oficial',name:'Puesto 1',d:3000,water:false},
+    {type:'oficial',name:'Font marcada',d:5200,water:true,stop:3,poi:{category:'water',id:'6'}},
+    {type:'oficial',name:'Incidental',d:7250,water:false,poi:{category:'water',id:'7'}},
+    {type:'fuente',name:'Seca',d:8500,water:true,poi:{category:'water',id:'8'}},
+    {type:'cruce',d:7500,turn:'IZQ',name:'Girar'},{type:'peligro',d:8200,name:'Piedras'}];
+  api.store.set('tv-fuentes-verificadas-v1',{8:{status:'dry',at:Date.now()-1}});
+  F.refills=[{d:8500,font:'Seca'}];
+  const fit=api.exportFIT('central','ABC');
+  const bytes=Buffer.from(await fit.blob.arrayBuffer()).toString('latin1');
+  for(const label of ['Solido 40 g','Puesto 1','Font marcada','TVABC-IZQ','Piedras'])assert.ok(bytes.includes(label),label);
+  assert.doesNotMatch(bytes,/Seca|Incidental|Agua verificar|Agua no disp/);
+  assert.equal(bytes.split('Font marcada').length,2);
+  assert.equal(fit.navigation.turns.length,1);
+  assert.match(Buffer.from(await api.exportFIT('central').blob.arrayBuffer()).toString('latin1'),/Incidental/);
 });

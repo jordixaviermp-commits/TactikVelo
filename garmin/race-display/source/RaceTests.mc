@@ -993,3 +993,28 @@ function profile61(logger as Test.Logger) as Boolean {
     Test.assert(v.profileLeft==0.0 && v.profileRight==230000.0);
     return true;
 }
+
+(:test)
+function nutrition62(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0N04010U21E30U11EF00RSF01JKF02BCF0334XWG",p));
+    Test.assert(v.studio.portions.size()==4);
+    Test.assertEqual("GEL 30 g",v.cueTitle(15));
+    v.started=true;
+    v.progress=1005.0;
+    Test.assertEqual("GEL 30 g",v.cueTitle(15));
+    v.progress=1060.0;
+    Test.assertEqual("SOLIDO 50 g",v.cueTitle(15));
+    v.progress=2200.0;
+    Test.assertEqual("BEBIDA 30 g",v.cueTitle(15));
+    Test.assert(v.studio.load("TD1X7700D0N08210U11E01010101F00RSF01JKF02BCF0334F03UWF04MOF05EGF0668KDY",p));
+    Test.assert(v.studio.portions.size()==8);
+    v.progress=3300.0;
+    Test.assertEqual("GEL 50 g",v.cueTitle(15));
+    Test.assert(v.studio.load("TD1X7700D0M013W02BC0S2",p));
+    Test.assert(v.studio.portions.size()==0);
+    return true;
+}

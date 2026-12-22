@@ -453,7 +453,7 @@ function mountRoute(get, route, jumpTo, options) {
   const box=get('.sim-map'), note=get('.sim-map-note');
   const select=get('[data-sim-stop]'), profile=get('.sim-profile');
   const canvas=profile.querySelector('canvas'), ctx=canvas.getContext('2d');
-  const stops=(route.stops || []).filter(p=>p.d>0 && p.d<total).sort((a,b)=>a.d-b.d);
+  const stops=(route.stops || []).filter(p=>p.d>0 && p.d<total&&!/^Agua (por verificar|no disponible)$/i.test(p.name||'')).sort((a,b)=>a.d-b.d);
   const coords=d=>{
     const p=pointAt(points, Math.min(d,total));
     return [p.lat,p.lon];

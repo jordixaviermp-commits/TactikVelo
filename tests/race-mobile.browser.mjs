@@ -24,7 +24,7 @@ try {
     await page.evaluate(async hasEle => {
       const {openRaceMobile} = await import('./race-mobile.js');
       const points = [0,1000,2000,3000].map((d,i)=>({lat:41+i*.008,lon:1+(i%2)*.004,d,ele:i===1?290:200}));
-      const stops = [{d:1000,kind:'climb',name:'Coll del Pinar'}, {d:2000,kind:'water',name:'Fuente <img src=x>'}];
+      const stops = [{d:750,kind:'stop',name:'Agua no disponible'},{d:1400,kind:'stop',name:'Agua por verificar'},{d:1000,kind:'climb',name:'Coll del Pinar'}, {d:2000,kind:'water',name:'Fuente <img src=x>'}];
       const surface = hasEle ? [{d0:500,d1:1500,cls:'sendero'}] : [];
       const timeline = {t:[0,300000,600000,900000]};
       window.calls = [];
@@ -35,7 +35,10 @@ try {
         return 0;
       };
       navigator.geolocation.clearWatch=id=>window.calls.push(id);
-      const route = {points,stops,surface,timeline,hasEle,start:new Date(2026,1,1,9,0).getTime(),
+      const route = {points,stops,surface,timeline,hasEle,
+        meals:[{d:450,kind:'gel',label:'Gel 30 g HC'},{d:1250,kind:'solid',label:'Sólido 40 g HC · Barrita'},
+          {d:2250,kind:'gel',label:'Gel 50 g HC · Producto <img src=x>'}],
+        drinkReminders:[{d:1700,label:'Bebida 20 g HC · Isotónica'}],start:new Date(2026,1,1,9,0).getTime(),
         name:'Volta de la vall · Ruta de prueba con un nombre largo'};
       openRaceMobile({route,focusD:1000,onExit:()=>window.calls.push('back')});
     },width!==320);
@@ -48,7 +51,22 @@ try {
     assert.match(await read.innerText(),/09:05/);
     assert.match(await read.innerText(),width===320 ? /Sin altitud/ : /290 m/);
     assert.equal(await modal.locator('.rm-point img').count(),0);
-    assert.equal(await modal.locator('.rm-pin').count(),4);
+    assert.equal(await modal.locator('.rm-point.rm-gel[data-stage=past]').count(),1);
+    assert.equal(await modal.locator('.rm-point.rm-solid[data-stage=next]').count(),1);
+    assert.equal(await modal.locator('.rm-point.rm-drink').count(),1);
+    assert.doesNotMatch(await modal.innerText(),/Agua (por verificar|no disponible)/);
+    assert.match(await modal.locator('.rm-meal').innerText(),/Sólido 40 g HC/);
+    assert.equal(await modal.locator('.rm-pin.rm-climb').count(),0);
+    assert.equal(await modal.locator('.rm-pin.rm-solid').count(),1);
+    assert.ok(await modal.locator('.rm-pin').count()<=3);
+    await modal.locator('.rm-point.rm-drink').click();
+    assert.equal(await modal.locator('.rm-point.rm-solid[data-stage=past]').count(),1);
+    assert.equal(await modal.locator('.rm-pin.rm-gel').count(),1);
+    assert.equal(await modal.locator('.rm-point.rm-drink[data-stage=here]').count(),1);
+    await modal.locator('.rm-point.rm-water').click();
+    assert.match(await modal.locator('.rm-point.rm-gel[data-stage=next]').innerText(),/Gel 50 g HC/);
+    await modal.locator('.rm-point.rm-climb').click();
+    assert.equal(await modal.locator('.rm-point.rm-solid[data-stage=next]').count(),1);
     await modal.locator('[type=checkbox]').uncheck();
     assert.equal(await modal.locator('.rm-pin').count(),0);
     await modal.locator('[data-rm-layer=surface]').click();

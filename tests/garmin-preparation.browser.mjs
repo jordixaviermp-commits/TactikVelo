@@ -115,6 +115,19 @@ try{
     assert.equal(await profileStops.isChecked(),true);
     await detail.uncheck();
     assert.equal(decodeDisplay(await field.inputValue(),plan).profile.length,24);
+    const portions=panel.locator('#studio-portions');
+    assert.equal(await portions.isChecked(),false);
+    if(await portions.isEnabled()){
+      await portions.check();
+      const enriched=decodeDisplay(await field.inputValue(),plan);
+      assert.equal(enriched.requiredVersion,62);
+      assert.ok(enriched.portions.length);
+      assert.equal(await detail.isChecked(),true);
+      assert.equal(await profileStops.isChecked(),true);
+      assert.match(await panel.locator('#studio-transfer').textContent(),/v62/);
+      assert.equal(await panel.locator('#race-code-text').inputValue(),planCode);
+      await portions.uncheck();
+    }else assert.match(await panel.locator('#studio-portions-note').textContent(),/Sin tomas/);
     await profileStops.uncheck();
     assert.equal(await field.inputValue(),first);
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);

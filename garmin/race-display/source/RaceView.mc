@@ -650,24 +650,74 @@ class RaceView extends WatchUi.DataField {
         var amount=spec.budget!=0?spec.budget:spec.points[spec.points.size()-1];
         return amount.format("%d")+" kJ";
     }
+    // El GPS puede saltar del metro anterior al siguiente. Mantener la
+    // toma fija hasta 50 m después y dar prioridad a otra más reciente.
+    function foodFrom(d as Float) as Float {
+        if(!started || replay!=null || studio.portions.size()==0){return d;}
+        var from=d;
+        for(var i=0;i<studio.cues.size();i++){
+            var hit=studio.cues[i];
+            if(hit[1]>d){break;}
+            if(hit[0]==15 && d-hit[1]<=50){from=hit[1].toFloat();}
+        }
+        return from;
+    }
     function cueDistance(typ as Number) as String {
         if((started && reference==null)||studioInvalid){return "--";}
         var spec=studio.work;
         if(typ==15 && spec!=null && spec.mode!=0){return intake.countdown(spec,workKj);}
         if(replay!=null && replay.cueNow(typ)){return "AQUI";}
-        var d=studio.nextCue(typ,(typ==26 || typ==17)?progress-50:progress);
+        var d=studio.nextCue(typ,typ==15?foodFrom(progress):(typ==26 || typ==17)?progress-50:progress);
         if(d!=null && d-progress<=((typ==26 || typ==17)?50:0)){return estimated?"EST.":"AQUI";}
         if(d==null){return "--";}
-        return formatDistance(d-progress);
+        return RaceView.formatDistance(d-progress);
     }
     function planAverage(route as RacePlan) as Float {
         // El objetivo total se expresa en segundos e incluye las paradas.
         return route.distance*3.6/route.total;
     }
+    // El bloque N conserva el orden de las tomas. Las paradas, los avisos
+    // de bidón y los cambios de sentido no consumen productos.
+    function foodPortion(d as Float) as Number {
+        var items=studio.portions;
+        if(items.size()==0 || studioInvalid){return -1;}
+        var index=0;
+        if(studio.liveFood()){
+            // count incluye la toma que todavía se muestra como AHORA.
+            index=intake.count-(intake.showMs>0?1:0);
+        }else{
+            var held=replay!=null && replay.cueNow(15);
+            var from=foodFrom(d);
+            for(var i=0;i<studio.cues.size();i++){
+                var c=studio.cues[i];
+                if(c[1]>from || (!held && c[1]==from)){break;}
+                if(c[0]==15){index++;}
+            }
+            if(held){index--;}
+        }
+        return index>=0 && index<items.size()?items[index]:-1;
+    }
+    // 15 es también el icono histórico de comida en códigos sin productos.
+    function foodPin(portion as Number) as Number {
+        var kind=(portion/1296).toNumber();
+        return kind==2?16:kind==3?26:kind==4?18:kind==5?19:15;
+    }
+    function portionLabel(portion as Number, compact as Number) as String {
+        var kind=(portion/1296).toNumber();
+        var grams=portion%1296;
+        var label=kind==1?"GEL":kind==2?"SOLIDO":kind==3?"BEBIDA":kind==4?"MIX":"COMIDA";
+        if(compact==1){label=label.substring(0,3) as String;}
+        else if(compact==2){label=label.substring(0,1) as String;}
+        return grams==1295?label:label+" "+grams.format("%d")+(compact==0?" g":"g");
+    }
     // Solo dibuja una estimación. El aviso real sigue en IntakeTracker.advance.
     function profileFood(r as RacePlan,d as Float) as Number? {
         var spec=studio.work;
-        if(spec==null || spec.mode==0){return studio.nextCue(15,d);}
+        if(spec==null || spec.mode==0){
+            if(studio.portions.size()>0 && replay!=null && replay.cueNow(15)){return d.toNumber();}
+            var from=foodFrom(d);
+            return from<d?d.toNumber():studio.nextCue(15,d);
+        }
         if(intake.showMs>0){return d.toNumber();}
         if(!intake.pending(spec)){return null;}
         var at=r.afterMoving(d,(intake.limitMs(spec)-intake.ageMs)/1000.0);
@@ -679,6 +729,13 @@ class RaceView extends WatchUi.DataField {
         }
         var m=Math.floor(at+0.5).toNumber();
         return m<r.distance?m:null;
+    }
+    function profileBeverage(r as RacePlan,d as Float,meal as Number?,pin as Number) as Number? {
+        var drink=studio.profileDrink(d,r.rows);
+        // El marcador de una toma líquida ya es una gota. Conservar su
+        // recordatorio de bidón independiente en la banda inferior.
+        if(pin==26 && meal!=null && drink!=null && meal<=profileRight && RaceView.absValue(meal-drink)<=50){return null;}
+        return drink;
     }
 
     function pendingKinds() as Array<Number> {
@@ -693,14 +750,22 @@ class RaceView extends WatchUi.DataField {
                 continue;
             }
             if((kind==26 || kind==17) && studio.liveFood() && intake.showMs>0){continue;}
-            if((replay!=null && replay.cueNow(kind)) || studio.nextCue(kind,(kind==26 || kind==17)?progress-50:progress)!=null){out.add(kind);}
+            if((replay!=null && replay.cueNow(kind)) || studio.nextCue(kind,kind==15?foodFrom(progress):(kind==26 || kind==17)?progress-50:progress)!=null){out.add(kind);}
         }
         return out;
     }
     function cueTitle(kind as Number) as String {
+        if(kind==15){
+            var portion=foodPortion(progress);
+            if(portion>=0){return portionLabel(portion,0);}
+        }
         var spec=studio.work;
         if(kind==15 && spec!=null && spec.mode!=0){return intake.title(spec);}
         return kind==15?"COMIDA":kind==26?"BEBIDA 1/4":kind==17?"BEBIDA 1/2":kind==13?"BEBIDA":kind==27?"RECARGA":"AGUA";
+    }
+    private function smallProduct(dc as Graphics.Dc,portion as Number,width as Numeric) as String {
+        var label=portionLabel(portion,1);
+        return dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)<=width?label:portionLabel(portion,2);
     }
     function cueStrip(dc as Graphics.Dc,w as Numeric,y as Numeric,h as Numeric,ink as Number,
                       kinds as Array<Number>,turn as Number) as Void {
@@ -710,7 +775,9 @@ class RaceView extends WatchUi.DataField {
                 var kind=kinds[i];
                 var label=cueTitle(kind);
                 if(dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+10>w/count){
-                    label=label.equals("COMIDA RELOJ")?"RELOJ":kind==15?"COM.":kind==26?"1/4":kind==17?"1/2":kind==13?"BEB.":kind==27?"REC.":"AGUA";
+                    var product=kind==15?foodPortion(progress):-1;
+                    if(product>=0){label=smallProduct(dc,product,w/count-10);}
+                    else{label=label.equals("COMIDA RELOJ")?"RELOJ":kind==15?"COM.":kind==26?"1/4":kind==17?"1/2":kind==13?"BEB.":kind==27?"REC.":"AGUA";}
                 }
                 var now=(kind==15 && studio.liveFood() && intake.showMs>0)||((kind==26 || kind==17) && cueDistance(kind).equals("AQUI"));
                 if(now){rect(dc,i*w/count,y,w/count,h,AMBER);}
@@ -748,7 +815,11 @@ class RaceView extends WatchUi.DataField {
         if(studio.liveFood() && intake.showMs>0 && turnKind()==0){
             rect(dc,0,0,w,h,AMBER);
             var reminder=cueTitle(15)+" AHORA";
-            if(dc.getTextWidthInPixels(reminder,Graphics.FONT_XTINY)+8>w){reminder="COMIDA AHORA";}
+            if(dc.getTextWidthInPixels(reminder,Graphics.FONT_XTINY)+8>w){
+                var product=foodPortion(progress);
+                var free=w-8-dc.getTextWidthInPixels(" AHORA",Graphics.FONT_XTINY);
+                reminder=product<0?"COMIDA AHORA":smallProduct(dc,product,free)+" AHORA";
+            }
             writeSummary(dc,w/2,h/2,reminder,NAVY,w-6,h-4);
             return;
         }
@@ -840,7 +911,8 @@ class RaceView extends WatchUi.DataField {
 
     private var miniCells as Array<Number> = [];
     private function miniColor(kind as Number) as Number {
-        if(kind==15){return studio.dark?0xFFAF24:0xA64100;}
+        if(kind==15 || kind==18 || kind==19){return studio.dark?0xFFAF24:0xA64100;}
+        if(kind==16){return studio.dark?0xFFE062:0x886100;}
         if(kind==26){return studio.dark?0x31CFFF:0x005AAF;}
         return studio.dark?0xC099FF:0x7129DF;
     }
@@ -871,6 +943,11 @@ class RaceView extends WatchUi.DataField {
             dc.fillRectangle(x-3,y-4,7,9);
             dc.setColor(studio.dark?NAVY:WHITE,Graphics.COLOR_TRANSPARENT);
             dc.drawLine(x-2,y+2,x+2,y-2);
+        }else if(kind==16){
+            dc.fillPolygon([[x,y-5],[x+4,y],[x,y+5],[x-4,y]]);
+        }else if(kind==18 || kind==19){
+            dc.fillRectangle(x-1,y-4,3,9);
+            dc.fillRectangle(x-4,y-1,9,3);
         }else{
             dc.fillPolygon([[x,y-5],[x-3,y+1],[x+3,y+1]]);
             dc.fillCircle(x,y+1,3);
@@ -886,8 +963,9 @@ class RaceView extends WatchUi.DataField {
         for(var i=0;i<count;i++){miniCells[i]=0;}
         var y=(dc.getHeight()*(started?0.66:0.48)).toNumber()+4;
         var meal=profileFood(r,d);
-        var drink=studio.profileDrink(d,r.rows);
-        if(meal!=null){miniPin(dc,15,meal,y);}
+        var pin=foodPin(foodPortion(d));
+        var drink=profileBeverage(r,d,meal,pin);
+        if(meal!=null){miniPin(dc,pin,meal,y);}
         if(drink!=null){miniPin(dc,26,drink,y);}
         collectFlags(r,d,!started,dc.getWidth()-(started?24:20));
         for(var j=0;j<flagCount;j++){miniPin(dc,28,profileFlags[j],y);}
@@ -914,7 +992,10 @@ class RaceView extends WatchUi.DataField {
             if(studio.liveFood() && intake.showMs>0 && reference!=null && finishTime==null &&
                !paused && stopIndex<0 && !changed && turnKind()==0){
                 rect(dc,0,0,w,h,AMBER);
-                writeSummary(dc,w/2,h/2,"COMIDA",NAVY,w-6,h-4);
+                var food=foodPortion(progress);
+                var name=food<0?"COMIDA":portionLabel(food,0);
+                if(food>=0 && dc.getTextWidthInPixels(name,Graphics.FONT_XTINY)>w-8){name=smallProduct(dc,food,w-8);}
+                writeSummary(dc,w/2,h/2,name,NAVY,w-6,h-4);
                 return;
             }
             dc.setColor(tint(),Graphics.COLOR_TRANSPARENT);dc.fillRectangle(0,0,w,h);

@@ -1659,6 +1659,7 @@ try {
 // El simulador también se verifica en la ejecución de navegador de CI.
 await import('./race-simulator.browser.mjs');
 await import('./garmin-preparation.browser.mjs');
+await import('./race-portions.browser.mjs');
 await import('./race-map.browser.mjs');
 await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');

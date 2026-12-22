@@ -151,3 +151,63 @@ test('Perfil v61 · 837 caracteres, las paradas y los avisos se conservan antes 
     assert.deepEqual(data.stops,flags);
   }
 });
+
+test('TD v62 · tipo y gramos de HC por toma, con tabla de productos y sin tabla',()=>{
+  const direct='TD1X7700D0N04010U21E30U11EF00RSF01JKF02BCF0334XWG';
+  const compact='TD1X7700D0N08210U11E01010101F00RSF01JKF02BCF0334F03UWF04MOF05EGF0668KDY';
+  for(const [code,list] of [[direct,['gel','solid','drink','gel']],[compact,Array(8).fill('gel')]]){
+    const portions=list.map((kind,i)=>({kind,grams:i%2?50:30}));
+    const fixed=portions.map((_,i)=>({type:'F',d:1000*(i+1)}));
+    assert.equal(encodeDisplay(plan,prefs,[],fixed,null,[],[],portions),code);
+    const decoded=decodeDisplay(code,plan);
+    assert.deepEqual(decoded.portions,portions);
+    assert.equal(decoded.requiredVersion,62);
+    assert.deepEqual(decoded.cues,fixed);
+  }
+  const unequal=[{kind:'mixed',grams:0},{kind:'food',grams:null},{kind:'drink',grams:1294}];
+  const fixed=unequal.map((_,i)=>({type:'F',d:i+1}));
+  assert.deepEqual(decodeDisplay(encodeDisplay(plan,prefs,[],fixed,null,[],[],unequal),plan).portions,unequal);
+  for(const bad of [{kind:'gel',grams:1295},{kind:'gel',grams:-1},{kind:'other',grams:10},{kind:'solid',grams:1.2}])
+    assert.throws(()=>encodeDisplay(plan,prefs,[],[fixed[0]],null,[],[],[bad]));
+  assert.throws(()=>encodeDisplay(plan,prefs,[],cues,null,[],[],unequal));
+});
+
+test('TD2 v62 · conserva 160 productos, avisos de agua, trabajo, desnivel y puntos',()=>{
+  for(const mode of ['kj','time']){
+    const items=Array.from({length:160},(_,i)=>({kind:['gel','solid','mixed'][i%3],grams:i%2?30:50}));
+    const work={mode,firstKj:200,everyKj:250,firstMin:20,everyMin:25,backupMin:40,count:160,budget:1500,
+      samples:[{d:0,kj:0},{d:plan.distance,kj:1300}]};
+    const prompts=cues.filter(q=>q.type!=='F');
+    const code=encodeTerrainDisplay(plan,prefs,Array(192).fill(10),prompts,terrain,work,[],stops,items);
+    const config=decodeDisplay(code,plan);
+    assert.ok(code.length<=837);
+    assert.deepEqual(config.portions,items);
+    assert.deepEqual(config.cues,prompts);assert.deepEqual(config.stops,stops);
+    assert.deepEqual(config.work,work);assert.deepEqual(config.terrain,terrain);
+    assert.throws(()=>encodeDisplay(plan,prefs,[],cues,work,[],[],items));
+    assert.throws(()=>encodeDisplay(plan,prefs,[],prompts,work,[],[],items.slice(1)));
+  }
+});
+
+test('TD v62 · JS y Python rechazan índices, cantidades y tablas incompletas sin desplazar el orden',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'tv-portions-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const cli=fileURLToPath(new URL('../garmin/race-display/build-plan.py',import.meta.url));
+  const route=join(dir,'tv.txt'), screen=join(dir,'td.txt');
+  writeFileSync(route,tv);
+  const check=(code,ok)=>{
+    if(ok)assert.equal(decodeDisplay(code,plan).requiredVersion,62);
+    else assert.throws(()=>decodeDisplay(code,plan));
+    if(spawnSync('python3',['--version']).status!==0)return;
+    writeFileSync(screen,code);
+    const result=spawnSync('python3',[cli,'--code',route,'--display',screen,'--check-only'],{encoding:'utf8'});
+    assert.equal(result.status,ok?0:2,code+' '+result.stderr);
+  };
+  check('TD1X7700D0N08210U11E01010101F00RSF01JKF02BCF0334F03UWF04MOF05EGF0668KDY',true);
+  const work={mode:'time',firstKj:150,everyKj:200,firstMin:15,everyMin:25,backupMin:45,count:3,budget:0,samples:[{d:0,kj:0},{d:plan.distance,kj:1200}]};
+  const dyn=encodeTerrainDisplay(plan,prefs,Array(192).fill(7),[],terrain,work,[],stops,Array(3).fill({kind:'solid',grams:32}));
+  check(dyn,true);check(checked(dyn.slice(0,-3).replace('N03120W000','N03120W001')),false);
+  for(const tail of ['N','N010','N000','N01060UF0001','N02110U01F0001F0002','N02010U11EF0001','N01010UW0001','N01010U','N01210U11E0F0001']){
+    check(checked('TD1X7700D0'+tail),false);
+  }
+});

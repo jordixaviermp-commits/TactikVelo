@@ -1,4 +1,6 @@
-# TactikVelo Race Display v61 · Garmin
+# TactikVelo Race Display v62 · Garmin
+
+**[Tomas con gramos y chuleta de ruta](CAMBIOS-v62.md)**
 
 **[Perfil móvil, paradas del plan y NP de ruta](CAMBIOS-v61.md)**
 

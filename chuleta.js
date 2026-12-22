@@ -34,7 +34,9 @@ export function wrap(ctx, text, maxW, maxLines = 3) {
 export async function buildCheatSheet(d) {
   try { await Promise.race([Promise.all([document.fonts.load('800 40px Inter'), document.fonts.load('700 28px Inter')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* sin fuentes: sale con la del sistema */ }
   const cv = document.createElement('canvas');
-  cv.width = W; cv.height = 9000;
+  // Reservar el espacio de las tomas reales. Una ultra supera fácilmente
+  // las 45 filas antiguas. La lista completa sigue disponible en el móvil.
+  cv.width=W;cv.height=Math.min(16000,1250+104*d.puertos.length+130*d.items.length);
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, cv.height);
   ctx.textBaseline = 'alphabetic';
@@ -102,6 +104,7 @@ export async function buildCheatSheet(d) {
   title('Puertos', `${d.puertos.length}`);
   if (!d.puertos.length) { y += 34; ctx.fillStyle = C.muted; ctx.font = `22px ${FONT}`; ctx.fillText('No hay subidas importantes en esta ruta.', M, y); y += 10; }
   d.puertos.forEach((p, i) => {
+    if(y+104>cv.height-360)return;
     const h = p.walls.length ? 104 : 80;
     if (i % 2 === 0) { ctx.fillStyle = C.band; ctx.fillRect(M - 8, y + 6, W - 2 * M + 16, h - 4); }
     ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(M + 22, y + 44, 22, 0, 7); ctx.fill();
@@ -118,7 +121,14 @@ export async function buildCheatSheet(d) {
 
   // comer y beber
   title('Comer y beber', `${d.items.length}`);
-  const items = d.items.slice(0, 45);
+  const items=[];
+  let room=cv.height-y-175;
+  ctx.font=`700 24px ${FONT}`;
+  for(const item of d.items){
+    const h=44+wrap(ctx,item.title,W-2*M-250,2).length*30+(item.sub?26:0);
+    if(h>room)break;
+    items.push(item);room-=h;
+  }
   if (!items.length) { y += 34; ctx.fillStyle = C.muted; ctx.font = `22px ${FONT}`; ctx.fillText('Sin plan de comida: actívalo en el avituallamiento.', M, y); y += 10; }
   items.forEach((it, i) => {
     ctx.font = `700 24px ${FONT}`;
@@ -139,7 +149,7 @@ export async function buildCheatSheet(d) {
   y += M;
 
   const out = document.createElement('canvas');
-  out.width = W; out.height = Math.round(y);
+  out.width = W; out.height = Math.min(cv.height,Math.round(y));
   out.getContext('2d').drawImage(cv, 0, 0);
   const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
   return { blob, canvas: out };

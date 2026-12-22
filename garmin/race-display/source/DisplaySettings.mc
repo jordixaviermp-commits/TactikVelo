@@ -71,6 +71,9 @@ class DisplaySettings {
     var dark as Boolean = true;
     var splitWater as Boolean = false;
     var profile as Array<Number> = [];
+    // v62. Una entrada por aviso F o por índice de aviso de trabajo.
+    // 1 gel, 2 sólido, 3 bebida, 4 mixto, 5 comida. ZZ indica HC desconocidos.
+    var portions as Array<Number> = [];
     var cues as Array<Array<Number>> = [];
     // R, S, P y X en TD1/TD2 son marcas visuales, fuera de la cola de avisos.
     var stops as Array<Array<Number>> = [];
@@ -91,7 +94,7 @@ class DisplaySettings {
         var data=reader.data;
         layout=data.layout;climbRanges=data.climbRanges;work=data.work;
         mapFields=data.mapFields;splitWater=data.splitWater;fields=data.fields;
-        dark=data.dark;profile=data.profile;cues=data.cues;ascent=data.ascent;
+        dark=data.dark;profile=data.profile;portions=data.portions;cues=data.cues;ascent=data.ascent;
         knots=data.knots;summits=data.summits;stops=data.stops;
         return true;
     }
@@ -252,7 +255,42 @@ class DisplayDecoder {
         return true;
     }
 
+    // Leer directamente las referencias de la tabla sin duplicarla en memoria.
+    private function readPortions() as Boolean {
+        if(td3 || start+4>end){return false;}
+        var n=value(chars,start+1,2),size=chars[start+3];
+        var first=start+4;
+        var entries=size>0?size:n;
+        var index=first+3*entries;
+        var next=size>0?index+n:index;
+        if(n<1 || n>160 || size>n || next>end){return false;}
+        for(var i=0;i<entries;i++){
+            var tag=chars[first+3*i];
+            if(tag<1 || tag>5){return false;}
+        }
+        for(var j=0;j<n;j++){
+            var k=size>0?chars[index+j]:j;
+            if(k>=entries){return false;}
+            data.portions.add(value(chars,first+3*k,3));
+        }
+        start=next;
+        return true;
+    }
+
+    private function portionsMatch() as Boolean {
+        var count=data.portions.size();
+        if(count==0){return true;}
+        var fixed=0;
+        for(var j=0;j<data.cues.size();j++){
+            if(data.cues[j][0]==15){fixed++;}
+        }
+        var spec=data.work;
+        if(spec!=null && spec.mode!=0){return fixed==0 && count==spec.count;}
+        return fixed==count;
+    }
+
     function reminders() as Boolean {
+        if(start<end && chars[start]==23 && !readPortions()){return false;}
         var cueEnd=start;
         // TD2 exige terreno A o B. TD3 permite omitirlo y solo admite B.
         while(cueEnd<end){
@@ -279,7 +317,7 @@ class DisplayDecoder {
             last=d;
         }
         start=cueEnd;
-        return true;
+        return portionsMatch();
     }
 
     function terrain() as Boolean {

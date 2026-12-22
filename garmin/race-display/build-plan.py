@@ -182,8 +182,26 @@ def validate_display(display, code):
                 tops.append(top)
                 last_top = top
                 i += 8
+    dynamic, portions = None, None
     if version != 'TD3' and i < end and display[i] == 'K':
+        first = i
         i = validate_work(display, i, end, distance)
+        if display[first+2] != '0':
+            dynamic = int(display[first+15:first+17], 36)
+    if version != 'TD3' and i < end and display[i] == 'N':
+        if i+4 > end:
+            raise ValueError('Falta la cabecera de tomas.')
+        portions, size = int(display[i+1:i+3], 36), int(display[i+3], 36)
+        i += 4
+        index = i + 3*(size or portions)
+        finish = index + (portions if size else 0)
+        if not 1 <= portions <= 160 or size > portions or finish > end:
+            raise ValueError('Longitud de tomas v62 inválida.')
+        if any(display[j] not in '12345' for j in range(i, index, 3)):
+            raise ValueError('Tipo de toma inválido.')
+        if any(int(c, 36) >= size for c in display[index:finish]):
+            raise ValueError('Referencia de toma inválida.')
+        i = finish
     kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W', 'Q', 'H', 'S', 'R', 'P', 'X')
     while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:
@@ -196,6 +214,10 @@ def validate_display(display, code):
         seen.add(key)
         last = d
         i += 5
+    if portions is not None:
+        fixed = sum(1 for kind, _ in seen if kind == 'F')
+        if (dynamic is not None and (fixed or portions != dynamic)) or (dynamic is None and portions != fixed):
+            raise ValueError('Las tomas no coinciden con los avisos.')
     if version == 'TD2' or (version == 'TD3' and i < end):
         tags = ('B',) if version == 'TD3' else ('A', 'B')
         if i+3 > end or display[i] not in tags:

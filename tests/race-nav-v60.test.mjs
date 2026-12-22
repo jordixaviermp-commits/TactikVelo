@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {encodeDisplay} from '../display-studio.js';
 
 // Adaptación de las funciones reales de los .mc. No modela el SDK, memoria,
 // pila, redondeo de Float ni dibujo. Se ejecuta en Node sin instalar Garmin.
@@ -17,7 +18,6 @@ function adapt(name,file=name) {
   for(const [i,match] of methods.entries()) {
     const [,modifier,key,args]=match;
     if(name==='RaceView' && (/\bdc\b/.test(args) || ['loadMode','initialize','onTimerReset','advanceReplay','replayTitle'].includes(key)))continue;
-    if(name==='DisplaySettings' && key==='load')continue;
     const body=src.slice(match.index+match[0].length,methods[i+1]?.index).split(/\n    (?:private )?(?:var|const) /)[0].trim();
     // Nombres de miembros de instancia en Monkey C, con ámbito implícito.
     const local=new Set([...args.split(',').map(p=>p.trim()), ...[...body.matchAll(/\bvar\s+(\w+)/g)].map(m=>m[1])]);
@@ -41,7 +41,7 @@ const {RacePlan,RaceView,WorkPlan,DisplayDecoder}=runInNewContext(`
   String.prototype.toUtf8Array=function(){return Array.from(this,c=>c.charCodeAt(0));};
   Number.prototype.toNumber=function(){return Math.trunc(this);};
   Number.prototype.toFloat=function(){return Number(this);};
-  Number.prototype.format=function(fmt){return fmt==='%.0f'?this.toFixed(0):String(Math.trunc(this));};
+  Number.prototype.format=function(fmt){return fmt==='%.0f'?this.toFixed(0):fmt==='%.1f'?this.toFixed(1):String(Math.trunc(this));};
   ${adapt('IntakeTracker')} ${adapt('RacePlan')} ${adapt('WorkPlan','DisplaySettings')}
   ${adapt('DisplaySettings')} ${adapt('DisplayDecoder','DisplaySettings')} ${adapt('RaceView')}
   ({RacePlan,RaceView,WorkPlan,DisplayDecoder})
@@ -384,4 +384,80 @@ test('Lector del campo · TD1 ampliado, longitud declarada y compatibilidad TD3'
     'TD1X7700D25C00002R7','TD3X7700D20P11111111111111111111111119WU']){
     assert.equal(new DisplayDecoder().header(bad,route),false);
   }
+});
+
+test('Tomas v62 · los puntos F determinan producto y gramos en salida, ruta y reproducción',()=>{
+  const {v,plan}=ride(0);
+  assert.ok(v.studio.load('TD1X7700D0N04010U21E30U11EF00RSF01JKF02BCF0334XWG',plan));
+  const pin=()=>v.foodPin(v.foodPortion(v.progress));
+  assert.equal(v.cueTitle(15),'GEL 30 g');assert.equal(v.cueDistance(15),'1.0 km');assert.equal(pin(),15);
+  v.progress=1000;assert.equal(v.cueTitle(15),'GEL 30 g');assert.equal(v.cueDistance(15),'AQUI');
+  v.progress=1001;assert.equal(v.cueTitle(15),'SOLIDO 50 g');assert.equal(pin(),16);
+  v.progress=2050;assert.equal(v.cueTitle(15),'BEBIDA 30 g');assert.equal(pin(),26);
+  v.replay={cueNow:kind=>kind===15};
+  assert.equal(v.cueTitle(15),'SOLIDO 50 g');assert.equal(v.cueDistance(15),'AQUI');
+  assert.equal(v.profileFood(plan,v.progress),2050);assert.equal(pin(),16);
+  v.replay=null;v.progress=3900;assert.equal(v.cueTitle(15),'GEL 50 g');
+  v.progress=4001;assert.equal(v.foodPortion(v.progress),-1);assert.equal(v.pendingKinds().length,0);
+  v.progress=200;assert.equal(v.cueTitle(15),'GEL 30 g');
+  assert.ok(v.studio.load('TD1X7700D0N08210U11E01010101F00RSF01JKF02BCF0334F03UWF04MOF05EGF0668KDY',plan));
+  for(let i=0;i<8;i++){v.progress=1000*i+50;assert.equal(v.cueTitle(15),i%2?'GEL 50 g':'GEL 30 g');}
+});
+
+test('Tomas v62 · K1 por tiempo y por trabajo conserva el producto de AHORA hasta el último aviso',()=>{
+  for(const mode of ['kj','time']){
+    const {v,tick,plan}=ride();
+    const work={mode,firstKj:150,everyKj:150,firstMin:10,everyMin:10,backupMin:40,count:2,budget:5000,
+      samples:[{d:0,kj:0},{d:plan.distance,kj:5000}]};
+    const code=encodeDisplay(plan,{},[],[{type:'Q',d:3000}],work,[],[],[{kind:'mixed',grams:60},{kind:'food',grams:null}]);
+    assert.ok(v.studio.load(code,plan));
+    assert.equal(v.cueTitle(15),'MIX 60 g');assert.equal(v.foodPin(v.foodPortion(0)),18);
+    assert.equal(v.cueDistance(15),mode==='kj'?'150 kJ':'10 MIN');
+    for(let t=0;t<=614;t++)tick(t,t*5,noGPS);
+    assert.equal(v.cueTitle(15),'MIX 60 g');assert.equal(v.cueDistance(15),'AHORA');
+    assert.equal(v.profileFood(plan,v.progress),v.progress);
+    tick(615);assert.equal(v.cueTitle(15),'COMIDA');assert.equal(v.foodPin(v.foodPortion(v.progress)),19);
+    for(let t=616;t<=1200;t++)tick(t);
+    assert.equal(v.cueTitle(15),'COMIDA');assert.equal(v.cueDistance(15),'AHORA');
+    for(let t=1201;t<=1215;t++)tick(t);
+    assert.equal(v.foodPortion(v.progress),-1);assert.equal(v.profileFood(plan,v.progress),null);
+    assert.equal(v.pendingKinds().includes(15),false);
+  }
+});
+
+test('Tomas v62 · agua y bidón no gastan productos, una sola gota a 50 m y compatibilidad sin N',()=>{
+  const {v,plan}=ride(0);
+  const cues=[{type:'W',d:250},{type:'H',d:450},{type:'F',d:500},{type:'F',d:850}];
+  const code=encodeDisplay(plan,{},[],cues,null,[],[],[{kind:'drink',grams:20},{kind:'solid',grams:40}]);
+  assert.ok(v.studio.load(code,plan));
+  v.setProfileWindow(plan,300,false);v.progress=300;
+  assert.equal(v.cueTitle(15),'BEBIDA 20 g');
+  const pin=v.foodPin(v.foodPortion(300));
+  assert.equal(v.profileBeverage(plan,300,500,pin),null);
+  assert.equal(v.profileBeverage(plan,300,501,pin),450);
+  assert.equal(v.profileBeverage(plan,300,500,15),450);
+  assert.equal(v.pendingKinds().includes(17),true);
+  v.progress=510;assert.equal(v.cueTitle(15),'SOLIDO 40 g');
+  assert.equal(v.portionLabel(v.foodPortion(510),1),'SOL 40g');
+  assert.equal(v.portionLabel(1296,0),'GEL 0 g');assert.equal(v.portionLabel(5*1296+1294,2),'C 1294g');
+  assert.ok(v.studio.load(encodeDisplay(plan,{},[],cues),plan));
+  assert.equal(v.cueTitle(15),'COMIDA');assert.equal(v.foodPin(v.foodPortion(510)),15);
+});
+
+test('Toma fija v62 · el aviso sobrevive al salto del GPS por el metro programado',()=>{
+  const {v,plan}=ride(0);
+  assert.ok(v.studio.load('TD1X7700D0N04010U21E30U11EF00RSF01JKF02BCF0334XWG',plan));
+  v.started=true;v.reference=[0,0];
+  for (const at of [1004,1020,1050]){
+    v.progress=at;
+    assert.equal(v.cueDistance(15),'AQUI');
+    assert.equal(v.cueTitle(15),'GEL 30 g');
+    assert.equal(v.profileFood(plan,at),at);
+  }
+  v.progress=1051;assert.equal(v.cueTitle(15),'SOLIDO 50 g');
+  v.progress=4004;assert.ok(v.pendingKinds().includes(15));assert.equal(v.cueTitle(15),'GEL 50 g');
+  v.progress=4051;assert.equal(v.pendingKinds().length,0);
+  const items=[{kind:'gel',grams:30},{kind:'solid',grams:45}];
+  assert.ok(v.studio.load(encodeDisplay(plan,{},[],[{type:'F',d:2000},{type:'F',d:2025}],null,[],[],items),plan));
+  v.progress=2029;assert.equal(v.cueTitle(15),'SOLIDO 45 g');
 });
