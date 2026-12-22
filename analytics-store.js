@@ -134,7 +134,27 @@ export async function completeReport(result){
       }
       const details=saved.splits?{}:{splits,graph,ranges,sections,...(session?{session}:{})};
       const supplement=canAddPower(saved,result)?{watts:result.watts,...(session&&!saved.session?{session}:{})}:{};
+      if(result.navigation&&saved.navigation)extra.navigation=result.navigation;
       store.put({...saved,...details,...extra,...supplement,work});
+    };
+  });
+}
+
+// Leer y modificar en la misma transacción para preservar las notas y no
+// volver a crear una salida eliminada desde otra pestaña.
+export async function setMtbApproval(id,approved){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('reports','readwrite'), store=tx.objectStore('reports');
+    let next;
+    tx.oncomplete=()=>resolve(next);
+    tx.onabort=()=>reject(tx.error||Error('Informe MTB no disponible.'));
+    const req=store.get(id);
+    req.onsuccess=()=>{
+      const r=req.result;
+      if(!r?.mtb||(approved&&!r.mtb.eligible)){tx.abort();return;}
+      next={...r,mtb:{...r.mtb,approved:approved===true}};
+      store.put(next);
     };
   });
 }
