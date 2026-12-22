@@ -39,7 +39,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v119';
+const APP_VERSION = 'v120';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -8302,7 +8302,7 @@ async function readRide(file) {
     const comparableTime=sameDay&&Math.abs(ride[0].t-S.start)<=900000;
     const calibrationPlan=analyticsPlan('central',comparableTime?'guardado':'reconstruido');
     const name=file.name.replace(/\.(fit|gpx)$/i,'');
-    const calibrationReport=analyzeRide(calibrationPlan,ride,{name});
+    const calibrationReport=analyzeRide(calibrationPlan,ride,{name,replayMtb:true});
     const c=calibrationReport.c,head=calibrationPlan.head;
     S.cmp={c,calibrationPlan,calibrationReport,head,baselinePace:JSON.parse(JSON.stringify(S.pace)),comparable:false,name,group:false};
     const row = { id: S.id, name: S.name, at: c.t0, moving: c.realMoving, coverage: c.coverage };

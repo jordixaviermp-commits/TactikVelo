@@ -463,7 +463,7 @@ function originalProfile(plan,route) {
 
 // Simulación retrospectiva sobre los metros comunes, sin pausas ni factores
 // aprendidos después de la salida. No crea una referencia ni muestras de ajuste.
-export function mtbReplay(plan,report,route) {
+export function mtbReplayStudy(plan,report,route) {
   if (!plan?.id || plan.id!==report?.planId || plan.mtb!=null || plan.pace?.profile!=='mtb') return null;
   const {points,base,moving,watts,surfaces,pace}=plan, {ranges,distance,reference}=report;
   if (![points,base,moving,watts,surfaces,ranges].every(Array.isArray) || !ranges.length ||
@@ -492,5 +492,14 @@ export function mtbReplay(plan,report,route) {
   const study=mtbStudy({points:profile,tl,pace,surfaces,hasEle:profile.every(p=>finite(p.es)),noise:track?.quality.noise});
   if (!study) return null;
   const movingMs=common(study.timeline.t);
-  return finite(movingMs) && movingMs>0 ? {movingMs,gradeReliable:study.gradeReliable,baseMs,distance} : null;
+  return finite(movingMs) && movingMs>0 ? {movingMs,gradeReliable:study.gradeReliable,baseMs,distance,sectors:study.sectors} : null;
+}
+
+// La vista de simulación conserva su formato; la importación usa los sectores
+// del mismo cálculo para comparar únicamente observaciones fiables.
+export function mtbReplay(plan,report,route){
+  const study=mtbReplayStudy(plan,report,route);
+  if(!study)return null;
+  const {sectors,...summary}=study;
+  return summary;
 }

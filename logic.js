@@ -3090,6 +3090,20 @@ export function calibrationWindow(rows, key, chronological=false) {
   if(chronological)return valid.sort((a,b)=>(Number(a.id)||a.at||0)-(Number(b.id)||b.at||0)).slice(-20);
   return valid.slice(-5);
 }
+// Para validar por terreno, ambos formatos describen un cociente absoluto
+// real/base. Las salidas completas guardaban el residuo relativo al global;
+// los parciales ya guardan el absoluto. Una misma salida cuenta una vez.
+export function terrainEvidenceWindow(rows,key,kind){
+  const unique=new Map();
+  for(const r of rows||[]){
+    if((r?.key!==key&&r?.key!=='terrain:'+key)||typeof r.id!=='string'||
+       !Number.isFinite(r.ratio)||r.ratio<.6||r.ratio>1.8)continue;
+    const value=r.terrain?.[kind],ratio=r.key===key?value*r.ratio:value;
+    if(!Number.isFinite(ratio)||ratio<.6||ratio>1.8)continue;
+    if(r.key===key||!unique.has(r.id))unique.set(r.id,{...r,ratio});
+  }
+  return [...unique.values()].sort((a,b)=>(Number(a.id)||a.at||0)-(Number(b.id)||b.at||0)).slice(-20);
+}
 export function timeCalibration(rows, pace) {
   const key=timeCalibrationKey(pace), partial=terrainCalibrationKey(pace), unique=new Map(), surfaces=new Map();
   for(const r of rows || []){

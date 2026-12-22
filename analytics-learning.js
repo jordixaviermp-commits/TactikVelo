@@ -76,7 +76,7 @@ export function learningHistory(plans,reports,rows){
     entry.mtbIssues=[];
     if(plan?.pace?.profile==='mtb'){
       const issues=entry.mtbIssues;
-      if(!m)issues.push('El informe no incluye una comparación del motor MTB.');
+      if(!m)issues.push('Falta la comparación MTB. Puedes prepararla con el archivo original.');
       else if(!m.eligible){
         if(r.notes?.activityGroup==='yes')issues.push('Actividad en grupo: no ajusta el perfil individual.');
         if(!m.key)issues.push('Falta un perfil MTB compatible.');

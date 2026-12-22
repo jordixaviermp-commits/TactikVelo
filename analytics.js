@@ -2,6 +2,7 @@
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { mtbDeviations } from './mtb-navigation.js';
 import { mtbComparison } from './mtb-history.js';
+import { mtbReplayStudy } from './mtb-engine.js';
 import { matchRide, timeAt, pointAt, timeCalibrationSample, terrainCalibrationKey, indexAt, validMtbReference } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
 
@@ -197,7 +198,7 @@ function returnSurfaces(plan,ride,projected,idx,flags){
   }
   if(longest<500)return [];
   const surf=plan.surfaces.filter(q=>q.cls&&Object.hasOwn(labels,q.cls)).sort((a,b)=>a.d0-b.d0);
-  return reliableBySurface(plan,intervals,surf);
+  return {rows:reliableBySurface(plan,intervals,surf),intervals};
 }
 
 // Una sola pasada ordenada. Los cortes de señal abren otro parcial incluso
@@ -319,7 +320,7 @@ function splitReport(plan,intervals,stopRows){
   };
 }
 
-export function analyzeRide(plan,input,{name='Actividad'}={}){
+export function analyzeRide(plan,input,{name='Actividad',replayMtb=false,route=null}={}){
   const ride=validateRide(input), p=plan.points, total=p.at(-1).d, elapsed=ride.at(-1).t-ride[0].t;
   const m=matchRide(p,ride), idx=new Map(ride.map((r,i)=>[r.t,i])), flags=stationary(ride);
   if(m.pts.length<10)throw Error('No se ha reconocido el recorrido. Comprueba el sentido y la versión del plan.');
@@ -379,9 +380,10 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   }
   const plannedStop=stopRows.filter(s=>s.covered).reduce((a,s)=>a+s.ms,0);
   const details=splitReport(plan,intervals,stopRows);
+  let recovered=null;
   if(deviations&&unknown>0&&coverage<.98){
-    const recovered=returnSurfaces(plan,ride,projected,idx,flags);
-    if(recovered.length)details.returnSurfaces=recovered;
+    recovered=returnSurfaces(plan,ride,projected,idx,flags);
+    if(recovered?.rows?.length)details.returnSurfaces=recovered.rows;
   }
   // La identidad del trazado, incluido el sentido, se mantiene entre
   // versiones del plan aunque cambien el ritmo, el nombre o la fecha.
@@ -415,6 +417,14 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   if(plan.mtb&&deviations){
     const mtb=mtbComparison(plan,report,intervals,deviations);
     if(mtb)report.mtb=mtb;
+  }else if(replayMtb&&deviations){
+    const study=mtbReplayStudy(plan,report,route);
+    if(study){
+      const mtb=mtbComparison({...plan,mtb:{version:1,sectors:study.sectors}},report,intervals,deviations,{
+        retrospective:true,returnIntervals:recovered?.intervals||[]
+      });
+      if(mtb)report.mtb=mtb;
+    }
   }
   return report;
 }

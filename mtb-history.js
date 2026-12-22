@@ -42,7 +42,7 @@ export function validMtbSnapshot(m,total) {
 }
 
 export function validMtbComparison(m,elapsed) {
-  return m==null || (m.version===1 && (m.key===null || typeof m.key==='string' && /^[a-z0-9:.]{1,160}$/.test(m.key)) &&
+  return m==null || (m.version===1 && (m.retrospective==null||m.retrospective===true&&!m.navEligible) && (m.key===null || typeof m.key==='string' && /^[a-z0-9:.]{1,160}$/.test(m.key)) &&
     ['approved','eligible','navEligible'].every(k=>typeof m[k]==='boolean') &&
     (!m.eligible || !!m.key) && (!m.approved || m.eligible) && (!m.navEligible || (m.eligible && m.unknownMs===0)) &&
     positive(m.routeM) && Number.isInteger(m.detourCount) && m.detourCount>=0 &&
@@ -67,12 +67,12 @@ export function comparableStart(start,at,partial){
   // En un parcial se comprueban los minutos que muestra el reloj del plan.
   return partial?Math.abs(Math.floor(start/60000)-Math.floor(at/60000))<=30:Math.abs(start-at)<=1800000;
 }
-function eligibility(plan,report,{key,rows,unknownMs}){
+function eligibility(plan,report,{key,rows,unknownMs,retrospective=false}){
   // La hora real y el clima no impiden observar los sectores recorridos.
   const comparable=report.notes?.activityGroup!=='yes' && !!key && positive(report.coverage) && report.coverage<=1;
   // No extrapolar un margen de navegación ni evaluar retrospectivamente
   // una ruta que no estaba planificada antes de salir.
-  const navEligible=comparable && plan.source!=='reconstruido' && report.coverage>=.98 && unknownMs===0;
+  const navEligible=comparable && !retrospective && plan.source!=='reconstruido' && report.coverage>=.98 && unknownMs===0;
   return {eligible:navEligible || (comparable && rows.some(usableMtbRow)),navEligible};
 }
 
@@ -81,28 +81,44 @@ function eligibility(plan,report,{key,rows,unknownMs}){
 export function reviewMtb(report,plan){
   const m=report?.mtb;
   if(!m)return report;
-  const matches=plan?.mtb && plan.id===report.planId && m.key===mtbProfileKey(plan.pace) &&
-    m.routeM===plan.points?.at(-1)?.d && validMtbSnapshot(plan.mtb,m.routeM) &&
+  const reference=plan && (m.retrospective===true ? !plan.mtb && plan.pace?.profile==='mtb' : !!plan.mtb && validMtbSnapshot(plan.mtb,m.routeM));
+  const matches=reference && plan.id===report.planId && m.key===mtbProfileKey(plan.pace) &&
+    m.routeM===plan.points?.at(-1)?.d &&
     validMtbComparison(m,report.elapsed);
   const {eligible,navEligible}=matches?eligibility(plan,report,m):{eligible:false,navEligible:false};
   if(eligible===m.eligible && navEligible===m.navEligible)return report;
   return {...report,mtb:{...m,eligible,navEligible,approved:eligible && m.approved}};
 }
 
-export function mtbComparison(plan,report,intervals,deviations={}) {
+export function mtbComparison(plan,report,intervals,deviations={}, {retrospective=false,returnIntervals=[]}={}) {
   const snapshot=plan?.mtb, routeM=plan?.points?.at(-1)?.d;
   if(plan?.pace?.profile!=='mtb' || !snapshot || !validMtbSnapshot(snapshot,routeM))return null;
   const sectors=snapshot.sectors;
   const events=deviations.events||[];
   const distance=new Float64Array(sectors.length), actual=new Float64Array(sectors.length);
   let i=0, e=0, unknownMs=report.unknown||0;
+  // El regreso circular recuperado está antes del primer metro común,
+  // sin solaparse con éste. Sus intervalos ya fueron comprobados por GPS.
+  if(retrospective&&returnIntervals.length&&intervals.length){
+    const recovered=returnIntervals.reduce((n,q)=>n+q.ms,0);
+    if(recovered<=unknownMs && returnIntervals.every(q=>q.b<=intervals[0].a)){
+      unknownMs-=recovered;
+      intervals=[...returnIntervals,...intervals];
+    }
+  }
   // Los cortes de señal ya constan en report.unknown. Se suman sólo las
   // muestras dudosas que sí entraron en los intervalos reconocidos.
   for(const it of intervals){
-    while(e<events.length && events[e].end<=it.t0)e++;
-    if(e<events.length && events[e].start<it.t1 && events[e].end>it.t0){
-      if(events[e].type==='uncertain')unknownMs+=it.ms+it.stop;
-      continue;
+    if(retrospective){
+      // La proyección principal ya excluyó los desvíos y marcó las dudas;
+      // el regreso limpio llega antes en distancia, no en el reloj.
+      if(it.uncertain){unknownMs+=it.ms+(it.stop||0);continue;}
+    }else{
+      while(e<events.length && events[e].end<=it.t0)e++;
+      if(e<events.length && events[e].start<it.t1 && events[e].end>it.t0){
+        if(events[e].type==='uncertain')unknownMs+=it.ms+it.stop;
+        continue;
+      }
     }
     const span=it.b-it.a;
     if(!(it.ms>0) || span<0)continue;
@@ -129,8 +145,8 @@ export function mtbComparison(plan,report,intervals,deviations={}) {
     row.baseMs+=s.baseMs;row.rawMs+=s.rawMs;row.predictedMs+=s.predictedMs;
   }
   const rows=[...groups.values()],key=mtbProfileKey(plan.pace);
-  const {eligible,navEligible}=eligibility(plan,report,{key,rows,unknownMs});
-  return {version:1,key,approved:false,eligible,navEligible,rows,routeM,
+  const {eligible,navEligible}=eligibility(plan,report,{key,rows,unknownMs,retrospective});
+  return {version:1,...(retrospective?{retrospective:true}:{}),key,approved:false,eligible,navEligible,rows,routeM,
     distance:sum(rows,'distance'),realMs:sum(rows,'realMs'),baseMs:sum(rows,'baseMs'),
     rawMs:sum(rows,'rawMs'),predictedMs:sum(rows,'predictedMs'),unknownMs,
     detourMs:deviations.detourMs||0,detourCount:events.filter(e=>e.type==='detour').length};

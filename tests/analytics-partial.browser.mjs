@@ -44,12 +44,17 @@ try{
       const db=await import('./analytics-store.js');
       return JSON.stringify([await db.all('plans'),await db.all('reports'),localStorage['tv-tiempo-cal-v1']]);
     });
-    const open=async()=>{
+    const open=async(prepared=false)=>{
       await page.locator('.welcome [data-act="hub-analytics"]').click();
       await ui.locator('#an-history-menu').waitFor();
       await ui.locator('#an-history-menu').evaluate(d=>d.open=true);
       await btn('report').first().click();
       await ui.locator('[data-mtb-report] summary').click();
+      if(prepared){
+        assert.match(await ui.locator('[data-mtb-report]').textContent(),/Comparación posterior/);
+        await btn('mtb-review').click();
+        return;
+      }
       assert.match(await ui.locator('[data-mtb-report]').textContent(),/Simulación posterior/);
       assert.match(await ui.locator('[data-mtb-report]').textContent(),/Motor 2.0/);
       const panel=ui.locator('[data-mtb-report]');
@@ -101,7 +106,10 @@ try{
     const data=await page.evaluate(()=>JSON.parse(localStorage['tv-tiempo-cal-v1']));
     assert.equal(data.length,1);assert.equal(data[0].key,terrainCalibrationKey(pace));
     assert.notEqual(data[0].key,timeCalibrationKey(pace));
-    await page.reload();await open();
+    await btn('mtb-approve').click();
+    await btn('mtb-remove').waitFor();
+    await page.reload();await open(true);
+    assert.equal(await btn('mtb-remove').count(),1);
     await btn('undo').click();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage['tv-tiempo-cal-v1'])),[]);
     await btn('back').click();
@@ -111,6 +119,8 @@ try{
     assert.equal(saved.notes.nutrition,'anotación anterior');
     assert.deepEqual(saved.ranges,report.ranges);
     assert.equal(saved.reliableSurfaces.length,2);
+    assert.equal(saved.mtb.retrospective,true);
+    assert.equal(saved.mtb.approved,true);
     // El sendero de la ruta empieza después del final de esta otra actividad.
     const early=analyzeRide(plan,ride.slice(0,501));
     await page.evaluate(async r=>{await(await import('./analytics-store.js')).put('reports',r);},early);

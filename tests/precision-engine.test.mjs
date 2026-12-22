@@ -109,3 +109,12 @@ test('Motor 2.0 pondera los sectores que cruza cada segmento y preserva los desc
   central.t.dw[0].j=0;
   assert.equal(precisionTimeline(track,central,study),null,'parada desplazada de segmento');
 });
+
+test('un factor absoluto por firme no se multiplica de nuevo por la calibración ya aplicada',()=>{
+  const allPista=[{d0:0,d1:10000,cls:'pista'}];
+  const base=predictScenarios(points,pace,{surfaces:allPista}).tl;
+  const local=precisionStudy({points,tl:base,surfaces:allPista,hasEle:true,
+    calibration:{global:{validated:true,factor:1.1},terrain:{pista:{validated:true,factor:1.155,absolute:true}}},
+    activeCalibration:{factor:1.1,terrain:{pista:1.05}}});
+  assert.ok(Math.abs(local.refined-base.total)<.001);
+});
