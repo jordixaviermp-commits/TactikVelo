@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.7** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.8** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -75,6 +75,18 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
 | `.tv-strategy-bar` | Acción Crear/Actualizar estrategia y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Un toque calcula y guarda; la ayuda abre los detalles opcionales, no un formulario obligatorio. Los motivos de los avisos se consultan en la campana. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
+
+## Paso de configuración del Planner · v106
+
+**Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
+
+- El nombre de la ruta, la distancia, el desnivel y los puertos acompañan al perfil. Si faltan cotas, se indica que el perfil no está disponible. Debajo se agrupan salida, ciclista, bicicleta y previsión.
+- Los dos selectores independientes muestran la modalidad y el control del ritmo. Solo una opción de cada grupo tiene `aria-pressed="true"`. Los vatios en llano, subida y bajada se ven también en Sencilla.
+- Las filas de datos, escenarios y confianza abren el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
+- La barra inferior reúne el aviso, la duración, la llegada y una acción principal. En pantallas de poca altura la barra se desplaza con el contenido. El botón de regreso permite volver a Nueva ruta o cancelar la edición.
+- En la portada del Planner, el control de ajustes junto a **Actualizar estrategia** reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
+
+Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Manual y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
 
 ## Las seis vistas de referencia
 

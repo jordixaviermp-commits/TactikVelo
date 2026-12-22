@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
@@ -32,6 +33,7 @@ try{
     await page.goto(base);
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
+    const created=await confirmStrategy(page,{undo:width===320});
     await page.locator('#change').click();
     await page.locator('#dialog [data-act="race-open"]').click();
     const panel=page.locator('#dialog .race-dlg');
@@ -44,7 +46,7 @@ try{
     await panel.locator('[data-guide-plan="'+plan.id+'"]').waitFor({state:'attached'});
     await page.waitForFunction(()=>{const img=document.querySelector('[data-guide-plan]');return img?.complete&&img.naturalWidth===420;});
     assert.match(await panel.locator('[data-guide-caption]').textContent(),new RegExp('TV'+plan.id));
-    assert.equal(await panel.locator('[data-rd-strategy-state]').getAttribute('data-rd-strategy-state'),'none');
+    assert.equal(await panel.locator('[data-rd-strategy-state]').getAttribute('data-rd-strategy-state'),width===320?'none':created.strategyRevision.state);
     const step=n=>panel.locator(`.rd-step[data-step="${n}"]`).click();
     const viewTab=name=>panel.locator(`[data-act="studio-view"][data-studio-view="${name}"]`).click();
     const more=panel.locator('.studio-more');

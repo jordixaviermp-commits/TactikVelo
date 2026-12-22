@@ -661,3 +661,21 @@ La portada y preparación web presentan el estado de revisión asociado al plan 
 
 ## v104 · Compartir códigos Garmin
 - Los códigos TV1 y TD aparecen antes de los avisos de planificación: agua, revisión, curva de trabajo y precisión temporal se consultan en un desplegable cerrado por defecto, sin borrar avisos ni alterar los códigos. La revisión de compatibilidad de pantalla queda tras su botón de copia; los errores reales de generación y los cambios pendientes de Planner se mantienen visibles. No requiere actualizar Race Display de Garmin.
+
+## v106 · Vamos a crear tu TactikVelo
+
+Después de configurar el GPX o FIT en **Nueva ruta**, revisa el resumen de la salida antes de abrir el Planner. Puedes volver a Nueva ruta para corregir los datos. En el Planner, el botón de ajustes junto a **Actualizar estrategia** permite revisar una ruta ya planificada.
+
+| Modalidad | Qué puedes ajustar |
+|---|---|
+| Sencilla, seleccionada al empezar | Ruta, salida, ciclista, bici, ritmo, potencia en llano, subida y bajada, horario y previsión. |
+| Rápida | Lo anterior más nutrición y bidones. |
+| Completa | Lo anterior más paradas, fuentes y servicios. |
+
+El ritmo y los avisos de comida se eligen por separado. Puedes fijar tus vatios en **Manual** y recibir avisos por kJ, por tiempo o adaptativos. Para indicar las tomas por kilómetro, escribe los puntos en orden y separados por espacios, por ejemplo `12 24,5 38`. Completa en el Planner los alimentos de las tomas nuevas.
+
+En **Datos y buscadores** puedes revisar la cobertura, activar consultas y completar el firme que falta. Si OpenStreetMap aún está buscando, puedes crear la estrategia con la estimación disponible. Cuando llegue el firme, el Planner permite comparar el cambio de duración y decidir si aplicarlo. Los avisos de agua siguen visibles y no impiden guardar un horario calculable.
+
+En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor 2.0 (en prueba) son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
+
+**Race Display.** Los códigos TV1 y TD conservan su formato. Si cambias el horario, la potencia o las tomas de una ruta ya preparada, revisa los códigos de Compartir y vuelve a enviar al Garmin los que hayan cambiado. Este paso web no requiere instalar otra versión del campo.

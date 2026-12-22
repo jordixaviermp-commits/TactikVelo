@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
@@ -103,6 +104,7 @@ try {
     // Desde la ruta guardada, la reproducción debe usar el mismo TV1 que se copiaría.
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
+    await confirmStrategy(page);
     await page.locator('#homebtn').click();
     await page.locator('[data-act="hub-race"]').click();
     await hub.locator('.rd-extra > summary').click();

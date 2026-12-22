@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
@@ -49,6 +50,8 @@ try{
     await page.locator('[data-act="example"]').click();
     await checkTitle(page.locator('.setup-title h2'),'Nueva ruta');
     await page.locator('[data-act="go"]').click();
+    await checkTitle(page.locator('#strategy-step-title'),'Vamos a crear tu TactikVelo');
+    await confirmStrategy(page,{mode:'completa'});
     const board=page.locator('.pv-board');await board.waitFor();
     await checkTitle(page.locator('.pv-intro h2'),'Planner');
     await page.locator('#menubtn').click();

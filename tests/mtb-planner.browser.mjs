@@ -1,3 +1,4 @@
+import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -82,6 +83,7 @@ try {
 
   await page.locator('[data-act="example"]').click();
   await page.locator('[data-act="go"]').click();
+  await confirmStrategy(page);
   await full.click();
   await page.locator('.pv-tools [data-pv="mapcard"]').click();
   await page.locator('#mapcard [data-act="add-turn"]').click();
