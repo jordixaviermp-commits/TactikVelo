@@ -132,6 +132,7 @@ try{
       // La creación manual respeta las potencias y la planificación por kJ
       // aunque todos los proveedores estén caídos.
       await act('step-manual').click();
+      await page.locator('[data-step-preference=pace]').click();
       for(const [name,value] of Object.entries({pFlat:179,pClimb:226,pDown:78}))
         await dialog.locator('[name="'+name+'"]').fill(String(value));
       await submit();

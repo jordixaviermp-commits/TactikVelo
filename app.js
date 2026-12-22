@@ -34,7 +34,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v111';
+const APP_VERSION = 'v112';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1871,7 +1871,7 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
       S.pace=routeProfile(R.migratePace({}),g,b);S.bikeChoice=snapshotBike(b);S.outing='endurance';S.priority='steady';
     }
     applyWorkPreference();
-    if(g.habits)setRouteHabits(fuel(),g.habits);
+    // Los habituales se eligen expresamente en Personalizada, no al importar.
   }
 }
 function openRoute(name, points, settings = null, {preserveStart=false,raceView=false}={}) {
@@ -2548,7 +2548,14 @@ function enterStrategyStep(){
   const editing=S.stage==='plan';
   if(!editing)saveLast();
   const before=stepSnapshot();
+  const F=fuel(), saved=riderGarage().habits;
+  const fixedBottle=F.bottlesMode==='smart'&&(F.bottleSize!=null||F.habits?.bottleHc!=null);
+  const fixedFood=!!F.habits?.gels?.length;
   S.stepSession={editing,before,total:stepTimeline().total,
+    personalized:S.pace.intent==='custom'||fixedBottle||fixedFood,
+    fixedBottle,fixedFood,autoIntent:S.pace.intent==='custom'?'z2':S.pace.intent,autoFtp:S.pace.ftp,autoFtpOk:S.pace.ok?.ftp,
+    bottlePreference:fixedBottle?{ml:F.bottleSize||F.habits?.ml||600,bottleHc:F.habits?.bottleHc??null}:saved,
+    foodPreference:fixedFood?F.habits.gels:saved?.gels,
     weather:{wx:S.wx,wxKey:S.wxKey,wxStale:S.wxStale,wxErr:S.wxErr},pending:S.pendingSurface};
   Object.assign(S,planCopy(before));
   S.stage='strategy';
@@ -2566,10 +2573,6 @@ function finishStep(save){
     const selected=strategyEvaluate(S.start);
     if(!commitStrategy(selected,strategyStatus(selected),true))return toast('Revisa la ruta y el horario antes de guardar.',true);
     SMART_UNDO.stepBefore=session.before;
-    if(session.rememberHabits){
-      const profile=normalizeGarage({...riderGarage(),habits:S.fuel.habits});
-      if(!store.set(RIDER_KEY,profile))toast('Estrategia guardada. No se pudo actualizar tu perfil.',true);
-    }
     if(S.sources.surface&&S.sLoading&&S.surf)rememberSurface(surfKey(),S.surf);
     S.newWorkRoute=false;S.stage='plan';
   }else{
@@ -2597,17 +2600,22 @@ function renderStrategyStep(){
   const session=S.stepSession;
   if(!session)return;
   const focused=main.contains(document.activeElement)?document.activeElement.dataset.act:null;
+  const preferenceFocus=main.contains(document.activeElement)?document.activeElement.dataset.stepPreference:null;
   const t=S.track,tl=stepTimeline(),d=stepDiagnostics(),metrics=stepMetrics(tl);
   const scenario=tl===S.tl?REFERENCES.central:REFERENCES[S.exp.reference];
-  main.innerHTML=strategyStepHtml({...metrics,...d,scenario,view:S.view,manual:S.pace.intent==='custom',
+  main.innerHTML=strategyStepHtml({...metrics,...d,scenario,view:S.view,manual:session.personalized,
     name:S.name,format:S.routeFormat,km:km(t.distance),ascent:t.hasEle?int(t.gain):'—',
     climbs:t.hasEle?S.climbs.filter(c=>c.kind==='puerto').length:'—',profile:Wizard.profileOf(t),
     editing:session.editing,disabled:!metrics.ready,
-    habits:officialOnly()?null:habitsSummary(S.fuel),
-    habitScope:session.rememberHabits?'Para el perfil':S.fuel.bottlesMode==='smart'&&S.fuel.habits&&
-      JSON.stringify(S.fuel.habits)===JSON.stringify(riderGarage().habits)?'Habitual':'Esta ruta',
+    fixedPace:S.pace.intent==='custom',fixedBottle:session.fixedBottle,fixedFood:session.fixedFood,
+    bottleAvailable:!!session.bottlePreference&&S.fuel.bottlesMode==='smart',
+    foodAvailable:!!session.foodPreference?.length&&!S.fuel.tomas&&!S.fuel.hourOn&&!S.fuel.onlyStock,
+    bottleLabel:S.fuel.bottlesMode!=='smart'?'Configuración de esta ruta':session.bottlePreference?session.bottlePreference.ml+' ml'+(session.bottlePreference.bottleHc==null?'':' · '+session.bottlePreference.bottleHc+' g/bidón'):'',
+    foodLabel:S.fuel.tomas||S.fuel.hourOn||S.fuel.onlyStock?'Configuración de esta ruta':session.foodPreference?.length?session.foodPreference.map(g=>g.name).join(' · '):'',
+    official:officialOnly(),
     delta:session.editing&&tl.total!==session.total?stepDelta(session.total,tl.total)+' respecto al plan guardado':''});
   if(focused)main.querySelector('[data-act="'+focused+'"]')?.focus({preventScroll:true});
+  if(preferenceFocus)main.querySelector('[data-step-preference="'+preferenceFocus+'"]')?.focus({preventScroll:true});
   // Renovar solo los estados del cuadro abierto, sin pisar campos aún sin aplicar.
   const panel=dialog.open&&dialog.querySelector('[data-step-panel]');
   if(!panel)return;
@@ -2637,33 +2645,69 @@ function applyStepSources(form,data){
   syncStepSources();
 }
 function habitsPanel(){
-  if(!S.track||S.raceView||officialOnly()||!['plan','strategy'].includes(S.stage))return;
-  const session=S.stepSession, simple=session&&S.view==='sencilla', id=S.id;
-  const profile=riderGarage().habits, user=cloudConfigured()&&cloudClient().who();
-  const synced=!!user&&store.get(garageConsentKey(user.id),false);
+  if(!S.track||S.raceView||officialOnly()||S.stage!=='plan')return;
+  const id=S.id,profile=riderGarage().habits;
   dialog.innerHTML=`<form class="dlg tv-ui step-dialog" data-step-panel="habits">
     <h3>Bidón y geles<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="step-body"></div><p role="alert" class="bad" hidden></p>
-    <button type="submit" class="tv-action is-primary">${simple?'Usar en Rápida':'Aplicar a esta ruta'}</button></form>`;
+    <button type="submit" class="tv-action is-primary">Aplicar a esta ruta</button></form>`;
   const form=dialog.querySelector('form');
-  const read=renderHabits(form,{fuel:fuel(),profile,products:pantry(),planner:!session,synced,
-    remember:session?.rememberHabits??(!profile&&S.newWorkRoute&&!synced)});
+  const read=renderHabits(form,{fuel:fuel(),profile,products:pantry()});
   form.addEventListener('submit',e=>{
     e.preventDefault();
-    if(id!==S.id||session!==S.stepSession||SYNC.applying||officialOnly())return;
+    if(id!==S.id||S.stage!=='plan'||SYNC.applying||officialOnly())return;
     const value=read();if(!value)return;
     setRouteHabits(S.fuel,value.habits);
-    if(session)session.rememberHabits=value.remember;
-    dialog.close();
-    if(simple)stepMode('rapida');
-    else {BKEY=null;WMEMO=null;retime();update();}
-    main.querySelector(session?'[data-act="step-habits"]':'[data-act="route-habits"]')?.focus({preventScroll:true});
+    dialog.close();BKEY=null;WMEMO=null;retime();update();
+    main.querySelector('[data-act="route-habits"]')?.focus({preventScroll:true});
   });
-  dialog.showModal();
-  dialog.scrollTop=0;
+  dialog.showModal();dialog.scrollTop=0;
+}
+function applyStepHabits(){
+  const session=S.stepSession,F=fuel(),b=session.fixedBottle?session.bottlePreference:null;
+  if(officialOnly())return;
+  const gels=session.fixedFood?session.foodPreference||[]:[];
+  setRouteHabits(F,b||gels.length?{ml:b?.ml||600,bottleHc:b?.bottleHc??null,gels}:null);
+  if(F.bottlesMode==='smart')F.bottleSize=b?.ml??null;
+}
+function resetStepPace(){
+  const session=S.stepSession;
+  if(S.pace.intent==='custom'){
+    S.pace={...S.pace,intent:session.autoIntent||'z2'};
+    const g=riderGarage(),b=g.bikes.find(x=>x.id===S.bikeChoice?.id),ftp=b?.ftp??g.rider.ftp;
+    S.pace.ftp=ftp??session.autoFtp;S.pace.ok={...S.pace.ok,ftp:ftp!=null||!!session.autoFtpOk};
+  }
+}
+function stepPlanning(personalized){
+  const session=S.stepSession;
+  if(session.personalized===personalized)return;
+  session.personalized=personalized;
+  if(!personalized){
+    resetStepPace();
+    session.fixedBottle=session.fixedFood=false;
+    applyStepHabits();
+  }
+  BKEY=null;WMEMO=null;retime();update();
+}
+function stepPreference(key,checked){
+  const session=S.stepSession;
+  if(S.stage!=='strategy'||!session?.personalized)return;
+  if(key==='pace'){
+    if(checked){
+      renderStrategyStep();
+      dialog.addEventListener('close',()=>main.querySelector('[data-step-preference=pace]')?.focus({preventScroll:true}),{once:true});
+      return stepPanel('manual');
+    }
+    resetStepPace();
+  }else if(!officialOnly()){
+    if(key==='bottle'&&session.bottlePreference&&fuel().bottlesMode==='smart')session.fixedBottle=checked;
+    if(key==='food'&&session.foodPreference?.length&&!fuel().tomas&&!fuel().hourOn&&!fuel().onlyStock)session.fixedFood=checked;
+    applyStepHabits();
+  }
+  BKEY=null;WMEMO=null;retime();update();
+  main.querySelector('[data-step-preference="'+key+'"]')?.focus({preventScroll:true});
 }
 function stepPanel(kind){
-  if(kind==='habits')return habitsPanel();
   const titles={pace:'Ritmo y potencia',manual:'Potencia manual',auto:'Ritmo automático',rider:'Ciclista y bicicleta',
     weather:'Previsión',nutrition:'Nutrición y bidones',logistics:'Paradas y servicios',data:'Datos y buscadores',
     scenarios:'Motores y escenarios',confidence:'Precisión y confianza'};
@@ -2690,6 +2734,8 @@ function stepPanel(kind){
       else S.exp.reference=key;
     }else error=applyEditor(kind,S,data);
     if(error){const el=form.querySelector('[role="alert"]');el.textContent=error;el.hidden=false;return;}
+    if(kind==='manual')S.stepSession.personalized=true;
+    if(kind==='auto'||kind==='pace'&&S.pace.intent!=='custom')S.stepSession.autoIntent=S.pace.intent;
     dialog.close();
     BKEY=null;WMEMO=null;retime();update();
     if(sources){
@@ -2748,6 +2794,7 @@ function strategyStepAction(action){
   if(S.stage!=='strategy')return;
   if(action==='back'||action==='create')return finishStep(action==='create');
   if(action==='start')return startPickerOpen();
+  if(action==='auto'||action==='manual')return stepPlanning(action==='manual');
   if(['sencilla','rapida','completa'].includes(action))return stepMode(action);
   return stepPanel(action==='notice'?'data':action);
 }
@@ -2894,9 +2941,19 @@ function setupIntentHtml(){
 
 function riderEdit(){
   const g=riderGarage(),active=!!S.track&&S.stage==='setup'&&!S.raceView;
-  dialog.innerHTML=`<div class="dlg setup-dialog"><h3>Mi perfil <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><form id="rider-profile-form"><div class="setup-form"><p class="hint">Datos de referencia para nuevas rutas. No modifican rutas antiguas.</p><div class="grid2"><label class="setup-field">FTP (W)<input name="ftp" type="number" min="80" max="600" step="1" value="${esc(g.rider.ftp??'')}"></label><label class="setup-field">Masa ciclista (kg)<input name="mass" type="number" min="30" max="150" step="0.1" value="${esc(g.rider.mass??'')}"></label></div>${active?'<label class="check"><input name="apply" type="checkbox" checked> Aplicar también a esta ruta</label>':''}<button class="btn primary block" type="submit">Guardar perfil</button><p class="hint" role="status" id="rider-save-msg"></p></div></form></div>`;
+  dialog.innerHTML=`<div class="dlg setup-dialog tv-ui step-dialog"><h3>Mi perfil <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><form id="rider-profile-form"><div class="setup-form"><p class="hint">Datos de referencia para nuevas rutas. No modifican rutas antiguas.</p><div class="grid2"><label class="setup-field">FTP (W)<input name="ftp" type="number" min="80" max="600" step="1" value="${esc(g.rider.ftp??'')}"></label><label class="setup-field">Masa ciclista (kg)<input name="mass" type="number" min="30" max="150" step="0.1" value="${esc(g.rider.mass??'')}"></label></div>
+    <details class="setup-details" id="profile-habits"><summary>Bidones y geles habituales</summary><div class="step-body"></div><p role="alert" class="bad" hidden></p></details>
+    ${active?'<label class="check"><input name="apply" type="checkbox" checked> Aplicar FTP y peso a esta ruta</label>':''}<button class="btn primary block" type="submit">Guardar perfil</button><p class="hint" role="status" id="rider-save-msg"></p></div></form></div>`;
   if(!dialog.open)dialog.showModal();
-  dialog.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target),next=normalizeGarage({...g,rider:{ftp:f.get('ftp'),mass:f.get('mass')}});if(!store.set(RIDER_KEY,next)){dialog.querySelector('#rider-save-msg').textContent='No hay espacio para guardar el perfil.';return;}if(active&&S.track&&S.stage==='setup'&&f.has('apply')){S.pace=routeProfile(S.pace,next,S.bikeChoice);retime();update();}dialog.close();if(!S.track)renderHome();toast('Perfil guardado');});
+  const form=dialog.querySelector('form'),read=renderHabits(form,{fuel:{habits:g.habits,bottlesMode:'smart'},products:pantry(),profileEditor:true});
+  form.addEventListener('invalid',e=>{if(e.target.closest('#profile-habits'))form.querySelector('#profile-habits').open=true;},true);
+  form.addEventListener('submit',e=>{
+    e.preventDefault();const f=new FormData(form),value=read();if(!value){form.querySelector('#profile-habits').open=true;return;}
+    const next=normalizeGarage({...riderGarage(),rider:{ftp:f.get('ftp'),mass:f.get('mass')},habits:value.habits});
+    if(!store.set(RIDER_KEY,next)){dialog.querySelector('#rider-save-msg').textContent='No hay espacio para guardar el perfil.';return;}
+    if(active&&S.track&&S.stage==='setup'&&f.has('apply')){S.pace=routeProfile(S.pace,next,S.bikeChoice);retime();update();}
+    dialog.close();if(!S.track)renderHome();toast('Perfil guardado');
+  });
 }
 
 function garageOpen(){
@@ -9419,6 +9476,7 @@ document.addEventListener('change', (e) => {
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;
+  if(t.dataset.stepPreference)return stepPreference(t.dataset.stepPreference,t.checked);
   if(t.hasAttribute('data-weather-table')){
     weatherTableMode=t.value;
     renderTop();

@@ -86,18 +86,18 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 
 En Bidones prueba la sudoración y el consumo por separado. Sin previsión completa, compara consumos relativos sin aplicar estimaciones. En modo manual, cambiar la sudoración mantiene los ml/h. Elegir un perfil automático en el comparador exige aplicarlo. Conserva la política de agua sin verificar y el flujo específico de avituallamientos oficiales.
 
-## Paso de configuración del Planner · v111
+## Paso de configuración del Planner · v112
 
 **Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
 
 - El nombre de la ruta, la distancia, el desnivel y los puertos acompañan al perfil. Si faltan cotas, se indica que el perfil no está disponible. Debajo se agrupan salida, ciclista, bicicleta y previsión.
 - Los dos selectores independientes muestran la modalidad y el control del ritmo. Solo una opción de cada grupo tiene `aria-pressed="true"`. Los vatios en llano, subida y bajada se ven también en Sencilla.
-- **Bidón y geles** ocupa una fila de resumen. La ficha concentra el volumen y los hidratos por bidón en dos campos. Cada gel ocupa una fila con casilla de uso, nombre, hidratos y acción de quitar. Distingue la excepción para esta ruta de la opción de guardar en el perfil. En Sencilla se pasa a Rápida solo al pulsar «Usar en Rápida».
+- Automática / Personalizada es independiente de Sencilla / Rápida / Completa. Solo Personalizada muestra el grupo compartido de casillas: FTP y ritmo, bidones y alimentos habituales (los dos últimos en Rápida y Completa). Los datos persistentes se editan en el desplegable de Mi perfil. La pantalla previa muestra resúmenes y elecciones, no formularios de productos.
 - Las filas de datos, escenarios y confianza abren el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
 - La barra inferior reúne el aviso, la duración, la llegada y una acción principal. En pantallas de poca altura la barra se desplaza con el contenido. El botón de regreso permite volver a Nueva ruta o cancelar la edición.
 - En la portada del Planner, el control de ajustes junto a **Actualizar estrategia** reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
 
-Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Manual y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
+Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Personalizada y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
 
 ## Las seis vistas de referencia
 
