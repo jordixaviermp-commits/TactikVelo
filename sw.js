@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
-// Solo toca archivos de este mismo origen; no guarda mapas, previsión ni datos de OpenStreetMap.
+// Solo guarda la aplicación. Los caminos locales se gestionan en IndexedDB, sin precargar teselas.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v113';
+const CACHE = 'tv-v114';
 const PRECACHE = [
   'mtb-planner.js', 'mtb-engine.js', 'mtb-history.js', 'mtb-route.js', 'mtb-navigation.js',
   'strategy-engine.js', 'css/strategy.css',
@@ -9,7 +9,7 @@ const PRECACHE = [
   'app-update.js', 'css/app-update.css', 'water-map.js', 'css/water-map.css', 'water-comparison.js', 'css/water-status.css', 'css/notice-center.css',
   'rider-profile.js', 'nutrition-habits.js', 'css/setup.css',
   'precision-engine.js', 'work-settings.js', 'work-plan.js', 'work-fuel.js', 'route-reminders.js', 'hydration-reminders.js', 'css/work-settings.css', 'css/work-plan.css',
-  './', 'index.html', 'privacy.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
+  './', 'index.html', 'privacy.html', 'app.js', 'logic.js', 'fit.js', 'race-plan.js', 'race-simulator.js', 'race-event.js', 'race-mobile.js', 'en-ruta-nav.js', 'en-ruta-plan.js', 'en-ruta-paths.js', 'en-ruta-view.js', 'en-ruta-map.js', 'lib/edge850-v50.js', 'lib/mtb-map.js', 'lib/edge850-fonts.js', 'display-studio.js', 'garmin-transfer.js', 'analytics.js', 'analytics-ui.js', 'analytics-chart.js', 'analytics-map.js', 'analytics-report.js', 'analytics-store.js', 'cloud-sync.js', 'lib/track.js', 'card.js', 'share-card.js', 'brand.js', 'chuleta.js', 'tubo.js', 'tubo-tiras.js', 'pdf.js', 'config.js',
   'css/tokens.css', 'css/identidad.css', 'css/base.css', 'css/app.css', 'css/estilo.css', 'css/analytics.css', 'css/race-event.css', 'css/race-prepare.css', 'css/race-sim.css', 'css/race-mobile.css',
   'fonts/inter-latin-wght-normal.woff2', 'fonts/saira-latin-wdth-normal.woff2', 'fonts/jetbrains-mono-latin-wght-normal.woff2',
   'vendor/leaflet-1.9.4/leaflet.js', 'vendor/leaflet-1.9.4/leaflet.css',

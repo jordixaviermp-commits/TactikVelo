@@ -48,11 +48,20 @@ try {
     assert.match(await read.innerText(),/09:05/);
     assert.match(await read.innerText(),width===320 ? /Sin altitud/ : /290 m/);
     assert.equal(await modal.locator('.rm-point img').count(),0);
-    assert.equal(await modal.locator('.rm-pin').count(),4);
-    await modal.locator('[type=checkbox]').uncheck();
+    // La cima sigue en el rutómetro de Race Display. El mapa móvil solo
+    // señaliza los puntos útiles para el ciclista y la llegada.
+    await modal.locator('[data-rm-fit]').click();
+    assert.equal(await modal.locator('.rm-pin.rm-climb').count(),0);
+    assert.equal(await modal.locator('.rm-pin.rm-water').count(),1);
+    const options = modal.locator('[data-rm-options]');
+    await options.click();
+    await modal.getByRole('checkbox',{name:/puntos del plan/i}).uncheck();
     assert.equal(await modal.locator('.rm-pin').count(),0);
     await modal.locator('[data-rm-layer=surface]').click();
     assert.match(await modal.locator('.rm-legend').innerText(),width===320 ? /no incluye/ : /Sendero/);
+    await options.click();
+    assert.equal(await modal.locator('.rm-pin').count(),0);
+    assert.match(await modal.locator('.rm-point.rm-water').innerText(),/sin verificar/i);
     await modal.locator('.rm-point.rm-water').click();
     assert.match(await read.innerText(),/2,0 km/);
     await modal.locator('input[type=range]').press('End');
@@ -62,13 +71,15 @@ try {
     await gps.click();
     await page.evaluate(()=>window.fix({lat:41.008,lon:1.004}));
     assert.match(await status.innerText(),/Quedan 2,0 km/);
+    await options.click();
     assert.match(await modal.locator('.rm-arrival').innerText(),/Llegada orientativa/);
+    await options.click();
     // A mitad de un tramo recto sin vértices también hay recorrido.
     await page.evaluate(()=>window.fix({lat:41.012,lon:1.002}));
     assert.match(await status.innerText(),/Quedan 1,5 km/);
     await page.evaluate(()=>window.fix({lat:42,lon:1}));
     assert.match(await status.innerText(),/Fuera del recorrido/);
-    assert.ok(await modal.locator('.rm-arrival').isHidden());
+    assert.ok(await modal.locator('.rm-arrival').evaluate(el=>el.hidden));
     assert.match(await read.innerText(),/1,5 km/);
     await page.evaluate(()=>window.deny());
     assert.match(await status.innerText(),/denegada/);

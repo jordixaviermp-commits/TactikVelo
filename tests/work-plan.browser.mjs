@@ -18,7 +18,7 @@ try {
       if (url === base) return r.fulfill({
         contentType:'text/html',
         body:'<!doctype html><meta charset="utf-8">' +
-          ['css/tokens','css/base','vendor/leaflet-1.9.4/leaflet','css/app','css/estilo','css/work-plan','css/race-mobile']
+          ['css/tokens','css/base','css/identidad','vendor/leaflet-1.9.4/leaflet','css/app','css/estilo','css/work-plan','css/race-mobile']
             .map(path=>'<link rel="stylesheet" href="'+path+'.css">').join('') +
           '<script src="vendor/leaflet-1.9.4/leaflet.js"></script><main style="width:90%;max-width:680px;margin:auto"></main>'
       });
@@ -84,12 +84,14 @@ try {
       await modal.locator('[data-rm-back]').click();
       await modal.waitFor({state:'detached'});
     };
+    const settings=modal.locator('[data-rm-options]');
+    await settings.click();
     assert.match(await modal.locator('.rm-work').innerText(),/Plan · 0 kJ/);
     assert.match(await modal.locator('.rm-work span').innerText(),/Toma 1 en [0-9]+ kJ/);
     assert.equal(await modal.locator('[data-rm-flag],[data-rm-keep]').count(),0);
     assert.match(await modal.locator('.rm-work span').innerText(),/previstos/);
     assert.match(await modal.locator('.rm-protection').innerText(),/100 kJ/);
-    assert.match(await modal.locator('.rm-point.rm-climb').innerText(),/kJ/);
+    assert.match(await modal.locator('.rm-climbs .rm-climb').innerText(),/kJ/);
     assert.ok(await modal.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
     await modal.locator('[data-rm-gps]').click();
     await page.evaluate(()=>window.fix());
@@ -97,15 +99,20 @@ try {
     assert.equal(await modal.locator('.rm-work img').count(),0);
     await page.evaluate(()=>window.fix());
     assert.match(await modal.locator('.rm-work span').innerText(),/AVISO DE COMIDA/);
+    await settings.click();
     await modal.locator('[type=range]').press('End');
+    assert.match(await modal.locator('.rm-km').innerText(),/3,0/);
+    await settings.click();
     assert.match(await modal.locator('.rm-work small:first-of-type').innerText(),/Quedan 0 kJ/);
     assert.match(await modal.locator('.rm-work span').innerText(),/Sin más avisos previstos/);
     assert.equal(await page.evaluate(()=>localStorage.length),0);
     await close();
     await page.evaluate(()=>openTest());
+    await settings.click();
     assert.match(await modal.locator('.rm-work span').innerText(),/Toma 1 en/);
     await close();
     await page.evaluate(()=>{route.strategy.mode='time';openTest();});
+    await settings.click();
     assert.match(await modal.locator('.rm-work span').innerText(),/Toma 1 en [0-9]+ min/);
     await close();
     assert.deepEqual(errors,[]);

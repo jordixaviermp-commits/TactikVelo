@@ -115,9 +115,12 @@ try {
     await open(first);await run('quick');await page.locator('#qv[open]').waitFor();
     assert.match(await page.locator('#qv').innerText(),/Volta als Secans/);
     await page.locator('#qv [data-act="qv-close"]').first().click();await share.waitFor();assert.deepEqual(await current(),last);
-    await run('enruta');await page.locator('#enruta').waitFor();
-    assert.match(await page.locator('#enruta .er-name').innerText(),/Volta als Secans/i);
-    await page.locator('#enruta [data-act="er-exit"]').click();await share.waitFor();assert.deepEqual(await current(),last);
+    await run('enruta');
+    const ride=page.locator('#race-mobile[open]');
+    await ride.waitFor();
+    assert.match(await ride.locator('#rm-title').innerText(),/Volta als Secans/i);
+    await ride.locator('[data-rm-back]').click();await ride.waitFor({state:'detached'});
+    await share.waitFor();assert.deepEqual(await current(),last);
     await run('fit');await dialog.locator('.fit-dlg').waitFor();await act('llevar');await share.waitFor();
     await run('race');await dialog.locator('.race-dlg').waitFor();await dialog.locator('[data-act="race-back"]').first().click();await share.waitFor();
     await run('brief');await share.waitFor();assert.match((await page.evaluate(()=>window.writes)).at(-1),/Volta als Secans/);
