@@ -470,6 +470,16 @@ test('Brífing separa la carga exacta de salida del consumo conservador hasta me
   assert.equal(JSON.stringify(F),before);
 });
 
+test('Brífing cuantifica el agua que falta hasta meta o hasta el primer suministro',()=>{
+  const {api,F,half}=briefingFixture();
+  F.bottles=[{ml:400,hc:0,na:0}];
+  assert.match(api.briefingHtml(),/Faltan 600 ml hasta meta · Se acaba en el km/);
+  F.refills=[{d:half,font:'Fuente'}];
+  assert.match(api.briefingHtml(),/Faltan 100 ml hasta el km/);
+  F.bottles[0].ml=600;
+  assert.doesNotMatch(api.briefingHtml(),/Faltan \d+ ml/);
+});
+
 test('Brífing separa la recogida de la preparación en casa y avisa si no está confirmada',()=>{
   const {api,F,half}=briefingFixture();
   F.bottles=[{ml:500,hc:30,na:100},{ml:600,hc:60,na:360,pick:{d:half}}];

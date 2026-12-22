@@ -590,9 +590,8 @@ function briefingWater(inv) {
     const points=assessment.points.filter(p=>!p.unavailable);
     const first=points[0], until=first?.ms??total;
     const demand=ms=>Math.max(rate*ms/3600000,profileIntervalDemand(profile,0,ms)??0);
-    const leg=official?R.officialLegs(S.track.points,S.tl.t,total,stations(),rate,officialGph())[0]:null;
     return {official,assessment,points,load,first,rate,total,
-      need:demand(total), firstNeed:leg?.ml??demand(until), firstD:leg?.waterUntilD??first?.d,
+      need:demand(total), firstNeed:official?Math.ceil(demand(until)):demand(until), firstD:first?.d,
       autonomy:assessment.over?null:initialAutonomyMs(load,rate,profile)};
   });
 }
@@ -619,7 +618,14 @@ function briefingWaterHtml(m,inv) {
   const destination=first?[(first.ml!=null?'Recogida':'Recarga'),first.name||first.font].filter(Boolean).join(' · '):'Sin recargas previstas';
   const info=first?'km '+km(first.d)+' · '+hm(S.start+first.ms)+' · '+(first.confirmed?'Agua registrada':'Sin confirmar'):
     m.autonomy==null?'Revisar capacidad':'Autonomía estimada · '+dur(m.autonomy);
-  const problem=w.over?'Hay más bidones que soportes disponibles.':waterStatusText(w);
+  let problem=w.over?'Hay más bidones que soportes disponibles.':waterStatusText(w);
+  // Solo el primer tramo se puede comparar directamente con la carga de casa.
+  const toSupply=first?firstNeed:need;
+  if(w.state==='deficit'&&!w.over&&toSupply>load&&w.runOut!=null){
+    const missing=(official&&first?toSupply:Math.ceil(toSupply/10)*10)-load;
+    const kmOut=km(R.distAtTime(S.track.points,(S.tlSlow||S.tl).t,w.runOut));
+    problem='Faltan '+briefingVolume(missing)+(first?' hasta el km '+km(firstD):' hasta meta')+' · Se acaba en el km '+kmOut;
+  }
   const warn=w.state!=='covered'?`<div class="br-water-warning ${w.state==='deficit'?'is-deficit':''}" role="status">${ic('warn')}<span>${esc(problem)}</span>${fuel().waterAck===waterAckKey(w)?'':`<button type="button" class="br-text" data-act="water-ack">Marcar leído</button>`}</div>`:'';
   return `<section class="br-water tv-panel pv-priority" aria-label="Bebida del plan">
     <div class="br-water-main"><div class="br-load"><span>${label}</span>
@@ -650,7 +656,7 @@ function briefingProgress(rows,done){
   return {count:home.length,prepared,text:prepared+'/'+home.length,complete:home.length>0&&prepared===home.length};
 }
 function briefingMix(g) {
-  const parts=[g.hc?int(g.hc)+' g de hidratos':'',g.na?int(g.na)+' mg de sodio':''].filter(Boolean);
+  const parts=[g.hc?int(g.hc)+(g.na?' g HC':' g de hidratos'):'',g.na?int(g.na)+(g.hc?' mg sodio':' mg de sodio'):''].filter(Boolean);
   return parts.join(' · ')||'Solo agua';
 }
 function briefingSachets({bottles,sachets}) {
@@ -669,7 +675,7 @@ function briefingPackHtml(inv,st,p) {
   const bike=bottles.map(g=>({id:g.id,n:g.n,name:'Bidón de '+g.ml+' ml',
     info:briefingMix(g)+(g.n>1&&(g.hc||g.na)?' por bidón':'')}));
   const pockets=inv.pockets.map(pk=>briefingGroup(pk.label.split(' · ')[0],pk.items.map(it=>({
-    ...it,id:'p-'+pk.key+'-'+it.id})),st,pk.label.split(' · ')[1])).join('');
+    ...it,id:'p-'+pk.key+'-'+it.id})),st,pk.label.split(' · ')[1]||int(inv.totals.pocketHc)+' g de hidratos')).join('');
   const mix=sachets?briefingSachets(inv.bike):'';
   return `<section class="briefing-pack tv-panel">
     <div class="briefing-head"><h3>Inventario de salida</h3>
