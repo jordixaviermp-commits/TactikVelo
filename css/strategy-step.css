@@ -63,6 +63,9 @@ main:has(> .strategy-step) { max-width:1080px; }
   margin-top:14px; padding-top:14px; border-top:1px solid var(--line);
 }
 .strategy-step .ss-method h3 { margin:0; }
+.strategy-step .ss-preferences { margin-top:var(--tv-step); }
+.strategy-step .ss-preferences label > span { min-width:0; overflow-wrap:anywhere; }
+.strategy-step .ss-preferences small { display:block; }
 
 /* El aviso viaja con la acción para que esta nunca lo tape. */
 .strategy-step .ss-dock {

@@ -12,7 +12,6 @@ const icons = {
   manual: 'm15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
   save: 'M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8',
   pace: 'M3 17h3l4-12 4 14 3-9 2 4h3',
-  habits: 'M9 2h6v4l3 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10l3-4zM9 6h6M6 11h12M6 18h12',
   nutrition: 'M3 3v5a4 4 0 0 0 8 0V3M7 3v18M20 21V3c-4 1-5 7-5 11h5',
   logistics: 'M12 2C10 6 4 11 4 15a8 7 0 0 0 16 0c0-4-6-9-8-13zM8 15q0 3 3 3',
   data: 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
@@ -95,6 +94,9 @@ function watts(power) {
   return values ? `Llano ${values[1]} W · Subida ${values[2]} W · Bajada ${values[3]} W` : power;
 }
 
+function preference(key,label,detail,checked,available=true){
+  return `<label><input type="checkbox" data-step-preference="${key}"${checked?' checked':''}${available?'':' disabled'}><span>${label}${detail?`<small class="tv-meta">${escapeText(detail)}</small>`:''}</span></label>`;
+}
 function settings(m, mode) {
   const confidence = String(m.confidence || '—').toLowerCase();
   return `<div class="tv-panel ss-mode">
@@ -102,12 +104,16 @@ function settings(m, mode) {
     ${choices('Tipo de estrategia', modes, mode[0])}
     <p class="tv-meta">${mode[2]}</p>
     <div class="ss-method"><h3 class="tv-label">Planificación</h3>
-      ${choices('Planificación', [['auto','Automática'], ['manual','Manual']], m.manual ? 'manual' : 'auto', true)}
+      ${choices('Planificación', [['auto','Automática'], ['manual','Personalizada']], m.manual ? 'manual' : 'auto', true)}
     </div>
+    ${m.manual?`<div class="tv-check-group ss-preferences" role="group" aria-label="Preferencias que se aplican">
+      ${preference('pace','Fijar FTP y ritmo',m.fixedPace?watts(m.power):'',m.fixedPace)}
+      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil',m.fixedBottle,m.bottleAvailable)+
+        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil',m.fixedFood,m.foodAvailable):''}
+    </div>`:''}
   </div>
   <div class="tv-panel">
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
-    ${m.habits ? row('habits', 'Bidón y geles', m.habits, mode[0]==='sencilla'?'Opcional':m.habitScope) : ''}
     ${mode[0] !== 'sencilla' ? row('nutrition', 'Objetivo y avisos', m.nutrition) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
     ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
@@ -117,8 +123,7 @@ function settings(m, mode) {
 }
 
 function actions(m) {
-  const label = m.manual ? (m.editing ? 'Guardar cambios' : 'Guardar mi plan') :
-    (m.editing ? 'Actualizar estrategia' : 'Crear estrategia');
+  const label = m.editing ? 'Actualizar estrategia' : 'Crear estrategia';
   const tone = ['ok','info','warn','error'].includes(m.noticeTone) ? m.noticeTone : 'info';
   const noticeIcon = tone === 'ok' ? 'check' : tone === 'info' ? 'info' : 'warn';
   return `<div class="tv-panel ss-dock">
@@ -129,7 +134,7 @@ function actions(m) {
     <div class="ss-footer">
       <dl aria-live="polite" aria-atomic="true">${metric('Duración', m.duration)}${metric('Llegada', m.arrival)}${m.work ? metric('Trabajo previsto', m.work) : ''}</dl>
       <button type="button" data-act="step-create" class="tv-action${m.disabled ? '' : ' is-primary'}"${m.disabled ? ' disabled' : ''}>
-        ${icon(m.manual ? 'save' : 'auto', 18)}${label}
+        ${icon('auto', 18)}${label}
       </button>
     </div>
   </div>`;
