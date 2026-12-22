@@ -13,7 +13,7 @@ import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
 import { scheduleFuel } from '../work-fuel.js';
 import {freezePlan,analyzeRide,calibrationCandidate,fingerprint,delta as analyticsDelta} from '../analytics.js';
-import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayTerrain } from "../display-studio.js";
+import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay, displayTerrain } from "../display-studio.js";
 import * as fit from '../fit.js';
 import { buildRacePlan, decodeRacePlan } from '../race-plan.js';
 import { fitForSharing } from '../garmin-transfer.js';
@@ -27,8 +27,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,studioTransfer,currentDisplayData,prepareRacePair})', {
+    ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -986,4 +986,30 @@ test('Previsión desactivada, guardada o incompleta nunca figura como favorable'
   assert.doesNotMatch(render('tiempo'),/TIEMPO FAVORABLE|Mejor hora/);
   assert.match(api.readWx(),/Previsión desactivada/);
   assert.equal(api.noticeEntries().filter(r=>r.weatherEvent).length,0);
+});
+
+test('Race Display v59 distingue puestos, recargas, recogidas y fuentes de los avisos',()=>{
+  const {api,S,F}=briefingFixture();
+  S.wps=[{type:'avit',d:1000,water:false,name:'Puesto sin agua'},
+    {type:'oficial',d:2500,water:true,name:'Avituallamiento'},
+    {type:'oficial',d:3900,water:false,name:'Puesto'},
+    {type:'oficial',d:6900,water:false,name:'Café',poi:{category:'cafe',id:'8'}},
+    {type:'fuente',d:8300,water:false,name:'Fuente seca',poi:{category:'water',id:'9'}}];
+  api.store.set('tv-fuentes-verificadas-v1',{
+    [api.waterPointInfo(2500).key]:{status:'working',at:Date.now()-1},
+    9:{status:'dry',at:Date.now()-1}
+  });
+  F.refills=[{d:4500,font:'Fuente sin confirmar'}];
+  F.bottles.push({ml:500,hc:0,na:0,pick:{d:7300}});
+  const pair=api.prepareRacePair('central',true);
+  const prefs=normalizeDisplay({profile:true});
+  const old=api.studioTransfer(pair,prefs,false), live=api.studioTransfer(pair,prefs,true);
+  assert.equal(old.decoded.stops,undefined);
+  assert.equal(live.decoded.requiredVersion,59);
+  assert.deepEqual(live.decoded.stops.map(x=>x.type+x.d),['S1000','R2500','S2500','S3900','P4500','P7300','X8300']);
+  assert.deepEqual(live.decoded.cues,old.decoded.cues);
+  assert.deepEqual(live.decoded.cues.filter(c=>c.type==='W').map(c=>c.d),[2500]);
+  assert.equal(api.studioTransfer(pair,{...prefs,profile:false},true).decoded.stops,undefined);
+  delete pair.displayData.profileStops;
+  assert.equal(api.studioTransfer(pair,prefs,true).code,old.code);
 });

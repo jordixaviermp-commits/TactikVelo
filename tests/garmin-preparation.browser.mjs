@@ -62,6 +62,14 @@ try{
     await panel.locator('[data-act="studio-choose-layout"][data-layout="original"]').click();
     await step(2);
     assert.ok(await panel.locator('[data-studio-step="2"]').isVisible());
+    const profileStops=panel.locator('#studio-stops');
+    assert.equal(await profileStops.isChecked(),false);
+    assert.match(await panel.locator('#studio-stops-note').textContent(),/v59/);
+    await profileStops.check();
+    assert.equal(await profileStops.isChecked(),true);
+    assert.equal(decodeDisplay(await field.inputValue(),plan).profile.length,24);
+    await profileStops.uncheck();
+    assert.equal(await field.inputValue(),first);
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);
     await step(3);
     const details=panel.locator('.rd-share-details');

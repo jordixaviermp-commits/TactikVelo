@@ -177,14 +177,16 @@ def validate_display(display, code):
                 i += 8
     if version != 'TD3' and i < end and display[i] == 'K':
         i = validate_work(display, i, end, distance)
-    kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W')
+    kinds = ('F', 'D', 'R') if version == 'TD3' else ('F', 'W', 'Q', 'H', 'S', 'R', 'P', 'X')
     while i < end and display[i] in kinds:
         if i+5 > end or len(seen) >= 160:
             raise ValueError("Longitud incorrecta de los avisos.")
         kind, d = display[i], int(display[i+1:i+5], 36)
-        if not last <= d < distance or (kind, d) in seen:
+        # R, P y X son estados mutuamente excluyentes en el mismo metro.
+        key = ('R' if kind in ('R', 'P', 'X') else kind, d)
+        if not last <= d < distance or key in seen:
             raise ValueError("Punto de pantalla inválido.")
-        seen.add((kind, d))
+        seen.add(key)
         last = d
         i += 5
     if version == 'TD2' or (version == 'TD3' and i < end):

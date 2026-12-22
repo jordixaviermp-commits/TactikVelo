@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodeRacePlan, raceChecksum } from '../race-plan.js';
+import { displayCues, displayStops, encodeDisplay, encodeTerrainDisplay, decodeDisplay } from '../display-studio.js';
+
+const tv='TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77';
+const plan=decodeRacePlan(tv), prefs={fields:[0,0]};
+const cues=[{type:'Q',d:1000},{type:'W',d:3000},{type:'F',d:4100},{type:'H',d:8000}];
+const stops=[{type:'R',d:3000},{type:'S',d:3000},{type:'P',d:6000},{type:'X',d:18000}];
+const terrain={summits:[5000],gain:300,samples:[{d:0,gain:0},{d:5000,gain:300},{d:20000,gain:300}]};
+const td1='TD1X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW082Y';
+const td2='TD2X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW0B030000000003UW008C0FFK008CC0103UWO8N';
+const checked=body=>body+raceChecksum(body);
+
+test('El perfil redondea al metro y deduplica solo las marcas del mismo tipo y posición',()=>{
+  const mixed=[...stops,...cues,{type:'R',d:3000.4},{type:'P',d:5999.7},{type:'Z',d:500},
+    {type:'S',d:-1},{type:'X',d:NaN},{type:'R',d:Infinity},{type:'P',d:plan.distance}].reverse();
+  assert.deepEqual(displayStops(mixed,plan.distance),stops);
+  assert.deepEqual(displayCues(mixed,plan.distance),cues);
+  assert.deepEqual(displayStops([{type:'S',d:0},{type:'S',d:plan.distance-1}],plan.distance),
+    [{type:'S',d:0},{type:'S',d:plan.distance-1}]);
+});
+
+test('TD1 y TD2 v59 mantienen los avisos independientes de las marcas de perfil',()=>{
+  const vectors=readFileSync(new URL('../garmin/race-display/source/RaceTests.mc',import.meta.url),'utf8');
+  assert.equal(encodeDisplay(plan,prefs,[],cues,null,[],stops),td1);
+  assert.equal(encodeTerrainDisplay(plan,prefs,[],cues,terrain,null,[],stops),td2);
+  for(const code of [td1,td2]){
+    assert.ok(vectors.includes('"'+code+'"'),'Código de referencia compartido con Connect IQ');
+    const data=decodeDisplay(code,plan);
+    assert.equal(data.requiredVersion,59);
+    assert.deepEqual(data.cues,cues);
+    assert.deepEqual(data.stops,stops);
+    assert.deepEqual(data.terrain,code===td2?terrain:undefined);
+  }
+  const onlyStops=decodeDisplay(encodeDisplay(plan,prefs,[],[],null,[],stops),plan);
+  assert.deepEqual(onlyStops.cues,[]);
+  assert.deepEqual(onlyStops.stops,stops);
+  assert.equal(onlyStops.requiredVersion,59);
+});
+
+test('Sin marcas se conservan los códigos y requisitos de versión anteriores',()=>{
+  const old='TD1X7700D0M013W02BC0S2';
+  const encoded=encodeDisplay(plan,{...prefs,mapFields:[0,1,3]},[],[cues[1]],null,[],[]);
+  assert.equal(encoded,old);
+  const legacy=decodeDisplay(old,plan);
+  assert.ok(!('stops' in legacy)&&!('requiredVersion' in legacy));
+  const portions=decodeDisplay(encodeDisplay(plan,prefs,[],cues),plan);
+  assert.equal(portions.requiredVersion,56);
+  assert.ok(!('stops' in portions));
+});
+
+test('TD2 conserva las curvas, la resolución de subidas compactas y los avisos por trabajo',()=>{
+  const ranges=Array.from({length:45},(_,i)=>({start:i*400,end:i*400+300}));
+  const work={mode:'kj',firstKj:240,everyKj:300,firstMin:15,everyMin:20,backupMin:40,count:4,budget:1500,
+    samples:[{d:0,kj:0},{d:plan.distance,kj:1300}]};
+  const profile=Array.from({length:24},(_,i)=>i);
+  const code=encodeTerrainDisplay(plan,{...prefs,autoClimb:true},profile,[cues[1]],
+    {...terrain,summits:ranges.map(c=>c.end)},work,ranges,stops);
+  const data=decodeDisplay(code,plan);
+  assert.equal(data.requiredVersion,59);
+  assert.equal(data.positionResolution,1);
+  assert.deepEqual(data.view.climbs,ranges);
+  assert.deepEqual(data.profile,profile);
+  assert.deepEqual(data.work,work);
+  assert.deepEqual(data.cues,[cues[1]]);
+  assert.deepEqual(data.stops,stops);
+});
+
+const invalid=['R0002W0001','S0001W0001S0001','Q0001P0001Q0001','X0FFK','P000','Z0000',
+  'P0001R0001','R0001S0001X0001','X0001P0001']
+  .map(s=>checked('TD1X7700D0'+s));
+test('Un relleno solo puede tener un estado de agua en cada metro',()=>{
+  for(const [a,b] of [['R','X'],['P','R'],['X','P']]){
+    const clash=[{type:a,d:2999.9},{type:'S',d:3000},{type:b,d:3000.1}];
+    assert.throws(()=>encodeDisplay(plan,prefs,[],cues,null,[],clash),/Estados de agua/);
+  }
+});
+test('El orden y los duplicados se validan en la secuencia completa',()=>{
+  for(const code of invalid)assert.throws(()=>decodeDisplay(code,plan));
+  assert.throws(()=>decodeDisplay(td2.replace('P04MO','R04MO'),plan));
+  assert.throws(()=>decodeDisplay(td1,{...plan,id:'ABC'}));
+});
+
+test('El límite de 160 puntos y los 837 caracteres son compartidos por avisos y marcas',()=>{
+  const points=Array.from({length:156},(_,i)=>({type:'S',d:i}));
+  const profile=Array(24).fill(1);
+  const code=encodeDisplay(plan,prefs,profile,cues,null,[],points);
+  assert.equal(code.length,837);
+  assert.deepEqual(decodeDisplay(code,plan).stops,points);
+  assert.throws(()=>encodeDisplay(plan,prefs,[],cues,null,[],[...points,{type:'R',d:0}]),/160/);
+  assert.throws(()=>encodeTerrainDisplay(plan,prefs,profile,cues,terrain,null,[],points),/longitud/);
+  const short=encodeDisplay(plan,prefs,[],cues,null,[],points);
+  assert.throws(()=>decodeDisplay(checked(short.slice(0,-3)+'P0DW0'),plan));
+});
+
+test('El validador Python admite las marcas TD1/TD2 y mantiene el significado de R en TD3',
+  {skip:spawnSync('python3',['--version']).status!==0},t=>{
+    const dir=mkdtempSync(join(tmpdir(),'tv-profile-'));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    const cli=fileURLToPath(new URL('../garmin/race-display/build-plan.py',import.meta.url));
+    const route=join(dir,'tv.txt'), screen=join(dir,'td.txt');
+    writeFileSync(route,tv);
+    function check(code,status){
+      writeFileSync(screen,code);
+      const result=spawnSync('python3',[cli,'--code',route,'--display',screen,'--check-only'],{encoding:'utf8'});
+      assert.equal(result.status,status,code+' '+result.stderr);
+    }
+    for(const code of [td1,td2,checked('TD1X7700D0Q0001H0002'),checked('TD3X7700D0D0001R0002')])check(code,0);
+    for(const code of [...invalid,checked('TD3X7700D0S0001')])check(code,2);
+  });

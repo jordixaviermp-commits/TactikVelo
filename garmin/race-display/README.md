@@ -1,4 +1,8 @@
-# TactikVelo Race Display v55 · Garmin
+# TactikVelo Race Display v59 · Garmin
+
+**[Perfil con puestos, recargas y próximas tomas](CAMBIOS-v59.md)**
+
+**[Corrección de arranque de la v58](CAMBIOS-v58.md)**
 
 **[Compatibilidad ultra y subidas compactas](CAMBIOS-v55.md)**
 
@@ -44,13 +48,13 @@ El formato compacto de página completa prioriza el desfase, la potencia, los co
 
 La pantalla combina el objetivo de llegada, el desfase estimado, la potencia de 3 segundos y la media modelada del intervalo. Desde **Race Display → Preparar Race Display → Personalizar pantalla**, elige Race, MTB, Road, Endurance o uno de tres perfiles personales. Se guardan localmente, permiten dos campos opcionales, tema claro/oscuro y perfil de elevación simplificado (24 muestras si existe altitud).
 
-En el modo **Del plan**, los puntos de comida y agua/recarga se transfieren desde la estrategia que ya existe en Planner. Se indica distancia al próximo punto de cada tipo, no cantidad a consumir ni confirmación de ingesta. Cuando se pierde la referencia de navegación, se ocultan los próximos puntos. Los recordatorios siguen el recorrido; no se generan recomendaciones a partir de retrasos ni de los vatios. Los puntos corresponden a la logística conservadora cuando está disponible.
+En **Personalizar**, activa **Puestos y recargas en el perfil · v59+** para enviar los puntos de la estrategia a un campo v59. La posición prevista de la siguiente comida por tiempo o kJ se ajusta durante la marcha. Las referencias de consumo se basan en la estrategia y los avisos no confirman la ingesta. Los puntos fijos corresponden a la logística del plan. Una fuente sin confirmar se distingue de una recarga confirmada.
 
 La velocidad media incluye las paradas. La estimación de NP necesita unos 10 minutos de potencia válida. Una pérdida de señal interrumpe la ventana de 30 segundos. Al completar una nueva ventana y alcanzar el mínimo acumulado se indica «NP PARCIAL». La pausa del cronómetro conserva los datos válidos.
 
 **Transferencia del plan y la pantalla**. Usa el FIT y el código TV1 del mismo plan. En los ajustes del campo, pega TV1 en «Código del plan TV1» y el código de Display Studio en «Configuración TD1 / TD2 / TD3». Si solo aparece «Configuracion TD1», mantén TD1. Los cambios se aplican al recibir los ajustes fuera de una actividad. Durante una salida real se aplazan hasta el reinicio. Una configuración inválida o de otro plan muestra «REVISA CONFIG. PANTALLA» y desactiva el perfil y los puntos personalizados.
 
-El campo admite TD3 con bebida y recarga separadas. La demo usa esta variante. Planner v59 genera TD1 o TD2 para las rutas propias.
+El campo admite TD3 con bebida y recarga separadas. La demo usa esta variante. Planner genera TD1 o TD2 para las rutas propias. Con versiones de Race Display anteriores a v59, deja desactivada la opción de puestos y recargas en ambos formatos.
 
 Planner selecciona TD2 por defecto cuando hay información del terreno. Añade el desnivel positivo estimado y el recuento de cimas pendientes. La vista previa se obtiene del código generado. La versión nueva lee tanto la variante inicial de 24 muestras equidistantes como la de distancias adaptativas. El dibujo del perfil se puede ocultar sin desactivar el cálculo del desnivel. Si el código no cabe, vuelve a TD1 para mantener los avisos.
 

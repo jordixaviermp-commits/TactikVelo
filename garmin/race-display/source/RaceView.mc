@@ -62,7 +62,15 @@ class RaceView extends WatchUi.DataField {
     var stopEntered as Float = 0.0;
     var lastStop as Number = -1;
 
-    function initialize(){ DataField.initialize(); reload(); }
+    // El constructor se ejecuta dentro de getInitialView: no decodificar TD/K1 ahí.
+    var initialLoadPending as Boolean = true;
+    function initialize(){ DataField.initialize(); }
+
+    // El Edge también llama a onLayout al cambiar el tamaño de la vista.
+    // Una vista activa conserva sus medidas y el mismo plan durante ese cambio.
+    function onLayout(dc as Graphics.Dc) as Void {
+        if(initialLoadPending){loadMode(true);}
+    }
 
     function reload() as Void {
         // El ajuste durante una salida real se difiere hasta el reinicio.
@@ -83,6 +91,7 @@ class RaceView extends WatchUi.DataField {
     }
 
     function loadMode(allowReplay as Boolean) as Void {
+        initialLoadPending=false;
         resetMeasures();
         plan=null;studio=new DisplaySettings();studioInvalid=false;replay=null;
         var kind=Application.Properties.getValue("raceMode");
@@ -120,12 +129,12 @@ class RaceView extends WatchUi.DataField {
     function onTimerStart() as Void {
         // La actividad pertenece al Edge. Un START real invalida todos los
         // datos ficticios y restaura el TV1 del usuario sin alterar los ajustes.
-        if(replay!=null){loadMode(false);}
+        if(initialLoadPending || replay!=null){loadMode(false);}
         if(!started){verified=false;}
         started=true; paused=false; clearPower(); clearTurn();
     }
-    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
-    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerPause() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerStop() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
     function onTimerResume() as Void {onTimerStart();}
     function onTimerReset() as Void {loadMode(true);}
 
@@ -215,9 +224,13 @@ class RaceView extends WatchUi.DataField {
     }
 
     function compute(info as Activity.Info) as Void {
+        // Puede llegar una muestra en segundo plano antes del primer onLayout.
         var timer=info.timerState;
         var ms=info.elapsedTime;
-        if(timer==Activity.TIMER_STATE_OFF && started && replay==null){onTimerReset();}
+        var active=timer==Activity.TIMER_STATE_ON || timer==Activity.TIMER_STATE_PAUSED ||
+            timer==Activity.TIMER_STATE_STOPPED || (timer==null && ms!=null && ms>0);
+        if(initialLoadPending){loadMode(!active);}
+        else if(timer==Activity.TIMER_STATE_OFF && started && replay==null){loadMode(true);}
         if(replay!=null){
             // compute también se ejecuta en segundo plano. La reproducción
             // avanza al dibujar el campo para no gastar la demo antes de abrirlo.
@@ -227,10 +240,15 @@ class RaceView extends WatchUi.DataField {
             if(timer==null && (ms==null || ms<=0)){return;}
             onTimerStart();
         }
+        if(!started && active){onTimerStart();}
+        processActivity(info);
+    }
+
+    private function processActivity(info as Activity.Info) as Void {
+        var timer=info.timerState;
+        var ms=info.elapsedTime;
         heart=info.currentHeartRate;cadence=info.currentCadence;
         speedNow=info.currentSpeed;altitudeNow=info.altitude;
-        if(!started && (timer==Activity.TIMER_STATE_ON || timer==Activity.TIMER_STATE_PAUSED ||
-            timer==Activity.TIMER_STATE_STOPPED || (timer==null && ms!=null && ms>0))){onTimerStart();}
         if(timer!=null){paused=timer==Activity.TIMER_STATE_PAUSED || timer==Activity.TIMER_STATE_STOPPED;}
         var recordedDistance=info.elapsedDistance;
         measuredMeters=(recordedDistance!=null && recordedDistance>=0)?recordedDistance:null;
@@ -532,6 +550,23 @@ class RaceView extends WatchUi.DataField {
         // El objetivo total se expresa en segundos e incluye las paradas.
         return route.distance*3.6/route.total;
     }
+    // Solo dibuja una estimación. El aviso real sigue en IntakeTracker.advance.
+    function profileFood(r as RacePlan,d as Float) as Number? {
+        var spec=studio.work;
+        if(spec==null || spec.mode==0){return studio.nextCue(15,d);}
+        if(intake.showMs>0){return d.toNumber();}
+        if(!intake.pending(spec)){return null;}
+        var at=r.afterMoving(d,(intake.limitMs(spec)-intake.ageMs)/1000.0);
+        if(spec.mode==1 && !intake.missing){
+            var energy=spec.distanceForWork(d,intake.remainingKj(spec,workKj));
+            var earliest=r.afterMoving(d,(600000-intake.ageMs)/1000.0);
+            if(energy<earliest){energy=earliest;}
+            if(energy<at){at=energy;}
+        }
+        var m=Math.floor(at+0.5).toNumber();
+        return m<r.distance?m:null;
+    }
+
     function pendingKinds() as Array<Number> {
         var out=[] as Array<Number>;
         if(studioInvalid || finishTime!=null || (started && reference==null)){return out;}
@@ -633,10 +668,99 @@ class RaceView extends WatchUi.DataField {
     }
     function onUpdate(dc as Graphics.Dc) as Void {
         advanceReplay(System.getTimer());
+        drawGeneric(dc);
+    }
+
+    // Perfiles con las fuentes del sistema. Una celda de 11 px por símbolo.
+    // Los puntos agrupados conservan su muesca en el kilómetro real.
+    private var miniCells as Array<Number> = [];
+    private function miniColor(kind as Number) as Number {
+        if(kind==15){return studio.dark?0xFFAF24:0xA64100;}
+        if(kind==26){return studio.dark?0x31CFFF:0x005AAF;}
+        if(kind==28){return studio.dark?0xC099FF:0x7129DF;}
+        if(kind==27){return studio.dark?0x69E7BD:0x006648;}
+        if(kind==25){return studio.dark?AMBER:0xA96200;}
+        return studio.dark?0xFF706A:0xBD1B15;
+    }
+    private function miniPin(dc as Graphics.Dc,kind as Number,at as Number,
+                             distance as Number,y as Number) as Void {
+        var edge=started?12:10;
+        var x=edge+Math.floor((dc.getWidth()-2*edge)*(at.toFloat()/distance)+0.5).toNumber();
+        dc.setColor(miniColor(kind),Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x-1,y+5,3,2);
+        var pos=(x-1)/11;
+        var best=-1;
+        var gap=29;
+        for(var i=pos-2;i<=pos+2;i++){
+            if(i<0 || i>=miniCells.size()){continue;}
+            if(miniCells[i]==kind && (6+11*i-x).abs()<11){return;}
+            if(miniCells[i]!=0){continue;}
+            var offset=(6+11*i-x).abs();
+            if(offset<gap){best=i;gap=offset;}
+        }
+        if(best>=0){
+            miniCells[best]=kind;
+            dc.drawLine(6+11*best,y+3,x,y+5);
+        }
+    }
+    private function miniSymbol(dc as Graphics.Dc,kind as Number,x as Number,y as Number) as Void {
+        dc.setColor(miniColor(kind),Graphics.COLOR_TRANSPARENT);
+        if(kind==28){
+            dc.fillRectangle(x-3,y-4,2,9);
+            dc.fillRectangle(x-1,y-4,6,5);
+        }else if(kind==33){
+            dc.setPenWidth(2);
+            dc.drawLine(x-3,y-3,x+3,y+3);
+            dc.drawLine(x-3,y+3,x+3,y-3);
+            dc.setPenWidth(1);
+        }else if(kind==15){
+            dc.fillRectangle(x-3,y-4,7,9);
+            dc.setColor(studio.dark?NAVY:WHITE,Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(x-2,y+2,x+2,y-2);
+        }else{
+            dc.fillCircle(x,y,4);
+            if(kind==25){
+                dc.setColor(studio.dark?NAVY:WHITE,Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(x,y,2);
+            }else if(kind==27){
+                dc.setColor(studio.dark?NAVY:WHITE,Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(x-2,y,5,1);
+                dc.fillRectangle(x,y-2,1,5);
+            }
+        }
+    }
+    private function miniPins(dc as Graphics.Dc,r as RacePlan,d as Float) as Boolean {
+        if(d>=r.distance){return false;}
+        var count=dc.getWidth()/11;
+        if(miniCells.size()!=count){
+            miniCells=[];
+            while(miniCells.size()<count){miniCells.add(0);}
+        }
+        for(var i=0;i<count;i++){miniCells[i]=0;}
+        var y=(dc.getHeight()*(started?0.66:0.48)).toNumber()+4;
+        var meal=profileFood(r,d);
+        var drink=studio.profileDrink(d);
+        if(meal!=null){miniPin(dc,15,meal,r.distance,y);}
+        if(drink!=null){miniPin(dc,26,drink,r.distance,y);}
+        var points=studio.splitWater?studio.cues:studio.stops;
+        for(var j=0;j<points.size();j++){
+            var hit=points[j];
+            if(hit[1]<d || (studio.splitWater && hit[0]!=27)){continue;}
+            miniPin(dc,hit[0],hit[1],r.distance,y);
+        }
+        var shown=false;
+        for(var k=0;k<count;k++){
+            if(miniCells[k]==0){continue;}
+            miniSymbol(dc,miniCells[k],6+11*k,y);
+            shown=true;
+        }
+        return shown;
+    }
+
+    private function drawGeneric(dc as Graphics.Dc) as Void {
         var route=plan, ref=reference;
         var w=dc.getWidth();var h=dc.getHeight();
         var bg=studio.dark?NAVY:WHITE;var ink=studio.dark?WHITE:0x000000;
-        var accent=studio.dark?VOLT:0x000000;
         dc.setColor(ink,bg);dc.clear();
         // La configuración completa se muestra en una pantalla de un único campo.
         var tier=displayTier(w,h);
@@ -676,10 +800,11 @@ class RaceView extends WatchUi.DataField {
             pair(dc,w*3/4,h*0.325,w/2,h*0.15,"DESNIVEL +",up==null?"--":up.format("%d")+" m",ink);
             var extra=expanded?0.16:0.0;
             if(!studioInvalid && studio.profile.size()==24){
+                var rise=miniPins(dc,route,0.0)?0.14-12.0/h:0.125;
                 dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
                 for(var j=1;j<24;j++){
-                    dc.drawLine(10+(w-20)*(j-1)/23,h*(0.62+extra-(0.125+extra)*studio.profile[j-1]/35.0),
-                                10+(w-20)*j/23,h*(0.62+extra-(0.125+extra)*studio.profile[j]/35.0));
+                    dc.drawLine(10+(w-20)*(j-1)/23,h*(0.62+extra-(rise+extra)*studio.profile[j-1]/35.0),
+                                10+(w-20)*j/23,h*(0.62+extra-(rise+extra)*studio.profile[j]/35.0));
                 }
             }
             if(up!=null || (studio.work!=null && studio.layout!=0)){
@@ -711,6 +836,13 @@ class RaceView extends WatchUi.DataField {
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
         }
+        drawWide(dc,w,h,ink,kinds,turn,expanded);
+    }
+
+    private function drawWide(dc as Graphics.Dc,w as Number,h as Number,ink as Number,
+                              kinds as Array<Number>,turn as Number,expanded as Boolean) as Void {
+        var route=plan, ref=reference;
+        var accent=studio.dark?VOLT:0x000000;
         var border=studio.dark?0xB9C4D0:0x10151B;
         rect(dc,0,0,w,h*0.075,NAVY);
         writeSummary(dc,w/4,h*0.0375,replay!=null?replayTitle():!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
@@ -754,6 +886,7 @@ class RaceView extends WatchUi.DataField {
         var shift=expanded?0.937-cueTop:0.0;
         var profileDown=(extras?0.735:0.80)+shift;
         if(studio.profile.size()==24 && !studioInvalid){
+            if(ref!=null && finishTime==null && miniPins(dc,route,progress)){profileUp=0.66+18.0/h;}
             dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
             for(var i=1;i<24;i++){
                 var x1=12+(w-24)*(i-1)/23;var x2=12+(w-24)*i/23;
@@ -765,7 +898,6 @@ class RaceView extends WatchUi.DataField {
             }
             if(ref!=null){
                 var mark=12+(w-24)*RaceView.minValue(1.0,progress/route.distance);
-                rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),accent);
                 dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
                 for(var i=0;i<studio.summits.size();i++){
                     var summit=studio.summits[i];
@@ -773,12 +905,13 @@ class RaceView extends WatchUi.DataField {
                         var sample=RaceView.minValue(23.0,23.0*summit/route.distance);
                         var index=RaceView.minValue(22,Math.floor(sample).toNumber()).toNumber();
                         var elevation=studio.profile[index]+(sample-index)*(studio.profile[index+1]-studio.profile[index]);
-                        var sx=12+(w-24)*summit/route.distance;
+                        var sx=12+(w-24)*(summit.toFloat()/route.distance);
                         var sy=h*(profileDown-(profileDown-profileUp)*elevation/35.0);
                         dc.drawLine(sx-3,sy-2,sx,sy-6);
                         dc.drawLine(sx,sy-6,sx+3,sy-2);
                     }
                 }
+                rect(dc,mark-1,h*profileUp,3,h*(profileDown-profileUp),accent);
             }
         }
         if(extras){

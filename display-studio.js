@@ -30,12 +30,21 @@ export function displayProfile(points, hasEle) {
   return elevations.map(e=>Math.round((e-min)/span*35));
 }
 const enc=(n,w)=>n.toString(36).toUpperCase().padStart(w,'0');
-// Each cue is a position already present in the Planner strategy. No intake is inferred.
-export function displayCues(cues,distance) {
-  return [...new Map(cues.filter(c=>['F','W','Q','H'].includes(c.type)&&Number.isFinite(c.d))
+// Los avisos y las marcas del perfil viajan en la misma secuencia de metros.
+// En TD1/TD2 una R identifica la recarga en el perfil y W conserva el aviso.
+const CUE_TYPES=['F','W','Q','H'], WATER_STATES=['R','P','X'];
+const STOP_TYPES=['S',...WATER_STATES];
+const POINT_TYPES=[...CUE_TYPES,...STOP_TYPES];
+const pointOrder=(a,b)=>a.d-b.d||a.type.localeCompare(b.type);
+// Un puesto y un aviso pueden coincidir con una recarga, pero su estado es único.
+const pointKey=(type,d)=>(WATER_STATES.includes(type)?'R':type)+d;
+function displayPoints(points,distance,types) {
+  return [...new Map(points.filter(c=>types.includes(c?.type)&&Number.isFinite(c.d))
     .map(c=>({...c,d:Math.round(c.d)})).filter(c=>c.d>=0&&c.d<distance)
-    .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
+    .map(c=>[c.type+c.d,c])).values()].sort(pointOrder);
 }
+export function displayCues(cues,distance) {return displayPoints(cues,distance,CUE_TYPES);}
+export function displayStops(stops,distance) {return displayPoints(stops,distance,STOP_TYPES);}
 // K1 opcional (v53): modo, ajustes, número de nudos y pares de metros y kJ.
 // La misma tabla fija el orden, la anchura en base 36 y los límites en ambos sentidos.
 const WORK_MODES=['off','kj','time'];
@@ -192,13 +201,14 @@ function compactSummits(summits,step,distance){
   return 'E'+enc(POSITION_STEPS.indexOf(step),1)+enc(summits.length,2)+body;
 }
 
-export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[]){
-  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges);
+export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=[]){
+  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops);
 }
-export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[]){
+export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[]){
   const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
-  const ordered=displayCues(cues,plan.distance);
+  const ordered=displayCues(cues,plan.distance).concat(displayStops(stops,plan.distance)).sort(pointOrder);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
+  if(new Set(ordered.map(c=>pointKey(c.type,c.d))).size!==ordered.length)throw Error('Estados de agua incompatibles en el mismo punto');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
   const view=(p.layout==='kj'?1:0)+(p.autoClimb?2:0);
   const climbs=view?sortedRanges(ranges,plan.distance):[];
@@ -308,7 +318,7 @@ export function decodeDisplay(code,plan) {
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
     let i=start;
-    while(i<end&&['F','W','Q','H'].includes(code[i]))i+=5;
+    while(i<end&&POINT_TYPES.includes(code[i]))i+=5;
     cueEnd=i;
     const samples=[];
     if(code[i]==='A'&&i+100<=end){
@@ -348,13 +358,19 @@ export function decodeDisplay(code,plan) {
   }
   if(cueEnd<start||(cueEnd-start)%5||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
   const profile=profileEnd===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
-  const cues=[];
+  const cues=[],stops=[],seen=new Set();
+  let last=-1;
   for(let i=start;i<cueEnd;i+=5){
-    const type=code[i],d=parseInt(code.slice(i+1,i+5),36);
-    if(!['F','W','Q','H'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
-    cues.push({type,d});
+    const type=code[i],d=parseInt(code.slice(i+1,i+5),36),key=pointKey(type,d);
+    if(!POINT_TYPES.includes(type)||d>=plan.distance||d<last||seen.has(key))throw Error('Punto de pantalla inválido');
+    seen.add(key);
+    last=d;
+    (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
-  return {fields,...(positionResolution?{requiredVersion:55,positionResolution}:{}),...(cues.some(q=>['Q','H'].includes(q.type))?{requiredVersion:56}:{}),...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
+  const requiredVersion=stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  return {fields,...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
+    ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
+    ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

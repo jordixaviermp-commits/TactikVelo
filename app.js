@@ -18,7 +18,7 @@ import { openRaceMobile } from './race-mobile.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
-import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
+import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayStops, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
@@ -33,7 +33,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v110';
+const APP_VERSION = 'v111';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1441,7 +1441,7 @@ function persistEvent(snap){
   if(!snap?.transfer?.code || snap.routeId!==S.id)return;
   if(!snap.route)snap.route=eventRoute(snap);
   snap.checks??=[false,false,false];
-  snap.screen={slot:displaySlot,prefs:displayPrefs,terrain:displayState.terrain!==false};
+  snap.screen={slot:displaySlot,prefs:displayPrefs,terrain:displayState.terrain!==false,stops59:!!displayState.stops59};
   if(!dbAvailable() || S.raceReadError){
     raceStorageNotice('Solo en esta sesión. No se pudo guardar la preparación en este dispositivo.');
     return;
@@ -1455,7 +1455,7 @@ function persistEvent(snap){
 function readRaceScreen(screen){
   const stored=store.get(DISPLAY_KEY,{});
   const state=stored&&typeof stored==='object'?stored:{};
-  if(screen)state.terrain=screen.terrain;
+  if(screen){state.terrain=screen.terrain;state.stops59=screen.stops59===true;}
   const key=screen?.slot||state.slot;
   const slot=Object.hasOwn(displayNames,key)?key:'race';
   const prefs=normalizeDisplay(screen?.prefs||state.profiles?.[slot]||DISPLAY_PRESETS[slot]||DISPLAY_PRESETS.race);
@@ -1961,9 +1961,9 @@ function firstLibraryRace(route,settings){
     settleRefills();
     const {state,slot,prefs}=readRaceScreen(), terrain=state.terrain!==false;
     const snap=buildRacePair(plannerRaceMode(),terrain);
-    snap.transfer=studioTransfer(snap,prefs);
+    snap.transfer=studioTransfer(snap,prefs,state.stops59===true);
     snap.route=eventRoute(snap);
-    snap.screen={slot,prefs,terrain};
+    snap.screen={slot,prefs,terrain,stops59:state.stops59===true};
     snap.checks=[false,false,false];
     return snap;
   }finally{
@@ -7034,7 +7034,7 @@ function displayStudioHtml(){
         <section data-studio-controls="original"><strong>Campos bajo el perfil</strong><p class="hint race-info">Toca A o B para editar. Si ocultas uno, el otro queda centrado.</p>
           ${studioFieldsHtml(displayPrefs.fields,DISPLAY_FIELDS)}
         </section>
-        <section data-studio-controls="kj" hidden><strong>Race kJ</strong><p class="hint race-info">Los campos de este diseño son fijos en Garmin v55. Las comparaciones necesitan curva de trabajo y potenciómetro.</p></section>
+        <section data-studio-controls="kj" hidden><strong>Race kJ</strong><p class="hint race-info">Los campos de este diseño son fijos. Las comparaciones necesitan curva de trabajo y potenciómetro.</p></section>
         <section data-studio-controls="climb" hidden><strong>Cambio durante las subidas</strong><p class="hint race-info">Al entrar en una subida detectada aparece esta vista hasta llegar a la cima. Después vuelve a tu pantalla principal.</p>
           <label class="studio-toggle"><input type="checkbox" id="studio-autoclimb" ${displayPrefs.autoClimb?'checked':''}> Cambiar automáticamente en subidas</label>
           <p class="hint race-info" id="studio-climb-summary"></p>
@@ -7049,6 +7049,8 @@ function displayStudioHtml(){
             <label>Pantalla principal<select id="studio-layout"><option value="original">Race Original</option><option value="kj">Race kJ</option></select></label>
             <label>Aspecto<select id="studio-theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
           </div>
+          <label class="studio-toggle"><input type="checkbox" id="studio-stops" aria-describedby="studio-stops-note" ${displayState.stops59?'checked':''} ${raceSnapshot.displayData.profileStops&&raceSnapshot.displayData.profile?.length?'':'disabled'}> Puestos y recargas en el perfil · v59+</label>
+          <p id="studio-stops-note" class="hint race-info" role="status">${studioStopsNote()}</p>
           <details class="studio-more"><summary>Más ajustes</summary>
             <label>Perfil de campos guardado<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
             <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
@@ -7168,6 +7170,38 @@ function racePreviewHtml(plan, d, delta) {
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
   const climb=display.view?.autoClimb?display.view.climbs.find(c=>d>=c.start&&d<c.end):null;
+  // Comparación manual sin potencia. Las tomas dinámicas se proyectan
+  // en el simulador Edge, que sí conoce el esfuerzo y el tiempo en marcha.
+  const stops=(display.stops||[]).filter(q=>q.d>=d);
+  const refills=new Set(stops.filter(q=>q.type==='R').map(q=>q.d));
+  const food=nextDisplayCue(display.cues,'F',d);
+  const drink=display.cues.find(q=>q.d>=d&&(['Q','H'].includes(q.type)||q.type==='W'&&!refills.has(q.d)));
+  const colors={F:'#ff9c15',Q:'#08b9e8',H:'#08b9e8',W:'#08b9e8',S:'#b28aff',R:'#26d69a',P:'#ffbe24',X:'#ff6b60'};
+  const names={F:'Comida',Q:'Bebida',H:'Bebida',W:'Agua',S:'Avituallamiento',R:'Recarga',P:'Sin confirmar',X:'Sin agua'};
+  const slots=new Set();
+  const pins=elev.length?[food,drink,...stops].filter(Boolean).map(q=>{
+    const pos=q.d/plan.distance*100;
+    let x=pos;
+    for(let i=1;i<=34&&slots.size<34;i++){
+      const left=Math.round(pos/3)-i+1, right=Math.round(pos/3)+i-1;
+      const slot=[left,right].find(n=>n>=0&&n<=33&&!slots.has(n));
+      if(slot!==undefined){slots.add(slot);x=slot*3;break;}
+    }
+    const fill=colors[q.type];
+    const shape=q.type==='S'?`<polygon points="${x-1.3},-8 ${x+1.5},-6 ${x-1.3},-3" fill="${fill}"/>`:
+      q.type==='X'?`<polyline points="${x-1},-8 ${x+1},-3 ${x},-5.5 ${x+1},-8 ${x-1},-3" stroke="${fill}" fill="none" stroke-width="1"/>`:
+      `<ellipse cx="${x}" cy="-5.5" rx="1.2" ry="2.55" fill="${q.type==='P'?'none':fill}" stroke="${q.type==='P'?fill:'#081524'}" stroke-width="0.5"/>`;
+    return `<g data-profile-point="${q.type}"><title>${names[q.type]} · km ${km(q.d)}</title><line x1="${pos}" y1="0" x2="${x}" y2="-3" stroke="${fill}" stroke-width="0.8"/>${shape}</g>`;
+  }).join(''):'';
+  const graph=elev.length?`<svg class="studio-profile" viewBox="-2 ${pins?-9:0} 104 ${pins?49:40}" preserveAspectRatio="none" role="img" aria-label="Perfil y posición a ${km(d)} km">
+        <polygon points="0,39 ${points} 100,39" fill="#2589e8" opacity=".60"/>
+        <polygon points="0,39 ${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)} ${marker},39" fill="#b9e536" opacity=".64"/>
+        <polyline points="${points}" fill="none" stroke="#62c6ff" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        <polyline points="${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)}" fill="none" stroke="#d2ff00" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        ${peaks}${pins}
+        <line x1="${marker}" x2="${marker}" y1="0" y2="39" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <ellipse cx="${marker}" cy="${profileY(marker)}" rx="1.5" ry="3" fill="#d2ff00" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      </svg>`:'';
   if(climb||display.view?.layout==='kj'){
     const summit=climb?.end??terrain.summits.find(x=>x>d)??display.view.climbs.find(x=>x.end>d)?.end;
     const planned=workAt(display.work,d);
@@ -7178,7 +7212,7 @@ function racePreviewHtml(plan, d, delta) {
       <div class="race-metrics"><div><small>TOTAL kJ · REAL</small><b>—</b></div><div><small>PLAN kJ · EST.</small><b>${planned==null?'—':int(planned)}</b></div></div>
       <div class="race-metrics"><div><small>POTENCIA · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
       <div class="race-metrics"><div><small>CIMA kJ EST.</small><b>${planned==null||top==null?'—':int(Math.max(0,top-planned))}</b></div><div><small>HASTA CIMA · km</small><b>${summit==null?'—':km(summit-d)}</b></div></div>
-      <div class="race-progress"><progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress></div>
+      <div class="race-progress">${graph}<progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress></div>
       ${strip}
     </div>`;
   }
@@ -7189,15 +7223,7 @@ function racePreviewHtml(plan, d, delta) {
     <div class="race-metrics studio-effort"><div><small>NP ACUMULADA · W</small><b>—</b></div><div><small>VEL. MEDIA · km/h</small><b>${avg}</b></div></div>
     <div class="race-progress${!cues.length && !turn ? ' studio-expanded' : ''}">
       <div class="studio-route-metrics"><div><small>RESTANTE · km</small><b>${km(Math.max(0,plan.distance-d))}</b></div><div><small>DESNIVEL + EST. · m</small><b>${terrain.ascent===null?'—':int(terrain.ascent)}</b></div><div><small>SUBIDAS</small><b>${terrain.ascent===null?'—':terrain.summits.length}</b></div></div>
-      ${elev.length?`<svg class="studio-profile" viewBox="-2 0 104 40" preserveAspectRatio="none" role="img" aria-label="Perfil y posición a ${km(d)} km">
-        <polygon points="0,39 ${points} 100,39" fill="#2589e8" opacity=".60"/>
-        <polygon points="0,39 ${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)} ${marker},39" fill="#b9e536" opacity=".64"/>
-        <polyline points="${points}" fill="none" stroke="#62c6ff" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        <polyline points="${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)}" fill="none" stroke="#d2ff00" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        ${peaks}
-        <line x1="${marker}" x2="${marker}" y1="0" y2="39" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-        <ellipse cx="${marker}" cy="${profileY(marker)}" rx="1.5" ry="3" fill="#d2ff00" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      </svg>`:''}
+      ${graph}
       <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
     </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id&&id!==5?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
@@ -7210,6 +7236,34 @@ function raceWaterSummary(){
   const w=waterAssessment();
   return {state:w.state,text:waterStatusText(w),points:(w.points||[]).map(p=>({d:p.d,status:p.unavailable?'unavailable':p.confirmed?'confirmed':'pending'}))};
 }
+// Los puntos del perfil se codifican aparte. Solo un punto confirmado
+// que realmente se utiliza en la estrategia conserva su aviso W en la banda.
+function raceProfileStops(distance,water){
+  const stops=[], states=new Map();
+  function addWater(q){
+    const d=Math.round(q.d);
+    if(!(d>0 && d<distance))return;
+    const type=q.unavailable?'X':q.confirmed?'R':'P';
+    const old=states.get(d);
+    if(!old||type==='X'||(type==='P'&&old!=='X'))states.set(d,type);
+  }
+  for(const q of water)addWater(q);
+  for(const w of S.wps){
+    if(!(w.d>0&&w.d<distance))continue;
+    const aid=w.type==='avit'||(w.type==='oficial'&&!w.poi);
+    if(aid)stops.push({type:'S',d:w.d});
+    if(w.type==='agua'||w.type==='fuente'||w.poi?.category==='water'||(w.type==='oficial'&&w.water!==false)||(aid&&w.water===true)){
+      addWater({d:w.d,...waterPointInfo(w.d)});
+    }
+  }
+  // Una fuente manual que se ha secado desaparece del cálculo de agua,
+  // pero sigue siendo útil reconocerla en el perfil como no disponible.
+  if(S.feeding&&drinkMode()==='manual')for(const q of fuel().refills){
+    if(Number.isFinite(q.d)&&drySourceAt(q.d))addWater({d:q.d,unavailable:true});
+  }
+  for(const [d,type] of states)stops.push({d,type});
+  return displayStops(stops,distance);
+}
 function currentDisplayData(plan){
   const tl=requireTimeline(raceMode(plan)), config=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
@@ -7220,18 +7274,21 @@ function currentDisplayData(plan){
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
   const work=curve?{...effectiveWorkConfig(config),budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
+  const water=S.feeding||officialOnly()?[...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})):[];
+  const profileStops=raceProfileStops(plan.distance,water);
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
     ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
-    ...R.confirmedWaterCues([...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})))
+    ...R.confirmedWaterCues(water)
   ]:[];
-  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {profileStops,waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
-function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
+function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs,stops59=displayState.stops59===true) {
   const newView=prefs.layout==='kj'||prefs.autoClimb;
   const work=displayData.work||(newView?displayData.viewWork:null);
   const ranges=displayData.climbRanges||[];
-  const code=useTerrain?encodeTerrainDisplay(plan,prefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges):encodeDisplay(plan,prefs,displayData.profile,displayData.cues,work,ranges);
+  const stops=stops59&&prefs.profile&&displayData.profile.length===24?displayData.profileStops||[]:[];
+  const code=useTerrain?encodeTerrainDisplay(plan,prefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges,stops):encodeDisplay(plan,prefs,displayData.profile,displayData.cues,work,ranges,stops);
   return {code,decoded:decodeDisplay(code,plan)};
 }
 function prepareStudioTransfer(){
@@ -7245,6 +7302,15 @@ function prepareStudioTransfer(){
     raceSnapshot.checks??=[false,false,false];raceSnapshot.checks[1]=false;
     raceSnapshot.route??=eventRoute(raceSnapshot);
   }
+}
+function studioStopsNote(){
+  const data=raceSnapshot.displayData;
+  if(!data.profile?.length)return 'Esta ruta no tiene perfil de elevación.';
+  if(!data.profileStops)return 'Preparación anterior. Regenera desde Planner para incluir las paradas.';
+  if(!displayState.stops59)return 'Actívalo solo si tu Garmin tiene Race Display v59 o posterior.';
+  if(!displayPrefs.profile)return 'Activa el perfil de elevación en Más ajustes para enviar los puntos.';
+  if(!data.profileStops.length)return 'Esta estrategia no tiene puestos ni recargas previstos.';
+  return 'Bandera morada para avituallamientos. Verde indica recarga confirmada, ámbar sin confirmar y aspa roja sin agua. La comida por kJ o tiempo es estimada.';
 }
 function studioTerrainHtml(){
   return `<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
@@ -7265,7 +7331,7 @@ function studioCodeHtml(){
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
     : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'');
-  return `<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
+  return `${prefs?.requiredVersion===59?'<p class="hint race-info"><b>Requiere Race Display v59+</b> · Para versiones anteriores desactiva Puestos y recargas.</p>':''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
     <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>
     ${notice?`<details class="race-install rd-code-compat"><summary><b>Compatibilidad · revisar</b>${ic('chevronright')}</summary><div class="race-guide-body"><p class="warn">${notice}</p></div></details>`:''}`;
@@ -7288,6 +7354,8 @@ function studioRefresh(save=true){
   box.querySelector('#studio-autoclimb').checked=!!displayPrefs.autoClimb;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
+  box.querySelector('#studio-stops').checked=!!displayState.stops59;
+  box.querySelector('#studio-stops-note').textContent=studioStopsNote();
   dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
   dialog.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
@@ -7734,7 +7802,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
             <div class="race-guide-body">
               <p>Pega el plan TV1 y un único código de pantalla, TD1 o TD2.</p>
               <p><b>TD2 · Completo (recomendado)</b><br>Incluye campos, avisos y perfil. Añade desnivel y subidas restantes.</p>
-              <p><b>TD1 · Compatible</b><br>Conserva campos, avisos y perfil si hay alturas. Úsalo con versiones antiguas o rutas sin altimetría.</p>
+              <p><b>TD1 · Compatible</b><br>Conserva campos, avisos y perfil si hay alturas. Úsalo con rutas sin altimetría. Con versiones anteriores a v59, desactiva «Puestos y recargas» tanto en TD1 como en TD2.</p>
               <p>En Connect IQ la segunda casilla se llama «Configuración TD1 / TD2 / TD3». TD3 se usa en la demostración.</p>
             </div>
           </details>
@@ -9031,7 +9099,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='studio-focus-slot'&&raceSnapshot)studioFocusSlot(+b.dataset.slot);
   else if(act==='studio-kj' && raceSnapshot)changeMapSlot(2,3);
   else if(act==='studio-classic' && raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,mapFields:null});studioRefresh();}
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;displayState.stops59=false;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await copyRaceField('#studio-code','#studio-code-status','Configuración TD1 / TD2 / TD3');
   else if (act === 'rd-share-codes' && raceSnapshot) await shareRaceCodes();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
@@ -9546,6 +9614,11 @@ document.addEventListener('change', (e) => {
     dialog.querySelector('[data-rd-count]').textContent=checks.filter(Boolean).length+' / 3';
     dialog.querySelector('[data-rd-finish]').textContent=checks.every(Boolean)?'Terminar':'Revisar luego';
     persistEvent(raceSnapshot);
+  }
+  else if(t.id==='studio-stops'&&raceSnapshot){
+    displayState.stops59=t.checked;
+    if(t.checked)displayPrefs=normalizeDisplay({...displayPrefs,profile:true});
+    studioRefresh();
   }
   else if(t.id==='studio-terrain-format'&&raceSnapshot){raceSnapshot.useTerrain=Boolean(t.checked&&raceSnapshot.displayData.terrain);displayState.terrain=raceSnapshot.useTerrain;studioRefresh();}
   else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}
