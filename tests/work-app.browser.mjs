@@ -89,7 +89,9 @@ try {
           noteBox.height>0 && noteBox.right<=tabBox.left+1 && noteBox.top>=title.getBoundingClientRect().bottom-1,
         tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
     }));
-    assert.match(rows[0].note,/kJ\/km de media/);
+    assert.ok(await cards.nth(0).evaluate(el=>el.matches('.confidence')),'La confianza precede al detalle del cálculo');
+    assert.ok(await cards.nth(2).evaluate(el=>el.matches('.tv-work')));
+    assert.match(rows[2].note,/kJ\/km de media/);
     assert.match(rows[1].note,/Motor 2\.0 · .*min/);
     for (const row of rows) {
       assert.ok(row.note.trim());

@@ -13,6 +13,7 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.58.2
       - run: node tests/garmin-preparation.browser.mjs
       - run: node tests/visual-continuity.browser.mjs
+      - run: node tests/bidones-autonomia.browser.mjs
       - run: node tests/dashboard.browser.mjs
       - run: node tests/work-plan.browser.mjs
       - run: node tests/work-sim.browser.mjs

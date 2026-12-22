@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.8** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.9** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -76,6 +76,15 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-strategy-bar` | Acción Crear/Actualizar estrategia y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Un toque calcula y guarda; la ayuda abre los detalles opcionales, no un formulario obligatorio. Los motivos de los avisos se consultan en la campana. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
+## Prioridades en los detalles del Planner · v108
+
+1. **Resultado actual.** Muestra las cifras que justifican la decisión. Conserva el resumen nativo cuando ya exista. En otro caso, usa `.tv-ui.tv-panel.pv-priority`, una fila `.pv-priority-line` para el acceso al plan y una rejilla `.pv-priority-metrics` para dos o tres valores. En Bidones las cuatro cifras se distribuyen en dos filas en móvil.
+2. **Qué se puede cambiar.** Sitúa los ajustes que alteran el resultado antes del mapa o de la lista. Por ejemplo, la intención y los vatios en Ritmo, el alta por km en Paradas, los filtros en Servicios y el objetivo en Nutrición. Las vistas de lectura conservan sus gráficos y sus controles de selección.
+3. **Consecuencia.** Mantén visibles los avisos y la acción para revisarlos. Un check de cálculo indica que hay plan, aunque falte agua. Los datos desconocidos y el estado de carga deben distinguirse del cero.
+4. **Desglose.** Reserva `.pv-secondary` para ajustes secundarios y listados extensos. Conserva el orden de teclado y los controles originales. Los cambios directos actualizan el plan. Al simular, solo una acción explícita lo modifica.
+
+En Bidones prueba la sudoración y el consumo por separado. Sin previsión completa, compara consumos relativos sin aplicar estimaciones. En modo manual, cambiar la sudoración mantiene los ml/h. Elegir un perfil automático en el comparador exige aplicarlo. Conserva la política de agua sin verificar y el flujo específico de avituallamientos oficiales.
+
 ## Paso de configuración del Planner · v106
 
 **Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
@@ -109,6 +118,7 @@ Desde la raíz, ejecuta las pruebas de identidad y marca, y después la prueba d
 node --test tests/identidad.test.mjs tests/coherencia-css.test.mjs tests/marca.test.mjs
 node tests/identidad.browser.mjs
 node tests/visual-continuity.browser.mjs
+node tests/bidones-autonomia.browser.mjs
 ```
 
 Las pruebas comprueban familias, medidas, contraste y navegación. También detectan si aumentan las excepciones de color o tipografía en las hojas de `css/`. Las excepciones corresponden a estilos previos a esta guía. Los colores de datos y los diseños del dispositivo conservan sus significados específicos. Al eliminarlas, reduce su límite en la prueba. Para incorporar un color con un significado nuevo, defínelo en la paleta compartida.

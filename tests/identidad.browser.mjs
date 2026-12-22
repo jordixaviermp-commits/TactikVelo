@@ -105,6 +105,9 @@ try {
     const after=await strategy.boundingBox();
     assert.equal(after.height,before.height,width+' px: el estado no cambia la altura');
     await goto('water', 'water', '#app ');
+    await page.locator('#app [data-go="water-profiles"]').click();
+    assert.equal(await page.locator('#sheet .timeline li').count(),5);
+    await page.locator('#sheet .icon[data-go="close"]').click();
     const warning = page.locator('#bell [data-count]');
     await warning.first().waitFor({ state: 'visible' });
     await goto('select-B', 'water', '.tv-row');
