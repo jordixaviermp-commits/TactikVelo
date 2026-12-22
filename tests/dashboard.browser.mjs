@@ -649,7 +649,7 @@ try {
     for(const mode of ['sencilla','rapida','completa']) {
       await top.locator('#view [data-view="'+mode+'"]').click();
       await assertBoard();
-      assert.equal(await top.locator('.dash-tactic').evaluate(el=>el.children.length===1&&el.firstElementChild.matches('.dash-tac-bar')&&el.closest('.pv-actions').nextElementSibling.matches('.pv-board')),true);
+      assert.equal(await top.locator('.dash-tactic').evaluate(el=>el.firstElementChild.matches('.tv-strategy-bar')&&el.firstElementChild.querySelectorAll('button').length===2&&[...el.children].slice(1).every(child=>child.matches('.tv-strategy-status'))&&el.closest('.pv-actions').nextElementSibling.matches('.pv-board')),true);
     }
     await top.locator('#view [data-view="sencilla"]').click();
     assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
