@@ -61,14 +61,37 @@ function planner(){
  columns(panel(`<div class="desktop">${mapBox()}</div>${routeStats}${profile(state.stop?'analysis':'alert',70,26)}${waterNotice()}`),
  panel(rows)+ (state.stop?btn('Preparar Race Display','race','edge','is-primary'):btn('Revisar bidones','water','water','is-primary')));
 }
+// Referencia de 54 km en 210 min, con paso por el km 32 a las dos horas.
+function waterProfiles(){
+ const profiles=[['Baja',500],['Media-baja',550],['Media',600],['Media-alta',700],['Alta',750]];
+ const refill=26*120/32;
+ const rows=profiles.map(([label,rate])=>{
+   const range=1200*60/rate;
+   const until=range+(state.stop&&range>=refill?refill:0);
+   const km=until<=120?until*32/120:32+(until-120)*22/90;
+   const end=until>=210?'Meta':'Km '+km.toLocaleString('es-ES',{maximumFractionDigits:1});
+   return `<li><b>${end}</b><span>${label} · ${rate} ml/h${rate===600?' · Tu plan':''}</span></li>`;
+ }).join('');
+ modal('Comparar autonomía',
+   `<p>Sudoración a 20 °C de media con dos bidones de 600 ml. ${state.stop?'Se cuenta el relleno del km 26 solo si llegas con agua.':'Sin rellenos previstos.'}</p>
+   <ol class="timeline" aria-label="Agua disponible según la sudoración">${rows}</ol>
+   <p class="tv-meta">La comparación mantiene el plan de ejemplo. Con sudoración alta faltaría agua 400 m antes del avituallamiento.</p>`+
+   btn('Volver a Bidones','close','back','is-navy'));
+}
 function water(){
  const sel=state.selected;
+ const metrics=[['Salgo con','2 × 600 ml'],['Sin rellenar','2:00 h'],['Rellenos previstos',state.stop?1:0],['Total previsto','2,1 L']];
+ const plan=panel(`<div class="pv-priority-line"><strong class="inline">${I('verified')} Plan de agua calculado</strong>${btn('Ver plan','water-plan')}</div>
+   <div class="pv-priority-metrics">${metrics.map(([label,value])=>`<div><small>${label}</small><b>${value}</b></div>`).join('')}</div>`,'pv-priority');
+ const compare=panel(`<div class="small-stack pad"><div class="line"><h2 class="tv-section">Autonomía</h2><span class="tv-meta">20 °C de media</span></div>
+   <div class="tv-label">Sudoración media · 600 ml/h</div>${btn('Comparar autonomía','water-profiles','chart','is-navy')}</div>${waterNotice(false)}`);
  return heading('Bidones y fuentes','Serra del Vent · 54,0 km',back('planner'))+
- columns(panel(`${stats([['Al salir','2','× 600 ml'],['Autonomía','2:00','h'],['Sin cubrir',state.stop?'0':'22','km']])}${waterNotice(false)}${mapBox(true)}<div class="legend"><span>Ruta</span>${state.stop?'<span class="ok">Parada en el km 26</span>':'<span class="gap">Sin agua prevista</span>'}</div>`),
+ '<div class="stack">'+plan+compare+
+ columns(panel(`${mapBox(true)}<div class="legend"><span>Ruta</span>${state.stop?'<span class="ok">Parada en el km 26</span>':'<span class="gap">Sin agua prevista</span>'}</div>`),
  `<div class="desktop">${title('Puntos de agua')}</div>`+
  panel([['A','Avituallamiento','Km 26 · En el recorrido',badge(state.stop?'Añadido':'Confirmado','is-ok')],['B','Font del Molí','Km 29 · A 180 m en línea recta',badge('Sin verificar')]].map(([k,t,d,status])=>`<button class="tv-row source" data-go="select-${k}" aria-pressed="${sel===k}"><span class="dot dot${k}">${k}</span><span class="desc">${t}<span class="tv-meta">${d}</span></span>${status}</button>`).join(''))+
  `<p class="note">${sel==='B'?'Falta comprobar el acceso a la fuente. El desvío por camino podría ser mayor. El plan no cuenta con esta fuente.':state.stop?'El relleno ya aparece en tu roadbook y en la simulación.':'El punto A cubre los 22 km restantes.'}</p>`+
- (sel==='B'?btn('Ver punto confirmado','select-A','pin','is-navy'):state.stop?btn('Volver al Planner','planner','check','is-primary')+btn('Quitar parada','remove-stop','reset'):btn('Añadir parada en el km 26','add-stop','pin','is-primary')));
+ (sel==='B'?btn('Ver punto confirmado','select-A','pin','is-navy'):state.stop?btn('Volver al Planner','planner','check','is-primary')+btn('Quitar parada','remove-stop','reset'):btn('Añadir parada en el km 26','add-stop','pin','is-primary')))+'</div>';
 }
 function race(){
  const fmt=state.format;
@@ -203,6 +226,8 @@ function showDetail(key){
   sample:()=>modal('Nueva ruta',`<p>La demo usa un recorrido de ejemplo. Prueba el inicio de una estrategia sin subir archivos personales.</p>${terrain()}${routeStats}${btn('Usar la ruta de ejemplo','use-sample','file','is-primary')}`),
   zoom:()=>modal('Serra del Vent',terrain()+routeStats+`<div class="tv-meta">Mapa ilustrativo · 54 km</div>`),
   'zoom-profile':()=>modal('Perfil de ruta',profile('live',138,state.km)+`<p>Posición simulada en el km ${state.km.toFixed(1).replace('.',',')}.</p>`),
+  'water-plan':()=>modal('Plan de agua',`<p>Serra del Vent · 54,0 km · 3:30 h</p><p>Dos bidones de 600 ml de salida. Consumo previsto de 2,1 L en toda la ruta.</p>`+waterNotice(false)+btn('Comparar autonomía','water-profiles','chart','is-navy')),
+  'water-profiles':waterProfiles,
   'zoom-water':()=>modal('Detalle del recorrido',terrain(true,state.stop,state.selected)+`<p>A · Avituallamiento en el km 26.</p><p>B · Fuente sin verificar cerca del km 29. Los 180 m son en línea recta.</p>${state.stop?'':'<p>El tramo discontinuo empieza en el km 32.</p>'}`),
   edit:()=>modal('Hora de salida',`<label class="stack">Sábado<input id="departure" type="time" value="${state.start}" required></label>${btn('Aplicar a la demo','apply','check','is-primary')}`),
   route:()=>modal('Ruta',terrain()+routeStats+profile('plain',90)+`<p>Tres subidas y un avituallamiento en el km 26.</p>${btn('Ver puntos de agua','water','water','is-navy')}`),

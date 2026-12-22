@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fluidRange,waterCoverage,drinkPlan,smartRefills} from '../logic.js';
-import {WATER_SWEAT,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
+import {WATER_SWEAT,waterProfiles,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
 
 const h=3600000, bottle=(ml0,pickMs=null)=>({ml0,hc:0,na:0,pickMs});
 const options={mlh:500,bottles:[bottle(500),bottle(500)],holders:2};
@@ -162,4 +162,32 @@ test('v88 · la interfaz distingue el plan de referencia y el clima integrado',(
   assert.match(waterPanel(data,{climateIntegrated:true}),/estrategia automática/);
   assert.match(waterPanel(data,{climateIntegrated:true}),/Plan de referencia/);
   assert.match(waterPanel(data),/No modifica tu plan/);
+});
+
+test('Los cinco perfiles mantienen la carga y las paradas hasta aplicar',()=>{
+  const ex={total:3.5*h,points:[{d:0},{d:32000},{d:54000}],times:[0,2*h,3.5*h],
+    temp:20,options:{mlh:615,bottles:[bottle(600),bottle(600)],holders:2}};
+  const before=structuredClone(ex), profiles=waterProfiles(ex);
+  assert.deepEqual(profiles.map(r=>r.key),Object.keys(WATER_SWEAT));
+  assert.deepEqual(profiles.map(r=>r.mlh),[500,550,600,700,750]);
+  assert.equal(profiles[2].cut,32000);
+  assert.ok(Math.abs(profiles[4].cut-25600)<0.01);
+  assert.equal(profiles[2].need,2100);
+  assert.deepEqual(ex,before);
+  const refill={d:26000,ms:1.625*h,confirmed:true};
+  const withStop=waterProfiles({...ex,refills:[refill]});
+  assert.equal(withStop[2].cut,null);
+  assert.ok(withStop[4].cut<refill.d);
+  const provisional=waterProfiles({...ex,refills:[{...refill,confirmed:false}]});
+  assert.equal(provisional[2].state,'pending');
+  assert.equal(provisional[2].cut,32000);
+  assert.deepEqual(waterProfiles({...ex,stale:true}),[]);
+  assert.deepEqual(waterProfiles({...ex,temp:null}),[]);
+});
+test('El clima más exigente no alarga artificialmente la cobertura comparada',()=>{
+  const input={...base,start:0,along:[{eta:0,temp:15},{eta:3*h,temp:35}]};
+  const steady=waterProfiles(input),mixed=waterProfiles({...input,integrate:true});
+  assert.ok(mixed[2].need>steady[2].need);
+  assert.ok(mixed[2].cut<steady[2].cut);
+  assert.equal(waterProfiles({...base,options:{...options,holders:1}})[2].over,1);
 });

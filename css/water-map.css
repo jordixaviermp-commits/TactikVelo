@@ -15,3 +15,70 @@
 .wm-bottle-extra{margin-top:var(--tv-gap)}.wm-bottle-extra-fields{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:var(--tv-gap)}.wm-bottle-extra-fields .bpick,.wm-bottle-extra-fields>.bnote,.wm-bottle-extra-fields>.warn-inline{grid-column:1/-1}
 .wm-bottle-main button,.wm-settings summary{min-height:var(--tv-hit)}
 @media(max-width:420px){.wm-basic-mode{grid-template-columns:1fr}.wm-bottle-main{gap:var(--tv-step)}.wm-bottle-main button{padding-inline:var(--tv-step)}.wm-bottle-extra-fields{grid-template-columns:1fr}}
+
+/* La comparación no desplaza el mapa hasta que se solicita. */
+#main .wm-page { padding:0; border:0; background:transparent; gap:var(--tv-gap); grid-template-columns:minmax(0,1fr); }
+#main .wm-plan { margin:0; background:var(--surface); border:1px solid var(--line); border-bottom:0; }
+#main .wm-plan > summary { gap:calc(2 * var(--tv-step)); }
+#main .wm-plan > summary b { flex:1; min-width:0; font-size:var(--tv-body); }
+#main .wm-plan > summary span { color:var(--muted); font-size:var(--tv-meta); }
+#main .wm-plan > summary .ic { color:var(--tv-ok); flex:none; }
+#main .wm-plan > div { padding:0 var(--tv-gap) var(--tv-gap); }
+#main .wm-page .wm-controls { display:grid; gap:calc(2 * var(--tv-step)); margin:0; min-width:0; }
+#main .wm-page .wm-settings:not(.wm-plan) { background:var(--surface); border:1px solid var(--line); border-radius:var(--tv-radius); margin:0; min-width:0; }
+#main .wm-page .wm-settings:not(.wm-plan) > summary { padding:var(--tv-gap); font:650 var(--tv-label)/1.3 var(--font); cursor:pointer; }
+#main .wm-page .wm-settings:not(.wm-plan) > div { padding:var(--tv-gap); border-top:1px solid var(--line); }
+#main .wm-autonomy .tv-section { display:flex; gap:var(--tv-step); align-items:center; margin:0; }
+#main .wm-autonomy .tv-meta { text-align:right; color:var(--meteo); }
+#main .wm-main-controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr); gap:var(--tv-gap); padding:0 var(--tv-gap) var(--tv-gap); align-items:end; }
+#main .wm-main-controls label { display:grid; min-width:0; margin:0; color:var(--muted); gap:var(--tv-step); font:600 var(--tv-meta)/1.3 var(--font); }
+#main .wm-main-controls :is(select,input), #main .wm-main-controls .tv-action {
+  min-height:var(--tv-hit); width:100%; min-width:0; margin:0; padding:calc(2 * var(--tv-step));
+  font:650 var(--tv-body)/1.3 var(--font); border-radius:var(--tv-radius);
+}
+#main .wm-main-controls :is(select,input) { border:1px solid var(--line-strong); color:var(--navy); background:var(--surface); }
+#main .wm-main-controls .tv-action { gap:calc(2 * var(--tv-step)); white-space:normal; }
+#main .wm-main-controls .ic { color:var(--volt); flex:none; }
+#main .wm-rate { display:flex; align-items:center; position:relative; min-width:0; }
+#main .wm-rate input { padding-inline-end:3.2rem; font-family:var(--mono); }
+#main .wm-rate span { position:absolute; inset-inline-end:calc(2 * var(--tv-step)); pointer-events:none; }
+#main .wm-auto { min-height:var(--tv-hit); margin-inline:var(--tv-gap); font-size:var(--tv-label); }
+#main .wm-alert { border:1px solid var(--line); background:var(--tv-ok-bg); color:var(--tv-ok); }
+#main .wm-alert.bad { background:var(--tv-error-bg); color:var(--bad); }
+#main .wm-alert.warn { background:var(--warn-bg); color:var(--tv-warn); }
+#main .wm-alert .ic { flex:none; }
+#main .wm-alert > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+#main .wm-alert strong { font:720 var(--tv-label)/1.3 var(--font); }
+#main .wm-alert p { font:500 var(--tv-meta)/1.35 var(--font); color:inherit; }
+#main .wm-alert button { min-height:var(--tv-hit); max-width:32%; white-space:normal; font-size:var(--tv-meta); }
+#dialog .wm-compare { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--tv-gap); background:var(--surface); min-width:0; }
+#dialog .wm-compare :is(h3,p,.wa-panel) { margin:0; }
+#dialog .wm-compare p:empty { display:none; }
+#dialog .wm-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); }
+#dialog .wm-switch button, #dialog .wm-profile-row { border:0; color:var(--navy); background:var(--surface); min-height:var(--tv-hit); white-space:normal; padding:calc(2 * var(--tv-step)); font:650 var(--tv-label)/1.3 var(--font); border-radius:0; }
+#dialog .wm-profiles { border:1px solid var(--line); }
+#dialog .wm-profile-row { display:grid; width:100%; grid-template-columns:minmax(0,1.3fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,1fr); gap:var(--tv-step); align-items:center; text-align:right; overflow-wrap:anywhere; }
+#dialog .wm-profile-row:first-child { background:var(--bg); font-size:var(--tv-meta); color:var(--muted); }
+#dialog .wm-profile-row + .wm-profile-row { border-top:1px solid var(--line); }
+#dialog .wm-profile-row span:first-child { text-align:left; }
+#dialog .wm-profile-row b { font:650 var(--tv-label)/1.3 var(--mono); letter-spacing:-.045em; }
+#dialog .wm-profile-row small { display:block; font-size:var(--tv-meta); color:var(--meteo); }
+#dialog .wm-compare :is(.wm-profile-row,.wm-switch button)[aria-pressed=true] { color:var(--surface); background:var(--navy); }
+#dialog .wm-profile-row[aria-pressed=true] small { color:var(--volt); }
+#dialog .wm-preview { background:var(--bg); padding:var(--tv-gap); font-size:var(--tv-label); }
+@media(max-width:720px){
+  #main .wm-main-controls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:calc(2 * var(--tv-step)); }
+  #main .wm-main-controls .tv-action { grid-column:1/-1; }
+  #main .wm-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #main .wm-metrics>div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  #main .wm-metrics>div:nth-child(2){border-right:0}
+  #main .wm-page { gap:calc(2 * var(--tv-step)); }
+}
+@media(max-width:420px) {
+  #dialog .wm-profile-row, #dialog .wm-profile-row b { font-size:var(--tv-meta); }
+  #dialog .wm-profile-row { padding-inline:var(--tv-step); }
+  #main .wm-metrics>div { padding:calc(2 * var(--tv-step)); }
+  #main .wm-plan > summary b { font-size:var(--tv-label); }
+  #main .wm-alert { gap:calc(2 * var(--tv-step)); padding:calc(2 * var(--tv-step)); }
+  #main .wm-main-controls select { padding-inline:var(--tv-step); }
+}

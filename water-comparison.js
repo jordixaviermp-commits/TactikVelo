@@ -152,6 +152,24 @@ function weatherWaterHtml(c,integrated=false){
     <p class="wa-note">Estimación logística interpolada a las horas de paso; no es una pauta personal de bebida ni garantiza disponibilidad de agua. Los avisos y recordatorios del plan actual siguen vigentes.</p></details>`;
 }
 
+// Compara los cinco perfiles con la misma carga y las mismas paradas.
+// No llama a la sincronización de bidones ni escribe en el perfil del ciclista.
+export function waterProfiles(input) {
+  const {total,options,points,times,temp,stale,integrate=false,refills=[],picks=[]}=input;
+  if(stale||!fluidRange(temp)||!(total>0)||!options||!points?.length||times?.length!==points.length)return [];
+  const initial=(options.bottles||[]).filter(b=>!(b.pickMs>0)).reduce((sum,b)=>sum+b.ml0,0);
+  return Object.entries(WATER_SWEAT).map(([key,label])=>{
+    const mlh=fluidRange(temp,key).mid;
+    const trial={...options,mlh};
+    const climate=integrate?weatherWaterScenario({...input,sweat:key,options:trial}):null;
+    const coverage=mergeClimateCoverage(waterCoverage(total,trial,refills,picks),climate);
+    const ms=coverage.state==='pending'?coverage.confirmedRunOut:coverage.runOut;
+    const cut=ms==null?null:distAtTime(points,times,ms);
+    return {key,label,mlh,cut,state:coverage.state,over:coverage.over,
+      initialMs:initial*HOUR/mlh,need:Math.max(mlh*total/HOUR,climate?.need||0)};
+  });
+}
+
 export function waterScenarios({total,options,refills=[],picks=[],points,times,temp=null,sweat='normal',climate=null}) {
   if(!Number.isFinite(total)||total<=0||!Number.isFinite(options?.mlh)||options.mlh<=0 ||
      !points?.length||times?.length!==points.length)return null;
@@ -174,7 +192,7 @@ export function waterScenarios({total,options,refills=[],picks=[],points,times,t
   return {rate,range,rows,total,start,temp,sweat,climate,hasPending:supplies.some(q=>!q.confirmed)};
 }
 
-export function waterPanel(data,{selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false}={}) {
+export function waterPanel(data,{selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false,compareOnly=false}={}) {
   if(!data)return '<p class="hint">Faltan datos de la ruta para calcular la autonomía.</p>';
   const {rate,range,rows,total,start,temp,sweat,hasPending}=data;
   const row=rows.find(r=>r.mlh===selected)||rows.find(r=>r.mlh===rate);
@@ -215,8 +233,8 @@ export function waterPanel(data,{selected,official=false,manual=false,stale=fals
   const condition=range?`${fmt(temp)} °C de media · intervalo orientativo de <b>${range.lo}–${range.hi} ml/h</b>`:
     (stale?'Previsión guardada o incompleta.':'Sin previsión de temperatura.')+' Comparamos el plan con un consumo un 10 % y un 20 % mayor.';
   return `<section class="wa-panel" aria-label="Autonomía de agua">
-    <div class="wa-head"><strong>Autonomía de agua</strong><span>${official?'Modo oficial':'Bidones'}</span></div>
-    <div class="wa-settings">${rateField}<label class="wa-input"><span>Sudoración habitual</span><select data-water-sweat>${Object.entries(WATER_SWEAT).map(([v,label])=>`<option value="${v}" ${sweat===v?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    ${compareOnly?'':`<div class="wa-head"><strong>Autonomía de agua</strong><span>${official?'Modo oficial':'Bidones'}</span></div>
+    <div class="wa-settings">${rateField}<label class="wa-input"><span>Sudoración habitual</span><select data-water-sweat>${Object.entries(WATER_SWEAT).map(([v,label])=>`<option value="${v}" ${sweat===v?'selected':''}>${label}</option>`).join('')}</select></label></div>`}
     <div class="wa-info">${condition}${!range&&!manual?' La cifra de partida es provisional.':manual&&range?' El plan conserva tu valor manual.':''}</div>
     <div class="wa-strip"><div>Al salir<b>${fmt(start/1000,3)} L</b></div><div>Sin recargar<b>${row.over?'—':time(row.initialMs)}</b></div><div>Duración<b>${time(total)}</b></div></div>
     <div class="wa-result wa-${level}" role="status"><div>${testing?'Simulación':climateIntegrated?'Plan de referencia':'Tu plan'} · ${row.mlh} ml/h</div><strong>${title}</strong><p>${advice}</p>${stress?`<p>Con ${higher.mlh} ml/h, el agua confirmada se agotaría en el km ${km(higher.confirmed.d)}.</p>`:''}</div>
@@ -226,7 +244,7 @@ export function waterPanel(data,{selected,official=false,manual=false,stale=fals
     </table>
     <p class="wa-note">Los km marcan el primer punto donde faltaría agua, con el tiempo conservador y las paradas actuales.${hasPending?' La última columna supone que funcionan los puntos pendientes.':''}</p>
     ${testing?`<div class="wa-actions">${range?`<button type="button" class="btn primary" data-act="water-apply" data-v="${row.mlh}">Usar ${row.mlh} ml/h</button>`:''}<button type="button" class="btn" data-act="water-preview" data-v="${rate}">Volver al plan</button></div>${range&&automatic?'<p class="wa-note">Al aplicar, se recalculan los bidones o las paradas automáticas.</p>':''}`:''}
-    ${manual&&!official?'<button type="button" class="linkbtn wa-auto" data-act="fluid-auto">Volver al cálculo automático</button>':''}
+    ${manual&&!official&&!compareOnly?'<button type="button" class="linkbtn wa-auto" data-act="fluid-auto">Volver al cálculo automático</button>':''}
     ${weatherWaterHtml(data.climate,climateIntegrated)}
     <p class="wa-caution">Estimación logística. No reduzcas lo que bebes para que cuadre el recorrido ni fuerces una cantidad. Deja margen para imprevistos.</p>
   </section>`;
