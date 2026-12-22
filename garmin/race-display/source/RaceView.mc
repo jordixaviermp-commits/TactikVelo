@@ -62,7 +62,9 @@ class RaceView extends WatchUi.DataField {
     var stopEntered as Float = 0.0;
     var lastStop as Number = -1;
 
-    function initialize(){ DataField.initialize(); reload(); }
+    // El constructor se ejecuta dentro de getInitialView: no decodificar TD/K1 ahí.
+    var initialLoadPending as Boolean = true;
+    function initialize(){ DataField.initialize(); }
 
     function reload() as Void {
         // El ajuste durante una salida real se difiere hasta el reinicio.
@@ -83,6 +85,7 @@ class RaceView extends WatchUi.DataField {
     }
 
     function loadMode(allowReplay as Boolean) as Void {
+        initialLoadPending=false;
         resetMeasures();
         plan=null;studio=new DisplaySettings();studioInvalid=false;replay=null;
         var kind=Application.Properties.getValue("raceMode");
@@ -120,12 +123,12 @@ class RaceView extends WatchUi.DataField {
     function onTimerStart() as Void {
         // La actividad pertenece al Edge. Un START real invalida todos los
         // datos ficticios y restaura el TV1 del usuario sin alterar los ajustes.
-        if(replay!=null){loadMode(false);}
+        if(initialLoadPending || replay!=null){loadMode(false);}
         if(!started){verified=false;}
         started=true; paused=false; clearPower(); clearTurn();
     }
-    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
-    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerPause() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerStop() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
     function onTimerResume() as Void {onTimerStart();}
     function onTimerReset() as Void {loadMode(true);}
 
@@ -215,6 +218,7 @@ class RaceView extends WatchUi.DataField {
     }
 
     function compute(info as Activity.Info) as Void {
+        if(initialLoadPending){loadMode(true);}
         var timer=info.timerState;
         var ms=info.elapsedTime;
         if(timer==Activity.TIMER_STATE_OFF && started && replay==null){onTimerReset();}
@@ -632,6 +636,7 @@ class RaceView extends WatchUi.DataField {
         dc.fillRectangle(x,y,w,h);
     }
     function onUpdate(dc as Graphics.Dc) as Void {
+        if(initialLoadPending){loadMode(true);}
         advanceReplay(System.getTimer());
         var route=plan, ref=reference;
         var w=dc.getWidth();var h=dc.getHeight();
