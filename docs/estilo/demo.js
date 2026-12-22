@@ -148,6 +148,7 @@ function guide(){
   content=columns(panel(title('Medidas y controles')+
   `<div class="rulers">${[[4,'Base de espaciado'],[12,'Entre bloques'],[16,'Margen interior'],[44,'Área táctil mínima']].map(([n,l])=>`<div><span>${l}</span><b>${n} px</b><i style="width:${n}px"></i></div>`).join('')}</div><p class="tv-meta">Bordes de 1 px · Radio de 2 px · Iconos de línea</p>`,'pad small-stack')+
   panel(row('route','Ruta','54,0 km · 3 subidas','route')+row('water','Bidones','Abrir el mapa de puntos de agua','water')),
+  panel(title('Consultas activas')+`<fieldset class="tv-check-group" aria-label="Consultas activas"><label><input type="checkbox" checked> Firme · OpenStreetMap</label><label><input type="checkbox" checked> Previsión · Open-Meteo</label><label><input type="checkbox"> Servicios · OpenStreetMap</label></fieldset>`,'pad')+
   panel(title('Estados y avisos')+`<div class="wrap">${badge('Confirmado','is-ok')}${badge('Revisar','is-warn')}${badge('Error','is-error')}${badge('Sin verificar')}</div>`+notice('Agua hasta el km 32','Abrir el ejemplo de Bidones.','is-warn','water')+
   btn('Continuar estrategia','planner','map','is-primary')+btn('Ver análisis','analytics','chart','is-navy')+btn('Reiniciar la demo','reset','reset'),'pad stack'));
  }

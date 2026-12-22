@@ -88,10 +88,40 @@ try{
     await act('step-data').click();
     assert.deepEqual(await dialog.locator('.step-search input:checked').evaluateAll(nodes=>nodes.map(el=>el.name)),
       ['surface','weather','water','services']);
+    const checkRows=async(count)=>{
+      const group=dialog.locator('.step-search');
+      const rows=group.locator('label');
+      assert.equal(await rows.count(),count);
+      for(const row of await rows.all()){
+        const geometry=await row.evaluate(el=>{
+          const input=el.querySelector('input'), a=el.getBoundingClientRect(), b=input.getBoundingClientRect();
+          const text=Array.from(el.childNodes).find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());
+          const range=document.createRange();range.selectNodeContents(text);
+          const t=range.getBoundingClientRect();
+          return {height:a.height, width:b.width, checkboxHeight:b.height, direction:getComputedStyle(el).flexDirection,
+            inline:t.left>=b.right, contained:t.right<=a.right+1};
+        });
+        assert.equal(geometry.direction,'row');
+        assert.equal(geometry.width,18);
+        assert.equal(geometry.checkboxHeight,18);
+        assert.ok(geometry.height>=44&&geometry.height<=66,JSON.stringify(geometry));
+        assert.ok(geometry.inline&&geometry.contained,JSON.stringify(geometry));
+      }
+      const first=rows.first(), box=first.locator('input');
+      await first.click({position:{x:40,y:20}});
+      assert.equal(await box.isChecked(),false);
+      await box.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await box.isChecked(),true);
+    };
+    await checkRows(4);
     const firm=dialog.locator('.step-stat').filter({hasText:'Firme · OpenStreetMap'});
     assert.match(await firm.textContent(),unavailable?/Sin datos/:/Buscando/);
     assert.match(await firm.textContent(),/0 % identificado/);
     assert.ok(await dialog.locator('select[name="ground"]').isVisible());
+    await close();
+    await act('step-weather').click();
+    await checkRows(1);
     await close();
     await act('step-scenarios').click();
     assert.deepEqual(await dialog.locator('[name="scenario"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
