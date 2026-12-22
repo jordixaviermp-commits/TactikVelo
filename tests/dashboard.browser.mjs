@@ -337,20 +337,25 @@ try {
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
-    await create.click();
     const strategy=page.locator('#dialog .strategy-dlg');
-    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
+    const openStrategyDetails=async()=>{
+      await top.locator('[data-act="tactica-info"]').click();
+      await page.locator('#dialog [data-act="strategy-details"]').click();
+      await strategy.locator('.strategy-kpis').waitFor({timeout:20000});
+    };
+    await openStrategyDetails();
     assert.ok(await strategy.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
-    await strategy.locator('[data-strategy-lock]').click();
-    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
     assert.equal(await strategy.locator('[data-strategy-lock]').isChecked(),true);
+    await strategy.locator('[data-strategy-lock]').uncheck();
+    await strategy.locator('.strategy-kpis').waitFor({timeout:20000});
+    assert.equal(await strategy.locator('[data-strategy-lock]').isChecked(),false);
     const afterPreview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     for(const key of ['start','pace','wps','feeding','exp','feedMode'])assert.deepEqual(afterPreview[key],beforeReview[key],key+' no cambia al comparar');
     await strategy.locator('[data-act="close"]').first().click();
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
     await create.click();
-    await strategy.locator('[data-act="strategy-apply"]').waitFor({timeout:20000});
-    await strategy.locator('[data-act="strategy-apply"]').click();
+    await page.waitForFunction(previous=>{const revision=JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision;return !!revision?.stamp&&revision.at!==previous;},beforeReview.strategyRevision?.at??null,{timeout:20000});
+    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false,'Crear estrategia guarda directamente');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
     const reviewed=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     assert.ok(reviewed.strategyRevision?.stamp);
@@ -360,7 +365,7 @@ try {
     // Se conserva para verificar la compatibilidad con los planes anteriores.
     await top.locator('[data-act="tactica-info"]').click();
     await page.locator('#dialog [data-act="smart-undo"]').click();
-    await create.click();
+    await openStrategyDetails();
     await strategy.locator('[data-act="strategy-existing"]').waitFor({timeout:20000});
     await strategy.locator('[data-act="strategy-existing"]').click();
     if(await page.locator('#dialog [data-act="tactica-run"][data-m="all"]').isVisible())await page.locator('#dialog [data-act="tactica-run"][data-m="all"]').click();
@@ -369,8 +374,17 @@ try {
     assert.equal(await page.locator('#tacbtn').count(),0);
     await board.locator('.pv-links [data-pv="f-bidones"]').click();
     assert.ok(await page.locator('#sec-avit .wm-map.leaflet-container').isVisible());
-    const waterSettings=page.locator('#sec-avit .wm-settings');
-    if(!await waterSettings.evaluate(el=>el.open))await page.locator('#sec-avit [data-wm="settings"]').click();
+    const waterSettings=page.locator('#sec-avit .wm-settings-analysis');
+    assert.equal(await page.locator('#sec-avit .wm-settings-basic').evaluate(el=>el.open),false,'Bidones cerrados al entrar');
+    assert.equal(await page.locator('#sec-avit .wm-settings-refills').evaluate(el=>el.open),false,'Rellenos manuales cerrados');
+    const basic=page.locator('#sec-avit .wm-settings-basic');
+    await basic.locator('summary').first().click();
+    assert.equal(await basic.evaluate(el=>el.open),true);
+    assert.ok(await basic.locator('[data-act="bottle-add"]').isVisible());
+    assert.ok(await basic.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),'Bidones sin desbordar a '+width);
+    if(!await waterSettings.evaluate(el=>el.open))await waterSettings.locator('summary').first().click();
+    await page.waitForFunction(()=>!document.querySelector('.wm-settings-basic')?.open);
+
     const waterPanel=page.locator('#sec-avit .wa-panel');
     await waterPanel.waitFor();
     assert.ok(await waterPanel.evaluate(p=>p.scrollWidth<=p.clientWidth+1&&p.getBoundingClientRect().right<=innerWidth+1),'Autonomía sin desbordar a '+width);
@@ -940,8 +954,8 @@ try {
   await back();
   await top.locator('[data-view="completa"]').click();
   await top.locator('.dash-tac-btn').click();
-  await page.locator('#dialog [data-act="strategy-apply"]').waitFor({timeout:20000});
-  await page.locator('#dialog [data-act="strategy-apply"]').click();
+  await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision?.stamp,{},{timeout:20000});
+  assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
   // El nombre, los avisos y la simplificación pertenecen a cada plan.
   const exp=page.locator('#sec-export');
@@ -1033,8 +1047,8 @@ try {
   assert.equal((await readPlan()).feeding,false);
   await bottles.locator('[data-act="feed-on"]').click();
   assert.equal((await readPlan()).feeding,true);
-  const settings=bottles.locator('.wm-settings');
-  if(!await settings.evaluate(el=>el.open))await bottles.locator('[data-wm="settings"]').click();
+  const settings=bottles.locator('.wm-settings-analysis');
+  if(!await settings.evaluate(el=>el.open))await settings.locator('summary').first().click();
   assert.ok(await bottles.locator('[data-fuel="mlh"]').isVisible());
   await bottles.locator('[data-water-sweat]').selectOption('mediumHigh');
   assert.equal(await bottles.locator('[data-water-sweat]').inputValue(),'mediumHigh');
