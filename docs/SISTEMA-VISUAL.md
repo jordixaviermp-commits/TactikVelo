@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.6** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.7** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -83,7 +83,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha; ambas visibles sin desplazarse, con o sin plan guardado. Después se muestra la salida que se puede retomar. |
 | Planner | Qué queda por resolver. «Agua hasta el km 32» conduce al detalle de Bidones. |
 | Bidones y fuentes | Dónde está cada opción respecto al tramo afectado. Usa la misma referencia en mapa y lista, distingue la distancia en línea recta del desvío por camino e indica si el punto está verificado. |
-| Race Display | Qué copiar en cada campo. TV1 corresponde al plan. Muestra una única configuración de pantalla compatible con la ruta y el dispositivo. La demo ejemplifica TD2. |
+| Race Display | En Compartir, primero los botones de copia; los avisos y la precisión del plan se consultan en un único desplegable posterior, identificado si hay riesgo crítico. Los errores que impiden copiar y los códigos desactualizados siguen visibles. Qué copiar en cada campo. TV1 corresponde al plan. Muestra una única configuración de pantalla compatible con la ruta y el dispositivo. La demo ejemplifica TD2. |
 | En ruta | Qué viene a continuación y cuánto falta. La acción y la distancia ganan tamaño. Se retira la navegación general y se mantienen accesibles los controles de marcha. |
 | Analytics | Dónde cambió el tiempo frente al plan. Alinea perfil y desfase por kilómetro y explica el tramo seleccionado. |
 
