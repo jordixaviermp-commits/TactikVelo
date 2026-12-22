@@ -54,13 +54,36 @@ try{
       assert.ok(await ui.evaluate(el=>[el,el.closest('dialog')].every(x=>x.scrollWidth<=x.clientWidth+1)),width+' px · sin desbordamiento');
     };
     const list=async()=>{
+      await ui.locator('#an-history-menu').waitFor();
+      await ui.locator('#an-history-menu').evaluate(d=>d.open=true);
       await action('report',full).waitFor();
-      assert.match(await ui.locator('[data-learning]').innerText(),/Estado de la calibración/i);
+      assert.match(await ui.locator('#an-learning-menu').textContent(),/Estado de la calibración/i);
       await fit();
     };
     const open=async()=>{await page.locator('[data-act=hub-analytics]').click();await list();};
     const back=async()=>{await action('back').click();await list();};
-    await open();
+    await page.locator('[data-act=hub-analytics]').click();
+    await ui.locator('.an-menu-profile').waitFor();
+    assert.equal(await ui.locator('#an-history-menu').evaluate(d=>d.open),false);
+    assert.equal(await ui.locator('#an-import-menu').evaluate(d=>d.open),false);
+    assert.match(await ui.locator('.an-menu-counts').innerText(),/3 informes.*2 salidas/);
+    await fit();
+    const shortcut=ui.locator('[data-an="latest-split"]').first();
+    if(await shortcut.count()){
+      await shortcut.click();
+      await ui.locator('[data-an="tab"][data-i="1"][aria-pressed="true"]').waitFor();
+      await ui.locator('[data-an="tab"][data-i="4"]').click();
+      assert.match(await ui.locator('#an-panel').innerText(),/Trabajo mecánico/);
+      await action('back').click();
+      await ui.locator('.an-menu-profile').waitFor();
+    }
+    if(process.env.ANALYTICS_SCREENSHOTS)await page.screenshot({path:'../v118-home-'+width+'.png'});
+    await ui.locator('[data-an="open-import"]').click();
+    await ui.locator('#an-reference').waitFor();
+    await ui.locator('#an-import-menu > summary').click();
+    await ui.locator('#an-history-menu > summary').click();
+    assert.equal(await ui.locator('.an-copy-group').count(),1);
+    await list();
     assert.equal(await action('report').count(),3);
     assert.match(await ui.innerText(),/copia|duplicad|repetid/i);
     assert.deepEqual(await samples(),[],'Abrir el histórico no registra muestras');

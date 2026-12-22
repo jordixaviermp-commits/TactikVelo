@@ -1,3 +1,4 @@
+import { menuHead, latestMenu, compactLearning, groupedHistory, rideProfile } from './analytics-menu.js';
 import { reminderCoverage } from './hydration-reminders.js';
 import { learningHistory, learningProgress } from './analytics-learning.js';
 import { activityStatus, activityReasons, progressPanel, contributionPanel } from './analytics-panel.js';
@@ -17,13 +18,14 @@ const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'s
 const pct=n=>n<.99999&&n>=.995?'&gt;99 %':(n<.98&&n>.975?'&lt;98':(Math.round(n*1000)/10).toLocaleString('es-ES'))+' %';
 const mode=p=>Object.hasOwn(STRATEGY_ENGINES,p.mode)?STRATEGY_ENGINES[p.mode]:STRATEGY_ENGINES.central;
 const origin=p=>p.source==='reconstruido'?'Referencia reconstruida':p.raceId?'Race Display · TV'+p.raceId:p.source==='fit'?'FIT exportado':p.source==='gpx'?'GPX exportado':'Referencia guardada';
-const tabs=['Resumen','Tramos','Paradas','Calibrar'];
-const icons=['panel','route','pin','clockmenu'];
+const tabs=['Balance','Tramos','Paradas','Calibrar','Nutrición'];
+const icons=['panel','route','pin','clockmenu','clockmenu'];
 const filePicker=id=>`<input type="file" id="${id}" accept=".fit,.gpx" hidden>`;
 const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p>';
 
 export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,onMtb,homeRefresh,onReportDelete,ic,version}){
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
+  let homeOpen={import:false,history:false,learning:false};
   let active=false,processing=false,refreshing=false,view='list';
   let chart=null,map=null,selection=null,sorted=false,motion=true,work=false,previous=null;
   let noteWrites=Promise.resolve(),learning=null,profile=null,editing=null,replay=null,replayRoute=null;
@@ -38,7 +40,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   function show(content,busy=false){
     active=true;
     destroyExplorer();
-    dialog.innerHTML=`<div class="analytics-dlg">
+    dialog.innerHTML=`<div class="analytics-dlg tv-ui">
       <div class="an-bar"><div class="an-frame">
         <div class="an-logo"><img src="icons/mark.svg" alt=""><span>TACTIK<b>VELO</b></span><strong>Analytics</strong></div>
         <div class="an-actions"><span class="an-wide">${esc(version)}</span>
@@ -117,25 +119,39 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       editing=null;
       if(token!==seq||!active)return;
       const list=plans.sort((a,b)=>b.createdAt-a.createdAt);
-      show(`<div class="an-heading"><div><h2>Después de la salida</h2><p>Compara la actividad con su estrategia, encuentra dónde ganaste o perdiste tiempo y revisa cómo aprende TactikVelo.</p></div></div>
-        <div id="an-learning-home">${progressPanel(learning,profile,{overview:true})}</div><div id="an-edit-host"></div>
-        <div class="an-pair an-home">
-        <section class="an-card"><h3>Importar actividad</h3>${list.length?`
+      const latest=reports.find(r=>r.id===learning.unique[0]?.id);
+      const copies=reports.length-learning.unique.length;
+      const copyBadge=copies?'<span class="tv-state is-warn">'+copies+' posible'+(copies===1?' copia':'s copias')+'</span>':'';
+      show(`<div class="an-heading an-menu-intro"><div><span class="an-menu-kicker">Analytics</span><h2>Después de la salida</h2></div>
+        <button class="tv-action is-navy" data-an="open-import">${ic('up')} Importar</button></div>
+        <div id="an-edit-host"></div>
+        <details class="an-menu-card tv-panel an-import-menu" id="an-import-menu" ${homeOpen.import?'open':''}><summary>${menuHead('','Importar actividad','FIT / GPX',ic('chevdn'))}</summary><div class="an-menu-inner">${list.length?`
           <label class="an-select">Plan de referencia<select id="an-reference">${list.map(p=>`<option value="${esc(p.id)}" ${p.id===preselect?'selected':''}>${esc(p.name)} · ${date(p.start)} · ${mode(p)} · ${esc(origin(p))} · ${clock(p.total)} · ${esc(p.id.slice(-6).toUpperCase())}</option>`).join('')}</select></label>
           <p class="hint">Comprueba la fecha y el sentido del plan. Elige el FIT grabado en ruta o un GPX con horas.</p>
           ${button('import',ic('up')+' Importar actividad FIT / GPX','primary block')}`:
           '<p class="hint">Guarda una referencia en Planner o exporta un FIT con horario para poder comparar tu salida.</p><button class="btn primary block" data-act="hub-new">Cargar ruta en Planner</button>'}
           ${filePicker('an-file')}<p id="an-import-status" class="an-feedback" role="status" hidden></p>
           <details class="an-legacy"><summary>Rutas antiguas sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales. Esta comparación queda fuera de la calibración.</p>${recentRoutes().map(r=>`<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>Abrir en Planner</small></span>${ic('chevronright')}</button>`).join('')||'<p class="hint">No hay rutas recientes.</p>'}</details>
-        </section>
-        <section class="an-card"><h3>Salidas analizadas</h3>${reportList(reports)}</section>
+        </div></details>
+        <div class="an-menu-grid">
+          <div>${latestMenu(plans.find(p=>p.id===latest?.planId),latest,ic,date)}</div>
+          <div><details class="an-menu-card tv-panel" id="an-history-menu" ${homeOpen.history?'open':''}><summary>${menuHead('02','Salidas analizadas',copyBadge,ic('chevdn'))}<span class="an-menu-counts"><b>${reports.length}</b> informes · <b>${learning.unique.length}</b> salidas distintas</span><span class="an-menu-recent">${learning.unique.slice(0,2).map(r=>'<span><b>'+esc(r.routeName)+'</b><small>'+date(r.at)+'</small></span><span class="num">'+signed(r.moving+r.stopped+(r.navigation?.detourMs||0)-r.reference-r.plannedStop)+'</span>').join('')}</span></summary>
+            <div class="an-menu-inner">${reports.length?groupedHistory(learning,reports,reportList):reportList([])}</div></details>
+          <section class="an-menu-card tv-panel" id="an-learning-menu">
+            <details id="an-learning-details" ${homeOpen.learning?'open':''}><summary>${menuHead('03','Calibración','',ic('chevdn'))}</summary>
+              <div id="an-learning-home">${progressPanel(learning,profile,{overview:true})}</div></details>
+            <div id="an-learning-compact">${compactLearning(learning,profile,ic)}</div>
+          </section></div>
         </div>${nutritionHistory(plans,learning.unique)}`);
+      for(const [key,selector] of [['import','#an-import-menu'],['history','#an-history-menu'],['learning','#an-learning-details']]){
+        const d=find(selector);d.addEventListener('toggle',()=>{homeOpen[key]=d.open;});
+      }
       if(previousOpen)find('.an-legacy').open=true;
       if(refresh){message('Actividades actualizadas.');dialog.scrollTop=scroll;find('[data-an="refresh"]')?.focus({preventScroll:true});}
     }catch(e){if(token===seq&&active)show(`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
   }
   async function legacy(p){
-    if(await savePlan(p))open(p.id);
+    if(await savePlan(p)){homeOpen.import=true;open(p.id);}
   }
   async function selectReport(id,{preserve=false,review=false}={}){
     const token=++seq,scroll=dialog.scrollTop;
@@ -271,7 +287,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const covered=xs=>reminderCoverage(xs,report.ranges||[]);
     return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El FIT permite comparar trabajo mecánico medido con el previsto; no acredita el consumo de comida o bebida ni el momento de una toma. Los avisos dinámicos pueden cambiar de punto. Registra aquí tus observaciones si quieres revisar la estrategia.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones de las tomas y sensaciones<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
   }
-  function summary(){return overview(report,ic,replay,mode(plan))+explorer(plan,report,tab,position,motion,work)+routeBalance(report)+nutritionReview()+rideComparison(report,previous);}
+  function summary(){return '<section class="an-menu-card tv-panel">'+menuHead('','Perfil de la salida',pct(report.coverage)+' reconocido')+rideProfile(plan,report)+'</section>'+overview(report,ic,replay,mode(plan))+routeBalance(report)+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function nutrition(){return '<section class="an-card"><h3>Trabajo mecánico</h3><div class="an-results two">'+metrics('Previsto',kilojoules(report.work?.planKj))+metrics(report.work?.missingMs?'Medido parcial':'Medido',kilojoules(report.work?.realKj))+'</div><p class="hint">Trabajo mecánico registrado por el potenciómetro. Las tomas y recargas requieren confirmación del ciclista.</p></section>'+ (nutritionReview()||'<section class="an-card"><p class="hint">No hay una estrategia de tomas guardada para esta salida.</p></section>');}
   function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
     const r=report,notes=r.notes||{},diff=r.stopped-r.plannedStop;
@@ -360,7 +377,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     </div>
     <div id="an-edit-host"></div><div class="an-report-manage tv-ui">${action('edit',r.id,'Editar informe')}${action('delete',r.id,'Borrar informe','an-danger')}</div>
     <nav class="an-tabs" aria-label="Análisis">${tabs.map((t,i)=>`<button type="button" data-an="tab" data-i="${i}" aria-pressed="${tab===i}">${ic(icons[i])}${t}</button>`).join('')}</nav>
-    <div id="an-panel">${[summary,segments,stops,calibrate][tab]()}</div>
+    <div id="an-panel">${[summary,segments,stops,calibrate,nutrition][tab]()}</div>
     ${(!r.splits||!r.work)&&tab<2?completePrompt():''}
     `);
     if(tab<2)mountExplorer();
@@ -390,7 +407,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   dialog.addEventListener('input',e=>{if(e.target.id==='an-position')focusPoint(+e.target.value);});
   dialog.addEventListener('change',async e=>{
-    const t=e.target;if(t.id==='an-profile'){profile=t.value;find('#an-learning-home').innerHTML=progressPanel(learning,profile,{overview:true});find('#an-profile')?.focus();return;}
+    const t=e.target;if(t.id==='an-profile'){profile=t.value;find('#an-learning-home').innerHTML=progressPanel(learning,profile,{overview:true});find('#an-learning-compact').innerHTML=compactLearning(learning,profile,ic);find('#an-profile')?.focus();return;}
     if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
     else if(t.matches('[data-mtb-report] select[name="mtbTrail"]'))simulateTrail(t);
     else if(t.id==='an-complete-file'&&t.files[0]){const f=t.files[0];t.value='';await importFile(f,plan.id,true);}
@@ -411,8 +428,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const act=b.dataset.an;
     if(processing||refreshing)return;
     if(act==='refresh')return refresh();
+    if(act==='open-import'){const d=find('#an-import-menu');d.open=true;d.scrollIntoView({block:'nearest'});find('#an-reference')?.focus({preventScroll:true});return;}
+    if(act==='latest'||act==='latest-split'){
+      if(await selectReport(b.dataset.id)&&act==='latest-split'){
+        tab=1;selection={kind:'split',index:+b.dataset.i};position=selectedRow().end;render();revealExplorer();
+      }
+      return;
+    }
     if(act==='import'){dialog.querySelector('#an-file')?.click();return;}
-    if(act==='report'||act==='review')return selectReport(b.dataset.id,{review:act==='review'});
+    if(act==='report'||act==='review'||act==='pending-review')return selectReport(b.dataset.id,{review:act!=='report'});
     if(act==='edit')return editReport(b.dataset.id);
     if(act==='cancel-edit'){editing=null;find('#an-edit-host').innerHTML='';return;}
     if(act==='save-edit')return saveEdit();
@@ -522,7 +546,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   async function deleteReport(id){
     const state=await readLearning(),entry=state.entries.get(id);if(!entry)return;
     const removes=entry.linked;
-    const detail=removes?' También se retirará su muestra de tiempo y Motor 2.0.':entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
+    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y Motor 2.0.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
     if(!confirm('¿Borrar el informe «'+entry.r.routeName+'»? Se conservarán la ruta y la referencia original.'+detail+(entry.r.mtb?.approved?' Se retirarán sus datos MTB.':'')))return;
     processing=true;
     try{

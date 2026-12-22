@@ -83,6 +83,7 @@ try {
     const focus = ui.locator('.an-focus');
     const position = async () => Number(await chart.getAttribute('aria-valuenow'));
     const open = async r => {
+      await ui.locator("#an-history-menu").evaluate(d=>d.open=true);
       await ui.locator('[data-an="report"][data-id="' + r.id + '"]').click();
       await chart.locator('[data-chart-cursor]').waitFor();
       assert.ok(Math.abs(await position() - r.ranges.at(-1).b) < 1, 'Abre en el último metro comparable');

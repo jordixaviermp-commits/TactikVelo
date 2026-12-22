@@ -861,6 +861,7 @@ try {
       await welcome.locator('[data-act="hub-analytics"]').click();
       // Las exportaciones anteriores han congelado horarios independientes.
       const analytics=page.locator('#dialog .analytics-dlg');
+      await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-reference').waitFor();
       assert.equal(await analytics.locator('.an-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
       assert.ok(await analytics.locator('#an-reference option').count()>=2);
@@ -881,16 +882,16 @@ try {
       assert.match(await analytics.locator('#an-import-status').textContent(),/actividad grabada/);
       await analytics.locator('[data-an="import"]:enabled').waitFor();
       await analytics.locator('#an-file').setInputFiles({name:'actividad-prueba-analytics.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
-      await analytics.locator('.an-results').waitFor();
+      await analytics.locator('.an-summary').waitFor();
       assert.ok(await analytics.locator('.an-confidence').isVisible());
       assert.ok(await analytics.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Analytics sin scroll horizontal');
-      const original=await analytics.locator('.an-results').textContent();
+      const original=await analytics.locator('.an-summary').textContent();
       assert.equal(await analytics.locator('#an-sim,.an-stop-scenario').count(),0);
       assert.match(original,/Registrado/);
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar informe');
       await refresh.click();
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
-      assert.equal(await analytics.locator('.an-results').textContent(),original);
+      assert.equal(await analytics.locator('.an-summary').textContent(),original);
       await analytics.locator('[data-an="tab"][data-i="1"]').click();
       await analytics.locator('#an-profile').waitFor();
       const kmInput=analytics.locator('#an-position');
@@ -938,13 +939,16 @@ try {
       await analytics.locator('[data-act="close"]').click();
       await page.reload();
       await welcome.locator('[data-act="analytics-report"]').first().click();
-      await analytics.locator('.an-results').waitFor();
-      assert.equal(await analytics.locator('.an-results').textContent(),original,'El informe conserva el plan exacto tras recargar');
+      await analytics.locator('.an-summary').waitFor();
+      assert.equal(await analytics.locator('.an-summary').textContent(),original,'El informe conserva el plan exacto tras recargar');
       await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-reference').selectOption(reference);
       await analytics.locator('#an-file').setInputFiles({name:'renombrada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(ride)});
-      await analytics.locator('.an-results').waitFor();
+      await analytics.locator('.an-summary').waitFor();
       await analytics.locator('[data-an="back"]').click();
+      await analytics.locator('#an-history-menu').waitFor();
+      await analytics.locator('#an-history-menu').evaluate(d=>d.open=true);
       await analytics.locator('[data-an="report"]').first().waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1,'Sin duplicar la actividad');
       // Caso positivo independiente del plan real de la prueba: una parada prevista de dos minutos.
@@ -957,8 +961,8 @@ try {
       await refresh.click();
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
       await analytics.locator('[data-an="report"][data-id="'+reportWithStop.id+'"]').click();
-      await analytics.locator('.an-results').waitFor();
-      const recorded=await analytics.locator('.an-results').textContent();
+      await analytics.locator('.an-summary').waitFor();
+      const recorded=await analytics.locator('.an-summary').textContent();
       assert.equal(await analytics.locator('.an-stop-scenario').count(),0);
       await analytics.locator('[data-an="tab"][data-i="2"]').click();
       const simDetails=analytics.locator('.an-stop-scenario');
@@ -970,13 +974,14 @@ try {
       await analytics.getByText('Informe actualizado.',{exact:true}).waitFor();
       assert.ok(await simDetails.locator('.an-scenario-body').isVisible());
       await analytics.locator('[data-an="tab"][data-i="0"]').click();
-      assert.equal(await analytics.locator('.an-results').textContent(),recorded,'Simular no modifica el resumen real');
+      assert.equal(await analytics.locator('.an-summary').textContent(),recorded,'Simular no modifica el resumen real');
       await analytics.locator('[data-an="back"]').click();
       await page.evaluate(async({id,planId})=>{const db=await import('/analytics-store.js');await db.remove('reports',id);await db.remove('plans',planId);},{id:reportWithStop.id,planId:planWithStop.id});
       await refresh.click();
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1);
-      await analytics.locator('.an-legacy summary').click();
+      await analytics.locator('[data-an=open-import]').click();
+      await analytics.locator('#an-import-menu .an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
       await page.locator('#sec-compare .an-legacy[open]').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());

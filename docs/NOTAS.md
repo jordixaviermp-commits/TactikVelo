@@ -789,3 +789,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Elige un perfil para ver muestras y factor general, muestras por firme (incluidos parciales), validación del Motor 2.0 y aprendizaje MTB por clase y navegación. Cada informe explica sus propias contribuciones y motivos de exclusión.
 - La lista permite editar el nombre visible y las observaciones, abrir la ficha de análisis o Calibrar y borrar con confirmación. Al borrar una muestra vinculada se retira su aportación; se mantienen las ambiguas de versiones antiguas hasta retirarlas expresamente. Los planes permanecen.
 - El resumen prioriza desfase, perfil y mapa, ganancia/pérdida por pendiente y firme, trabajo mecánico medido y observaciones de tomas. Un FIT no verifica las ingestas.
+
+## v118 · Menú de Analytics
+- Portada con última salida y perfil real del plan, colores de los mejores/peores parciales y distinción de intervalos no comparables. Los accesos a los parciales abren el explorador en la posición correspondiente.
+- Importación, historial agrupado por posibles copias y detalle de calibración se desplegan desde el menú. Se conserva la confirmación de las muestras y el borrado individual de informes.
+- El resumen de calibración sigue el perfil seleccionado, muestra muestras reales por firme y el progreso general. Los detalles de cada motor y los motivos de exclusión siguen accesibles.
+- La ficha tiene pestañas de balance, tramos, paradas, calibración y nutrición. Las observaciones de tomas permanecen voluntarias; los kJ son trabajo mecánico, no comida consumida.

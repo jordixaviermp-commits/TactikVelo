@@ -94,6 +94,7 @@ try{
       await db.put('plans',plan);await db.put('reports',result);return result.id;
     });
     await page.locator('.welcome [data-act=hub-analytics]').click();
+    await dialog.locator("#an-history-menu > summary").click();
     await dialog.locator('[data-an=report][data-id="'+id+'"]').click();
     const report=dialog.locator('[data-mtb-report]');
     await report.locator('summary').click();
