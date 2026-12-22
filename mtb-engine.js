@@ -1,5 +1,5 @@
-// Segundo cálculo, solo para comparar. Reutiliza el horario central (incluidos
-// viento, desgaste y calibración), sin tocar el plan elegido ni los avisos.
+// Cálculo MTB derivado del central. Conserva viento, desgaste y calibración.
+// Puede compararse o elegirse como motor para esta ruta.
 // Distancias en metros, tiempos en ms. La incertidumbre nunca genera trabajo.
 import { bearing, cleanElevation, gradeAt, haversine, pointAt, speedFor,
   surfaceModel, windingFactors } from './lib/track.js';

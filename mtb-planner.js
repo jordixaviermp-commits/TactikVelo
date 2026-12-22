@@ -1,5 +1,5 @@
-// Cálculo auxiliar. El horario que consumen FIT, TV1, tomas y agua sigue
-// siendo el que haya seleccionado el ciclista en la estrategia.
+// La vista previa y el plan activo comparten el mismo cálculo.
+// Seleccionar la estrategia es responsabilidad del Planner.
 import { rideLoad } from './logic.js';
 import { mtbStudy } from './mtb-engine.js';
 import { mtbProfile } from './mtb-history.js';
@@ -37,13 +37,7 @@ export function mtbSnapshot(study){
   return {version:1,sectors:study.sectors.map(({a,b,kind,level,baseMs,rawMs,predictedMs,uncertaintyMs})=>
     ({a,b,kind,level,baseMs,rawMs,predictedMs,uncertaintyMs}))};
 }
-export function mtbStep(study,arrival){
-  if(!study)return '';
-  return `<div class="step-stat" data-mtb-compare><span><b>MTB · en prueba</b><small>Llegada ${arrival(study.timeline.total)} · ${n(study.load.kJ)} kJ</small></span><strong>${clock(study.timeline.total)}</strong></div>
-    <p class="step-note">Comparación disponible en Ruta. Se mantiene el horario elegido.</p>`;
-}
-
-export function mtbPanel(study,{arrival,open,junctions=[],marked=0}){
+export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0}){
   if(!study)return '';
   const {sectors,profile,ramps,base,timeline,baseLoad,load,margin}=study;
   const diff=timeline.total-base.total;
@@ -70,7 +64,8 @@ export function mtbPanel(study,{arrival,open,junctions=[],marked=0}){
       ${stat('Trabajo',n(baseLoad.kJ)+' kJ',n(load.kJ)+' kJ')}
       ${stat('Potencia NP',n(baseLoad.np)+' W',n(load.np)+' W')}
       </tbody></table>
-      <p class="hint">${Math.round(diff/1000)===0?'Misma duración':delta(diff)+' frente al central'}. Se conserva el plan elegido para Garmin y las tomas.</p>
+      <p class="hint">${Math.round(diff/1000)===0?'Misma duración':delta(diff)+' frente al central'}. ${active?'Motor activo para esta estrategia.':'Puedes elegir MTB como motor de la estrategia.'}</p>
+      ${active?'':'<button type="button" class="btn block" data-act="step-engine">Elegir motor de estrategia</button>'}
       <div class="precision-choice"><b>Con margen · ${arrival(timeline.total+margin)}</b>
       <small>Terreno ${plus(study.uncertaintyMs)} · ${navigation}</small>
       <small>Mayor margen local · ${location}</small>

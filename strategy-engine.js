@@ -21,8 +21,8 @@ export function strategyStatus(s, buffer = 5 * MIN) {
   // Utilizar el motivo y su gravedad real, no un segundo conflicto genérico.
   const reasons=(s.verdictReasons||[]).filter(r=>r&&typeof r.text==='string'&&['bad','warn'].includes(r.level));
   for(const r of reasons){
-    if(s.water==='deficit'&&r.text==='Falta agua en el escenario conservador')continue;
-    if(s.controls?.some(c=>c.margin<0)&&/horario\(s\) fuera del límite conservador/.test(r.text))continue;
+    if(s.water==='deficit'&&/^Falta agua (en el escenario conservador|· )/.test(r.text))continue;
+    if(s.controls?.some(c=>c.margin<0)&&/horario\(s\) fuera del límite (conservador|· )/.test(r.text))continue;
     add(r.level,r.text,r.category||'plan');
   }
   if (s.verdict === 'bad'&&!reasons.some(r=>r.level==='bad'))add('bad','Hay avisos relevantes de ruta, horario o meteorología');

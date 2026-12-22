@@ -4,6 +4,7 @@ import {diagnostics, preferences, profileOf, scenariosHtml, statusHtml, surfaceI
 import {buildTrack, paceQuality, predictScenarios, samplePoints} from '../logic.js';
 import {strategyFor} from '../work-settings.js';
 import {surfaceModel} from '../lib/track.js';
+import {strategyStepHtml} from '../strategy-step.js';
 
 // Misma forma de datos que app.retime. Hora Unix y velocidades en km/h.
 function route(){
@@ -182,6 +183,31 @@ test('Los tres escenarios distinguen selección y disponibilidad en el selector'
   assert.match(html,/value="precision" disabled/);
   assert.equal(html.match(/320 kJ/g).length,2);
   assert.match(html,/Horario no disponible/);
+});
+
+test('Elegir motor queda junto al ritmo en las tres vistas, con la elección actual de la ruta',()=>{
+  for(const view of ['sencilla','rapida','completa']){
+    const html=strategyStepHtml({view,scenario:'Conservador',mtbAvailable:true});
+    const motor=html.indexOf('data-act="step-scenarios"');
+    const pace=html.indexOf('data-act="step-pace"');
+    assert.ok(motor>0 && motor<pace);
+    assert.match(html.slice(motor,pace),/Elegir motor[\s\S]+Conservador[\s\S]+MTB/);
+  }
+  assert.doesNotMatch(strategyStepHtml({view:'sencilla',scenario:'Automático'}),/MTB/);
+});
+
+test('El modo automático mantiene las opciones sin marcar y MTB se ofrece solo cuando corresponde',()=>{
+  const models=['central','slow','precision'].map(key=>({key,name:key,ready:true,duration:'3:45 h',arrival:'11:45'}));
+  const auto=scenariosHtml(models,'');
+  assert.match(auto,/En automático/);
+  assert.match(auto,/role="radiogroup"/);
+  assert.doesNotMatch(auto,/ checked|MTB|undefined|NaN/);
+  const mtb=scenariosHtml([...models,{key:'mtb',name:'Motor MTB',ready:true,duration:'4:15 h',arrival:'12:15',work:'2.420 kJ',np:'168 W'}],'mtb');
+  assert.equal(mtb.match(/name="scenario"/g).length,4);
+  assert.equal(mtb.match(/ checked/g).length,1);
+  assert.match(mtb,/value="mtb" checked[\s\S]+MTB[\s\S]+En prueba/);
+  assert.match(mtb,/Llegada 12:15[\s\S]+2\.420 kJ[\s\S]+NP 168 W/);
+  assert.match(mtb,/Garmin[\s\S]+tomas[\s\S]+bidones[\s\S]+ajustes manuales/);
 });
 
 test('Las consultas desactivadas ocultan tanto la caché como los errores anteriores',()=>{

@@ -743,3 +743,22 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 - Guarda la referencia antes de salir. Al importar la actividad en **Analytics**, el tiempo de desvíos reconocidos con regreso cuenta en el total y se separa de la marcha en el recorrido. Los dos motores se comparan sobre los mismos metros fiables. Las pérdidas de señal no se interpretan automáticamente como errores de navegación.
 - En **Calibrar**, el ciclista puede incluir o retirar una salida individual comparable. El ajuste personal por terreno solo se activa si mejora el error en al menos tres comprobaciones cronológicas en conjunto y no empeora el peor caso. Se limita al 10 % en cada sentido. La calibración general queda separada.
 - Las pruebas sintéticas cubren una rampa de 50 m al 15 %, curvas enlazadas, señal irregular, paradas y dos desvíos con regreso a 120 y 240 m del trazado. Queda por contrastar el error de ambos motores con salidas reales de MTB.
+
+## v115 · Elegir el motor de cada ruta
+
+**En una ruta abierta** pulsa **Motor de estrategia**, encima del ritmo y la potencia. Revisa duración, llegada, trabajo y potencia normalizada de las opciones disponibles. Al pulsar **Aplicar y actualizar estrategia** se recalcula la ruta. Cerrar el cuadro conserva el plan. También puedes volver al modo automático o deshacer la actualización desde la información de la estrategia.
+
+**Al crear o editar** entra en **Elegir motor**, aplica la selección y confirma la estrategia. Funciona en Sencilla, Rápida y Completa. El motor queda guardado por ruta, independiente del modo manual o automático del ciclista y sus bidones.
+
+| Motor | Criterio |
+| --- | --- |
+| Central | Sigue el ritmo y los ajustes de la ruta. |
+| Conservador | Incorpora el margen de tiempo al horario y al cálculo de los consumos. |
+| Motor 2.0 | Ajusta tramos y viento lateral cuando hay datos. Sigue en prueba. |
+| Motor MTB | Disponible con bicicleta MTB. Estima rampas breves, frenadas y relanzamientos. Sigue en prueba. |
+
+- **Automático** conserva el funcionamiento anterior. El horario de referencia se mantiene y la logística reserva el margen conservador. La apertura de una ruta anterior no activa un motor nuevo.
+- **Con un motor elegido**, su horario rige el ritmo por tramo, la llegada, controles, trabajo, hoja de ruta, avisos, En ruta y exportaciones. Las tomas y el agua usan esa previsión si están activas. Se conservan las decisiones manuales. Las paradas de relleno se calculan sobre la versión sin esos rellenos y se incorporan una sola vez. Las alertas meteorológicas pueden seguir comparando otros escenarios.
+- El motor MTB conserva por separado los márgenes de terreno y navegación. Al cambiar de MTB a carretera o gravel se pasa al Central con un aviso. El cálculo MTB sigue disponible para analizar el error aunque se haya elegido otro motor en la misma bicicleta.
+- **Compartir** permite enviar un horario alternativo sin cambiar la estrategia. La preparación de Garmin conserva el par de código y FIT ya guardado hasta que se acepte el cambio. Se mantienen los formatos de Connect IQ. Analytics guarda el motor asociado a cada referencia.
+- Se han probado cambios sucesivos de motor, cancelación, reapertura, ajuste manual, paradas, En ruta, FIT y TV1 con recorridos de prueba. Sigue pendiente contrastar las estimaciones del motor MTB en salidas reales.

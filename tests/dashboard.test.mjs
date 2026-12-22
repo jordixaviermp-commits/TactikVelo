@@ -1,3 +1,4 @@
+import {courseStops} from '../race-event.js';
 import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
 import * as mtbRoute from '../mtb-route.js';
@@ -15,7 +16,7 @@ import * as water from '../water-comparison.js';
 import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
-import { scheduleFuel } from '../work-fuel.js';
+import { scheduleFuel, effectiveWorkConfig } from '../work-fuel.js';
 import {freezePlan,analyzeRide,calibrationCandidate,fingerprint,delta as analyticsDelta} from '../analytics.js';
 import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayTerrain } from "../display-studio.js";
 import * as fit from '../fit.js';
@@ -31,9 +32,9 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    pathSketch, savePaths, clearPaths, ...mtbPlanner, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -990,4 +991,109 @@ test('Previsión desactivada, guardada o incompleta nunca figura como favorable'
   assert.doesNotMatch(render('tiempo'),/TIEMPO FAVORABLE|Mejor hora/);
   assert.match(api.readWx(),/Previsión desactivada/);
   assert.equal(api.noticeEntries().filter(r=>r.weatherEvent).length,0);
+});
+
+test('v115 · al elegir un motor coinciden los horarios de la ruta, agua, tomas, FIT, TV1 y Analytics',async()=>{
+  const {S,api}=dashboard('rapida');
+  S.raw=Array.from({length:4001},(_,i)=>[41+i*5/111195,0,180+Math.max(0,Math.min(i-60,10))*.75]);
+  Object.assign(S.pace,{profile:'mtb',terrain:'mtb',ftp:305,rider:70,bike:12,refillMin:0});
+  S.feeding=true;
+  api.build();
+  S.surf={segs:[{d0:0,d1:5000,cls:'pista'},{d0:5000,d1:S.track.distance,cls:'carretera'}]};
+  S.wps.push({d:S.track.points[500].d,type:'oficial',name:'Parada',stop:4});
+  const f=api.fuel();
+  f.mlh=560;
+  f.bottlesMode='manual';
+  const manual=JSON.stringify(f.bottles);
+  forecastFixture(api,Date.UTC(2030,0,1),{speed:16,direction:90});
+  const original=api.referenceTimeline('central').total;
+  const total={};
+  for(const key of ['mtb','central','precision','slow','mtb']){
+    const expected=api.referenceTimeline(key).total;
+    assert.equal(api.applyEngine(key),true);
+    assert.equal(S.exp.engine,key);
+    assert.equal(api.exportSettings(S.exp).engine,key);
+    assert.equal(api.plannerRaceMode(),key);
+    assert.equal(api.referenceTimeline('central').total,original);
+    assert.equal(S.tl.total,expected);
+    assert.equal(api.planTime(),S.tl.t);
+    assert.equal(api.planTotal(),expected);
+    assert.equal(S.tl.t.dw.reduce((ms,q)=>ms+q.ms,0),240000);
+    assert.equal(api.plannerWeather().key,key);
+    assert.equal(api.plannerWeather().tl.total,expected);
+    assert.equal(api.drinkObj().need,560*expected/3600000);
+    assert.equal(JSON.stringify(S.fuel.bottles),manual);
+    assert.equal(S.fuel.mlh,560);
+    const meals=api.foodSchedule().tomas;
+    assert.ok(meals.length>0);
+    for(const q of meals)assert.ok(Math.abs(R.timeAt(S.track.points,S.tl.t,q.d)-q.ms)<1);
+    const mobile=api.mobileRoute();
+    assert.equal(mobile.timeline.total,expected);
+    assert.deepEqual(Array.from(mobile.mobileMeals,q=>q.ms),Array.from(meals,q=>q.ms));
+    assert.equal(api.departureCandidate(S.start).schedule.total,expected);
+    const pair=api.prepareRacePair(api.plannerRaceMode(),true);
+    assert.equal(decodeRacePlan(pair.plan.code).total,Math.round(expected/1000));
+    assert.equal((await fitSeconds(api.exportFIT())).at(-1),Math.round(expected/1000));
+    assert.equal(pair.analytics.mode,key);
+    assert.equal(pair.analytics.total,expected);
+    assert.equal(pair.analytics.nutrition.meals.length,meals.length);
+    assert.ok(Math.abs(api.routeWork().total-S.load.kJ)<1);
+    total[key]=expected;
+  }
+  assert.notEqual(total.central,total.mtb);
+  assert.notEqual(total.central,total.slow);
+  assert.notEqual(total.central,total.precision);
+  assert.equal(api.applyEngine(''),true);
+  assert.equal(S.exp.engine,undefined);
+  assert.equal(S.tl.total,original);
+  assert.equal(api.planTotal(),S.tlSlow.total);
+});
+
+test('v115 · conserva los ajustes originales, las previsualizaciones son reversibles y MTB exige una MTB',()=>{
+  const {api,S}=dashboard('rapida');
+  S.feeding=true;
+  const before=JSON.stringify(S.exp);
+  assert.equal(api.referenceTimeline('mtb'),null);
+  assert.equal(api.applyEngine('mtb'),false);
+  assert.equal(JSON.stringify(S.exp),before);
+  S.exp.reference='precision';
+  api.retime();
+  const t=S.tl, prev=JSON.stringify(S);
+  assert.ok(!api.stepScenarios().includes('value="mtb"'));
+  assert.equal(JSON.stringify(S),prev);
+  assert.equal(S.tl,t);
+  assert.equal(api.planTotal(),S.tlSlow.total);
+  assert.equal(api.exportSettings(S.exp).engine,undefined);
+});
+
+test('v115 · un relleno se decide con el motor elegido antes de añadir la pausa y conserva los datos manuales',()=>{
+  const {S,api,F,half}=briefingFixture();
+  S.pace.refillMin=5;
+  F.refills=[{d:half,font:'Punto intermedio'}];
+  const manual=JSON.stringify([F.bottles,F.tomas,F.refills]);
+  for(const key of ['slow','central','precision','slow']){
+    assert.ok(api.applyEngine(key));
+    assert.equal(JSON.stringify([S.fuel.bottles,S.fuel.tomas,S.fuel.refills]),manual);
+    assert.equal(S.tl.t.dw.length,1);
+    assert.equal(S.tl.t.dw[0].d,half);
+    assert.equal(S.tl.t.dw[0].ms,300000);
+    assert.ok(Math.abs(S.tl.total-S.tlBase.total-300000)<1);
+    assert.ok(Math.abs(api.refillsNow()[0].ms-R.timeAt(S.track.points,S.tlBase.t,half))<1);
+    assert.ok(Math.abs(api.drinkObj().need-500*S.tl.total/3600000)<1);
+  }
+});
+
+test('v115 · cambiar de bicicleta retira el motor MTB sin extenderlo a carretera ni gravel',()=>{
+  const {api,S}=dashboard('sencilla');
+  for(const [profile,terrain] of [['road_endurance','road'],['gravel','gravel']]){
+    Object.assign(S.pace,{profile:'mtb',terrain:'mtb'});
+    api.retime();
+    assert.ok(api.applyEngine('mtb'));
+    Object.assign(S.pace,{profile,terrain});
+    api.retime();
+    assert.equal(S.exp.engine,'central');
+    assert.equal(api.plannerRaceMode(),'central');
+    assert.equal(api.referenceTimeline('mtb'),null);
+    assert.equal(S.tl,api.referenceTimeline('central'));
+  }
 });

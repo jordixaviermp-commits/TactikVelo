@@ -1,3 +1,4 @@
+import { mtbArrival } from './mtb-route.js';
 import { arrivalForecast } from './precision-engine.js';
 // Reproductor web. La pantalla se carga solo al abrir el simulador.
 // El plan queda fijado al abrirlo. Los controles no modifican Planner ni Connect IQ.
@@ -139,6 +140,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   let etaObservations=[];
   const etaRaw=route?.timeline?.t;
   const etaTimes=etaRaw&&!etaRaw.dw&&route.timeline.dw?.length?Object.assign(Array.from(etaRaw),{dw:route.timeline.dw}):etaRaw;
+  const mtbSectors=mode==='mtb'&&route?.mtb?.sectors?.length?route.mtb.sectors:null;
+  const etaWindow=mtbSectors?(etaTimes?.dw||[]).reduce((max,q)=>Math.max(max,q.ms+30000),600000):600000;
   function jumpTo(meters) {
     pause();
     cursor=field.arrivalAt(Math.round(meters));
@@ -176,10 +179,12 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       const ms=second*1000;
       if(!valid||etaObservations.at(-1)?.t>ms)etaObservations=[];
       if(valid&&(!etaObservations.length||ms-etaObservations.at(-1).t>=10000))etaObservations.push({d:state.progress,t:ms});
-      etaObservations=etaObservations.filter(o=>ms-o.t<=600000);
-      const f=valid?arrivalForecast(route.points,etaTimes,state.progress,ms,etaObservations):null;
+      etaObservations=etaObservations.filter(o=>ms-o.t<=etaWindow);
+      const f=!valid?null:mtbSectors
+        ?mtbArrival(route.points,etaTimes,mtbSectors,state.progress,ms,etaObservations)
+        :arrivalForecast(route.points,etaTimes,state.progress,ms,etaObservations);
       etaBox.hidden=!f;
-      if(f)etaBox.textContent='Meta simulada '+clock(Math.round(f.eta/1000))+' · intervalo '+clock(Math.round(f.lower/1000))+'–'+clock(Math.round(f.upper/1000))+(f.adapted?' · según tramo observado':' · según plan restante');
+      if(f)etaBox.textContent='Meta simulada '+clock(Math.round(f.eta/1000))+' · intervalo '+clock(Math.round(f.lower/1000))+'–'+clock(Math.round(f.upper/1000))+(f.adapted?(mtbSectors?' · según terreno similar':' · según tramo observado'):' · según plan restante');
     }
     nextTurn=state.nextTurn;
     get('[data-sim-turn]').hidden=nextTurn==null;
@@ -265,7 +270,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       dark=next.dark;
       get('.sim-id').textContent=demo?'DEMO':'TV'+field.id;
       get('.sim-name').textContent=name;
-      get('.sim-info').textContent=[demo?'Demostración':mode==='precision'?'Motor 2.0':mode==='slow'?'Plan conservador':'Plan central',
+      get('.sim-info').textContent=[demo?'Demostración':mode==='mtb'?'Motor MTB':mode==='precision'?'Motor 2.0':mode==='slow'?'Plan conservador':'Plan central',
         distance(field.distance),'Objetivo '+clock(field.total)].join(' · ');
       get('.sim-terrain').hidden=demo || !displayCode?.startsWith('TD1');
       msg.hidden=!displayError;

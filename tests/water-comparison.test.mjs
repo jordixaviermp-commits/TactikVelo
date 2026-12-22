@@ -25,6 +25,19 @@ test('la hora del corte se proyecta en el track real, sin promediar km/h',()=>{
   assert.equal(waterScenarios({...base,total:0}),null);
 });
 
+test('el panel de autonomía identifica el horario elegido al comparar consumos y conserva los planes anteriores',()=>{
+  const data=waterScenarios(base);
+  for(const [engine,name] of [['central','Central'],['slow','Conservador'],['precision','Motor 2.0'],['mtb','Motor MTB']]){
+    for(const view of [{},{compareOnly:true,selected:550},{official:true}]){
+      const html=waterPanel(data,{...view,engine});
+      assert.ok(html.includes('el horario elegido ('+name+') y las paradas actuales'));
+      assert.doesNotMatch(html,/tiempo conservador/);
+    }
+  }
+  assert.match(waterPanel(data),/el tiempo conservador/);
+  assert.equal(waterPanel(data,{engine:'<img>'}),waterPanel(data));
+});
+
 test('la comparación conserva el itinerario y el plan, con y sin recargas verificadas',()=>{
   const refill={d:7500,ms:1.5*h,confirmed:false};
   for(const point of [refill,{...refill,confirmed:true},{...refill,unavailable:true},{...refill,ms:2.5*h,confirmed:true}]){

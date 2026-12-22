@@ -113,11 +113,11 @@ function settings(m, mode) {
     </div>`:''}
   </div>
   <div class="tv-panel">
+    ${row('scenarios', 'Elegir motor', m.mtbAvailable && !/MTB/.test(m.scenario) ? 'Comparar también con MTB' : 'Comparar tiempos y kJ', m.scenario)}
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
     ${mode[0] !== 'sencilla' ? row('nutrition', 'Objetivo y avisos', m.nutrition) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
     ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
-    ${row('scenarios', 'Motores y escenarios', 'Central · Conservador · Motor 2.0', m.scenario)}
     ${row('confidence', 'Precisión y confianza', '', confidence[0].toUpperCase() + confidence.slice(1), confidence === 'alta' ? 'ss-ok' : 'ss-warn')}
   </div>`;
 }

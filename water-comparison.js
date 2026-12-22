@@ -17,7 +17,7 @@ export function weatherDemandProfile({total,along=[],start,sweat='normal',stale=
     return a.temp+(b.temp-a.temp)*(ms-a.ms)/(b.ms-a.ms);
   };
   // Cada intervalo conserva el modelo térmico existente; integra en horas reales,
-  // incluyendo las paradas del escenario conservador y el último tramo parcial.
+  // incluyendo las paradas del horario elegido y el último tramo parcial.
   const cuts=[...new Set([0,total,...samples.map(s=>s.ms),...Array.from({length:Math.min(240,Math.ceil(total/HOUR)-1)},(_,i)=>(i+1)*HOUR)])].sort((a,b)=>a-b);
   const legs=[];let ml=0;
   for(let i=1;i<cuts.length;i++){
@@ -201,8 +201,10 @@ export function waterScenarios({total,options,refills=[],picks=[],points,times,t
   return {rate,range,rows,total,start,temp,sweat,climate,hasPending:supplies.some(q=>!q.confirmed)};
 }
 
-export function waterPanel(data,{selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false,compareOnly=false}={}) {
+const engineNames={central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB'};
+export function waterPanel(data,{engine,selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false,compareOnly=false}={}) {
   if(!data)return '<p class="hint">Faltan datos de la ruta para calcular la autonomía.</p>';
+  const timing=Object.hasOwn(engineNames,engine)?'el horario elegido ('+engineNames[engine]+')':'el tiempo conservador';
   const {rate,range,rows,total,start,temp,sweat,hasPending}=data;
   const row=rows.find(r=>r.mlh===selected)||rows.find(r=>r.mlh===rate);
   const testing=row.mlh!==rate;
@@ -251,7 +253,7 @@ export function waterPanel(data,{selected,official=false,manual=false,stale=fals
     <table class="wa-table" aria-label="Autonomía según el consumo"><thead><tr><th scope="col">ml/h</th><th scope="col">Total</th><th scope="col">Agua confirmada</th>${hasPending?'<th scope="col">Con pendientes</th>':''}</tr></thead>
       <tbody>${rows.map(r=>`<tr data-water-row="${r.mlh}" class="${r.mlh===row.mlh?'wa-chosen':''}"><th scope="row"><button type="button" class="wa-rate" data-act="water-preview" data-v="${r.mlh}" aria-pressed="${r.mlh===row.mlh}" aria-label="Comparar ${r.mlh} ml/h${r.mlh===rate?', plan actual':''}">${r.mlh}${r.mlh===rate?(climateIntegrated?'<small>Ref.</small>':'<small>Plan</small>'):''}</button></th><td>${fmt(r.need/1000,2)} L</td><td class="${r.over||r.confirmed?'wa-cut':''}">${cell(r,r.confirmed)}</td>${hasPending?`<td class="wa-uncertain">${cell(r,r.planned)}</td>`:''}</tr>`).join('')}</tbody>
     </table>
-    <p class="wa-note">Los km marcan el primer punto donde faltaría agua, con el tiempo conservador y las paradas actuales.${hasPending?' La última columna supone que funcionan los puntos pendientes.':''}</p>
+    <p class="wa-note">Los km marcan el primer punto donde faltaría agua, con ${timing} y las paradas actuales.${hasPending?' La última columna supone que funcionan los puntos pendientes.':''}</p>
     ${testing?`<div class="wa-actions">${range?`<button type="button" class="btn primary" data-act="water-apply" data-v="${row.mlh}">Usar ${row.mlh} ml/h</button>`:''}<button type="button" class="btn" data-act="water-preview" data-v="${rate}">Volver al plan</button></div>${range&&automatic?'<p class="wa-note">Al aplicar, se recalculan los bidones o las paradas automáticas.</p>':''}`:''}
     ${manual&&!official&&!compareOnly?'<button type="button" class="linkbtn wa-auto" data-act="fluid-auto">Volver al cálculo automático</button>':''}
     ${weatherWaterHtml(data.climate,climateIntegrated)}
