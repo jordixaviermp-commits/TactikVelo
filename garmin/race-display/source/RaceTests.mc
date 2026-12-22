@@ -1,4 +1,6 @@
 import Toybox.Activity;
+import Toybox.Application;
+import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Test;
@@ -24,6 +26,7 @@ function racePlanTV1(logger as Test.Logger) as Boolean {
 (:test)
 function raceNavigation(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     var p=new RacePlan();
     Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
     v.plan=p;
@@ -46,15 +49,23 @@ function raceNavigation(logger as Test.Logger) as Boolean {
     info.timerState=Activity.TIMER_STATE_ON;
     info.currentLocation=new Position.Location({:latitude=>42.0,:longitude=>0.0,:format=>:degrees});
     v.compute(info);
-    Test.assertEqual("REVISA TRAYECTO",v.status);
+    Test.assert(v.estimated && !v.verified && v.reference!=null);
     info.currentLocation=new Position.Location({:latitude=>41.0,:longitude=>0.0,:format=>:degrees});
     info.elapsedTime=45000;
     v.compute(info);
     Test.assert(v.verified);
     info.currentLocationAccuracy=Position.QUALITY_POOR;
     v.compute(info);
-    Test.assert(v.delta==null && v.reference==null);
+    Test.assert(v.estimated && v.delta!=null && v.reference!=null && v.lastProgress==0);
     info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.currentSpeed=5.0;
+    for(var i=0;i<3;i++){
+        info.elapsedTime=2355000+i*1000;
+        info.elapsedDistance=9985.0+5*i;
+        info.distanceToDestination=10015.0-5*i;
+        v.compute(info);
+    }
+    Test.assert(!v.estimated && v.lastProgress==9995);
     info.elapsedTime=2358000;
     info.elapsedDistance=10000.0;
     info.distanceToDestination=10000.0;
@@ -77,6 +88,7 @@ function raceNavigation(logger as Test.Logger) as Boolean {
 (:test)
 function racePower(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.samplePower(200,0);
     Test.assert(v.actual==null);
     v.onTimerStart();
@@ -151,6 +163,7 @@ function raceDisplayTiers(logger as Test.Logger) as Boolean {
 (:test)
 function racePowerWindows(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.onTimerStart();
     for(var i=1;i<=29;i++){v.sampleTimedPower(200,60000+i*1000,i*1000);}
     Test.assertEqual(0,v.npWindows);
@@ -167,12 +180,15 @@ function racePowerWindows(logger as Test.Logger) as Boolean {
     Test.assertEqual("200",v.normalizedPower());
     // Un callback duplicado no añade una muestra extra.
     v.sampleTimedPower(400,671010,600000);
+    v.sampleTimedPower(null,671015,600000);
     Test.assertEqual(571,v.npWindows);
+    Test.assert(!v.npIncomplete && v.actual==200);
     v.sampleTimedPower(null,672000,601000);
     Test.assert(v.npIncomplete && v.actual==null);
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual("200",v.normalizedPower());
     for(var k=602;k<=630;k++){v.sampleTimedPower(200,71000+k*1000,k*1000);}
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual(571,v.npWindows);
+    Test.assertEqual("200",v.normalizedPower());
     v.sampleTimedPower(200,702000,631000);
     Test.assertEqual(572,v.npWindows);
     Test.assertEqual("200",v.normalizedPower());
@@ -183,15 +199,41 @@ function racePowerWindows(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function raceNpDescent61(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    v.initialLoadPending=false;
+    v.onTimerStart();
+    for(var i=1;i<=600;i++){v.samplePower(240,i*1000);}
+    Test.assertEqual("240",v.normalizedPower());
+    // Dos minutos de bajada a rueda libre. 691 ventanas en toda la salida.
+    for(var j=601;j<=720;j++){v.samplePower(0,j*1000);}
+    Test.assertEqual(0,v.actual);
+    Test.assertEqual(691,v.npWindows);
+    Test.assertEqual("229",v.normalizedPower());
+    v.onTimerPause();
+    v.samplePower(null,745000);
+    Test.assert(!v.npIncomplete && v.normalizedPower().equals("229"));
+    v.onTimerResume();
+    v.samplePower(0,746000);
+    Test.assertEqual(692,v.npWindows);
+    v.samplePower(null,747000);
+    Test.assert(v.npIncomplete && v.normalizedPower().equals("229"));
+    v.resetMeasures();
+    Test.assert(v.normalizedPower().equals("--") && !v.npIncomplete);
+    return true;
+}
+
+(:test)
 function raceZeroAndGap(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.onTimerStart();
     for(var i=1;i<=600;i++){v.samplePower(0,i*1000);}
     Test.assertEqual("0",v.normalizedPower());
     Test.assert(!v.npIncomplete);
     v.samplePower(100,604000);
     Test.assert(v.npIncomplete && v.npSize==1 && v.actual==null);
-    Test.assertEqual("--",v.normalizedPower());
+    Test.assertEqual("0",v.normalizedPower());
     v.onTimerReset();
     v.onTimerStart();
     v.samplePower(100,10000);
@@ -248,6 +290,7 @@ function raceCompatibleMath(logger as Test.Logger) as Boolean {
 (:test)
 function raceReplayClock(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.resetMeasures();
     var sim=new RaceReplay(2,0,60);
     var p=new RacePlan();
@@ -297,6 +340,7 @@ function raceReplayClock(logger as Test.Logger) as Boolean {
 (:test)
 function raceReplayScenarios(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     var p=new RacePlan();
     Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
     v.plan=p;
@@ -327,6 +371,7 @@ function raceReplayScenarios(logger as Test.Logger) as Boolean {
 (:test)
 function raceBeforeStart(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.replay=null;
     v.resetMeasures();
     var p=new RacePlan();
@@ -377,6 +422,7 @@ function raceFitTurns(logger as Test.Logger) as Boolean {
     var p=new RacePlan();
     Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.replay=null;v.resetMeasures();v.plan=p;v.studioInvalid=false;
     var info=new Activity.Info();
     info.currentLocation=new Position.Location({:latitude=>41.0,:longitude=>0.0,:format=>:degrees});
@@ -440,9 +486,13 @@ function raceFitTurns(logger as Test.Logger) as Boolean {
     info.distanceToDestination=null;
     v.compute(info);
     Test.assertEqual(0,v.turnKind());
-    info.distanceToDestination=20000.0;
-    v.compute(info);
-    Test.assertEqual(1,v.turnKind());
+    for(var step=1;step<=3;step++){
+        info.elapsedTime=step*1000;
+        info.elapsedDistance=5.0*step;
+        info.distanceToDestination=20000.0-5.0*step;
+        v.compute(info);
+        Test.assertEqual(step==3?1:0,v.turnKind());
+    }
     v.onTimerPause();
     Test.assertEqual(0,v.turnKind());
     v.onTimerResume();
@@ -474,6 +524,7 @@ function raceFitTurns(logger as Test.Logger) as Boolean {
 (:test)
 function racePendingRows(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.replay=null;v.resetMeasures();v.studioInvalid=false;
     v.studio=new DisplaySettings();
     Test.assertEqual(0,v.pendingKinds().size());
@@ -508,6 +559,7 @@ function racePendingRows(logger as Test.Logger) as Boolean {
 (:test)
 function mapWorkKj(logger as Test.Logger) as Boolean {
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.onTimerStart();
     Test.assertEqual("--",v.fieldValue(8));
     v.samplePower(500,0);
@@ -529,6 +581,53 @@ function mapWorkKj(logger as Test.Logger) as Boolean {
     v.onTimerReset();
     Test.assertEqual("--",v.fieldValue(8));
     Test.assert(!v.workValid);
+    return true;
+}
+
+// Los vectores se comparten con tests/profile-stops.test.mjs y build-plan.py.
+(:test)
+function raceProfileStops59(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;
+    var s=v.studio;
+    Test.assert(s.load("TD1X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW082Y",p));
+    Test.assert(s.stops.size()==4 && s.cues.size()==4);
+    Test.assert(s.stops[0][0]==27 && s.stops[1][0]==28 && s.stops[0][1]==3000);
+    Test.assert(s.stops[2][0]==25 && s.stops[3][0]==33);
+    Test.assert(s.profileDrink(0.0,p.rows)==1000 && s.profileDrink(1001.0,p.rows)==8000);
+    Test.assert(s.nextCue(32,0.0)==3000 && s.nextCue(32,3001.0)==null);
+    Test.assert(v.profileFood(p,0.0)==4100 && v.profileFood(p,4101.0)==null);
+    Test.assert(s.load("TD2X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW0B030000000003UW008C0FFK008CC0103UWO8N",p));
+    Test.assert(!s.load("TD1X7700D0R0001S0001X0001ELX",p));
+    Test.assert(!s.load("TD1X7700D0S0001W0001S0001WBX",p));
+    Test.assert(!s.load("TD1X7700D0R0002Q0001LVL",p));
+    Test.assert(!s.load("TD1X7700D0X0FFK8Y8",p));
+    Test.assert(s.stops.size()==4 && s.summits.size()==1);
+    Test.assert(s.load("TD1X7700D0M013W02BC0S2",p) && s.stops.size()==0);
+    Test.assert(s.profileDrink(0.0,p.rows)==3000);
+    return true;
+}
+
+(:test)
+function raceProfileFood59(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    p.rows=[[0,0,0,200],[5000,900,120,200],[10000,1920,0,-1]];
+    p.distance=10000;
+    var v=new RaceView();
+    v.initialLoadPending=false;
+    var spec=new WorkPlan();
+    spec.points=[0,0,5000,300,10000,500];spec.count=3;spec.mode=1;
+    spec.firstKj=240;spec.everyKj=300;spec.backupMin=25;spec.firstMin=20;
+    v.studio.work=spec;
+    Test.assert(v.profileFood(p,0.0)==4000);
+    v.workKj=220.0;v.intake.ageMs=480000;
+    Test.assert(v.profileFood(p,3000.0)==3667);
+    v.intake.missing=true;
+    Test.assert(v.profileFood(p,3000.0)==7000);
+    Test.assert(v.profileFood(p,9500.0)==null);
+    Test.assert(v.intake.count==0 && v.intake.ageMs==480000);
     return true;
 }
 
@@ -571,6 +670,7 @@ function raceLiveIntake(logger as Test.Logger) as Boolean {
     var p=new RacePlan();
     Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.replay=null;v.resetMeasures();v.plan=p;v.studioInvalid=false;
     Test.assert(v.studio.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC0MJ",p));
     var spec=v.studio.work;
@@ -627,6 +727,7 @@ function raceTimedIntake(logger as Test.Logger) as Boolean {
     var p=new RacePlan();
     Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
     var v=new RaceView();
+    v.initialLoadPending=false; // fixture: controla el estado sin leer las propiedades del simulador
     v.resetMeasures();v.plan=p;v.studioInvalid=false;
     Test.assert(v.studio.load("TD1X7700D0K1205K08C01021403015O040000000003UW00DW07PS00DW0FFK0104F012CW02BCUIL",p));
     var spec=v.studio.work;
@@ -722,5 +823,198 @@ function raceFractionReminders(logger as Test.Logger) as Boolean {
     Test.assertEqual(1000,s.nextCue(26,0.0));
     Test.assertEqual(2000,s.nextCue(17,0.0));
     Test.assertEqual(3000,s.nextCue(32,0.0));
+    return true;
+}
+
+// El campo recién creado no decodifica propiedades en la cadena de constructores.
+(:test)
+function raceDeferredInitialLoad(logger as Test.Logger) as Boolean {
+    var v=new RaceView();
+    Test.assert(v.initialLoadPending && v.plan==null && v.replay==null);
+    v.loadMode(false);
+    Test.assert(!v.initialLoadPending);
+    var reopened=new RaceView();
+    Test.assert(reopened.initialLoadPending && reopened.plan==null);
+    return true;
+}
+
+// Reproducir la reentrada con TV1 y TD2/K1 ya guardados. La vista pequeña
+// obliga al Edge 850 a pasar por la ruta genérica de la traza de v57.
+(:test)
+function raceProfileReentry(logger as Test.Logger) as Boolean {
+    var oldPlan=Application.Properties.getValue("planCode");
+    var oldDisplay=Application.Properties.getValue("displayCode");
+    var oldMode=Application.Properties.getValue("raceMode");
+    try {
+        Application.Properties.setValue("raceMode",0);
+        Application.Properties.setValue("planCode","TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77");
+        Application.Properties.setValue("displayCode","TD2X7700D0M013K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104W02BCB030000000003UW008C0FFK008CC0103UWOW3");
+        var image=Graphics.createBufferedBitmap({:width=>180,:height=>80}).get();
+        var dc=image.getDc();
+        var info=new Activity.Info();
+        info.timerState=Activity.TIMER_STATE_OFF;
+        info.elapsedTime=0;
+        for(var i=0;i<5;i++){
+            var view=new DeviceRaceView();
+            Test.assert(view.initialLoadPending);
+            if(i%2==1){view.compute(info);}
+            view.onLayout(dc);
+            view.onUpdate(dc);
+            Test.assert(!view.initialLoadPending && !view.studioInvalid && view.plan!=null);
+            Test.assert(view.studio.work!=null && view.studio.summits.size()==1);
+            var original=view.studio;
+            view.onTimerStart();
+            view.onLayout(dc);
+            Test.assert(view.studio==original && view.started);
+            view.reload();
+            Test.assert(view.changed && view.studio==original);
+            view.onTimerReset();
+            Test.assert(!view.started && !view.changed && view.studio.work!=null);
+        }
+        var active=new DeviceRaceView();
+        active.onTimerStart();
+        active.onLayout(dc);
+        Test.assert(active.started && active.studio.work!=null);
+        var pending=new DeviceRaceView();
+        Application.Properties.setValue("displayCode","");
+        pending.onLayout(dc);
+        Test.assert(pending.plan!=null && !pending.studioInvalid && pending.studio.work==null);
+        Application.Properties.setValue("displayCode","TD2INVALIDO");
+        pending.reload();
+        Test.assert(pending.studioInvalid && pending.plan!=null);
+        Application.Properties.setValue("displayCode","TD1X7780D06YJ");
+        pending.reload();
+        Test.assert(!pending.studioInvalid && pending.studio.fields[0]==8);
+    } finally {
+        Application.Properties.setValue("planCode",oldPlan==null?"":oldPlan);
+        Application.Properties.setValue("displayCode",oldDisplay==null?"":oldDisplay);
+        Application.Properties.setValue("raceMode",oldMode==null?0:oldMode);
+    }
+    return true;
+}
+
+// Desvío realista al salir, 300 m de rodeo y retorno lejos del origen.
+// La pantalla sigue mostrando el plan, incluso al faltar temporalmente el GPS.
+(:test)
+function raceDetour60(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0Q00RSR02BCS02BCW02BCF035WP04MOH0668X0DW082Y",p));
+    var info=new Activity.Info();
+    info.currentLocation=new Position.Location({:latitude=>41.01,:longitude=>0.0,:format=>:degrees});
+    info.currentLocationAccuracy=Position.QUALITY_GOOD;
+    info.timerState=Activity.TIMER_STATE_ON;
+    info.nameOfDestination="TVX77 Ruta";info.currentPower=250;info.currentSpeed=5.0;
+    info.nameOfNextPoint="TVX77-IZQ";info.distanceToNextPoint=60.0;
+    info.offCourseDistance=92.0;
+    for(var i=0;i<=120;i++){
+        info.elapsedTime=i*1000;info.timerTime=i*1000;
+        info.elapsedDistance=i*5.0;info.distanceToDestination=20000.0-i*5;
+        v.compute(info);
+    }
+    Test.assert(v.estimated && !v.verified && v.progress==600 && v.lastProgress==null);
+    Test.assert(v.reference!=null && v.workKj==30 && v.turnKind()==0);
+    Test.assert(v.pendingKinds().size()>0 && v.studio.stops.size()==4);
+    info.offCourseDistance=0.0;
+    for(var j=1;j<=3;j++){
+        info.elapsedTime=120000+j*1000;info.timerTime=info.elapsedTime;
+        info.elapsedDistance=600.0+5*j;info.distanceToDestination=19700.0-5*j;
+        v.compute(info);v.compute(info);
+        Test.assertEqual(j==3?1:0,v.turnKind());
+    }
+    Test.assert(!v.estimated && v.verified && v.progress==315 && v.workKj==30.75);
+    info.elapsedTime=840000;info.timerTime=840000;info.elapsedDistance=4200.0;
+    info.distanceToDestination=16100.0;v.compute(info);
+    Test.assert(v.progress==3900 && !v.estimated && v.delta==-96);
+    info.currentLocationAccuracy=Position.QUALITY_POOR;
+    info.elapsedTime=841000;info.timerTime=841000;info.elapsedDistance=4205.0;
+    v.compute(info);
+    Test.assert(v.progress==3905 && v.lastProgress==3900 && v.turnKind()==0);
+    Test.assert(v.estimated && v.studio.stops.size()==4);
+    v.resetMeasures();
+    Test.assert(!v.estimated && !v.verified && v.lastProgress==null && v.anchorMeters==null);
+    return true;
+}
+
+(:test)
+function raceOffCourseIntake60(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0K1105K08C0F0K1404015O040000000003UW00DW07PS00DW0FFK0104F012CW02BC0MJ",p));
+    var info=new Activity.Info();
+    info.timerState=Activity.TIMER_STATE_ON;
+    info.currentPower=400;info.currentSpeed=5.0;
+    info.currentLocationAccuracy=Position.QUALITY_POOR;
+    for(var i=0;i<=600;i++){
+        info.elapsedTime=i*1000;info.timerTime=i*1000;info.elapsedDistance=i*5.0;
+        v.compute(info);
+    }
+    Test.assert(v.estimated && v.finishTime==null && v.stopIndex<0 && v.progress==3000);
+    Test.assert(v.workKj==240 && v.intake.count==1 && v.intake.showMs==15000);
+    Test.assert(v.normalizedPower().equals("400") && v.workDifference().equals("--"));
+    Test.assert(v.cueDistance(15).equals("AHORA") && v.cueDistance(32).equals("EST."));
+    v.onTimerPause();info.timerState=Activity.TIMER_STATE_PAUSED;
+    info.elapsedTime=800000;v.compute(info);
+    Test.assert(v.workKj==240 && v.intake.count==1 && v.intake.showMs==15000);
+    info.timerState=Activity.TIMER_STATE_ON;v.onTimerResume();
+    info.elapsedTime=5000000;info.timerTime=4800000;info.elapsedDistance=22000.0;v.compute(info);
+    Test.assert(v.estimated && v.progress<20000 && v.finishTime==null);
+    return true;
+}
+
+(:test)
+function profile61(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D20P0123456789ABCDEFGHIJKLMNOQ04MOS07PSQ1W",p));
+    Test.assert(!v.studio.load("TD1X7700D20O000000000000000000000000B8K",p));
+    Test.assert(!v.studio.load("TD1X7700D25DVCK",p));
+    Test.assert(!v.studio.load("TD1X7700D25C00002R7",p));
+    Test.assert(!v.studio.load("TD3X7700D20P11111111111111111111111119WU",p));
+    Test.assert(v.studio.profile.size()==25 && v.studio.profile[24]==24);
+    Test.assert(v.studio.profileDrink(0.0,p.rows)==6000);
+    v.setProfileWindow(p,4000.0,false);
+    v.collectFlags(p,4000.0,false,400);
+    Test.assert(v.flagCount==1 && v.profileFlags[0]==10000);
+    Test.assert(v.profileHeight(p,10000.0)==12.0);
+    p.distance=230000;
+    v.setProfileWindow(p,80000.0,false);
+    Test.assert(v.profileLeft==76000.0 && v.profileRight==96000.0);
+    Test.assert(v.profileX(80000.0,400)==80);
+    v.setProfileWindow(p,228000.0,false);
+    Test.assert(v.profileLeft==210000.0 && v.profileRight==230000.0);
+    v.setProfileWindow(p,230000.0,false);
+    Test.assert(v.profileLeft==0.0 && v.profileRight==230000.0);
+    return true;
+}
+
+(:test)
+function nutrition62(logger as Test.Logger) as Boolean {
+    var p=new RacePlan();
+    Test.assert(p.load("TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77"));
+    var v=new RaceView();
+    v.initialLoadPending=false;v.plan=p;
+    Test.assert(v.studio.load("TD1X7700D0N04010U21E30U11EF00RSF01JKF02BCF0334XWG",p));
+    Test.assert(v.studio.portions.size()==4);
+    Test.assertEqual("GEL 30 g",v.cueTitle(15));
+    v.started=true;
+    v.progress=1005.0;
+    Test.assertEqual("GEL 30 g",v.cueTitle(15));
+    v.progress=1060.0;
+    Test.assertEqual("SOLIDO 50 g",v.cueTitle(15));
+    v.progress=2200.0;
+    Test.assertEqual("BEBIDA 30 g",v.cueTitle(15));
+    Test.assert(v.studio.load("TD1X7700D0N08210U11E01010101F00RSF01JKF02BCF0334F03UWF04MOF05EGF0668KDY",p));
+    Test.assert(v.studio.portions.size()==8);
+    v.progress=3300.0;
+    Test.assertEqual("GEL 50 g",v.cueTitle(15));
+    Test.assert(v.studio.load("TD1X7700D0M013W02BC0S2",p));
+    Test.assert(v.studio.portions.size()==0);
     return true;
 }

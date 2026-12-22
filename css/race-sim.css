@@ -121,3 +121,19 @@
   #race-simulator .sim-layouts { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #race-simulator .sim-layouts button:nth-child(-n+2) { grid-column:auto; }
 }
+
+/* Símbolos de la pantalla en la comparación de versiones y en el trazado. */
+.sim-symbols,.sim-symbols span,#race-simulator .sim-picks button {
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.sim-symbols { flex-wrap:wrap; gap:5px 11px; font:670 var(--fs-2)/1.3 var(--font); }
+.sim-symbol-key { display:grid; gap:4px; }
+.sim-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+#race-simulator .sim-picks button { justify-content:center; padding:2px; }
+#race-simulator .sim-picks button[aria-pressed=true] { border-color:var(--navy); background:var(--card-2); }
+#race-simulator .sim-symbol { display:block; width:19px; height:19px; flex:none; }
+#race-simulator .sim-map-pin .sim-symbol { width:100%; height:100%; }
+.sim-bounds { display:flex; justify-content:space-between; color:var(--muted); font:620 var(--fs-1)/1.3 var(--mono); }
+#race-simulator .sim-keyframe select { max-width:100%; }

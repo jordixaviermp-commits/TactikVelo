@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v116 · Simulador web de Race Display v62
+
+- **Race Display → Probar con una ruta de ejemplo → Ver ejemplo en la web** abre una demo de 18 km con cuatro botones de toma. La comparación conserva la demo original del Edge. La prueba de bajada comienza en el minuto 20 y simula 0 W del minuto 15 al 25 para observar la NP acumulada.
+- **Mi código** reproduce la preparación guardada. Si contiene los productos pero se exportó sin gramos, **Probar v62** permite ver el nuevo TD sin modificar la estrategia, el FIT, las preferencias ni el código destinado al Garmin. Para enviarlo, activa **Tomas con gramos · v62** en Personalizar y copia los nuevos códigos. Si la preparación es anterior a la v115, vuelve a generarla desde la estrategia.
+- El miniperfil utiliza la ventana de distancia del Edge. La barra de tiempo conserva el recorrido completo. El mapa auxiliar y el perfil destacan la toma próxima, la bebida y dos paradas dentro de los siguientes 20 km. Los demás puntos del plan se consultan en **Ir a un punto**.
+- Los avisos por tiempo y por kJ muestran el producto en el historial y ajustan la posición prevista al esfuerzo. Rebobinar reconstruye los avisos. Probar un desvío o una pérdida de GPS mantiene el avance estimado y la NP.
+- La simulación web utiliza el código v62 de Race Display. La generación de un archivo firmado de Connect IQ pertenece al proceso de compilación de Garmin.
+
 ## v112 · Planificación automática o personalizada
 
 - En **Mi perfil**, un desplegable guarda los bidones y geles habituales junto con el FTP y el peso. No modifica rutas guardadas. Se conserva la sincronización del perfil.

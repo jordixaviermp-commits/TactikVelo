@@ -21,21 +21,31 @@ export function normalizeDisplay(value, preserveLegacy=false) {
   const mapFields=mapSlots(value);
   return {...(value?.layout==='kj'?{layout:'kj'}:{}),...(value?.autoClimb===true?{autoClimb:true}:{}),...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
 }
-export function displayProfile(points, hasEle) {
+export function displayProfile(points, hasEle, count=24) {
+  if(!Number.isInteger(count)||count<24||count>192)throw Error("Resolución de perfil inválida");
   if(!hasEle||points.length<2)return [];
   const distance=points.at(-1).d;
-  const elevations=Array.from({length:24},(_,i)=>pointAt(points,distance*i/23).es);
+  const elevations=Array.from({length:count},(_,i)=>pointAt(points,distance*i/(count-1)).es);
   if(!elevations.every(Number.isFinite))return [];
   const min=Math.min(...elevations),span=Math.max(1,Math.max(...elevations)-min);
   return elevations.map(e=>Math.round((e-min)/span*35));
 }
 const enc=(n,w)=>n.toString(36).toUpperCase().padStart(w,'0');
-// Each cue is a position already present in the Planner strategy. No intake is inferred.
-export function displayCues(cues,distance) {
-  return [...new Map(cues.filter(c=>['F','W','Q','H'].includes(c.type)&&Number.isFinite(c.d))
+// Los avisos y las marcas del perfil viajan en la misma secuencia de metros.
+// En TD1/TD2 una R identifica la recarga en el perfil y W conserva el aviso.
+const CUE_TYPES=['F','W','Q','H'], WATER_STATES=['R','P','X'];
+const STOP_TYPES=['S',...WATER_STATES];
+const POINT_TYPES=[...CUE_TYPES,...STOP_TYPES];
+const pointOrder=(a,b)=>a.d-b.d||a.type.localeCompare(b.type);
+// Un puesto y un aviso pueden coincidir con una recarga, pero su estado es único.
+const pointKey=(type,d)=>(WATER_STATES.includes(type)?'R':type)+d;
+function displayPoints(points,distance,types) {
+  return [...new Map(points.filter(c=>types.includes(c?.type)&&Number.isFinite(c.d))
     .map(c=>({...c,d:Math.round(c.d)})).filter(c=>c.d>=0&&c.d<distance)
-    .map(c=>[c.type+c.d,c])).values()].sort((a,b)=>a.d-b.d||a.type.localeCompare(b.type));
+    .map(c=>[c.type+c.d,c])).values()].sort(pointOrder);
 }
+export function displayCues(cues,distance) {return displayPoints(cues,distance,CUE_TYPES);}
+export function displayStops(stops,distance) {return displayPoints(stops,distance,STOP_TYPES);}
 // K1 opcional (v53): modo, ajustes, número de nudos y pares de metros y kJ.
 // La misma tabla fija el orden, la anchura en base 36 y los límites en ambos sentidos.
 const WORK_MODES=['off','kj','time'];
@@ -192,18 +202,67 @@ function compactSummits(summits,step,distance){
   return 'E'+enc(POSITION_STEPS.indexOf(step),1)+enc(summits.length,2)+body;
 }
 
-export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[]){
-  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges);
+// v62. N + número de tomas + tamaño de tabla. Un producto repetido
+// ocupa un solo dígito por aviso. Sin tabla cada aviso ocupa tres dígitos.
+// Se conserva el orden de las tomas aunque cambie su hora por los kJ.
+const PORTION_TYPES=['gel','solid','drink','mixed','food'];
+function validateOrder(n,cues,work){
+  const fixed=cues.filter(q=>q.type==='F').length;
+  const live=work?.mode==='kj'||work?.mode==='time';
+  if(n<1||n>160||(live?(fixed!==0||n!==work.count):n!==fixed))
+    throw Error('Las tomas no coinciden con los avisos del plan. Regenera la preparación.');
 }
-export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[]){
-  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length===24?profile:[];
-  const ordered=displayCues(cues,plan.distance);
+function encodePortions(items,cues,work){
+  if(!items.length)return '';
+  validateOrder(items.length,cues,work);
+  const words=items.map(({kind,grams})=>{
+    const tag=PORTION_TYPES.indexOf(kind)+1;
+    if(!tag||!(grams===null||(Number.isInteger(grams)&&grams>=0&&grams<1295)))
+      throw Error('Tipo o gramos de la toma inválidos.');
+    return tag+enc(grams??1295,2);
+  });
+  const table=[...new Set(words)];
+  const head='N'+enc(words.length,2);
+  if(table.length<=35&&table.length*3+words.length<words.length*3)
+    return head+enc(table.length,1)+table.join('')+words.map(w=>enc(table.indexOf(w),1)).join('');
+  return head+'0'+words.join('');
+}
+function readPortions(code,start,end){
+  const bad=()=>{throw Error('Bloque de tomas v62 inválido');};
+  if(start+4>end)bad();
+  const n=parseInt(code.slice(start+1,start+3),36),size=parseInt(code[start+3],36);
+  start+=4;
+  if(n<1||n>160||size>n||start+3*(size||n)+(size?n:0)>end)bad();
+  const table=[];
+  for(let i=0;i<(size||n);i++){
+    const kind=PORTION_TYPES[Number(code[start])-1],g=parseInt(code.slice(start+1,start+3),36);
+    if(!kind)bad();
+    table.push({kind,grams:g===1295?null:g});
+    start+=3;
+  }
+  if(!size)return {portions:table,next:start};
+  const portions=[];
+  for(let i=0;i<n;i++){
+    const row=table[parseInt(code[start++],36)];
+    if(!row)bad();
+    portions.push({...row});
+  }
+  return {portions,next:start};
+}
+export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=[],portions=[]){
+  return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops,portions);
+}
+export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[],portions=[]){
+  const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length>=24&&profile.length<=192?profile:[];
+  const ordered=displayCues(cues,plan.distance).concat(displayStops(stops,plan.distance)).sort(pointOrder);
   if(ordered.length>160)throw Error('Demasiados puntos para Display Studio (máximo 160). Reduce los avisos o divide el recorrido.');
+  if(new Set(ordered.map(c=>pointKey(c.type,c.d))).size!==ordered.length)throw Error('Estados de agua incompatibles en el mismo punto');
   if(!/^[A-Z0-9]{3}$/.test(plan.id)||nums.some(n=>!Number.isInteger(n)||n<0||n>35))throw Error('Datos de pantalla inválidos');
   const view=(p.layout==='kj'?1:0)+(p.autoClimb?2:0);
   const climbs=view?sortedRanges(ranges,plan.distance):[];
-  const headerBase=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L')+(nums.length?'1':'0')+nums.map(n=>enc(n,1)).join('')+(p.mapFields?'M'+p.mapFields.join(''):'');
-  const marks=ordered.map(c=>c.type+enc(c.d,4)).join('');
+  const prefix=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L');
+  const band=(p.mapFields?'M'+p.mapFields.join(''):'');
+  const marks=encodePortions(portions,ordered,work)+ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
   let settings='',summits=[];
   if(work!==null){
@@ -215,14 +274,16 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     summits=[...new Set(terrain.summits.map(Math.round))].filter(d=>d>0&&d<=plan.distance).sort((a,b)=>a-b);
     curves.push({key:'gain',points:ascentPoints(terrain,plan.distance),limit:56,tolerance:2});
   }
-  const base=headerBase.length+settings.length+marks.length+(terrain?1:0)+2*curves.length+3;
+  // Reservar primero el perfil clásico. La resolución adicional ocupa solo
+  // espacio libre tras reservar avisos, paradas, cimas y nudos de trabajo.
+  const base=prefix.length+band.length+1+(nums.length?24:0)+settings.length+marks.length+(terrain?1:0)+2*curves.length+3;
   const minKnots=2*curves.length;
   // Dejar sitio para una curva útil; no duplicar cimas ya codificadas en V.
   const desiredKnots=curves.reduce((sum,c)=>sum+Math.min(8,c.points.length),0);
   const candidate=(presentation,peaks)=>{
     if(presentation==null||peaks==null)return null;
     const fixed=base+presentation.length+peaks.length;
-    return fixed>DISPLAY_LIMIT?null:{presentation,peaks,capacity:Math.floor((DISPLAY_LIMIT-fixed)/8)};
+    return fixed>DISPLAY_LIMIT?null:{presentation,peaks,fixed,capacity:Math.floor((DISPLAY_LIMIT-fixed)/8)};
   };
   const legacy=climbs.length<=40&&summits.length<=160?candidate(
     view?'V'+view+enc(climbs.length,2)+climbs.map(c=>enc(c.start,4)+enc(c.end,4)).join(''):'',
@@ -252,16 +313,26 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     if(terrain)throw Error('TD2 supera la longitud admitida. Desactiva el terreno para usar TD1.');
     throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   }
-  const header=headerBase+chosen.presentation,peaks=chosen.peaks;
-  const knots=encodeCurves(curves,chosen.capacity);
+  const free=DISPLAY_LIMIT-chosen.fixed-8*desiredKnots;
+  const count=nums.length<=24?nums.length:Math.min(nums.length,Math.max(24,22+free));
+  const trace=count===nums.length?nums:Array.from({length:count},(_,i)=>{
+    const at=i*(nums.length-1)/(count-1),lo=Math.floor(at);
+    return Math.round(nums[lo]+(at-lo)*((nums[lo+1]??nums[lo])-nums[lo]));
+  });
+  const tag=count>24?'2'+enc(count,2):count?'1':'0';
+  const header=prefix+tag+trace.map(n=>enc(n,1)).join('')+band+chosen.presentation,peaks=chosen.peaks;
+  const knots=encodeCurves(curves,Math.floor((DISPLAY_LIMIT-chosen.fixed-(count>24?count-22:0))/8));
   const body=header+(work?settings+knots.kj:'')+marks+(terrain?'B'+knots.gain+peaks:'');
   return body+raceChecksum(body);
 }
 export function decodeDisplay(code,plan) {
-  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][01][A-Z0-9]*$/.test(code)||code.length>DISPLAY_LIMIT||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
+  if(typeof code!=='string'||!/^TD[12][A-Z0-9]{3}[0-8]{2}[DL][012][A-Z0-9]*$/.test(code)||code.length>DISPLAY_LIMIT||code.length<13||code.slice(3,6)!==plan.id||raceChecksum(code.slice(0,-3))!==code.slice(-3))throw Error('Configuración de pantalla inválida o de otro plan');
   const fields=[+code[6],+code[7]];
   if(fields[0]&&fields[0]===fields[1])throw Error('Campos repetidos');
-  const profileEnd=code[9]==='1'?34:10, end=code.length-3;
+  const detail=code[9]==='2', end=code.length-3;
+  const count=detail?parseInt(code.slice(10,12),36):code[9]==='1'?24:0;
+  const profileStart=detail?12:10, profileEnd=profileStart+count;
+  if(profileEnd>end||(detail&&(count<25||count>192)))throw Error('Perfil de elevación inválido');
   let start=profileEnd,mapFields,work,view,positionResolution=0;
   if(start<end&&code[start]==='M'){
     const band=code.slice(start+1,start+4);
@@ -305,10 +376,15 @@ export function decodeDisplay(code,plan) {
     work=parsed.work;
     start=parsed.next;
   }
+  let portions;
+  if(start<end&&code[start]==='N'){
+    const parsed=readPortions(code,start,end);
+    portions=parsed.portions;start=parsed.next;
+  }
   let cueEnd=end,terrain;
   if(code.startsWith('TD2')){
     let i=start;
-    while(i<end&&['F','W','Q','H'].includes(code[i]))i+=5;
+    while(i<end&&POINT_TYPES.includes(code[i]))i+=5;
     cueEnd=i;
     const samples=[];
     if(code[i]==='A'&&i+100<=end){
@@ -347,14 +423,21 @@ export function decodeDisplay(code,plan) {
     terrain={samples,gain:samples.at(-1).gain,summits};
   }
   if(cueEnd<start||(cueEnd-start)%5||(cueEnd-start)/5>160)throw Error('Longitud de configuración inválida');
-  const profile=profileEnd===34?[...code.slice(10,34)].map(x=>parseInt(x,36)):[];
-  const cues=[];
+  const profile=[...code.slice(profileStart,profileEnd)].map(x=>parseInt(x,36));
+  const cues=[],stops=[],seen=new Set();
+  let last=-1;
   for(let i=start;i<cueEnd;i+=5){
-    const type=code[i],d=parseInt(code.slice(i+1,i+5),36);
-    if(!['F','W','Q','H'].includes(type)||d>=plan.distance||d<(cues.at(-1)?.d??0)||cues.some(c=>c.d===d&&c.type===type))throw Error('Punto de pantalla inválido');
-    cues.push({type,d});
+    const type=code[i],d=parseInt(code.slice(i+1,i+5),36),key=pointKey(type,d);
+    if(!POINT_TYPES.includes(type)||d>=plan.distance||d<last||seen.has(key))throw Error('Punto de pantalla inválido');
+    seen.add(key);
+    last=d;
+    (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
-  return {fields,...(positionResolution?{requiredVersion:55,positionResolution}:{}),...(cues.some(q=>['Q','H'].includes(q.type))?{requiredVersion:56}:{}),...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,...(work?{work}:{}),...(terrain?{terrain}:{})};
+  if(portions)validateOrder(portions.length,cues,work);
+  const requiredVersion=portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  return {fields,...(portions?{portions}:{}),...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
+    ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
+    ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};
 }
 export function nextDisplayCue(cues,type,d) {
   return cues.find(c=>c.type===type&&c.d>=d)??null;

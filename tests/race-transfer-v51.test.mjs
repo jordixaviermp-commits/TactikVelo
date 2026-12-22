@@ -94,10 +94,10 @@ test('Motor 2.0 comparte la preparación guardada y requiere confirmar el cambio
   c.openFitMenu(true,'slow');
   assert.equal(c.raceSnapshot.plan.total,90);
 });
-test('la guía dibuja una vista previa del simulador vigente y los recursos están en caché',()=>{
+test('la guía dibuja la vista previa v62 del simulador vigente y los recursos están en caché',()=>{
   assert.match(source,/data-guide-plan=/);
   assert.match(source,/image\.src=canvas\.toDataURL\('image\/png'\)/);
-  assert.match(source,/createEdge850\(canvas,demo\?\{demo:true\}:/);
+  assert.match(source,/createEdge850\(canvas,demo\?\{demo:true,preview62:true\}:/);
   assert.doesNotMatch(source,/src="icons\/race-display-v53\.png"/);
   const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
   assert.match(sw,/'lib\/edge850-v50\.js'/);

@@ -520,7 +520,15 @@ try {
     const pos=Number(await race.locator('#race-pos').inputValue());
     const expected=displayTerrainAt(expanded.terrain,pos);
     assert.deepEqual((await terrainLabels.allTextContents()).slice(1),[expected.ascent.toLocaleString('es-ES'),String(expected.summits.length)]);
-    assert.equal(await race.locator('.studio-profile path').count(),expected.summits.length);
+    // Las cimas se cuentan en SUBIDAS. Sobre el relieve solo quedan tomas y paradas.
+    const svg=race.locator('.studio-profile');
+    assert.equal(await svg.locator(':scope > path').count(),0);
+    const pins=await svg.locator('[data-profile-point]').evaluateAll(ns=>ns.map(n=>n.dataset.profilePoint));
+    assert.ok(pins.every(type=>['Q','H','W','F','S'].includes(type)));
+    assert.ok(pins.filter(t=>t==='F').length<=1&&pins.filter(t=>['Q','H','W'].includes(t)).length<=1);
+    assert.ok(pins.filter(t=>t==='S').length<=(pos===0?24:4));
+    assert.doesNotMatch(await svg.innerHTML(),/NaN|Infinity/);
+    assert.match(await svg.getAttribute('aria-label'),/Perfil del km .* al .* y posición/);
     assert.ok(await race.locator('.studio-device').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await studio.locator('#studio-profile').uncheck();
     assert.deepEqual(decodeDisplay(await race.locator('#studio-code').inputValue(),p0).terrain,expanded.terrain);
@@ -539,7 +547,7 @@ try {
     assert.deepEqual(td1.fields,[3,7]);
     assert.equal(td1.theme,'light');
     assert.equal(td1.profile.length,0);
-    assert.match(await race.locator('.studio-effort').textContent(),/NP ACUMULADA.*VEL. MEDIA/);
+    assert.match(await race.locator('.studio-effort').textContent(),/NP RUTA.*VEL. MEDIA/);
     assert.match(await race.locator('.studio-route-metrics').textContent(),/RESTANTE.*DESNIVEL.*SUBIDAS/);
     assert.match(await race.locator('.race-target').textContent(),/OBJETIVO/);
     assert.equal(await race.locator('.studio-profile').count(),0);
@@ -1651,6 +1659,7 @@ try {
 // El simulador también se verifica en la ejecución de navegador de CI.
 await import('./race-simulator.browser.mjs');
 await import('./garmin-preparation.browser.mjs');
+await import('./race-portions.browser.mjs');
 await import('./race-map.browser.mjs');
 await import('./race-mobile.browser.mjs');
 await import('./race-event.browser.mjs');

@@ -54,9 +54,16 @@ body:has(#race-mobile[open]) { overflow: hidden; }
 .rm-status { min-height: 2.8em; }
 .rm-grid h3 { border-top: 1px solid var(--line); margin: 0; padding: .85rem 0 .45rem; font-size: 1.45rem; }
 .rm-stops { margin-bottom: 1rem; }
-.rm-water { --poi: var(--meteo); }
+.rm-water, .rm-drink { --poi: var(--meteo); }
+.rm-food, .rm-gel, .rm-mixed { --poi: var(--k-temp-txt); }
+.rm-solid { --poi: var(--k-luz-txt); }
+.rm-point[data-stage=past] span { text-decoration: line-through; color: var(--muted); }
+.rm-point[data-stage=next] { box-shadow: inset 3px 0 var(--poi); }
+.rm-point[data-stage=next] span { font-weight: 800; }
+.rm-point[data-stage=next] span::before { content: "SIGUIENTE"; display: block; font-size: .68rem; color: var(--poi); }
+.rm-point[data-stage=here] span::before { content: "AQUÍ"; display: block; font-size: .68rem; color: var(--poi); }
 .rm-climb { --poi: var(--navy); }
-.rm-stop { --poi: #785317; }
+.rm-stop { --poi: #7132bc; }
 .rm-flag { --poi: var(--tick); }
 .rm-point {
   border: none; border-top: 1px solid var(--line); min-height: 54px; color: var(--text); background: var(--card);
@@ -96,10 +103,10 @@ body:has(#race-mobile[open]) { overflow: hidden; }
 }
 .rm-work progress { width: 100%; height: 7px; accent-color: var(--navy); }
 .rm-work small { color: var(--muted); font-size: .78rem; }
-.rm-work > span { width: 100%; font-weight: 650; }
+.rm-work > span { width: 100%; font-weight: 650; overflow-wrap: anywhere; }
 .rm-point-work span, .rm-point-work .ic { grid-row: 1 / 4; }
 .rm-meal-active { background: var(--warn-bg); color: var(--text); padding: .35rem; }
 .rm-next-water { font-size: .82rem; font-weight: 650; color: var(--meteo); overflow-wrap: anywhere; }
 @media (max-width: 800px), (max-height: 440px) {
-  .rm-view:has(.rm-work) { height: max(480px,65dvh); }
+  .rm-view:has(.rm-work) { height: auto; min-height: max(480px,65dvh); }
 }

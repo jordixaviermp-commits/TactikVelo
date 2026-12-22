@@ -19,7 +19,7 @@ import { openRaceMobile } from './race-mobile.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
-import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
+import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayStops, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationCandidate, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { createAnalyticsUI } from './analytics-ui.js';
 import * as routeDB from './analytics-store.js';
@@ -34,7 +34,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v112';
+const APP_VERSION = 'v116';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1407,32 +1407,84 @@ async function refreshAnalyticsHome() {
 // Race Display trabaja sobre la estrategia elegida sin sustituir el último Planner.
 const RD_PIN='tv-race-pinned-v1';
 let raceLoad=0, raceWriteError='';
+// HC del producto que el ciclista eligió. Nunca se deducen del nombre,
+// del peso del envase ni del objetivo de hidratos por hora.
+const portionNames={gel:'Gel',solid:'Sólido',drink:'Bebida',mixed:'Mixto',food:'Comida'};
+function portionTitle(p){
+  return (portionNames[p?.kind]||'Comida')+(Number.isFinite(p?.grams)?' '+p.grams+' g':'');
+}
+function racePortion(items){
+  const products=items.filter(it=>it&&(it.n??1)>0).map(it=>{
+    const f=it.food||{},n=it.n??1;
+    const id=it.id||f.id;
+    const kind=id==='avit'?'food':id==='gomi'?'solid':({gel:'gel',solido:'solid',bebida:'drink'})[f.kind]||'food';
+    const hc=it.hc??f.hc;
+    const unit=Number.isFinite(hc)&&hc>=0?hc:null;
+    return {kind,unit,n,name:f.name||it.name||portionNames[kind]};
+  });
+  const first=products[0];
+  const kind=!first?'food':products.every(p=>p.kind===first.kind&&p.unit===first.unit)?first.kind:'mixed';
+  const grams=first&&products.every(p=>p.unit!=null)?Math.round(products.reduce((sum,p)=>sum+p.unit*p.n,0)):null;
+  const title=portionTitle({kind,grams})+(grams!=null?' HC':'');
+  const label=products.map(p=>{
+    const amount=p.n!==1?String(p.n).replace('.',',')+' × ':'';
+    const dose=p.unit!=null&&(p.n!==1||products.length>1)?' ('+p.unit+' g HC/u)':'';
+    return amount+p.name+dose;
+  }).join(' + ');
+  return {kind,grams,title,label:label&&label!==portionNames[kind]?title+' · '+label:title};
+}
+// Las F fijas se ordenan y redondean al metro igual que en el emisor TD.
+// Una toma dinámica conserva su índice incluso si dos estimaciones coinciden.
+function racePortionPlan(tomas,distance,dynamic){
+  const grouped=[];
+  for(const meal of tomas){
+    if(!meal.items?.length||!Number.isFinite(meal.d))continue;
+    const d=Math.round(meal.d);
+    if(!dynamic&&(d<0||d>=distance))continue;
+    const prev=dynamic?null:grouped.find(q=>q.d===d);
+    if(prev)prev.items.push(...meal.items);
+    else grouped.push({d,items:[...meal.items]});
+  }
+  if(!dynamic)grouped.sort((a,b)=>a.d-b.d);
+  return grouped.map(q=>{
+    const {kind,grams}=racePortion(q.items);
+    return {d:q.d,kind,grams};
+  });
+}
+function racePlannedPoint(w){
+  return w.type==='avit'||(w.type==='oficial'&&!w.poi)||w.type==='reagrupa'||w.stop>0;
+}
+function raceWaypoint(w){
+  const source=w.type==='fuente'||w.type==='agua'||w.poi?.category==='water';
+  const water=(w.water===true||(w.type==='oficial'&&w.water!==false&&!w.poi))&&!waterPointInfo(w.d).unavailable;
+  if(!racePlannedPoint(w)&&!water)return null;
+  const name=source&&!water?'Parada programada':w.name||(water?'Recarga prevista':'Parada');
+  return {d:w.d,name,water};
+}
+function routeStopList(route){
+  return (route.stops||[]).filter(s=>!/^Agua (por verificar|no disponible)$/i.test(s.name||''));
+}
 function eventWork(tl) {
   const work=routeWork(tl), c=workConfig();
   const schedule=S.feeding?foodSchedule(tl):null;
   const strategy={...effectiveWorkConfig(c),selectedMode:c.mode,enabled:!!schedule?.dynamic,mode:schedule?.dynamic?schedule.mode:effectiveWorkConfig(c).mode};
   const lastClimb=S.climbs.at(-1), last=lastClimb?{start:lastClimb.start,end:lastClimb.end}:null;
   const protection=work && last ? c.reserve || workAt(work,last.end)-workAt(work,last.start) : 0;
-  const meals=(schedule?.tomas||[]).filter(f=>f.items.some(it=>it.food?.kind!=='bebida')).map(f=>({
-    d:f.d,ms:f.ms,kj:workAt(work,f.d),label:tomaLabel(f)
+  const all=(schedule?.tomas||[]).filter(f=>f.items.length).map(f=>({
+    d:f.d,ms:f.ms,kj:workAt(work,f.d),...racePortion(f.items)
   }));
-  return {work,strategy,last,protection,meals,drinkReminders:drinkRemindersFor(tl,schedule,c),foodCount:strategy.enabled?schedule.count:0,
+  const meals=all.filter(m=>m.kind!=='drink');
+  const drinks=all.filter(m=>m.kind==='drink');
+  return {work,strategy,last,protection,meals,drinkReminders:[...drinks,...drinkRemindersFor(tl,schedule,c)].sort((a,b)=>a.d-b.d),foodCount:strategy.enabled?schedule.count:0,
     timingNotice:c.enabled&&schedule?schedule.reason:''};
 }
 function eventRoute(snap) {
   const track=S.track;
   const climbs=S.climbs.map(c=>({end:c.end,name:climbName(c)||'Subida '+climbNo(c)}));
   const water=[...usedWaterNow(),...(S.feeding?picksNow():[])].map(q=>({...q,...waterPointInfo(q.d)}));
-  const waypoints=S.wps.map(w=>{
-    if(!(w.water||w.type==='fuente'||w.poi?.category==='water'))return w;
-    const info=waterPointInfo(w.d);
-    return info.confirmed?{...w,water:true}:{...w,water:false,type:'generic',name:info.unavailable?'Agua no disponible':'Agua por verificar'};
-  });
-  const stops=courseStops(track.distance,climbs,waypoints,water.filter(q=>q.confirmed&&!q.unavailable),snap.plan.rows);
-  for(const q of water.filter(q=>!q.confirmed||q.unavailable)){
-    if(q.d>0&&q.d<track.distance&&!stops.some(s=>s.kind==='stop'&&Math.abs(s.d-q.d)<1&&s.name.startsWith('Agua ')))stops.push({d:q.d,kind:'stop',name:q.unavailable?'Agua no disponible':'Agua por verificar'});
-  }
-  stops.sort((a,b)=>a.d-b.d);
+  const waypoints=S.wps.map(raceWaypoint).filter(Boolean);
+  const supplies=water.filter(q=>!q.unavailable).map(q=>({...q,name:q.k!=null?'Recoger bidón'+(q.name?' · '+q.name:''):q.name}));
+  const stops=courseStops(track.distance,climbs,waypoints,supplies,snap.plan.rows);
   return { ...eventWork(snap.timeline),id:S.id,name:S.name,start:S.start,timeline:{t:snap.timeline.t,dw:snap.timeline.t.dw||[],total:snap.timeline.total},
     points:track.points,hasEle:track.hasEle,gain:track.gain,distance:track.distance,
     minEle:track.minEle,maxEle:track.maxEle,stops,surface:surfSegs(),reversed:S.reversed };
@@ -1447,7 +1499,7 @@ function persistEvent(snap){
   if(!snap?.transfer?.code || snap.routeId!==S.id)return;
   if(!snap.route)snap.route=eventRoute(snap);
   snap.checks??=[false,false,false];
-  snap.screen={slot:displaySlot,prefs:displayPrefs,terrain:displayState.terrain!==false};
+  snap.screen={slot:displaySlot,prefs:displayPrefs,terrain:displayState.terrain!==false,stops59:!!displayState.stops59,detail61:!!displayState.detail61,portions62:!!displayState.portions62};
   if(!dbAvailable() || S.raceReadError){
     raceStorageNotice('Solo en esta sesión. No se pudo guardar la preparación en este dispositivo.');
     return;
@@ -1461,7 +1513,7 @@ function persistEvent(snap){
 function readRaceScreen(screen){
   const stored=store.get(DISPLAY_KEY,{});
   const state=stored&&typeof stored==='object'?stored:{};
-  if(screen)state.terrain=screen.terrain;
+  if(screen){state.terrain=screen.terrain;state.stops59=screen.stops59===true;state.detail61=screen.detail61===true;state.portions62=screen.portions62===true;}
   const key=screen?.slot||state.slot;
   const slot=Object.hasOwn(displayNames,key)?key:'race';
   const prefs=normalizeDisplay(screen?.prefs||state.profiles?.[slot]||DISPLAY_PRESETS[slot]||DISPLAY_PRESETS.race);
@@ -1517,7 +1569,7 @@ async function hubChoose(module, choose=false) {
     }).join('')}</ul>`:'<p class="muted">Carga una ruta en Planner y guarda tu estrategia.</p><button class="btn primary block" data-act="hub-new">Cargar GPX / FIT</button>'}
     ${isRace?`<details class="rd-extra" ${!list.length?'open':''}><summary>Probar con una ruta de ejemplo</summary>
       <p class="hint">Recorre 18 km ficticios para conocer la pantalla sin preparar un plan.</p>
-      <button class="btn block" data-act="race-demo">Ver ejemplo en la web</button>
+      <button class="btn block" data-act="race-demo">Ver ejemplo en la web · v62</button>
       <button class="btn block" data-act="race-demo-guide">Guía de prueba en el Edge</button></details>
       ${list.length?'':raceInstallGuide()}`:''}</div>`;
   if(!dialog.open)dialog.showModal();
@@ -1575,7 +1627,7 @@ function eventProfile(route) {
   const labels=[0,.25,.5,.75,1].map(f=>'<span>'+(f?km(route.distance*f):'0')+(f===1?' km':'')+'</span>');
   const marks=[];
   let last=-10;
-  for(const stop of route.stops){
+  for(const stop of routeStopList(route)){
     const x=320*stop.d/route.distance;
     if(stop.kind==='stop'||x-last<7)continue;
     last=x;
@@ -1645,7 +1697,7 @@ function showEventMap(route,el){
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).on('tileerror',()=>{el.nextElementSibling.hidden=false;}).addTo(overview);
       L.polyline(points,{color:'#0b111e',weight:6,interactive:false}).addTo(overview);
       L.polyline(points,{color:'#d2ff00',weight:3,interactive:false}).addTo(overview);
-      for(const stop of route.stops.slice(0,100)){
+      for(const stop of routeStopList(route).filter(s=>s.kind!=='climb').slice(0,100)){
         const p=R.pointAt(route.points,stop.d);
         L.circleMarker([p.lat,p.lon],{radius:5,weight:2,color:'#fff',fillOpacity:1,fillColor:stop.kind==='water'?'#066a94':'#0b111e',interactive:false}).addTo(overview);
       }
@@ -1693,7 +1745,8 @@ function showEventFit(){
 function eventBook(){
   const {route,plan}=raceSnapshot;
   const meals=(route.meals||[]).map((m,i)=>({name:`Toma ${i+1} · ${m.label}`,d:m.d,kind:'meal'}));
-  const rows=[{name:'Salida',d:0},...[...route.stops,...meals].sort((a,b)=>a.d-b.d),{name:'Meta',d:plan.distance}];
+  const drinks=(route.drinkReminders||[]).map(m=>({name:m.label||'Beber',d:m.d,kind:'water'}));
+  const rows=[{name:'Salida',d:0},...[...routeStopList(route),...meals,...drinks].sort((a,b)=>a.d-b.d),{name:'Meta',d:plan.distance}];
   eventPanel(`<div class="dlg rd-detail">${raceHeading('Rutómetro')}
     <b>${esc(route.name)} · ${hm(route.start)}</b>
     <p class="hint">Tiempo desde la salida. Toca un punto para verlo en el mapa.</p>
@@ -1713,7 +1766,7 @@ function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
     const next=raceForMode(mode,tl);
     const stamp=fitStamp(mode), cues=JSON.stringify(currentDisplayData(next));
     const previousTurns=raceSnapshot.fit.navigation?.turns||[];
-    const {turns}=plannerCoursePoints(exportData().wps,S.track.distance,next.id);
+    const {turns}=plannerCoursePoints(exportData(null,false,S.tl,false,true).wps,S.track.distance,next.id);
     const turnsChanged=JSON.stringify(previousTurns)!==JSON.stringify(turns);
     const review=currentRaceReview();
     const box=document.createElement('dialog');
@@ -1774,7 +1827,7 @@ function showRaceGuide(demo=false,rate=60,back='menu') {
     <h4 class="rd-section">2 · En el Garmin</h4>
     <div class="rd-guide-panel"><p>Abre Race Display con el cronómetro a cero. <b>No pulses START.</b></p><p><strong class="rd-sim-tag">${demo?'DEMO':'SIM'} ${rate}X</strong> La NP simulada aparece aproximadamente a los ${Math.round(600/rate)} s.</p></div>
     <p class="rd-tip">Antes de salir, vuelve a <b>Real · GPS</b> en Connect IQ. Guarda y sincroniza.</p>
-    <details class="race-install"><summary>¿Solo ves los códigos o no arranca?</summary><div class="race-guide-body"><p>Comprueba que tienes el campo v50, cierra y vuelve a abrir Connect IQ y sincroniza. Abre el campo a pantalla completa con el cronómetro a cero, sin actividad abierta.</p></div></details>
+    <details class="race-install"><summary>¿Solo ves los códigos o no arranca?</summary><div class="race-guide-body"><p>Comprueba que el campo admite tu código. Para las tomas con gramos necesitas la v62 o posterior. Vuelve a abrir Connect IQ y sincroniza. Abre el campo a pantalla completa con el cronómetro a cero, sin actividad abierta.</p></div></details>
     <details class="race-install"><summary>Otros escenarios y cómo repetir</summary><div class="race-guide-body"><p>Elige Adelantado o Retrasado para cambiar el tiempo en marcha un 5 %. Las paradas se mantienen. Cambia velocidad o escenario y sincroniza para repetir.</p></div></details>
     ${demo?'':'<div class="race-update warn" role="status" hidden>Planner ha recalculado la ruta. Se conserva el plan anterior. <button class="btn block" data-act="race-guide-refresh">Revisar códigos</button></div>'}
     <button class="btn block" data-act="${demo?'race-demo':'race-sim'}">${ic('play')} Simular también en la web</button>
@@ -1786,9 +1839,18 @@ function showRaceGuide(demo=false,rate=60,back='menu') {
 function simulateRace(demo) {
   const snapshot=demo?null:raceSnapshot;
   if (!demo && !snapshot) return toast('Abre primero un plan guardado.',true);
+  // La comparación usa exclusivamente la preparación abierta. No se guarda
+  // el TD alternativo ni se cambian las preferencias de transferencia.
+  let previewCode,previewError;
+  if(snapshot?.transfer?.code && snapshot.displayData?.portions?.length && !snapshot.transfer.decoded?.portions?.length){
+    try{
+      const comparison=studioTransfer(snapshot,displayPrefs,true,true,true);
+      if(comparison.decoded.portions?.length && comparison.code!==snapshot.transfer.code)previewCode=comparison.code;
+    }catch(e){previewError=e.message;}
+  }
   // La simulación y el FIT comparten el trazado y los giros del plan preparado.
   showRaceSimulator({
-    owner:dialog, demo, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
+    owner:dialog, demo, preview62:demo, previewCode, previewError, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
     planCode:snapshot?.plan.code, displayCode:snapshot?.transfer.code,
     mode:raceMode(snapshot?.plan), displayError:snapshot?.transfer.error,
     navigation:snapshot?.fit?.navigation,
@@ -1973,9 +2035,9 @@ function firstLibraryRace(route,settings){
     settleRefills();
     const {state,slot,prefs}=readRaceScreen(), terrain=state.terrain!==false;
     const snap=buildRacePair(plannerRaceMode(),terrain);
-    snap.transfer=studioTransfer(snap,prefs);
+    snap.transfer=studioTransfer(snap,prefs,state.stops59===true,state.detail61===true,state.portions62===true);
     snap.route=eventRoute(snap);
-    snap.screen={slot,prefs,terrain};
+    snap.screen={slot,prefs,terrain,stops59:state.stops59===true,detail61:state.detail61===true,portions62:state.portions62===true};
     snap.checks=[false,false,false];
     return snap;
   }finally{
@@ -3134,7 +3196,7 @@ function waterPointInfo(d){
   const saved=S.wps.filter(w=>w.poi?.category==='water'&&Math.abs(w.d-d)<50);
   const status=R.waterVerification(checks[key]);
   const records=[...sources.map(f=>f.check),...saved.map(w=>R.waterVerification(checks[w.poi.id]))];
-  const dry=records.some(r=>r.status==='dry');
+  const dry=status.status==='dry'||records.some(r=>r.status==='dry');
   return {key,unavailable:dry,confirmed:!dry&&(status.status==='working'||records.some(r=>r.status==='working')),local:status.status==='working'};
 }
 
@@ -7015,23 +7077,31 @@ function exportWalls() {
   return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
-function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false) {
+function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false, linked=false) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
   const P = S.track.points, wps = [], usedF = usedFountains();
   const pt = (d) => R.pointAt(P, d);
-  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
+  // Los GPX y FIT independientes mantienen las preferencias de exportación.
+  // El FIT asociado al display conserva la navegación y los riesgos del recorrido.
+  if (S.exp.wps) S.wps.forEach((w) => {
+    const point=linked?raceWaypoint(w):null;
+    if(linked&&!point&&!['cruce','peligro','bajada','auxilio'].includes(w.type))return;
+    const p = pt(w.d);
+    wps.push({ lat:p.lat,lon:p.lon,d:w.d,ty:'generic',type:w.type,turn:confirmedTurn(w),
+      name:point?.name||w.name,desc:`${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`,sym:wpType(w.type)[3] });
+  });
   if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
     const d = Math.max(0, w.d - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
     wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, ty: 'danger' });
   });
-  if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
+  if (!linked && S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
     (schedule?.tomas ?? feeding()).forEach((f) => {
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
       if (omitMeals && !onlyDrink) return;
       const desc = `${hm(schedule?.dynamic ? S.start+f.ms : exportAt(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
-      wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
+      wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: linked?portionTitle(racePortion(f.items)):tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
     for(const q of omitDrink?[]:drinkRemindersFor(timeline,schedule)){
       const p=pt(q.d);
@@ -7045,8 +7115,29 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=fal
   }
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
-  for(const w of wps){if(w.supply && !waterPointInfo(w.d).confirmed){const unavailable=waterPointInfo(w.d).unavailable;w.ty='generic';w.sym='Waypoint';w.name=unavailable?'Agua no disp.':'Agua verificar';w.desc=unavailable?'No disponible':'Punto no verificado';}delete w.supply;}
+  if (!linked && S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  for(let i=wps.length-1;i>=0;i--){
+    const w=wps[i];
+    if(!w.supply)continue;
+    delete w.supply;
+    const info=waterPointInfo(w.d);
+    if(linked){
+      if(info.unavailable || wps.some((p,j)=>j<i&&Math.abs(p.d-w.d)<1&&
+        (p.supply||['avit','oficial','agua','fuente','reagrupa'].includes(p.type)))){
+        wps.splice(i,1);
+        continue;
+      }
+      if(!info.confirmed){
+        w.ty='generic';
+        w.sym='Waypoint';
+        if(w.name==='Rellenar agua')w.name='Parada prevista';
+      }
+    }else if(!info.confirmed){
+      w.ty='generic';w.sym='Waypoint';
+      w.name=info.unavailable?'Agua no disp.':'Agua verificar';
+      w.desc=info.unavailable?'No disponible':'Punto no verificado';
+    }
+  }
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
 }
@@ -7059,7 +7150,7 @@ function exportGPX() {
 function exportFIT(mode = fitMode(), raceId = null, work = null) {
   const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
-  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline,!!(raceId&&workConfig().drinkDisplay));
+  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline,!!(raceId&&workConfig().drinkDisplay),!!raceId);
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
   const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, mode==='precision'?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
@@ -7153,7 +7244,7 @@ function displayStudioHtml(){
         <section data-studio-controls="original"><strong>Campos bajo el perfil</strong><p class="hint race-info">Toca A o B para editar. Si ocultas uno, el otro queda centrado.</p>
           ${studioFieldsHtml(displayPrefs.fields,DISPLAY_FIELDS)}
         </section>
-        <section data-studio-controls="kj" hidden><strong>Race kJ</strong><p class="hint race-info">Los campos de este diseño son fijos en Garmin v55. Las comparaciones necesitan curva de trabajo y potenciómetro.</p></section>
+        <section data-studio-controls="kj" hidden><strong>Race kJ</strong><p class="hint race-info">Los campos de este diseño son fijos. Las comparaciones necesitan curva de trabajo y potenciómetro.</p></section>
         <section data-studio-controls="climb" hidden><strong>Cambio durante las subidas</strong><p class="hint race-info">Al entrar en una subida detectada aparece esta vista hasta llegar a la cima. Después vuelve a tu pantalla principal.</p>
           <label class="studio-toggle"><input type="checkbox" id="studio-autoclimb" ${displayPrefs.autoClimb?'checked':''}> Cambiar automáticamente en subidas</label>
           <p class="hint race-info" id="studio-climb-summary"></p>
@@ -7168,6 +7259,11 @@ function displayStudioHtml(){
             <label>Pantalla principal<select id="studio-layout"><option value="original">Race Original</option><option value="kj">Race kJ</option></select></label>
             <label>Aspecto<select id="studio-theme"><option value="dark">Oscuro</option><option value="light">Claro</option></select></label>
           </div>
+          <label class="studio-toggle"><input type="checkbox" id="studio-stops" aria-describedby="studio-stops-note" ${displayState.stops59?'checked':''} ${raceSnapshot.displayData.profileStops&&raceSnapshot.displayData.profile?.length?'':'disabled'}> Paradas y avituallamientos · v59+</label>
+          <label class="studio-toggle"><input type="checkbox" id="studio-detail" aria-describedby="studio-stops-note" ${displayState.detail61?'checked':''} ${raceSnapshot.displayData.detailProfile?.length?'':'disabled'}> Perfil detallado · v61</label>
+          <label class="studio-toggle"><input type="checkbox" id="studio-portions" aria-describedby="studio-portions-note" ${displayState.portions62?'checked':''} ${raceSnapshot.displayData.portions?.length?'':'disabled'}> Tomas con gramos · v62</label>
+          <p id="studio-portions-note" class="hint race-info" role="status">${studioPortionsNote()}</p>
+          <p id="studio-stops-note" class="hint race-info" role="status">${studioStopsNote()}</p>
           <details class="studio-more"><summary>Más ajustes</summary>
             <label>Perfil de campos guardado<select id="studio-slot">${Object.entries(displayNames).map(([k,v])=>`<option value="${k}" ${k===displaySlot?'selected':''}>${v}</option>`).join('')}</select></label>
             <label class="studio-toggle"><input type="checkbox" id="studio-profile" ${displayPrefs.profile?'checked':''}> Mostrar perfil de elevación</label>
@@ -7267,26 +7363,69 @@ function racePreviewHtml(plan, d, delta) {
   const display=raceSnapshot?.transfer?.decoded;
   if(!display)return `<p class="warn">${esc(raceSnapshot?.transfer?.error||'Configuración no disponible')}</p>`;
   const elev=displayPrefs.profile?display.profile:[];
-  const points=elev.map((n,i)=>`${i*100/23},${38-n*0.84}`).join(' ');
+  const full=d<=0||d>=plan.distance||plan.distance<=20000;
+  const left=full?0:Math.max(0,Math.min(plan.distance-20000,d-4000));
+  const span=full?plan.distance:20000;
+  const xAt=at=>(at-left)*100/span;
+  const marker=Math.max(0,Math.min(100,xAt(d)));
   function profileY(pos){
-    const t=Math.max(0,Math.min(23,pos*23/100)), i=Math.min(22,Math.floor(t));
+    const t=Math.max(0,Math.min(elev.length-1,(left+pos*span/100)*(elev.length-1)/plan.distance));
+    const i=Math.min(elev.length-2,Math.floor(t));
     return 38-(elev[i]+(elev[i+1]-elev[i])*(t-i))*0.84;
   }
+  const xs=[0,...elev.map((_,i)=>xAt(i*plan.distance/(elev.length-1))).filter(x=>x>0&&x<100),100];
+  const trace=positions=>positions.map(x=>x+','+profileY(x)).join(' ');
+  const points=elev.length?trace(xs):'',completed=elev.length?trace(xs.filter(x=>x<=marker)):'';
   const terrain=displayTerrainAt(display.terrain,d);
-  const marker=Math.max(0,Math.min(100,d/plan.distance*100));
   const elapsed=ref.t+delta;
   const avg=d>0&&elapsed>0?nf1.format(d/elapsed*3.6):'—';
-  const peaks=elev.length?terrain.summits.map(x=>{
-    const pos=Math.max(0,Math.min(100,x/plan.distance*100));
-    const y=profileY(pos)-2;
-    return `<path d="M${pos-1.6} ${y} L${pos} ${Math.max(0,y-3)} L${pos+1.6} ${y} Z" fill="currentColor"/>`;
-  }).join(''):'';
-
   const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t)),'—'];
   const cues = ['F','Q','H','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
   const climb=display.view?.autoClimb?display.view.climbs.find(c=>d>=c.start&&d<c.end):null;
+  // Comparación manual sin potencia. Las tomas dinámicas se proyectan
+  // en el simulador Edge, que sí conoce el esfuerzo y el tiempo en marcha.
+  const stops=display.stops||[];
+  const pauses=plan.rows.filter(row=>row.stop>0).map(row=>row.d);
+  const refills=new Set([...stops.map(q=>q.d),...pauses]);
+  const flags=[...new Set([...stops.filter(q=>['S','R'].includes(q.type)).map(q=>q.d),...pauses])]
+    .filter(at=>at>=d&&at<=left+span).sort((a,b)=>a-b);
+  const visible=[];
+  for(const at of flags){
+    if(!visible.length||xAt(at)-xAt(visible.at(-1).d)>=(d===0?8:4.25))visible.push({type:'S',d:at});
+    if(d>0&&visible.length===4)break;
+  }
+  const food=nextDisplayCue(display.cues,'F',d);
+  const part=food?display.portions?.[display.cues.filter(q=>q.type==='F').indexOf(food)]:null;
+  const drink=display.cues.find(q=>q.d>=d&&(['Q','H'].includes(q.type)||q.type==='W'&&!refills.has(q.d)));
+  const slots=new Set();
+  const pins=elev.length?[food,part?.kind==='drink'&&Math.abs(drink?.d-food?.d)<=50?null:drink,...visible].filter(q=>q&&q.d<=left+span).map(q=>{
+    const pos=xAt(q.d);
+    let x=pos;
+    for(let i=0;i<24;i++){
+      const n=Math.round((pos-1.5)/4.2);
+      const slot=[n-i,n+i].find(v=>v>=0&&v<24&&!slots.has(v));
+      if(slot!==undefined){slots.add(slot);x=1.5+slot*4.2;break;}
+    }
+    const name=q.type==='S'?'Parada':q.type==='F'?portionTitle(part):'Bebida';
+    const fill=q.type==='S'?'#b28aff':q.type!=='F'||part?.kind==='drink'?'#31cfff':part?.kind==='solid'?'#ffe062':'#ffaf24';
+    const shape=q.type==='S'?`<path d="M${x-1.4} -3v-5h3v3h-2v2Z" fill="${fill}"/>`:
+      q.type==='F'&&part?.kind==='solid'?`<path d="M${x} -8l1.6 2.5 -1.6 2.5 -1.6 -2.5Z" fill="${fill}"/>`:
+      q.type==='F'&&['mixed','food'].includes(part?.kind)?`<path d="M${x} -8v5M${x-1.6} -5.5h3.2" stroke="${fill}" stroke-width="1"/>`:
+      q.type==='F'&&part?.kind!=='drink'?`<rect x="${x-1.2}" y="-8" width="2.4" height="5" fill="${fill}"/>`:
+      `<path d="M${x} -8q-2.7 5 0 5q2.7 0 0 -5Z" fill="${fill}"/>`;
+    return `<g data-profile-point="${q.type}"><title>${name} · km ${km(q.d)}</title><line x1="${pos}" y1="0" x2="${x}" y2="-3" stroke="${fill}" stroke-width="0.8"/>${shape}</g>`;
+  }).join(''):'';
+  const graph=elev.length?`<svg class="studio-profile" viewBox="-2 ${pins?-9:0} 104 ${pins?49:40}" preserveAspectRatio="none" role="img" aria-label="Perfil del km ${km(left)} al ${km(left+span)} y posición a ${km(d)} km">
+        <polygon points="0,39 ${points} 100,39" fill="#2589e8" opacity=".60"/>
+        <polygon points="0,39 ${completed} ${marker},${profileY(marker)} ${marker},39" fill="#b9e536" opacity=".64"/>
+        <polyline points="${points}" fill="none" stroke="#62c6ff" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        <polyline points="${completed} ${marker},${profileY(marker)}" fill="none" stroke="#d2ff00" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        ${pins}
+        <line x1="${marker}" x2="${marker}" y1="0" y2="39" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <ellipse cx="${marker}" cy="${profileY(marker)}" rx="1.5" ry="3" fill="#d2ff00" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      </svg>`:'';
   if(climb||display.view?.layout==='kj'){
     const summit=climb?.end??terrain.summits.find(x=>x>d)??display.view.climbs.find(x=>x.end>d)?.end;
     const planned=workAt(display.work,d);
@@ -7297,7 +7436,7 @@ function racePreviewHtml(plan, d, delta) {
       <div class="race-metrics"><div><small>TOTAL kJ · REAL</small><b>—</b></div><div><small>PLAN kJ · EST.</small><b>${planned==null?'—':int(planned)}</b></div></div>
       <div class="race-metrics"><div><small>POTENCIA · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
       <div class="race-metrics"><div><small>CIMA kJ EST.</small><b>${planned==null||top==null?'—':int(Math.max(0,top-planned))}</b></div><div><small>HASTA CIMA · km</small><b>${summit==null?'—':km(summit-d)}</b></div></div>
-      <div class="race-progress"><progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress></div>
+      <div class="race-progress">${graph}<progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress></div>
       ${strip}
     </div>`;
   }
@@ -7305,22 +7444,14 @@ function racePreviewHtml(plan, d, delta) {
     <div class="race-brand"><span>TACTIK<b>VELO</b></span><span class="race-target">OBJETIVO <strong>${raceClock(plan.total)}</strong></span></div>
     <div class="race-delta ${v.tone}"><span>DIFERENCIA PLAN · ESTIM.</span><strong>${v.value}</strong><span class="race-state">${v.status}</span></div>
     <div class="race-metrics"><div><small>POTENCIA 3 s · W</small><b>—</b></div><div><small>PLAN TRAMO · W</small><b>${ref.w<0?'—':ref.w}</b></div></div>
-    <div class="race-metrics studio-effort"><div><small>NP ACUMULADA · W</small><b>—</b></div><div><small>VEL. MEDIA · km/h</small><b>${avg}</b></div></div>
+    <div class="race-metrics studio-effort"><div><small>NP RUTA · W</small><b>—</b></div><div><small>VEL. MEDIA · km/h</small><b>${avg}</b></div></div>
     <div class="race-progress${!cues.length && !turn ? ' studio-expanded' : ''}">
       <div class="studio-route-metrics"><div><small>RESTANTE · km</small><b>${km(Math.max(0,plan.distance-d))}</b></div><div><small>DESNIVEL + EST. · m</small><b>${terrain.ascent===null?'—':int(terrain.ascent)}</b></div><div><small>SUBIDAS</small><b>${terrain.ascent===null?'—':terrain.summits.length}</b></div></div>
-      ${elev.length?`<svg class="studio-profile" viewBox="-2 0 104 40" preserveAspectRatio="none" role="img" aria-label="Perfil y posición a ${km(d)} km">
-        <polygon points="0,39 ${points} 100,39" fill="#2589e8" opacity=".60"/>
-        <polygon points="0,39 ${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)} ${marker},39" fill="#b9e536" opacity=".64"/>
-        <polyline points="${points}" fill="none" stroke="#62c6ff" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        <polyline points="${points.split(' ').slice(0,Math.floor(marker*23/100)+1).join(' ')} ${marker},${profileY(marker)}" fill="none" stroke="#d2ff00" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        ${peaks}
-        <line x1="${marker}" x2="${marker}" y1="0" y2="39" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-        <ellipse cx="${marker}" cy="${profileY(marker)}" rx="1.5" ry="3" fill="#d2ff00" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      </svg>`:''}
+      ${graph}
       <progress max="${plan.distance}" value="${d}" aria-label="Progreso del recorrido"></progress>
     </div>
     <div class="race-metrics studio-extra">${displayPrefs.fields.map(id=>id&&id!==5?`<div><small>${displayFieldLabels[id]}</small><b>${metricValues[id]}</b></div>`:'').join('')}</div>
-    ${cues.length ? `<div class="race-metrics studio-nutrition">${cues.map(c=>`<div data-cue="${c.type}"><small>PRÓX. ${c.type==='F'?'COMIDA':c.type==='Q'?'BEBIDA 1/4':c.type==='H'?'BEBIDA 1/2':'AGUA'}</small><b>${distanceText(c.d-d)}</b></div>`).join('')}</div>` : strip}
+    ${cues.length ? `<div class="race-metrics studio-nutrition">${cues.map(c=>`<div data-cue="${c.type}"><small>PRÓX. ${c.type==='F'?(part?portionTitle(part):'COMIDA'):c.type==='Q'?'BEBIDA 1/4':c.type==='H'?'BEBIDA 1/2':'AGUA'}</small><b>${distanceText(c.d-d)}</b></div>`).join('')}</div>` : strip}
     ${!cues.length && !turn && !elev.length ? `<div class="race-metrics studio-remaining"><div><small>TIEMPO RESTANTE</small><b>${raceClock(Math.max(0,plan.total-ref.t))}</b></div></div>` : ''}
     ${cues.length && turn ? strip : `<div class="race-next"><small>${next ? 'CONTROL' : 'META'} · <span>${next ? distanceText(gap) : 'FIN'}</span></small><b>PLAN ${raceClock(next?.t ?? plan.total)}</b></div>`}
   </div>`;
@@ -7328,6 +7459,26 @@ function racePreviewHtml(plan, d, delta) {
 function raceWaterSummary(){
   const w=waterAssessment();
   return {state:w.state,text:waterStatusText(w),points:(w.points||[]).map(p=>({d:p.d,status:p.unavailable?'unavailable':p.confirmed?'confirmed':'pending'}))};
+}
+// La verificación de fuentes se queda en Planner. Una parada elegida
+// conserva su bandera aunque no haya agua confirmada en ese lugar.
+function raceProfileStops(distance,water){
+  const stops=new Map();
+  function add(at,type){
+    const d=Math.round(at);
+    if(d>0&&d<distance&&(!stops.has(d)||type==='R'))stops.set(d,type);
+  }
+  for(const q of water){
+    if(!q.unavailable)add(q.d,q.confirmed?'R':'S');
+  }
+  for(const w of S.wps){
+    if(racePlannedPoint(w))add(w.d,'S');
+    if(w.water===true){
+      const info=waterPointInfo(w.d);
+      if(!info.unavailable)add(w.d,info.confirmed?'R':'S');
+    }
+  }
+  return displayStops([...stops].map(([d,type])=>({type,d})),distance);
 }
 function currentDisplayData(plan){
   const tl=requireTimeline(raceMode(plan)), config=workConfig();
@@ -7339,18 +7490,32 @@ function currentDisplayData(plan){
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
   const work=curve?{...effectiveWorkConfig(config),budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
+  const water=S.feeding||officialOnly()?[...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})):[];
+  const profileStops=raceProfileStops(plan.distance,water);
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
     ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
-    ...R.confirmedWaterCues([...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})))
+    ...R.confirmedWaterCues(water)
   ]:[];
-  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  const portions=racePortionPlan(S.exp.tomas?schedule?.tomas||[]:[],plan.distance,dynamic);
+  const cues62=displayCues([
+    ...(dynamic?[]:portions.map(q=>({type:'F',d:q.d}))),
+    ...cues.filter(q=>q.type==='Q'||q.type==='H'),
+    ...(S.feeding?R.confirmedWaterCues(water):[])
+  ],plan.distance);
+  const detailProfile=displayProfile(S.track.points,S.track.hasEle,Math.max(25,Math.min(192,Math.ceil(plan.distance/500)+1)));
+  return {profileStops,detailProfile,portions,cues62,waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
-function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
+function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs,stops59=displayState.stops59===true,detail61=displayState.detail61===true,portions62=displayState.portions62===true) {
   const newView=prefs.layout==='kj'||prefs.autoClimb;
   const work=displayData.work||(newView?displayData.viewWork:null);
   const ranges=displayData.climbRanges||[];
-  const code=useTerrain?encodeTerrainDisplay(plan,prefs,displayData.profile,displayData.cues,displayData.terrain,work,ranges):encodeDisplay(plan,prefs,displayData.profile,displayData.cues,work,ranges);
+  const profile=detail61&&displayData.detailProfile?.length?displayData.detailProfile:displayData.profile;
+  const stops=(stops59||detail61)&&prefs.profile&&profile.length
+    ?(displayData.profileStops||[]).filter(q=>q.type==='R'||q.type==='S'):[];
+  const portions=portions62&&displayData.cues62?displayData.portions||[]:[];
+  const cues=portions.length?displayData.cues62:displayData.cues;
+  const code=useTerrain?encodeTerrainDisplay(plan,prefs,profile,cues,displayData.terrain,work,ranges,stops,portions):encodeDisplay(plan,prefs,profile,cues,work,ranges,stops,portions);
   return {code,decoded:decodeDisplay(code,plan)};
 }
 function prepareStudioTransfer(){
@@ -7364,6 +7529,27 @@ function prepareStudioTransfer(){
     raceSnapshot.checks??=[false,false,false];raceSnapshot.checks[1]=false;
     raceSnapshot.route??=eventRoute(raceSnapshot);
   }
+}
+function studioPortionsNote(){
+  const parts=raceSnapshot.displayData.portions;
+  if(!parts)return 'Regenera la preparación para enviar los productos al Edge.';
+  if(!parts.length)return 'Sin tomas de productos para enviar. Revisa los avisos de nutrición en Planner.';
+  if(!displayState.portions62)return 'Actívalo con v62 para ver qué toca y los gramos de hidratos por toma.';
+  return parts.slice(0,3).map(portionTitle).join(' · ')+(parts.length>3?' · …':'')+' · '+parts.length+(parts.length===1?' toma':' tomas');
+}
+function studioStopsNote(){
+  const data=raceSnapshot.displayData;
+  if(!data.profile?.length)return 'Esta ruta no tiene perfil de elevación.';
+  if(!data.profileStops)return 'Preparación anterior. Regenera desde Planner para incluir las paradas.';
+  if(!displayState.stops59&&!displayState.detail61)return 'Activa las paradas con v59 o posterior. El perfil detallado incluye las paradas y requiere v61.';
+  if(!displayPrefs.profile)return 'Activa el perfil de elevación en Más ajustes para enviar los puntos.';
+  if(displayState.detail61&&!data.detailProfile?.length)return 'Regenera esta preparación desde Planner para obtener el perfil detallado.';
+  if(displayState.detail61){
+    const count=raceSnapshot.transfer?.decoded?.profile?.length;
+    const reduced=count&&count<data.detailProfile.length?' Se han ajustado las alturas al espacio disponible para conservar los avisos.':'';
+    return 'En marcha verás hasta 20 km, la próxima bebida, la comida y las paradas previstas.'+(count?' Perfil de '+count+' alturas.':'')+reduced;
+  }
+  return 'En v61 la bandera morada marca una parada, incluida una fuente programada. La gota azul indica bebida y el gel naranja, comida.';
 }
 function studioTerrainHtml(){
   return `<label class="studio-toggle"><input type="checkbox" id="studio-terrain-format" ${raceSnapshot.useTerrain?'checked':''} ${raceSnapshot.displayData.terrain?'':'disabled'}> Incluir desnivel y subidas (TD2)</label>
@@ -7384,7 +7570,7 @@ function studioCodeHtml(){
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
     : prefs?.mapFields?'La banda personalizada requiere Race Display v52. Para v51 selecciona Banda clásica.':'');
-  return `<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
+  return `${prefs?.requiredVersion===62?'<p class="hint race-info"><b>Requiere Race Display v62+</b> · Gramos de hidratos por toma. En versiones anteriores desactiva Tomas con gramos.</p>':prefs?.requiredVersion===61?'<p class="hint race-info"><b>Requiere Race Display v61+</b> · Para versiones anteriores desactiva Perfil detallado.</p>':prefs?.requiredVersion===59?'<p class="hint race-info"><b>Requiere Race Display v59+</b> · Para versiones anteriores desactiva Paradas y avituallamientos.</p>':''}<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
     <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>
     ${notice?`<details class="race-install rd-code-compat"><summary><b>Compatibilidad · revisar</b>${ic('chevronright')}</summary><div class="race-guide-body"><p class="warn">${notice}</p></div></details>`:''}`;
@@ -7407,9 +7593,14 @@ function studioRefresh(save=true){
   box.querySelector('#studio-autoclimb').checked=!!displayPrefs.autoClimb;
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
+  box.querySelector('#studio-stops').checked=!!displayState.stops59;
+  box.querySelector('#studio-detail').checked=!!displayState.detail61;
+  box.querySelector('#studio-portions').checked=!!displayState.portions62;
+  box.querySelector('#studio-portions-note').textContent=studioPortionsNote();
   dialog.querySelector('#studio-terrain-format').checked=raceSnapshot.useTerrain;
   dialog.querySelector('#studio-terrain-note').textContent=terrainNote();
   prepareStudioTransfer();
+  box.querySelector('#studio-stops-note').textContent=studioStopsNote();
   if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Guardado. Vuelve a copiar la pantalla si ha cambiado.':'No se pudo guardar. Los cambios duran esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
   dialog.querySelector('#rd-format').textContent=raceSnapshot.transfer.code?.slice(0,3)||'—';
@@ -7462,6 +7653,10 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
             <li>Activa la navegación y espera al GPS en la salida. Cuando veas <b>LISTO PARA SALIR</b> o <b>PLAN LISTO</b>, inicia la actividad. El signo − indica adelanto y + indica retraso. El margen de «En tiempo» es de 10 segundos.</li>
             <li><b>CARGA EL PLAN</b> o <b>CODIGO INVALIDO</b>. Copia otra vez el código completo del mismo plan.</li>
             <li><b>SIN REFERENCIA</b> o <b>TRAYECTO DISTINTO</b>. Revisa la señal GPS y el trayecto activo.</li>
+            <li><b>TOMAS · v62</b>. El aviso distingue gel, sólido, bebida o mezcla e indica los gramos de hidratos de esa toma. En el rutómetro tienes los productos y las unidades. En una toma por tiempo o kJ, el punto del perfil es una estimación.</li>
+            <li><b>PERFIL · v61</b>. Al pedalear se desplaza una ventana de hasta 20 km. La gota indica bebida y la bandera una parada prevista. Con v62 el sobre naranja identifica un gel y el rombo amarillo un sólido. Activa «Perfil detallado» y copia de nuevo el código TD para aumentar la resolución.</li>
+            <li><b>NP RUTA · v61</b>. Potencia normalizada estimada desde la salida. Aparece tras unos diez minutos válidos. Si faltan lecturas, «NP PARC.» conserva la estimación con las muestras disponibles.</li>
+            <li><b>PLAN ESTIMADO · Race Display v60+</b>. En un desvío, el perfil avanza según la distancia registrada. Las tomas por tiempo o kJ siguen activas. Usa el mapa del Garmin para orientarte. El campo vuelve a enlazar al detectar varias posiciones seguidas en el sentido del recorrido.</li>
           </ul>
         </details>
         ${storeUrl ? '' : `<details class="race-guide-part"><summary>Pruebas técnicas por USB</summary>
@@ -7487,7 +7682,7 @@ async function renderInstallPreview(){
   try{
     const {createEdge850}=await import('./lib/edge850-v50.js');
     const canvas=document.createElement('canvas');
-    const edge=await createEdge850(canvas,demo?{demo:true}:{planCode:snap.plan.code,displayCode:key,route:snap.route,navigation:snap.fit?.navigation});
+    const edge=await createEdge850(canvas,demo?{demo:true,preview62:true}:{planCode:snap.plan.code,displayCode:key,route:snap.route,navigation:snap.fit?.navigation});
     if(!current())return;
     if(demo)edge.render(Math.max(1,Math.floor(edge.duration/4)));
     else edge.render(0,{start:true,status:'VISTA PREVIA'});
@@ -7853,7 +8048,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
             <div class="race-guide-body">
               <p>Pega el plan TV1 y un único código de pantalla, TD1 o TD2.</p>
               <p><b>TD2 · Completo (recomendado)</b><br>Incluye campos, avisos y perfil. Añade desnivel y subidas restantes.</p>
-              <p><b>TD1 · Compatible</b><br>Conserva campos, avisos y perfil si hay alturas. Úsalo con versiones antiguas o rutas sin altimetría.</p>
+              <p><b>TD1 · Compatible</b><br>Conserva campos, avisos y perfil si hay alturas. Úsalo con rutas sin altimetría. Antes de v62 desactiva «Tomas con gramos». Antes de v61 desactiva «Perfil detallado». Antes de v59 desactiva también «Paradas y avituallamientos».</p>
               <p>En Connect IQ la segunda casilla se llama «Configuración TD1 / TD2 / TD3». TD3 se usa en la demostración.</p>
             </div>
           </details>
@@ -8105,8 +8300,13 @@ const SHEETS = {
   tubo: { title: 'Chuleta de tubo', file: 'tubo', alt: 'Chuleta de tubo: qué tomar y dónde, por kilómetro', build: (data) => buildTubeSheet(data),
     hint: 'Comida, bebida y avituallamientos marcados, por kilómetro. Sin puertos.' },
 };
-/** Texto corto de lo que se toma en una toma: «Gel + 2× Barrita» (sin cantidades entre paréntesis del nombre). */
-const tomaText = (f) => f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${String(it.food?.name || '?').replace(/\s*\(\d+\)\s*$/, '')}`).join(' + ');
+// En la chuleta caben también los nombres, las unidades y los HC por unidad.
+function sheetStops(){
+  return S.wps.filter(w=>w.d>0&&w.d<S.track.distance).map(w=>{
+    const point=raceWaypoint(w);
+    return point&&{...point,stop:w.stop||0,ms:R.timeAt(S.track.points,S.tl.t,w.d)};
+  }).filter(Boolean);
+}
 const WA={cards:[],token:0};
 function whatsappSnapshot() {
   const verdict = verdictData();
@@ -8168,26 +8368,42 @@ function chuletaDataPlan(tomas) {
     n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, km0: c.start / 1000, km1: c.end / 1000, len: c.length, avg: c.avg, gain: c.gain, t0: at(c.start), t1: at(c.end), color: catColor(c),
     walls: S.walls.filter((w) => w.start < c.end && w.end > c.start).map((w) => `km ${km(w.start)} (${Math.round(w.avg * 100)} %)`) }));
   const items = [];
-  for (const f of tomas) items.push({ km: f.d, ms: S.start+f.ms, title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
-  const water = usedWaterNow();
-  for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: officialOnly()?'avituallamiento oficial':`con ${refillName()}` });
-  for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
-  if (S.feeding) {
-    const dr = drinkObj();
-    if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = (officialOnly()?[]:R.refillCandidates(fountains(), avoided)).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : officialOnly()?'revisa capacidad y paradas oficiales':'busca dónde rellenar' }); }
+  const drinks=drinkRemindersFor(S.tl,{tomas});
+  for(const f of tomas){
+    const part=racePortion(f.items);
+    items.push({km:f.d,ms:S.start+f.ms,title:part.label,sub:part.kind==='mixed'?'Combinación prevista':''});
+  }
+  for(const q of drinks)items.push({km:q.d,ms:S.start+q.ms,title:q.label});
+  const water=usedWaterNow().filter(w=>!waterPointInfo(w.d).unavailable);
+  const stops=sheetStops();
+  for(const s of stops)items.push({km:s.d,ms:S.start+s.ms,title:s.name,sub:s.water?'Parada y relleno previsto':'Parada prevista'});
+  for(const w of water){
+    if(stops.some(s=>s.water&&Math.abs(s.d-w.d)<1))continue;
+    items.push({km:w.d,ms:S.start+w.ms,title:w.name||'Rellenar bidones',sub:'Relleno previsto'});
+  }
+  for(const x of picksNow())items.push({km:x.d,ms:S.start+x.ms,title:`Coger bidón de ${x.ml} ml`,sub:x.name||''});
+  if(S.feeding){
+    const dr=drinkObj();
+    if(dr.runOut!==null){
+      const d=R.distAtTime(P,S.tl.t,dr.runOut);
+      const nx=water.find(w=>w.d>d);
+      items.push({km:d,ms:at(d),title:'Fin del agua previsto',sub:nx?'Próxima recarga del plan en el km '+km(nx.d):'Sin recargas posteriores en el plan'});
+    }
   }
   items.sort((a, b) => a.km - b.km);
   return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
-    marks: { tomas: tomas.map((f) => f.d), aguas: water.map((w) => w.d), muros: S.walls.map((w) => [w.start, w.end]) },
+    marks: { tomas:tomas.filter(f=>racePortion(f.items).kind!=='drink').map(f=>f.d),
+      aguas:[...water,...drinks,...tomas.filter(f=>racePortion(f.items).kind==='drink')].map(w=>w.d), muros: S.walls.map((w) => [w.start, w.end]) },
     footer: `Planificada con TactikVelo${sharedReferenceSuffix()} · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
 }
 function tuboData() { return shareSheetData(tuboDataPlan); }
 function tuboDataPlan(meals) {
-  const water = usedWaterNow();
-  const tomas = meals.map((f) => ({ d: f.d, ms: f.ms, text: tomaText(f), grams: f.grams, ...(f.station !== undefined ? { station: f.station } : {}) }));
-  const stops = stations().map((x) => ({ d: x.d, ms: x.ms, name: x.name, stop: x.stop, water: x.water }));
+  const water = usedWaterNow().filter(w=>!waterPointInfo(w.d).unavailable);
+  const tomas = meals.map((f) => ({ d:f.d,ms:f.ms,text:racePortion(f.items).label,grams:f.grams,...(f.station!==undefined?{station:f.station}:{}) }));
+  for(const q of drinkRemindersFor(S.tl,{tomas:meals}))tomas.push({d:q.d,ms:q.ms,text:q.label});
+  const stops=sheetStops();
   const picks = picksNow().map((x) => ({ d: x.d, ms: x.ms, name: x.name, ml: x.ml }));
-  const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), picks });
+  const rows = R.tubeRows({ tomas, stops, water: water.map(w=>({...w,src:stops.some(s=>s.water&&Math.abs(s.d-w.d)<1)?'parada':'relleno'})), picks });
   return { name: S.name + sharedReferenceSuffix(), km: S.track.distance, track: S.track, rows };
 }
 async function openSheet(kind) {
@@ -9150,7 +9366,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='studio-focus-slot'&&raceSnapshot)studioFocusSlot(+b.dataset.slot);
   else if(act==='studio-kj' && raceSnapshot)changeMapSlot(2,3);
   else if(act==='studio-classic' && raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,mapFields:null});studioRefresh();}
-  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
+  else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;displayState.stops59=false;displayState.detail61=false;displayState.portions62=false;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await copyRaceField('#studio-code','#studio-code-status','Configuración TD1 / TD2 / TD3');
   else if (act === 'rd-share-codes' && raceSnapshot) await shareRaceCodes();
   else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
@@ -9676,6 +9892,28 @@ document.addEventListener('change', (e) => {
     dialog.querySelector('[data-rd-count]').textContent=checks.filter(Boolean).length+' / 3';
     dialog.querySelector('[data-rd-finish]').textContent=checks.every(Boolean)?'Terminar':'Revisar luego';
     persistEvent(raceSnapshot);
+  }
+  else if(t.id==='studio-portions'&&raceSnapshot){
+    displayState.portions62=t.checked;
+    if(t.checked&&raceSnapshot.displayData.detailProfile?.length){
+      displayState.detail61=true;displayState.stops59=true;
+      displayPrefs=normalizeDisplay({...displayPrefs,profile:true});
+    }
+    studioRefresh();
+  }
+  else if(t.id==='studio-detail'&&raceSnapshot){
+    displayState.detail61=t.checked;
+    if(t.checked){
+      displayState.stops59=true;
+      displayPrefs=normalizeDisplay({...displayPrefs,profile:true});
+    }
+    studioRefresh();
+  }
+  else if(t.id==='studio-stops'&&raceSnapshot){
+    displayState.stops59=t.checked;
+    if(!t.checked)displayState.detail61=false;
+    if(t.checked)displayPrefs=normalizeDisplay({...displayPrefs,profile:true});
+    studioRefresh();
   }
   else if(t.id==='studio-terrain-format'&&raceSnapshot){raceSnapshot.useTerrain=Boolean(t.checked&&raceSnapshot.displayData.terrain);displayState.terrain=raceSnapshot.useTerrain;studioRefresh();}
   else if(t.id==='studio-theme'){displayPrefs=normalizeDisplay({...displayPrefs,theme:t.value});studioRefresh();}

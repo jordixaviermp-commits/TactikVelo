@@ -11,6 +11,10 @@ const surfaceTypes = {
   sendero: ['Sendero', '#167239'], '': ['Sin datos', '#8793a0']
 };
 const symbols = {
+  gel:'M5 4h14l-2 4v9l2 3H5l2-3V8ZM9 15l6-6',
+  solid:'M3 9h18v7H3ZM8 9v7M15 9v7',
+  drink:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z',
+  mixed:'M4 12h16M12 4v16', food:'M4 3v6q4 5 8 0V3M8 3v18M20 3q-6 2-4 10h4V3v18',
   climb: 'M2 19 10 5 15 13 18 9 23 19Z', water: 'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z',
   stop: 'M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12ZM10 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   flag: 'M5 22V3h14l-4 5 4 5H5', gps: 'M2 10 22 2 14 22 11 13Z', full: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6'
@@ -44,18 +48,14 @@ function samples(points, total) {
   return out;
 }
 
-function profile(points, total, stops, hasEle) {
+function profile(points, total, hasEle) {
   const elev = Array.from({length: 241}, (_,i) => hasEle ? pointAt(points, total * i / 240).es : 0);
   const min = Math.min(...elev), span = Math.max(1, Math.max(...elev) - min);
   const y = h => Math.max(16, Math.min(61, 61 - (h - min) / span * 44)).toFixed(1);
   const line = elev.map((h,i) => (1.5 * i) + ',' + y(h)).join(' ');
-  const marks = stops.filter(s => s.kind !== 'flag').map(s => {
-    const x = Math.round(s.d / total * 360), h = y(hasEle ? pointAt(points,s.d).es : 0);
-    return `<path class="rm-${s.kind}" transform="translate(${x} ${h})" d="${s.kind === 'climb' ? 'M-5 -3 0 -12 5 -3Z' : 'M-4 -6a4 4 0 1 0 8 0 4 4 0 1 0-8 0'}"/>`;
-  }).join('');
   return `<div class="rm-profile"><svg viewBox="0 0 360 64" aria-hidden="true" preserveAspectRatio="none">
     <polygon points="0,64 ${line} 360,64" fill="#d9ed9d" stroke="#22344a" stroke-width="1" vector-effect="non-scaling-stroke"/>
-    <g class="rm-marks">${marks}</g></svg>
+    <g class="rm-marks"></g></svg>
     <i></i><input aria-label="Explorar la ruta por distancia" type="range" min="0" max="${total}" step="any" value="0">
   </div><div class="rm-axis">${[0,.25,.5,.75,1].map(f => '<span>'+(f ? decimal.format(total*f/1000) : '0')+(f===1?' km':'')+'</span>').join('')}</div>`;
 }
@@ -69,7 +69,7 @@ export function openRaceMobile({route, focusD, onExit}) {
   const points = route.points.map(p => ({lat:p.lat, lon:p.lon, d:p.d, es:p.es ?? p.ele}));
   const hasEle = route.hasEle && points.every(p=>Number.isFinite(p.es));
   const stops = [{d:0, name:'Salida', kind:'flag'}, ...(route.stops || [])
-    .filter(s => s.d > 0 && s.d < total && Number.isFinite(s.d))
+    .filter(s => s.d > 0 && s.d < total && Number.isFinite(s.d) && !/^Agua (por verificar|no disponible)$/i.test(s.name||''))
     .map(s => ({...s, kind:['water','climb'].includes(s.kind) ? s.kind : 'stop'}))
     .sort((a,b) => a.d-b.d), {d:total, name:'Meta', kind:'flag'}];
   const raw = route.timeline?.t, dw = route.timeline?.dw;
@@ -80,6 +80,10 @@ export function openRaceMobile({route, focusD, onExit}) {
   const drinks=(route.drinkReminders||[]).filter(m=>Number.isFinite(m?.d)&&m.d>0&&m.d<total).map(m=>({...m,drink:true}));
   const hasWork = work || meals.length || drinks.length;
   const combined=[...meals,...drinks].sort((a,b)=>a.d-b.d||Number(!!a.drink)-Number(!!b.drink));
+  const book=[...stops,...combined.map(m=>({
+    d:m.d,kind:m.drink?'drink':['solid','mixed','gel'].includes(m.kind)?m.kind:'food',
+    name:m.label||(m.drink?'Bebida':'Comida'),action:true
+  }))].sort((a,b)=>a.d-b.d);
   const reminders = createRouteReminders(combined);
   const waterStops = stops.filter(s=>s.kind==='water');
   const last = work && route.last?.start >= 0 && route.last.start < route.last.end && route.last.end <= total
@@ -109,7 +113,7 @@ export function openRaceMobile({route, focusD, onExit}) {
         ${combined.length ? '<span class="rm-meal" role="status" aria-live="polite"></span>' : ''}
         ${last ? '<small class="rm-protection"></small>' : ''}
       </div>` : ''}
-      ${profile(points,total,stops,hasEle)}
+      ${profile(points,total,hasEle)}
     </section>
     <aside><div class="rm-select" role="group" aria-label="Vista del mapa">
       <button class="btn small" data-rm-layer="track" aria-pressed="true">Recorrido</button>
@@ -120,8 +124,8 @@ export function openRaceMobile({route, focusD, onExit}) {
       <button class="btn small" data-rm-gps aria-pressed="false">${icon('gps')}Seguir GPS</button>
     </div>
     <p class="rm-status hint" role="status">Desliza el perfil o elige un punto. El GPS es opcional.</p>
-    ${combined.length ? '<p class="hint rm-intake-info">Avisos automáticos según el punto del plan. No hay que confirmar tomas. El móvil no mide lo que comes ni bebes.</p>' : ''}
-    <h3>Rutómetro</h3><div class="rm-stops"></div>
+    ${combined.length ? '<p class="hint rm-intake-info">El tachado indica que has pasado el kilómetro de la toma. El móvil no registra si has comido o bebido.</p>' : ''}
+    <h3>Chuleta de ruta</h3><div class="rm-stops"></div>
     <p class="hint">${work ? 'Los kJ son los previstos en este punto del plan. El GPS indica tu posición. ' : ''}Las horas son las previstas en el plan. El mapa de fondo requiere conexión. El seguimiento se detiene al salir u ocultar la pantalla.</p>
     </aside></div>`;
   const find = sel => modal.querySelector(sel);
@@ -163,7 +167,7 @@ export function openRaceMobile({route, focusD, onExit}) {
           : km(Math.max(0,item.d-d));
       label=item.drink?(state.active?'AVISO DE BEBIDA · '+item.label:item.label+' · en '+km(Math.max(0,item.d-d))):
         state.active?'AVISO DE COMIDA · '+(item.label||'Punto del plan'):
-        'Toma '+(combined.slice(0,state.index+1).filter(x=>!x.drink).length)+(item.d<=d?' · aquí':' en '+delta);
+        'Toma '+(combined.slice(0,state.index+1).filter(x=>!x.drink).length)+(item.d<=d?' · aquí':' en '+delta)+(item.label?' · '+item.label:'');
     }
     if(reminderBox.textContent!==label)reminderBox.textContent=label;
     reminderBox.classList.toggle('rm-meal-active',!!state.active&&following);
@@ -210,13 +214,25 @@ export function openRaceMobile({route, focusD, onExit}) {
     read.querySelector('strong').textContent = km(distance);
     read.querySelector('span').textContent = stamp ? 'Plan ' + stamp : '';
     read.querySelector('b').textContent = hasEle ? Math.round(pos.es) + ' m' : 'Sin altitud';
-    const currentStop = stops.find(s=>Math.abs(s.d-distance)<1);
-    const next = stops.find(s=>s.d>distance+1);
+    const currentStop = book.find(s=>s.kind!=='climb'&&Math.abs(s.d-distance)<1);
+    const next = stops.find(s=>s.kind!=='climb'&&s.d>distance+1);
     find('.rm-next').textContent = currentStop && currentStop.d>0 ? currentStop.name
       : next ? next.name + ' en ' + km(next.d-distance) : 'Meta';
     cursor.setLatLng(ll(pos)).setRadius(currentStop && toggle.checked ? 16 : 8);
     if (center) map.setView(ll(pos),zoom ? Math.max(map.getZoom(),15) : map.getZoom(),{animate:false});
-    for (const [i,button] of buttons.entries()) button.setAttribute('aria-current',String(Math.abs(stops[i].d-distance)<1));
+    let upcoming=false;
+    for(const [i,button] of buttons.entries()){
+      const delta=book[i].d-distance;
+      const next=!upcoming&&delta>=1&&book[i].kind!=='climb'&&book[i].kind!=='flag';
+      const stage=delta< -1?'past':Math.abs(delta)<1?'here':next?'next':'future';
+      if(next)upcoming=true;
+      if(button.dataset.stage===stage)continue;
+      button.dataset.stage=stage;
+      button.setAttribute('aria-current',String(stage==='here'));
+      const status=stage==='past'?'Punto pasado':stage==='here'?'Aquí':stage==='next'?'Siguiente':'';
+      button.setAttribute('aria-label',[status,book[i].name,km(book[i].d),planned(book[i].d)].filter(Boolean).join(' · '));
+    }
+    showMarkers();
   }
   function select(s) {
     stopGps();
@@ -224,7 +240,7 @@ export function openRaceMobile({route, focusD, onExit}) {
     find('.rm-view').scrollIntoView({block:'nearest'});
     notice.textContent = s.name + ' · ' + km(s.d);
   }
-  stops.forEach(s => {
+  book.forEach(s => {
     const btn = document.createElement('button');
     btn.className = 'rm-point rm-' + s.kind;
     btn.innerHTML = icon(s.kind)+'<span></span><b>'+km(s.d)+'</b><small>'+planned(s.d)+'</small>';
@@ -238,12 +254,40 @@ export function openRaceMobile({route, focusD, onExit}) {
     btn.addEventListener('click',()=>select(s));
     buttons.push(btn);
     find('.rm-stops').append(btn);
-    L.marker(ll(pointAt(points,s.d)),{
-      icon:L.divIcon({className:'rm-pin rm-'+s.kind,iconSize:[25,25],html:icon(s.kind)}),
-      title:s.name,alt:s.name,bubblingMouseEvents:false
-    }).on('click',()=>select(s)).addTo(markers);
   });
   const toggle = find('.rm-tools [type=checkbox]');
+  // Al avanzar solo se proyecta la próxima comida, la próxima bebida y
+  // dos paradas. Mantener el resto de la lista evita perder una toma en un grupo.
+  let previousPins='';
+  function showMarkers(){
+    if(!toggle.checked)return;
+    const ahead=book.filter(s=>s.d>=distance&&s.d-distance<=20000&&s.kind!=='climb'&&s.kind!=='flag');
+    const chosen=[ahead.find(s=>s.action&&s.kind!=='drink'),ahead.find(s=>s.kind==='drink'),
+      ...ahead.filter(s=>!s.action).slice(0,2)].filter(Boolean);
+    const key=map.getZoom()+'/'+chosen.map(s=>book.indexOf(s)).join('/');
+    if(previousPins===key)return;
+    previousPins=key;
+    markers.clearLayers();
+    const pins=[],ticks=[];
+    for(const s of chosen){
+      const latlng=ll(pointAt(points,s.d)),pt=map.latLngToLayerPoint(latlng);
+      if(!pins.some(q=>q.distanceTo(pt)<28)){
+        pins.push(pt);
+        L.marker(latlng,{
+          icon:L.divIcon({className:'rm-pin rm-'+s.kind,iconSize:[25,25],html:icon(s.kind)}),
+          title:s.name,alt:s.name,bubblingMouseEvents:false
+        }).on('click',()=>select(s)).addTo(markers);
+      }
+      const x=Math.round(s.d/total*360);
+      if(!ticks.some(t=>Math.abs(t.x-x)<12))ticks.push({x,s});
+    }
+    find('.rm-marks').innerHTML=ticks.map(({x,s})=>{
+      const shape=s.kind==='solid'?'M0 -7L5 -2 0 3 -5 -2Z':s.kind==='drink'?'M0 -9Q-9 2 0 2Q9 2 0 -9Z':
+        s.action?'M-4 -7h8v9h-8Z':'M-4 2v-11h9v6h-7v5Z';
+      return `<path class="rm-${s.kind}" transform="translate(${x} 12)" d="${shape}"/>`;
+    }).join('');
+  }
+  map.on('zoomend',showMarkers);
   toggle.addEventListener('change',()=>{
     if (toggle.checked) markers.addTo(map); else markers.remove();
     find('.rm-marks').style.display = toggle.checked ? '' : 'none';

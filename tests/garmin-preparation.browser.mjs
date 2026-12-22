@@ -31,6 +31,40 @@ try{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Prueba');}}});
     });
     await page.goto(base);
+    if(width===390){
+      // La ruta de ejemplo de Planner puede no tener fuentes. Este vector
+      // garantiza que el canvas real pinta y retira los puntos del TD.
+      const frames=await page.evaluate(async()=>{
+        const {createEdge850}=await import('./lib/edge850-v50.js');
+        const {decodeRacePlan}=await import('./race-plan.js');
+        const {encodeDisplay}=await import('./display-studio.js');
+        const planCode='TV1C0S2SW12KW00000000000000007PS01UO01O000FFK02TO00000X77';
+        const plan=decodeRacePlan(planCode);
+        const cues=[{type:'F',d:4100},{type:'Q',d:9200},{type:'W',d:3000}];
+        const stops=[{type:'R',d:3000},{type:'S',d:3000},{type:'P',d:6000},{type:'X',d:18000}];
+        const displayCode=encodeDisplay(plan,{profile:true},Array.from({length:24},(_,i)=>i),cues,null,[],stops);
+        const canvas=document.createElement('canvas');
+        const sim=await createEdge850(canvas,{planCode,displayCode});
+        function frame(d,options){
+          sim.render(sim.arrivalAt(d),options);
+          return canvas.getAttribute('aria-label');
+        }
+        return [frame(0,{start:true}),frame(6100),frame(6100,{signal:'lost'}),frame(plan.distance),
+          frame(3000,{signal:'off'}),frame(9200,{signal:'off'}),frame(9200)];
+      });
+      assert.match(frames[0],/BEBIDA 1\/4 km 9,2/);
+      assert.match(frames[1],/BEBIDA 1\/4 3,1 km/);
+      assert.match(frames[0],/Comida km 4,1 · Bebida km 9,2 · Parada km 3,0 · Parada km 10,0$/);
+      assert.match(frames[1],/Bebida km 9,2 · Parada km 10,0$/);
+      assert.doesNotMatch(frames[1],/Parada km 3,0|Comida km/);
+      assert.match(frames[2],/SIN GPS - PLAN ESTIMADO.*Bebida km 9,2 · Parada km 10,0$/);
+      assert.doesNotMatch(frames[3],/Bebida km|Comida km|Parada km/);
+      assert.match(frames[4],/AGUA EST\..*DESVIO - PLAN ESTIMADO.*Parada km 3,0 · Parada km 10,0$/);
+      for (const frame of frames) assert.doesNotMatch(frame,/Agua sin confirmar|Agua no disponible|Parada km (?:6,0|18,0)/);
+      assert.match(frames[5],/BEBIDA 1\/4 EST\..*DESVIO - PLAN ESTIMADO/);
+      assert.doesNotMatch(frames[4]+frames[5],/AQUI/);
+      assert.match(frames[6],/BEBIDA 1\/4 AQUI/);
+    }
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     const created=await confirmStrategy(page,{undo:width===320});
@@ -62,6 +96,40 @@ try{
     await panel.locator('[data-act="studio-choose-layout"][data-layout="original"]').click();
     await step(2);
     assert.ok(await panel.locator('[data-studio-step="2"]').isVisible());
+    const profileStops=panel.locator('#studio-stops');
+    assert.equal(await profileStops.isChecked(),false);
+    assert.match(await panel.locator('#studio-stops-note').textContent(),/v59/);
+    await profileStops.check();
+    assert.equal(await profileStops.isChecked(),true);
+    assert.equal(decodeDisplay(await field.inputValue(),plan).profile.length,24);
+    const detail=panel.locator('#studio-detail');
+    assert.equal(await detail.isChecked(),false);
+    await detail.check();
+    const hd=decodeDisplay(await field.inputValue(),plan);
+    assert.ok(hd.profile.length>24&&hd.profile.length<=192);
+    assert.equal(hd.requiredVersion,61);
+    assert.ok((await panel.locator('#studio-stops-note').textContent()).includes(hd.profile.length+' alturas'));
+    await profileStops.uncheck();
+    assert.equal(await detail.isChecked(),false);
+    await detail.check();
+    assert.equal(await profileStops.isChecked(),true);
+    await detail.uncheck();
+    assert.equal(decodeDisplay(await field.inputValue(),plan).profile.length,24);
+    const portions=panel.locator('#studio-portions');
+    assert.equal(await portions.isChecked(),false);
+    if(await portions.isEnabled()){
+      await portions.check();
+      const enriched=decodeDisplay(await field.inputValue(),plan);
+      assert.equal(enriched.requiredVersion,62);
+      assert.ok(enriched.portions.length);
+      assert.equal(await detail.isChecked(),true);
+      assert.equal(await profileStops.isChecked(),true);
+      assert.match(await panel.locator('#studio-transfer').textContent(),/v62/);
+      assert.equal(await panel.locator('#race-code-text').inputValue(),planCode);
+      await portions.uncheck();
+    }else assert.match(await panel.locator('#studio-portions-note').textContent(),/Sin tomas/);
+    await profileStops.uncheck();
+    assert.equal(await field.inputValue(),first);
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);
     await step(3);
     const details=panel.locator('.rd-share-details');
