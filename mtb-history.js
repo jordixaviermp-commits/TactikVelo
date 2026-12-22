@@ -11,15 +11,25 @@ const known = k => typeof k === 'string' && Object.hasOwn(labels,k);
 const msFields = ['realMs','baseMs','rawMs','predictedMs'];
 const sum = (rows,k) => rows.reduce((a,r)=>a+r[k],0);
 
+// Automático conserva la clave de las salidas anteriores al selector.
+export function mtbTrailKey(pace){
+  const trail=pace?.mtbTrail;
+  if(trail==null || trail==='auto')return '';
+  return ['flow','technical','veryTechnical'].includes(trail)?trail:null;
+}
+
 // Clave sin JSON ni texto libre para que viaje en las copias portables.
-// Un cambio en los vatios manuales, el peso o la deriva abre otra serie.
+// Cada dificultad, perfil de potencia, peso y deriva tiene su propia serie.
 function profileKey(p){
   if(p?.profile!=='mtb' || (p.terrain && p.terrain!=='mtb') ||
      !['z2','tempo','sweet','race','custom'].includes(p.intent)) return null;
+  const trail=mtbTrailKey(p);
+  if(trail===null)return null;
   const watts=p.intent==='custom'?[p.pFlat,p.pClimb,p.pDown]:[p.ftp];
   const drift=p.drift?.on?[p.drift.afterH,p.drift.afterKm,p.drift.pct]:[];
   const values=[p.rider,p.bike,...watts,...drift];
-  return values.every(positive)?[p.intent,...values].join(':'):null;
+  if(!values.every(positive))return null;
+  return [p.intent,...values].join(':')+(trail?':'+trail.toLowerCase():'');
 }
 
 export function validMtbSnapshot(m,total) {
@@ -45,9 +55,38 @@ export function validMtbComparison(m,elapsed) {
 }
 
 // No se ajusta un sendero por una aceleración breve o una pérdida extrema.
-function usable(row){
+export function usableMtbRow(row){
   const ratio=row.realMs/row.rawMs;
   return row.distance>=500 && row.rawMs>=120000 && ratio>=.6 && ratio<=1.8;
+}
+
+// La cobertura de la salida condiciona el margen de navegación. Para el
+// terreno cuentan los sectores completos, aunque falte el resto del track.
+export function comparableStart(start,at,partial){
+  if(!finite(start)||!finite(at))return false;
+  // En un parcial se comprueban los minutos que muestra el reloj del plan.
+  return partial?Math.abs(Math.floor(start/60000)-Math.floor(at/60000))<=30:Math.abs(start-at)<=1800000;
+}
+function eligibility(plan,report,{key,rows,unknownMs}){
+  const partial=report.coverage<.98||unknownMs>0;
+  const comparable=!!key && plan.calibrationModel===4 && plan.source!=='reconstruido' &&
+    comparableStart(plan.start,report.at,partial) &&
+    !(plan.head>15) && positive(report.coverage) && report.coverage<=1;
+  const navEligible=comparable && report.coverage>=.98 && unknownMs===0;
+  return {eligible:navEligible || (comparable && rows.some(usableMtbRow)),navEligible};
+}
+
+// Los informes anteriores ya conservan los agregados limpios. Reevaluar
+// su admisión sin inventar sectores ni dar el consentimiento del ciclista.
+export function reviewMtb(report,plan){
+  const m=report?.mtb;
+  if(!m)return report;
+  const matches=plan?.mtb && plan.id===report.planId && m.key===profileKey(plan.pace) &&
+    m.routeM===plan.points?.at(-1)?.d && validMtbSnapshot(plan.mtb,m.routeM) &&
+    validMtbComparison(m,report.elapsed);
+  const {eligible,navEligible}=matches?eligibility(plan,report,m):{eligible:false,navEligible:false};
+  if(eligible===m.eligible && navEligible===m.navEligible)return report;
+  return {...report,mtb:{...m,eligible,navEligible,approved:eligible && m.approved}};
 }
 
 export function mtbComparison(plan,report,intervals,deviations={}) {
@@ -90,11 +129,7 @@ export function mtbComparison(plan,report,intervals,deviations={}) {
     row.baseMs+=s.baseMs;row.rawMs+=s.rawMs;row.predictedMs+=s.predictedMs;
   }
   const rows=[...groups.values()],key=profileKey(plan.pace);
-  const comparable=!!key && plan.calibrationModel===4 && plan.source!=='reconstruido' &&
-    finite(plan.start) && finite(report.at) && Math.abs(plan.start-report.at)<=1800000 &&
-    !(plan.head>15) && report.coverage>=.8;
-  const navEligible=comparable && report.coverage>=.98 && !unknownMs;
-  const eligible=navEligible || (comparable && rows.some(usable));
+  const {eligible,navEligible}=eligibility(plan,report,{key,rows,unknownMs});
   return {version:1,key,approved:false,eligible,navEligible,rows,routeM,
     distance:sum(rows,'distance'),realMs:sum(rows,'realMs'),baseMs:sum(rows,'baseMs'),
     rawMs:sum(rows,'rawMs'),predictedMs:sum(rows,'predictedMs'),unknownMs,
@@ -141,7 +176,7 @@ export function mtbProfile(reports,pace,{before=Date.now(),distance,trackId}={})
       const row=r.m.rows.find(x=>x.kind===kind);
       // rawMs ya incorpora la calibración general del plan congelado.
       // predictedMs también lleva el factor personal y no se vuelve a usar.
-      if(row && usable(row))samples.push({at:r.at,end:r.end,track:r.track,ratio:row.realMs/row.rawMs});
+      if(row && usableMtbRow(row))samples.push({at:r.at,end:r.end,track:r.track,ratio:row.realMs/row.rawMs});
     }
     if(!samples.length)continue;
     const c=result.checks[kind]=validate(samples);

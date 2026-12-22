@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { buildTrack, gradeAt, paceTimeline, predictScenarios, rideLoad, timeAt, distAtTime, timeline } from '../logic.js';
 import { fitPlanSchedule } from '../fit.js';
 import { buildRacePlan } from '../race-plan.js';
-import { mtbStudy } from '../mtb-engine.js';
+import { mtbReplay, mtbStudy } from '../mtb-engine.js';
+import { analyzeRide, freezePlan } from '../analytics.js';
 
 const pace={profile:'mtb',terrain:'mtb',intent:'z2',ftp:305,rider:70,bike:12};
 const unit=180/Math.PI/6371008.8;
@@ -180,4 +181,72 @@ test('El historial de tipos muy fragmentados cabe en la referencia sin perder me
   assert.ok(result.sectors.every(q=>q.level==='baja' && q.kind==='desconocido'));
   close(result.sectors.reduce((n,q)=>n+q.b-q.a,0),10000);
   close(result.sectors.reduce((n,q)=>n+q.predictedMs,0),result.timeline.moving);
+});
+
+function historicalRide() {
+  const input=example({ramp:50,zig:true,dwells:[{d:323,min:4}]});
+  const {points,tl,surfaces}=input;
+  const start=Date.UTC(2026,0,1);
+  const route={id:'previa',pts:points.map(p=>[p.lat,p.lon,p.ele])};
+  // El plan elegido y la base de marcha pueden ser diferentes.
+  const chosen=timeline(points,{...paceTimeline(pace,[{d:323,min:4}],{surfaces,timeFactor:1.04})});
+  const plan=freezePlan({points,pace,surfaces,start,routeId:route.id,mode:'precision',timeline:chosen,baseline:tl});
+  const activity=points.filter((_,i)=>i<=80 || i>=160).map((p,i)=>({
+    lat:p.lat,lon:p.lon,t:start+i*1000+(i>80?90000:0)
+  }));
+  const report=analyzeRide(plan,activity);
+  return {input,route,plan,report};
+}
+
+test('MTB retrospectivo suma únicamente los tramos comunes, incluso con huecos y una referencia distinta',()=>{
+  const {input,route,plan,report}=historicalRide();
+  close(report.coverage,.6);
+  assert.equal(report.ranges.length,2);
+  assert.ok(report.plannedStop>0 && report.unknown>0);
+  assert.notEqual(report.reference,report.c.planMoving);
+  const before=JSON.stringify({route,plan,report});
+  const replay=mtbReplay(plan,report,route);
+  const direct=mtbStudy({...input,tl:predictScenarios(input.points,pace,{surfaces:input.surfaces}).tl});
+  const common=t=>report.ranges.reduce((n,{a,b})=>n+timeAt(input.points,t,b)-timeAt(input.points,t,a),0);
+  assert.equal(replay.gradeReliable,true);
+  close(replay.distance,600);
+  close(replay.baseMs,report.c.planMoving);
+  close(replay.movingMs,common(direct.timeline.t));
+  assert.notEqual(replay.movingMs,report.reference);
+  assert.equal(JSON.stringify({route,plan,report}),before);
+
+  // Los bordes de la traza observada pueden caer entre vértices del plan.
+  const ranges=[{a:3.2,b:314.6},{a:641.1,b:909.7}];
+  const subtotal=t=>ranges.reduce((n,{a,b})=>n+timeAt(input.points,t,b)-timeAt(input.points,t,a),0);
+  const partial={...report,ranges,distance:ranges.reduce((n,q)=>n+q.b-q.a,0),
+    reference:subtotal(plan.moving),c:{planMoving:subtotal(plan.base)}};
+  close(mtbReplay(plan,partial,route).movingMs,subtotal(direct.timeline.t));
+});
+
+test('No atribuye rampas a cotas suavizadas, alteradas o de otro trazado',()=>{
+  const {input,route,plan,report}=historicalRide();
+  const fallback=mtbReplay(plan,report);
+  assert.equal(fallback.gradeReliable,false);
+  assert.notEqual(fallback.movingMs,mtbReplay(plan,report,route).movingMs);
+  for (const patch of [{id:'otra'},{pts:route.pts.slice(1)},
+    {pts:route.pts.map(([lat,lon,ele])=>[lat+.01,lon,ele])},
+    {pts:route.pts.map(([lat,lon,ele])=>[lat,lon,ele+3])},
+    {pts:route.pts.map(([lat,lon])=>[lat,lon,null])}]) {
+    assert.deepEqual(mtbReplay(plan,report,{...route,...patch}),fallback);
+  }
+  assert.deepEqual(mtbReplay({...plan,points:input.points},report),fallback);
+});
+
+test('La simulación MTB rechaza referencias y tiempos incompatibles, intervalos duplicados y datos insuficientes',()=>{
+  const {plan,report,route}=historicalRide();
+  assert.equal(mtbReplay(),null);
+  for (const patch of [{mtb:{version:1}},{pace:{profile:'gravel'}},{base:[]},{points:[]},{watts:[]},
+    {watts:plan.watts.map(()=>NaN)},{moving:plan.moving.map(x=>x*1.1)},{base:plan.base.map(x=>x*1.1)}]) {
+    assert.equal(mtbReplay({...plan,...patch},report,route),null);
+  }
+  for (const patch of [{planId:'otra'},{reference:report.reference+1},{distance:report.distance+1},
+    {ranges:[]},{ranges:[{a:0,b:1001}]},{ranges:[{a:0,b:300},{a:200,b:500}]},
+    {ranges:[{a:0,b:NaN}]},{ranges:[null]},{moving:0}]) {
+    assert.equal(mtbReplay(plan,{...report,...patch},route),null);
+  }
 });

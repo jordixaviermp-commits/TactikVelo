@@ -12,6 +12,8 @@ await import('./strategy-step.browser.mjs');
 await import('./habits.browser.mjs');
 await import('./mtb-planner.browser.mjs');
 await import('./mtb-parallel.browser.mjs');
+await import('./mtb-trail.browser.mjs');
+await import('./analytics-partial.browser.mjs');
 await import('./work-app.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');

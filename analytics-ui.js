@@ -1,11 +1,14 @@
 import { reminderCoverage } from './hydration-reminders.js';
 import { precisionCalibration } from './precision-engine.js';
-import { analyzeRide, calibrationCandidate, clock, delta, stopScenario } from './analytics.js';
+import { analyzeRide, calibrationReview, clock, delta, stopScenario } from './analytics.js';
+import { reviewMtb, usableMtbRow } from './mtb-history.js';
+import { mtbReplay } from './mtb-engine.js';
+import { withMtbTrail } from './mtb-planner.js';
 import * as db from './analytics-store.js';
-import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, BIKE_PROFILES, STRATEGY_ENGINES } from './logic.js';
+import { parseRideFIT, parseRideGPX, timeCalibration, timeCalibrationKey as keyOf, terrainCalibrationKey, BIKE_PROFILES, STRATEGY_ENGINES } from './logic.js';
 import { mountRideMap } from './analytics-map.js';
 import { mountRideChart } from './analytics-chart.js';
-import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, segmentTables, signed, tone } from './analytics-report.js';
+import { button, chartHeader, compact, esc, kilojoules, previousRide, rideComparison, explorer, focusDetail, km, lastPoint, metrics, overview, partial, replayCaption, replayRows, segmentTables, signed, tone } from './analytics-report.js';
 
 const date=t=>new Date(t).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
 const pct=n=>n<.99999&&n>=.995?'&gt;99 %':Math.round(n*100)+' %';
@@ -20,7 +23,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let active=false,processing=false,refreshing=false,view='list';
   let chart=null,map=null,selection=null,sorted=false,motion=true,work=false,previous=null;
-  let noteWrites=Promise.resolve();
+  let noteWrites=Promise.resolve(),replay=null,replayRoute=null;
   const find=s=>dialog.querySelector(s);
   function destroyExplorer(){
     chart?.destroy();
@@ -56,6 +59,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   dialog.addEventListener('close',()=>{
     if(dialog.open&&find('.analytics-dlg'))return;
     destroyExplorer();
+    replay=replayRoute=null;
     active=false;
     seq++;
   });
@@ -94,6 +98,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   }
   async function open(preselect=null,{refresh=false}={}){
     view='list';
+    replay=replayRoute=null;
     const token=++seq,previousOpen=refresh&&find('.an-legacy')?.open;
     const scroll=refresh?dialog.scrollTop:0;
     show('<p class="hint" role="status">Cargando salidas…</p>',true);
@@ -127,9 +132,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       await noteWrites;
       const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
       const prior=r?.work?.coverage===1?previousRide(r,await history()):null;
+      const historical=p?.pace.profile==='mtb'&&!p.mtb&&!r.mtb&&p.source!=='reconstruido';
+      const route=historical&&p.routeId?await db.get('routes',p.routeId):null;
       if(token!==seq||!active)return false;
       if(!r||!p)throw Error('No se encuentra la referencia del informe.');
-      report=r;plan=p;previous=prior;
+      report=reviewMtb(r,p);plan=p;previous=prior;
+      replay=historical?mtbReplay(p,r,route):null;
+      // Solo cuentan los senderos observados en el recorrido común.
+      if(replay&&r.surfaceRows?.some(q=>q.cls==='sendero'&&q.distance>0))replay.trailPace=p.pace;
+      replayRoute=replay?.trailPace?route:null;
       if(!preserve){tab=0;position=lastPoint(r);group=false;comparable=false;selection=null;sorted=false;motion=true;work=false;}
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
@@ -171,14 +182,15 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       const old=await db.get('reports',result.id);
       if(token!==seq||!active)return;
       const supplement=!complete&&old?.planId===p.id&&db.canAddPower(old,result);
+      const surfaces=db.canAddSurfaces(old,result),fromCalibration=complete&&tab===3;
       if(complete){
         if(!old||old.id!==report.id||old.planId!==p.id)throw Error('Selecciona el archivo original de este informe.');
         await db.completeReport(result);
-      }else if(supplement)await db.completeReport(result);
+      }else if(supplement||surfaces)await db.completeReport(result);
       else if(!old)await db.put('reports',result);
       if(token!==seq||!active)return;
       homeRefresh();
-      if(await selectReport(result.id))message(complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
+      if(await selectReport(result.id,{preserve:fromCalibration}))message(surfaces?'Tramos revisados. Se conservan el informe y las notas.':complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.');
     }catch(e){
       if(token===seq&&active)message('No se ha podido analizar: '+e.message,true,status);
     }finally{processing=false;controlsBusy(false);}
@@ -246,7 +258,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const covered=xs=>reminderCoverage(xs,report.ranges||[]);
     return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El archivo no acredita que el aviso se haya mostrado ni lo que tomaste. Los avisos dinámicos pueden cambiar de punto.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones después de la salida<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
   }
-  function summary(){return overview(report,ic)+nutritionReview()+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function summary(){return overview(report,ic,replay,mode(plan))+nutritionReview()+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
   function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
     const r=report,notes=r.notes||{},diff=r.stopped-r.plannedStop;
@@ -271,46 +283,53 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       ${scenarioHtml()}</section></div>`;
   }
 
-  function calibrationReason(r,p,sample,saved){
-    if(saved)return 'Ya registrada para calibración.';
-    if(p.source==='reconstruido')return 'La referencia se reconstruyó después de la salida.';
-    if(r.navigation?.detourMs||r.navigation?.uncertainMs)return 'El ajuste general excluye los desvíos y las posiciones dudosas.';
-    if(r.unknown>0||r.coverage<.98||r.offFrac>.1)return 'El recorrido tiene huecos o tramos sin reconocer.';
-    if(p.calibrationModel!==4)return 'Falta una referencia compatible con previsión meteorológica completa.';
-    if(p.head>15)return 'El viento de cara supera el límite del modelo.';
-    if(!Number.isFinite(p.start)||Math.abs(r.c.t0-p.start)>1800000)return 'La salida difiere en más de 30 minutos de la hora prevista.';
-    if(group)return 'Las actividades en grupo se excluyen del ajuste individual.';
-    if(!comparable)return 'Confirma si las condiciones son comparables.';
-    if(!sample)return 'El resultado queda fuera de los límites válidos de calibración.';
-    return '';
-  }
   function mtbConsent(r){
     const m=r.mtb;
     if(!m)return '';
+    const usable=m.rows.filter(usableMtbRow),distance=usable.reduce((s,q)=>s+q.distance,0);
     const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
-      !m.eligible?'<p class="hint">Se necesita una referencia previa con previsión completa, hora de salida comparable y suficientes tramos fiables.</p>':
-      comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'<p class="hint">Confirma que las condiciones son comparables y que saliste en solitario.</p>';
-    return `<h3>Aprendizaje MTB</h3>
-      <p class="hint">${m.approved?'Salida incluida. ':''}Solo afecta a la comparación en prueba. ${m.distance?km(m.distance)+' km de sectores comparables. ':''}${m.navEligible?'La navegación se evalúa por separado.':''} Los ajustes por terreno necesitan varias salidas y una mejora en pruebas posteriores.</p>${action}`;
+      !m.eligible?'<p class="hint">Falta una referencia comparable o sectores completos con suficiente señal.</p>':
+      comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'';
+    return `<h3>Motor MTB · en prueba</h3>
+      <p class="hint">${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
+      ${action}<p class="hint">Solo ajusta la estimación MTB si mejora en pruebas con otras salidas.</p>`;
+  }
+  function sameCalibration(row){
+    return row.id===String(report.c.t0)&&(row.key===keyOf(plan.pace)||row.key===terrainCalibrationKey(plan.pace));
   }
   function calibrate(){
-    const r=report,p=plan,rows=calRows(),sample=calibrationCandidate(r,p,{group,comparable}),saved=rows.some(x=>x.id===String(r.c.t0)&&x.key===keyOf(p.pace));
+    const r=report,p=plan,rows=calRows(),saved=rows.find(sameCalibration);
+    const {sample,bySurface,reason,needsFile,distance,returned,rows:usable}=calibrationReview(r,p,{group,comparable});
     const current=timeCalibration(rows,p.pace),next=sample&&!saved?timeCalibration([...rows,sample],p.pace):current;
-    const reason=calibrationReason(r,p,sample,saved);
     const validation=precisionCalibration(rows,keyOf(p.pace));
-    return `<div class="an-pair"><section class="an-card"><h3>Ajustar el tiempo en Planner</h3>
-      <p>El ajuste afecta a la estimación en marcha de próximas rutas. Se conservan el plan original, el FTP y los vatios objetivo.</p><div class="an-results two">${metrics('Muestra válida',String(current.n))}${metrics('Factor actual',current.factor.toFixed(3))}</div>
-      <p class="hint">Se aplica la mediana de hasta cinco salidas a partir de la tercera comparable. Se requiere al menos un 98 % reconocido, sin huecos, con previsión completa y una diferencia de hasta 30 minutos respecto a la hora de salida.</p>
-      ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste: <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>. No es una validación de la predicción futura.</p>`:''}
-      ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${esc(k)} · factor específico <b class="num">${f.toFixed(3)}</b></p>`).join('')}
-      <h3>Motor 2.0 · validación cronológica</h3>
-      <p class="hint">Cada prueba utiliza solo actividades anteriores. El ajuste experimental no modifica las referencias guardadas.</p>
-      ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}
-      </section><section class="an-card"><h3>Valorar esta salida</h3>
+    const label={carretera:'Carretera',pista:'Pista',sendero:'Sendero'};
+    const detail=bySurface?`
+      <div class="an-results two">${metrics('En el resumen',km(r.distance)+' km')}${metrics('Para calibrar',needsFile?'—':km(distance)+' km')}</div>
+      ${returned?`<p class="hint">${km(distance-returned)} km del tramo común y <b>${km(returned)} km recuperados del regreso</b> por un tramo anterior del plan.</p>`:''}
+      ${usable.length?`<table class="precision-table"><thead><tr><th>Firme</th><th>Marcha</th><th>vs. base</th></tr></thead>
+      <tbody>${usable.map(q=>`<tr><th scope="row">${label[q.cls]} · ${km(q.distance)} km</th><td class="num">${clock(q.real)}</td><td class="num">${signed(q.real-q.base)}</td></tr>`).join('')}</tbody></table>
+      <p class="hint">Salidas guardadas por firme · ${usable.map(q=>label[q.cls]+' '+current.terrainCounts[q.cls]).join(' · ')}</p>`:''}
+      <p class="hint">Solo se ajusta cada firme confirmado. Se excluyen paradas, desvíos y huecos del GPS. El factor general se mantiene.</p>
+      <details class="an-legacy"><summary>¿Qué tramos cuentan?</summary><p class="hint">Por firme se suman al menos 2 km y 10 minutos previstos de marcha fiable. El tiempo real debe estar entre el 60 % y el 180 % de la previsión base. El ajuste se aplica a partir de tres salidas comparables en ese firme.</p></details>`:'';
+    const state=saved?(saved.key===terrainCalibrationKey(p.pace)?'Tramos registrados por firme.':'Salida registrada para calibración.'):
+      reason||(bySurface?'El ajuste se activa con tres salidas por firme.':'Factor previsto tras registrar · '+next.factor.toFixed(3).replace('.',','));
+    return `<div class="an-pair"><section class="an-card"><h3>${bySurface?'Calibración por tramos':'Valorar esta salida'}</h3>
+      ${detail}
       <label class="check"><input type="checkbox" id="an-comparable" ${comparable?'checked':''}> Misma bici, ritmo y condiciones comparables</label><label class="check"><input type="checkbox" id="an-group" ${group?'checked':''}> Actividad en grupo</label>
-      <p class="hint">${reason||'Factor previsto tras registrar · '+next.factor.toFixed(3)}</p>
-      ${saved?button('undo','Retirar esta salida de la calibración','block'):sample?button('cal-save','Confirmar registro para calibrar','primary block'):''}
-      ${mtbConsent(r)}</section></div>`;
+      <p class="hint" role="status">${state}</p>
+      ${saved?button('undo','Retirar esta salida de la calibración','block'):
+        needsFile?button('complete','Elegir actividad original','block')+filePicker('an-complete-file'):
+        sample?button(bySurface?'terrain-save':'cal-save',bySurface?'Calibrar tramos fiables':'Confirmar registro para calibrar','primary block'):''}
+      ${mtbConsent(r)}</section>
+      <section class="an-card"><h3>Ajuste general de Planner</h3>
+      <div class="an-results two">${metrics('Muestra válida',String(current.n),'Salidas completas')}${metrics('Factor actual',current.factor.toFixed(3).replace('.',','))}</div>
+      <p class="hint">El ajuste general requiere un 98 % del trazado sin huecos ni desvíos. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
+      ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste · <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>.</p>`:''}
+      ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor específico <b class="num">${f.toFixed(3).replace('.',',')}</b></p>`).join('')}
+      <details class="an-legacy"><summary>Motor 2.0 · validación cronológica</summary>
+      <p class="hint">Cada prueba utiliza solo salidas completas anteriores. Se conservan las referencias guardadas.</p>
+      ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${label[k]||esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}</details>
+      </section></div>`;
   }
   function render(){
     view='report';
@@ -323,6 +342,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <details class="an-confidence">
         <summary>${ic(limited?'warn':'check')} ${pct(r.coverage)} reconocido ${ic('chevdn')}</summary>
         <p>${km(r.distance)} km comunes · Archivo ${clock(r.elapsed)}</p>
+        <p>El porcentaje indica cuánto del trazado previsto coincide con el GPS. El firme se comprueba por separado.</p>
         <p>Plan de ${date(p.start)} · Versión ${esc(p.id.slice(-6).toUpperCase())} · ${clock(p.total)}</p>
         ${r.warn.map(w=>'<p>'+esc(w)+'</p>').join('')}</details>
     </div>
@@ -342,9 +362,23 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     if(el && (window.innerWidth<900||el.getBoundingClientRect().top<0||el.getBoundingClientRect().bottom>window.innerHeight))
       el.scrollIntoView({block:'start'});
   }
+  function simulateTrail(select){
+    if(!replay?.trailPace)return;
+    const pace=withMtbTrail(plan.pace,select.value);
+    const next=mtbReplay({...plan,pace},report,replayRoute);
+    if(!next){
+      select.value=replay.trailPace.mtbTrail||'auto';
+      return notify('No se pudo simular esta dificultad.',true);
+    }
+    // Conserva el mapa, el cursor y el foco del selector.
+    replay={...next,trailPace:pace};
+    find('[data-mtb-report] summary .planner-note').textContent=replayCaption(replay);
+    find('[data-mtb-replay]').innerHTML=replayRows(report,replay);
+  }
   dialog.addEventListener('input',e=>{if(e.target.id==='an-position')focusPoint(+e.target.value);});
   dialog.addEventListener('change',async e=>{
     const t=e.target;if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
+    else if(t.matches('[data-mtb-report] select[name="mtbTrail"]'))simulateTrail(t);
     else if(t.id==='an-complete-file'&&t.files[0]){const f=t.files[0];t.value='';await importFile(f,plan.id,true);}
     else if(t.id==='an-comparable'||t.id==='an-group'){if(t.id==='an-comparable')comparable=t.checked;else group=t.checked;dialog.querySelector('#an-panel').innerHTML=calibrate();dialog.querySelector('#'+t.id)?.focus();}
     else if(t.matches('.an-note')&&report){
@@ -355,7 +389,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
         const r={...saved,notes:{...saved.notes,[i]:value}};
         await db.put('reports',r);
         if(report?.id===id){
-          report=r;
+          report=reviewMtb(r,plan);
           const status=dialog.querySelector('#an-note-status');if(status)status.textContent='Anotación guardada.';
         }
       }).catch(()=>{if(report?.id===id)message('No se pudo guardar la anotación.',true);});
@@ -417,22 +451,25 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
         await onMtb?.();
         if(active&&report?.id===id){
           report=saved;render();
+          find(enable?'[data-an="mtb-remove"]':'[data-an="mtb-approve"]')?.focus({preventScroll:true});
           notify(enable?'Salida incluida en la prueba MTB.':'Salida retirada de la prueba MTB.');
         }
       }catch{notify('No se pudo actualizar el aprendizaje MTB.',true);}
       finally{processing=false;}
       return;
     }
-    if(act==='cal-save'){
-      const sample=calibrationCandidate(report,plan,{comparable,group});if(!sample)return;
-      const rows=calRows();if(!rows.some(x=>x.key===sample.key&&x.id===sample.id)){
+    if(act==='cal-save'||act==='terrain-save'){
+      const {sample,bySurface}=calibrationReview(report,plan,{comparable,group});
+      if(!sample||bySurface!==(act==='terrain-save'))return;
+      const rows=calRows();if(!rows.some(sameCalibration)){
         if(!writeCal([...rows,sample]))return notify('No se pudo guardar la calibración.',true);
-        onCal();notify('Actividad registrada.');
-      }render();
+        onCal();notify(bySurface?'Tramos registrados por firme.':'Actividad registrada.');
+      }render();find('[data-an="undo"]')?.focus({preventScroll:true});
     }
     if(act==='undo'){
-      if(!writeCal(calRows().filter(x=>!(x.id===String(report.c.t0)&&x.key===keyOf(plan.pace)))))return notify('No se pudo guardar.',true);
+      if(!writeCal(calRows().filter(x=>!sameCalibration(x))))return notify('No se pudo guardar.',true);
       onCal();notify('Salida retirada de la calibración.');render();
+      find('[data-an="terrain-save"],[data-an="cal-save"],#an-comparable')?.focus({preventScroll:true});
     }
     if(act==='delete'&&confirm('¿Borrar este informe? Las referencias y la calibración general se conservan. Se retirará su aportación al motor MTB.')){
       try{await noteWrites;await db.remove('reports',report.id);await onMtb?.();homeRefresh();await open(plan?.id||null);}catch(e){notify(e.message,true);}

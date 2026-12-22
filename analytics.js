@@ -1,8 +1,8 @@
 // Analytics: referencia congelada, comparación de intervalos reconocidos y
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { mtbDeviations } from './mtb-navigation.js';
-import { mtbComparison } from './mtb-history.js';
-import { matchRide, timeAt, pointAt, timeCalibrationSample, indexAt, validMtbReference } from './logic.js';
+import { comparableStart, mtbComparison } from './mtb-history.js';
+import { matchRide, timeAt, pointAt, timeCalibrationSample, terrainCalibrationKey, indexAt, validMtbReference } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
 
 const copy = v => JSON.parse(JSON.stringify(v));
@@ -134,6 +134,72 @@ function reducedGraph(series) {
   return series.filter(q=>q.keep||q.gap||(fixed<401&&n++%step===0));
 }
 
+// Reparte intervalos ordenados sin contar dos veces superficies solapadas.
+function surfaceCursor(surf){
+  let si=0;
+  return (a,b,add)=>{
+    let x=a;
+    while(si<surf.length&&surf[si].d1<=a)si++;
+    for(let i=si;i<surf.length&&surf[i].d0<b&&x<b;i++){
+      const s=surf[i],y=Math.min(b,s.d1);
+      if(y<=x||y<=s.d0)continue;
+      if(s.d0>x)add('',x,s.d0);
+      add(s.cls,Math.max(x,s.d0),y);
+      x=y;
+    }
+    if(x<b)add('',x,b);
+  };
+}
+function reliableBySurface(plan,intervals,surf){
+  const rows=new Map(),visit=surfaceCursor(surf);
+  let previous=null,pending=0;
+  for(const {a,b,t0,t1,ms,uncertain} of intervals){
+    if(previous!==t0||uncertain||!ms)pending=0;
+    previous=t1;
+    if(uncertain||!ms)continue;
+    // En maniobras el GPS puede repetir el mismo metro varios segundos.
+    // No acelerar artificialmente un sendero ni cruzar una pausa o un corte.
+    if(a===b){pending+=ms;continue;}
+    const duration=ms+(pending<30000?pending:0);
+    pending=0;
+    visit(a,b,(cls,x,y)=>{
+      if(!cls||y<=x)return;
+      const base=at(plan.points,plan.base,y)-at(plan.points,plan.base,x);
+      if(!(base>0))return;
+      if(!rows.has(cls))rows.set(cls,{cls,distance:0,base:0,real:0});
+      const q=rows.get(cls);
+      q.distance+=y-x;q.base+=base;q.real+=duration*(y-x)/(b-a);
+    });
+  }
+  return [...rows.values()];
+}
+
+// Al comenzar una circular a mitad del track, el regreso puede recorrer
+// los primeros kilómetros del plan. Sólo revisar la cola sin proyectar si
+// acaba cerca de la salida real. El reloj original y su gráfica no cambian.
+function returnSurfaces(plan,ride,projected,idx,flags){
+  const limit=projected[0].d, offset=idx.get(projected.at(-1).t)+1;
+  if(limit<1000||ride.length-offset<10||dist(ride[0],ride.at(-1))>150)return [];
+  const tail=ride.slice(offset),matched=matchRide(plan.points,tail),pts=matched.pts;
+  if(pts.length<10||pts[0].d>limit-1000||Math.abs(pts.at(-1).d-limit)>150||
+     tail.at(-1).t-pts.at(-1).t>60000)return [];
+  const {events}=mtbDeviations(plan.points,tail,{matched}),intervals=[];
+  let e=0,run=0,longest=0;
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],dt=b.t-a.t,k=idx.get(b.t);
+    if(b.d>limit)break;
+    while(e<events.length&&events[e].end<=a.t)e++;
+    if((events[e]&&events[e].start<b.t)||dt>60000||k!==idx.get(a.t)+1||flags[k]){
+      run=0;continue;
+    }
+    intervals.push({a:a.d,b:b.d,t0:a.t,t1:b.t,ms:dt});
+    run+=b.d-a.d;longest=Math.max(longest,run);
+  }
+  if(longest<500)return [];
+  const surf=plan.surfaces.filter(q=>q.cls&&Object.hasOwn(labels,q.cls)).sort((a,b)=>a.d0-b.d0);
+  return reliableBySurface(plan,intervals,surf);
+}
+
 // Una sola pasada ordenada. Los cortes de señal abren otro parcial incluso
 // si el GPS regresa al mismo metro. Una pausa en un límite corresponde al
 // tramo que sale de ese punto (salvo al final del registro).
@@ -144,8 +210,9 @@ function splitReport(plan,intervals,stopRows){
   const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,workSum:0,workMs:0,planKj:plannedKj(0,0),firstD:null}));
   const bySurface=new Map(surfaceRows.map(row=>[row.cls,row]));
   const surf=plan.surfaces.filter(s=>s.cls&&bySurface.has(s.cls)).sort((a,b)=>a.d0-b.d0);
+  const visit=surfaceCursor(surf);
   const dwells=stopRows.filter(s=>s.covered&&s.ms>0);
-  let sel=0,si=0,di=0,row,range,limit,shares;
+  let sel=0,di=0,row,range,limit,shares;
   let real=0,planned=0,moving=0,reference=0,inPause=false;
   function sample(d,keep){
     // Para varios registros en el mismo metro bastan la llegada y la
@@ -190,16 +257,7 @@ function splitReport(plan,intervals,stopRows){
       shares.set(cls,len);
       if(len>row.distance/2)row.cls=cls;
     };
-    let x=a;
-    while(si<surf.length&&surf[si].d1<=a)si++;
-    for(let i=si;i<surf.length&&surf[i].d0<b&&x<b;i++){
-      const s=surf[i],y=Math.min(b,s.d1);
-      if(y<=x||y<=s.d0)continue;
-      if(s.d0>x)add('',x,s.d0);
-      add(s.cls,Math.max(x,s.d0),y);
-      x=y;
-    }
-    if(x<b)add('',x,b);
+    visit(a,b,add);
   }
   for(const it of intervals){
     if(range!==it.range){
@@ -256,6 +314,7 @@ function splitReport(plan,intervals,stopRows){
     work:workSummary(planKj,workSum,workMs,moving),
     graph:reducedGraph(series).map(({keep,...q})=>q),
     splits:splits.map(r=>({...power(r),plan:r.reference+r.plannedStop,real:r.moving+r.stopped})),
+    reliableSurfaces:reliableBySurface(plan,intervals,surf),
     surfaceRows:surfaceRows.filter(s=>s.distance>0).map(power),sections
   };
 }
@@ -269,10 +328,11 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   let moving=0,stopped=0,reference=0,base=0,distance=0,knownMs=0,wSum=0,wTime=0;
   const deviations=plan.pace?.profile==='mtb'?mtbDeviations(p,ride,{matched:m,powerWindowMs:windowMs,stationary:flags}):null;
   const detours=deviations?.events.filter(e=>e.type==='detour')||[];
+  const doubtful=deviations?.events.filter(e=>e.type==='uncertain')||[];
   // El reloj incluye las excursiones reconocidas una vez. Los parciales,
   // el trabajo sobre la ruta y el perfil técnico usan solo el trazado común.
   knownMs+=deviations?.detourMs||0;
-  let excursion=0;
+  let excursion=0,doubt=0;
   const intervals=[],pauses=[],ranges=[];
   const stopRows=plan.stops.map(s=>({...s,covered:false,actual:0})).sort((a,b)=>a.d-b.d);
   const offFrac=m.off/m.n;
@@ -300,7 +360,9 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
       s.covered=s.d>=a.d;
     }
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
-    intervals.push({a:a.d,b:b.d,t0:a.t,t1:b.t,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1)});
+    while(doubt<doubtful.length&&doubtful[doubt].end<=a.t)doubt++;
+    const uncertain=doubt<doubtful.length&&doubtful[doubt].start<b.t;
+    intervals.push({a:a.d,b:b.d,t0:a.t,t1:b.t,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1),uncertain});
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}
@@ -317,6 +379,10 @@ export function analyzeRide(plan,input,{name='Actividad'}={}){
   }
   const plannedStop=stopRows.filter(s=>s.covered).reduce((a,s)=>a+s.ms,0);
   const details=splitReport(plan,intervals,stopRows);
+  if(deviations&&unknown>0&&coverage<.98){
+    const recovered=returnSurfaces(plan,ride,projected,idx,flags);
+    if(recovered.length)details.returnSurfaces=recovered;
+  }
   // La identidad del trazado, incluido el sentido, se mantiene entre
   // versiones del plan aunque cambien el ritmo, el nombre o la fecha.
   details.work.trackId=fingerprint(p.map(q=>[q.lat,q.lon,q.d]));
@@ -360,9 +426,9 @@ export function stopScenario(report){
   return {recorded,simulated,difference:simulated-(report.reference+report.plannedStop)};
 }
 export function calibrationCandidate(report,plan,{comparable=false,group=false}={}){
-  if(report.navigation?.detourMs||report.navigation?.uncertainMs||plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||plan.head>15)return null;
+  if(report.navigation?.detourMs||report.navigation?.uncertainMs||plan.calibrationModel!==4||plan.source==='reconstruido'||report.unknown>0||report.coverage<.98||plan.head>15)return null;
   // La previsión congelada corresponde a un horario concreto.
-  if(!Number.isFinite(plan.start)||!Number.isFinite(report.c?.t0)||Math.abs(report.c.t0-plan.start)>30*60000)return null;
+  if(!comparableStart(plan.start,report.c?.t0,false))return null;
   const sample=timeCalibrationSample(report.c,plan.pace,{comparable,group});
   if(!sample)return null;
   const terrain={};
@@ -372,6 +438,52 @@ export function calibrationCandidate(report,plan,{comparable=false,group=false}=
     if(relative>=.6&&relative<=1.8)terrain[row.cls]=relative;
   }
   return {...sample,terrain};
+}
+
+// Las dos vías son excluyentes. Un parcial nunca es una muestra del ritmo
+// general, ni siquiera en versiones anteriores que lean la misma copia.
+export function calibrationReview(r,p,{comparable=false,group=false}={}){
+  const bySurface=!!(r.unknown>0||r.coverage<.98||r.offFrac>.1||r.navigation?.detourMs||r.navigation?.uncertainMs);
+  const result={bySurface,rows:[],distance:0,returned:0,sample:null,reason:'',needsFile:false};
+  const reject=reason=>({...result,reason});
+  if(p.source==='reconstruido')return reject('La referencia se reconstruyó después de la salida.');
+  if(p.calibrationModel!==4)return reject('Falta una referencia compatible con previsión meteorológica completa.');
+  if(p.head>15)return reject('El viento de cara supera el límite del modelo.');
+  const start=r.c?.t0;
+  if(!comparableStart(p.start,start,bySurface))return reject('La salida difiere en más de 30 minutos de la hora prevista.');
+  if(bySurface){
+    if(r.planId!==p.id||r.at!==start||!finite(r.distance)||!(r.distance>0)||!(r.coverage>0&&r.coverage<=1))
+      return reject('La actividad no coincide con la referencia.');
+    // Los informes antiguos sólo permiten usar los agregados de firme si
+    // no hay dudas de posición que no se puedan localizar sin el archivo.
+    if(!r.reliableSurfaces&&r.navigation?.uncertainMs){
+      result.needsFile=true;
+      return reject('Vuelve a elegir la actividad original para separar las posiciones dudosas. Se conservarán el informe y las notas.');
+    }
+    const rows=(r.reliableSurfaces??r.surfaceRows??[]).map(q=>({...q,returned:0}));
+    for(const q of r.returnSurfaces||[]){
+      const row=rows.find(x=>x.cls===q.cls);
+      if(!row)rows.push({...q,returned:q.distance});
+      else {row.distance+=q.distance;row.returned+=q.distance;row.base+=q.base;row.real+=q.real;}
+    }
+    result.rows=rows.filter(q=>['carretera','pista','sendero'].includes(q.cls)&&
+      [q.distance,q.real,q.base].every(finite)&&q.distance>=2000&&q.base>=600000&&
+      q.real/q.base>=.6&&q.real/q.base<=1.8);
+    result.distance=result.rows.reduce((s,q)=>s+q.distance,0);
+    result.returned=result.rows.reduce((s,q)=>s+q.returned,0);
+    if(!result.rows.length)return reject('Ningún firme confirmado reúne suficiente marcha fiable dentro de los límites de tiempo.');
+    if(result.distance-result.returned>r.distance+.01||result.returned>(r.ranges?.[0]?.a||0)+.01||
+       new Set(result.rows.map(q=>q.cls)).size!==result.rows.length)
+      return reject('Los kilómetros por firme no coinciden con la actividad.');
+  }
+  if(group)return reject('Las actividades en grupo se excluyen del ajuste individual.');
+  if(!comparable)return reject('Confirma si las condiciones son comparables.');
+  if(bySurface){
+    const sum=k=>result.rows.reduce((s,q)=>s+q[k],0);
+    result.sample={key:terrainCalibrationKey(p.pace),id:String(start),at:Date.now(),
+      ratio:Math.max(.6,Math.min(1.8,sum('real')/sum('base'))),terrain:Object.fromEntries(result.rows.map(q=>[q.cls,q.real/q.base]))};
+  }else result.sample=calibrationCandidate(r,p,{comparable,group});
+  return result.sample?result:reject('El resultado queda fuera de los límites válidos de calibración.');
 }
 export function planPower(plan,a,b){
   let sum=0,ms=0;
