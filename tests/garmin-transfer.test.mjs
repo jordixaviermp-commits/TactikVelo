@@ -14,14 +14,14 @@ const fit = {file: 'Puerto-TV1A2.fit', blob: new Blob([bytes], {type: 'applicati
 
 test('Connect IQ construye la ficha oficial a partir del UUID público', () => {
   for (const uuid of [id, id.toUpperCase()]) {
-    assert.equal(storeListing(uuid), 'https://apps.garmin.com/apps/' + uuid);
+    assert.equal(storeListing(uuid), 'https://apps.garmin.com/es-ES/apps/' + uuid);
   }
 });
 
 test('Connect IQ descarta enlaces completos, identificadores incompletos y el formato del manifest', () => {
   for (const value of [
     null, undefined, '', [id], id.replaceAll('-', ''), id.slice(1), 'z' + id.slice(1),
-    'https://apps.garmin.com/apps/' + id, 'https://example.org/' + id,
+    'https://apps.garmin.com/apps/' + id, 'https://apps.garmin.com/es-ES/apps/' + id, 'https://example.org/' + id,
     'javascript:alert(1)', id + '/extra', id + '?q=1', id + '#enlace', id + ' '
   ]) assert.equal(storeListing(value), null, String(value));
 });

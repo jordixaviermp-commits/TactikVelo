@@ -1,7 +1,7 @@
 // La ficha pública y el identificador de manifest.xml son independientes.
 export function storeListing(id) {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null;
-  return 'https://apps.garmin.com/apps/' + id;
+  return 'https://apps.garmin.com/es-ES/apps/' + id;
 }
 
 // Un navegador puede compartir fotos y bloquear .fit. Comprobar el fichero real.

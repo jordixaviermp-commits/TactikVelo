@@ -24,6 +24,12 @@ try {
     const now = Date.now();
     await page.clock.install({ time: now });
     await page.clock.pauseAt(now + 60000);
+    // Simula un navegador que bloquea la lectura de canvas. Conservamos la
+    // función nativa solo para que la prueba compruebe el resultado visible.
+    await page.addInitScript(()=>{
+      window.testCanvasRead=CanvasRenderingContext2D.prototype.getImageData;
+      CanvasRenderingContext2D.prototype.getImageData=function(x,y,w,h){return new ImageData(w,h);};
+    });
     await page.goto(base);
     const hub = page.locator('#dialog');
     const sim = page.locator('#race-simulator[open]');
@@ -42,6 +48,12 @@ try {
       await screen.waitFor();
       await page.waitForFunction(() => Number(document.querySelector('#race-simulator input[type=range]')?.max) > 1);
       assert.deepEqual(await screen.evaluate(c => [c.width, c.height]), [420, 600]);
+      const ink=await screen.evaluate(c=>{
+        const ctx=c.getContext('2d'), pixels=window.testCanvasRead.call(ctx,8,7,145,30).data;
+        let n=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>150&&pixels[i+1]>150)n++;
+        return n;
+      });
+      assert.ok(ink>100,'El título del Edge debe contener glifos visibles incluso sin lectura de canvas');
       assert.ok(await sim.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
         el.getBoundingClientRect().right <= innerWidth + 1), 'Desbordamiento a ' + width + ' px');
       assert.equal(await seconds(), 0);

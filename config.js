@@ -2,8 +2,8 @@
 // (En el repositorio de origen se puede poner '../pacing/' para pasar la ruta a Pacing.)
 export const PACING_URL = null;
 
-// Identidad pública de release-channels.json, distinta de la beta.
-export const GARMIN_STORE_ID = 'cabd7daf-b680-46b9-8464-13fcc0d7c790';
+// UUID de la ficha pública Connect IQ proporcionada por el titular. Independiente del ID del manifest.
+export const GARMIN_STORE_ID = 'f030a7ea-f528-4350-86db-d3f24d58a42a';
 
 // Proyecto independiente TactikVelo (UE). No utiliza la base de datos del club.
 // La clave es publicable, no administrativa. RLS, correo y transporte real comprobados.
