@@ -62,7 +62,15 @@ class RaceView extends WatchUi.DataField {
     var stopEntered as Float = 0.0;
     var lastStop as Number = -1;
 
-    function initialize(){ DataField.initialize(); reload(); }
+    // El constructor se ejecuta dentro de getInitialView: no decodificar TD/K1 ahí.
+    var initialLoadPending as Boolean = true;
+    function initialize(){ DataField.initialize(); }
+
+    // El Edge también llama a onLayout al cambiar el tamaño de la vista.
+    // Una vista activa conserva sus medidas y el mismo plan durante ese cambio.
+    function onLayout(dc as Graphics.Dc) as Void {
+        if(initialLoadPending){loadMode(true);}
+    }
 
     function reload() as Void {
         // El ajuste durante una salida real se difiere hasta el reinicio.
@@ -83,6 +91,7 @@ class RaceView extends WatchUi.DataField {
     }
 
     function loadMode(allowReplay as Boolean) as Void {
+        initialLoadPending=false;
         resetMeasures();
         plan=null;studio=new DisplaySettings();studioInvalid=false;replay=null;
         var kind=Application.Properties.getValue("raceMode");
@@ -120,12 +129,12 @@ class RaceView extends WatchUi.DataField {
     function onTimerStart() as Void {
         // La actividad pertenece al Edge. Un START real invalida todos los
         // datos ficticios y restaura el TV1 del usuario sin alterar los ajustes.
-        if(replay!=null){loadMode(false);}
+        if(initialLoadPending || replay!=null){loadMode(false);}
         if(!started){verified=false;}
         started=true; paused=false; clearPower(); clearTurn();
     }
-    function onTimerPause() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
-    function onTimerStop() as Void {if(replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerPause() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
+    function onTimerStop() as Void {if(initialLoadPending || replay!=null){loadMode(false);}started=true;paused=true;intake.detach();clearPower();clearTurn();}
     function onTimerResume() as Void {onTimerStart();}
     function onTimerReset() as Void {loadMode(true);}
 
@@ -215,9 +224,13 @@ class RaceView extends WatchUi.DataField {
     }
 
     function compute(info as Activity.Info) as Void {
+        // Puede llegar una muestra en segundo plano antes del primer onLayout.
         var timer=info.timerState;
         var ms=info.elapsedTime;
-        if(timer==Activity.TIMER_STATE_OFF && started && replay==null){onTimerReset();}
+        var active=timer==Activity.TIMER_STATE_ON || timer==Activity.TIMER_STATE_PAUSED ||
+            timer==Activity.TIMER_STATE_STOPPED || (timer==null && ms!=null && ms>0);
+        if(initialLoadPending){loadMode(!active);}
+        else if(timer==Activity.TIMER_STATE_OFF && started && replay==null){loadMode(true);}
         if(replay!=null){
             // compute también se ejecuta en segundo plano. La reproducción
             // avanza al dibujar el campo para no gastar la demo antes de abrirlo.
@@ -227,10 +240,15 @@ class RaceView extends WatchUi.DataField {
             if(timer==null && (ms==null || ms<=0)){return;}
             onTimerStart();
         }
+        if(!started && active){onTimerStart();}
+        processActivity(info);
+    }
+
+    private function processActivity(info as Activity.Info) as Void {
+        var timer=info.timerState;
+        var ms=info.elapsedTime;
         heart=info.currentHeartRate;cadence=info.currentCadence;
         speedNow=info.currentSpeed;altitudeNow=info.altitude;
-        if(!started && (timer==Activity.TIMER_STATE_ON || timer==Activity.TIMER_STATE_PAUSED ||
-            timer==Activity.TIMER_STATE_STOPPED || (timer==null && ms!=null && ms>0))){onTimerStart();}
         if(timer!=null){paused=timer==Activity.TIMER_STATE_PAUSED || timer==Activity.TIMER_STATE_STOPPED;}
         var recordedDistance=info.elapsedDistance;
         measuredMeters=(recordedDistance!=null && recordedDistance>=0)?recordedDistance:null;
@@ -633,10 +651,13 @@ class RaceView extends WatchUi.DataField {
     }
     function onUpdate(dc as Graphics.Dc) as Void {
         advanceReplay(System.getTimer());
+        drawGeneric(dc);
+    }
+
+    private function drawGeneric(dc as Graphics.Dc) as Void {
         var route=plan, ref=reference;
         var w=dc.getWidth();var h=dc.getHeight();
         var bg=studio.dark?NAVY:WHITE;var ink=studio.dark?WHITE:0x000000;
-        var accent=studio.dark?VOLT:0x000000;
         dc.setColor(ink,bg);dc.clear();
         // La configuración completa se muestra en una pantalla de un único campo.
         var tier=displayTier(w,h);
@@ -711,6 +732,13 @@ class RaceView extends WatchUi.DataField {
             writeSummary(dc,w/2,h*0.95,compactBottom,studioInvalid?(studio.dark?AMBER:0x9B4000):ink,w-12,h*0.09);
             return;
         }
+        drawWide(dc,w,h,ink,kinds,turn,expanded);
+    }
+
+    private function drawWide(dc as Graphics.Dc,w as Number,h as Number,ink as Number,
+                              kinds as Array<Number>,turn as Number,expanded as Boolean) as Void {
+        var route=plan, ref=reference;
+        var accent=studio.dark?VOLT:0x000000;
         var border=studio.dark?0xB9C4D0:0x10151B;
         rect(dc,0,0,w,h*0.075,NAVY);
         writeSummary(dc,w/4,h*0.0375,replay!=null?replayTitle():!started && route!=null?"TV"+route.id:"TACTIKVELO",WHITE,w/2-8,h*0.07);
