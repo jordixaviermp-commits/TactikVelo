@@ -4,6 +4,7 @@ import { duplicateGroups } from './analytics-duplicates.js';
 import { calibrationWindow, timeCalibrationKey, terrainCalibrationKey, timeCalibration } from './logic.js';
 import { precisionCalibration } from './precision-engine.js';
 import { mtbProfile, mtbProfileKey, usableMtbRow, reviewMtb } from './mtb-history.js';
+import { motionLearning } from './motion-learning.js';
 
 const sampleKey=(key,t)=>JSON.stringify([key,String(t)]);
 const profileId=pace=>JSON.stringify([timeCalibrationKey(pace),mtbProfileKey(pace)]);
@@ -22,6 +23,18 @@ export function approvedMtb(reports,plans=null){
   const references=plans?new Map(plans.map(p=>[p.id,p])):null;
   const approved=(references?reports.map(r=>reviewMtb(r,references.get(r.planId))):reports).filter(r=>r.mtb?.approved);
   return [...new Set(duplicateGroups(approved).values())].map(g=>g.primary);
+}
+
+/** Papel de una salida en el Motor Opus 5.6. Vale la misma decisión del ciclista que para el tiempo o MTB. */
+export function motionState(e){
+  if(!e.r.motion||e.r.notes?.activityGroup==='yes')return 'out';
+  return e.saved||e.r.mtb?.approved?'in':!e.copy&&(e.canSave||e.canApprove)?'wait':'out';
+}
+/** Salidas incluidas por el ciclista que llevan la previsión del Motor Opus 5.6. Una por salida, aunque tenga copias. */
+export function approvedMotion({entries}){
+  const rides=new Map();
+  for(const e of entries.values())if(motionState(e)==='in')rides.set(e.primary.id,e.r);
+  return [...rides.values()].map(r=>({at:r.at,end:r.at+r.elapsed,m:r.motion}));
 }
 
 export function learningHistory(plans,reports,rows){
@@ -110,8 +123,9 @@ export function learningProgress(history,profile,focus=null,now=Date.now()){
   const mtb=pace.profile==='mtb'?mtbProfile(history.mtb,pace,{
     distance:plan.distance,trackId:report?.work?.trackId,before:now,used
   }):null;
+  const motion=motionLearning(approvedMotion(history),pace,{before:now});
   const waiting=[...entries.values()].filter(e=>e.key===key&&e.canSave);
   const pending=new Set(waiting.map(e=>e.primary.id)).size;
-  return {current,terrain,validation,mtb,plan,report,used,pending,recent,
+  return {current,terrain,validation,mtb,motion,plan,report,used,pending,recent,
     tested:calibrationWindow(rows,key,true),key};
 }

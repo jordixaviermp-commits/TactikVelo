@@ -365,7 +365,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     view='report';
     const r=report,p=plan;
     const limited=partial(r);
-    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',p.mode==='mtb'?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
+    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
       <h2>${esc(r.routeName||p.name)}</h2><p>${subtitle}</p><small>${esc(r.notes?.comment||'')}</small></div>
@@ -571,7 +571,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   async function deleteReport(id){
     const state=await readLearning(),entry=state.entries.get(id);if(!entry)return;
     const removes=entry.linked;
-    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y Motor 2.0.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
+    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y de los motores 2.0 y Opus 5.6.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
     if(!confirm('¿Borrar el informe «'+entry.r.routeName+'»? Se conservarán la ruta y la referencia original.'+detail+(entry.r.mtb?.approved?' Se retirarán sus datos MTB.':'')))return;
     processing=true;
     try{

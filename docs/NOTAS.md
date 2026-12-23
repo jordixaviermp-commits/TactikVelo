@@ -821,3 +821,12 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v122 · Circulares que empiezan antes de la salida
 
 - Si el ciclocomputador empieza a grabar poco antes del punto de salida de una circular, los primeros puntos caen sobre el final del recorrido y la salida entera se descartaba («No hay suficiente distancia común fiable»). `matchRide` detecta ese caso (hasta 5 km grabados antes, o un cuarto de las rutas cortas), repite la lectura desde el paso por la salida y conserva la que reconoce más puntos. Lo grabado antes queda sin clasificar. Empezar a mitad de la circular se lee como antes.
+
+## v124 · Motor Opus 5.6 en prueba
+
+- Motor único para carretera, gravel y MTB (`motion-engine.js`), elegible en **Elegir motor** y comparado con el central en Ruta. No sustituye a Central, Motor 2.0 ni Motor MTB, ni cambia planes guardados.
+- Simula celdas de 10 m con inercia y frenada anticipada. Usa el viento y el aire de la hora de paso y el estado de cada pista que ya llega en la consulta de OpenStreetMap (`detail` en `tv-superficie`). No añade servicios externos. El firme guardado antes de esta versión solo tiene tres clases: hay que actualizarlo. En MTB, lo que no está en el mapa se trata como sendero, salvo si pasa de un tercio de lo consultado: entonces el trazado no sigue el mapa y queda sin confirmar.
+- El plan guardado lleva la previsión por sectores. Analytics compara real, Motor Opus 5.6 y central en los mismos metros (**Balance**). Las salidas que incluye el ciclista ajustan por separado los vatios y el tiempo (`motion-learning.js`), y **Calibrar** muestra ese ajuste. Si se añade después el archivo con potencia, la comparación incorpora los vatios.
+- Medido con 33 salidas reales de un solo ciclista. Las 16 de carretera y 9 de MTB sirvieron también para ajustarlo; 8 de MTB de montaña quedaron fuera. A igual potencia media, error medio del total: carretera 1,3 % (Motor 2.0 1,5 %), MTB de ajuste 1,6 % (Motor MTB 5,8 %) y MTB de montaña 4,5 % (6,8 %). Solo con FTP y objetivo, en carretera el total es algo peor que el del Motor 2.0 (2,8 % frente a 2,3 %). Gravel no tiene medidas: es una interpolación.
+- Tiempo de cálculo en un ordenador, mediana de 33 rutas: 8–9 ms. Central y Conservador juntos tardan 38–42 ms, y Motor MTB añade 21 ms.
+- **Guardar referencia** no guardaba el plan y cambiaba el color del mapa: el selector de color del mapa recogía cualquier `data-mode`. Ahora solo atiende a `#modes`.

@@ -1,6 +1,7 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
+import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { normalizeHabits } from './rider-profile.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
@@ -1683,7 +1684,7 @@ export function paceWatts(pace) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
@@ -2806,10 +2807,11 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, engine, dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, motion = null, engine, dry = false, stale = false, ...opts }) {
   const scenarios = [['Central',central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
   const reports = [], reasons = [], groups = new Map();
   if (dry) reasons.push({ level:'bad', text:active?'Falta agua · '+active:'Falta agua en el escenario conservador' });
@@ -3411,6 +3413,7 @@ export function readProjectBackup(text){
     if(p.nutrition!=null){const n=p.nutrition, validReminder=(q)=>pointValid(q)&&q.d<=p.points.at(-1).d&&finite(q.ms)&&q.ms>=0&&q.ms<=p.total+1000;
       if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
     if(!validMtbReference(p))throw Error('Sectores MTB no válidos.');
+    if(!validMotionSnapshot(p.motion,p.points.at(-1).d))throw Error('Sectores del Motor Opus 5.6 no válidos.');
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.
@@ -3434,6 +3437,7 @@ export function readProjectBackup(text){
     if(!validMtbComparison(r?.mtb,r?.elapsed)||r?.navigation!=null&&(!object(r.navigation)||
        !['detourMs','uncertainMs','workMs'].every(k=>finite(r.navigation[k])&&r.navigation[k]>=0)||
        !nonnegative(r.navigation.workKj)||r.navigation.detourMs>r.elapsed))throw Error('Informe MTB no válido.');
+    if(!validMotionComparison(r?.motion))throw Error('Comparación del Motor Opus 5.6 no válida.');
     if(object(r)&&(!validWork(r.work)||['surfaceRows','sections','splits'].some(k=>r[k]!=null&&
       (!Array.isArray(r[k])||!r[k].every(row=>object(row)&&validWork(row.work))))||
       Array.isArray(r.graph)&&!r.graph.every(q=>object(q)&&nonnegative(q.planKj)&&nonnegative(q.realKj))))

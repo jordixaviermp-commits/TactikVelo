@@ -1,7 +1,8 @@
 import { esc, km } from './analytics-report.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { mtbLabels } from './mtb-history.js';
-import { learningProgress } from './analytics-learning.js';
+import { learningText } from './motion-planner.js';
+import { learningProgress, motionState } from './analytics-learning.js';
 
 const percent=n=>Math.round(n*100)+' %';
 const badge=(label,cls='')=>'<span class="tv-state '+cls+'">'+esc(label)+'</span>';
@@ -24,7 +25,16 @@ export function activityStatus(e){
 export function activityReasons(e){
   const general=e.saved?(e.sample.key.startsWith('terrain:')?'Firmes: registrados para Planner y Motor 2.0 · general excluido':'Tiempo y Motor 2.0: registrada'):e.canSave?(e.review.bySurface?'Firmes: pendientes de confirmar':'Tiempo y Motor 2.0: pendiente de confirmar'):'Tiempo: '+(e.issues[0]||'No comparable.');
   const mtb=e.plan?.pace?.profile==='mtb'?(e.r.mtb?.approved?'MTB: incluida':e.canApprove?'MTB: pendiente de confirmar':'MTB: '+(e.mtbIssues[0]||'No comparable.')):'';
-  return [general,mtb].filter(Boolean).join(' · ');
+  const motion=e.r.motion?{in:'Opus 5.6: incluida',wait:'Opus 5.6: pendiente de confirmar',out:'Opus 5.6: no incluida'}[motionState(e)]:'';
+  return [general,mtb,motion].filter(Boolean).join(' · ');
+}
+function motionContribution(e){
+  if(!e.r.motion)return '';
+  const state=motionState(e),metres=e.r.motion.rows.reduce((acc,v)=>acc+v.distance,0);
+  const text=state==='in'?'Registrada · '+km(metres)+' km comparables':state==='wait'?km(metres)+' km comparables. Se añade al confirmar la salida.':
+    e.r.notes?.activityGroup==='yes'?'Actividad en grupo: no ajusta el perfil individual.':e.copy?'Otra copia representa esta salida.':'Se usa solo para comparar.';
+  return '<div class="an-learn-row"><span><b>Motor Opus 5.6</b><small>'+esc(text)+'</small></span>'+
+    badge({in:'Registrada',wait:'Pendiente',out:'Excluida'}[state],{in:'is-ok',wait:'is-warn',out:''}[state])+'</div>';
 }
 export function progressPanel(history,selected,{focus=null,overview=false}={}){
   const {profiles,unique,rides,pending,entries}=history;
@@ -36,7 +46,8 @@ export function progressPanel(history,selected,{focus=null,overview=false}={}){
     ['Informes',rides.length],['Salidas distintas',unique.length],['Posibles copias',copies],['Incluidas',registered],['Por confirmar',pending.length]
   ].map(([label,n])=>'<div><small>'+label+'</small><b class="tv-value">'+n+'</b></div>').join('')+'</div>':'';
   if(!p)return '<section class="an-card tv-ui" data-learning>'+header+counters+'<p class="hint">Importa una actividad y una referencia de su recorrido para iniciar el aprendizaje.</p></section>';
-  const {current,terrain,validation,mtb,plan}=p;
+  const {current,terrain,validation,mtb,motion,plan}=p;
+  const learned=learningText(motion);
   const selector=overview?'<label class="an-select">Perfil de aprendizaje<select id="an-profile">'+[...profiles].map(([key,v])=>'<option value="'+esc(key)+'" '+(key===selected?'selected':'')+'>'+esc(profileLabel(v.plan.pace))+'</option>').join('')+'</select></label>':'<p class="hint">'+esc(profileLabel(plan.pace))+'</p>';
   const navigation=mtb?'<div class="an-learn-row"><span><b>Navegación</b><small>'+mtb.navN+' salidas de longitud similar · requiere 3 y al menos 2 con desvíos</small></span>'+badge(mtb.navMs!=null?'Margen estimado '+Math.ceil(mtb.navMs/60000)+' min':'En observación',mtb.navMs!=null?'is-ok':'')+'</div>':'';
   return '<section class="an-card tv-ui" data-learning>'+header+counters+selector+
@@ -48,7 +59,8 @@ export function progressPanel(history,selected,{focus=null,overview=false}={}){
     Object.entries(mtbLabels).filter(([k])=>k!=='desconocido').map(([k,label])=>{
       const v=mtb.checks[k],checks=v?.checks||0;
       return '<div class="an-learn-row"><span><b>'+esc(label)+'</b><small>'+(v?.n||0)+' muestras · '+checks+'/3 pruebas'+(checks?' · '+percent(v.before)+' → '+percent(v.after):'')+'</small></span>'+badge(v?.validated?'Factor '+factor(mtb.factors[k]):checks>=3?'Sin mejora':'Pendiente',v?.validated?'is-ok':'')+'</div>';
-    }).join('')+navigation+'</div>':'')+'</div>'+
+    }).join('')+navigation+'</div>':'')+
+    '<div class="an-learning-module"><h4>Motor Opus 5.6</h4><div class="an-learn-value"><b class="tv-value">'+(motion?.n||0)+'</b>'+badge(learned.length?'Ajuste personal activo':'En observación',learned.length?'is-ok':'')+'</div><p class="hint">Salidas incluidas con esta clase de bici. '+(learned.length?esc(learned.join(' · '))+'.':'Aprende cuántos vatios das y cuánto tardas con ellos en subidas, llano y bajadas.')+'</p></div></div>'+
     '<p class="hint">El factor 1,000 mantiene la previsión de marcha original. Las cantidades de nutrición y el FTP quedan intactos.</p></section>';
 }
 export function contributionPanel(e,progress){
@@ -59,5 +71,5 @@ export function contributionPanel(e,progress){
     (e.copy?'<p class="hint">Posible copia de '+esc(e.primary.routeName)+'. Se conserva el informe completo y se evita registrar dos veces la misma salida.</p>':'')+
     '<div class="an-learn-row"><span><b>Tiempo y Motor 2.0</b><small>'+esc(row?(row.key.startsWith('terrain:')?'Registrada por firme en ambos motores · no aporta muestra general':'Registrada · factor '+factor(row.ratio))+(row.key.startsWith('terrain:')?'':(active?' · ventana de Planner':' · fuera de la ventana de Planner')+(tested?' · ventana Motor 2.0':' · fuera de la ventana Motor 2.0')):e.canSave?(e.review.bySurface?'Tramos fiables. Confirma para calibrar cada firme. El ajuste general queda excluido.':'Datos compatibles. Confirma la salida para incorporarla.'):e.issues.join(' '))+'</small></span>'+badge(row?'Registrada':e.canSave?'Pendiente':'Excluida',row?'is-ok':e.canSave?'is-warn':'')+'</div>'+
     (row?'<p class="hint">Firmes con datos válidos: '+esc(Object.keys(row.terrain||{}).join(', ')||'ninguno')+'.</p>':'')+
-    (e.plan?.pace?.profile==='mtb'?'<div class="an-learn-row"><span><b>Motor MTB</b><small>'+esc(e.r.mtb?.approved?(progress?.used.has(e.r.at)?'Incluida en el historial':'Registrada · fuera de la ventana o copia'):e.canApprove?'Sectores aptos pendientes de confirmar.':e.mtbIssues.join(' '))+'</small></span>'+badge(e.r.mtb?.approved?'Registrada':e.canApprove?'Pendiente':'Excluida',e.r.mtb?.approved?'is-ok':e.canApprove?'is-warn':'')+'</div><p class="hint">Sectores comparables: '+esc(e.mtbKinds.map(k=>mtbLabels[k]).join(', ')||'ninguno')+' · '+km(e.r.mtb?.rows.filter(v=>e.mtbKinds.includes(v.kind)).reduce((acc,v)=>acc+v.distance,0)||0)+' km · Navegación '+(e.r.mtb?.navEligible?'comparable':'sin datos suficientes')+'.</p>':'')+'</section>';
+    (e.plan?.pace?.profile==='mtb'?'<div class="an-learn-row"><span><b>Motor MTB</b><small>'+esc(e.r.mtb?.approved?(progress?.used.has(e.r.at)?'Incluida en el historial':'Registrada · fuera de la ventana o copia'):e.canApprove?'Sectores aptos pendientes de confirmar.':e.mtbIssues.join(' '))+'</small></span>'+badge(e.r.mtb?.approved?'Registrada':e.canApprove?'Pendiente':'Excluida',e.r.mtb?.approved?'is-ok':e.canApprove?'is-warn':'')+'</div><p class="hint">Sectores comparables: '+esc(e.mtbKinds.map(k=>mtbLabels[k]).join(', ')||'ninguno')+' · '+km(e.r.mtb?.rows.filter(v=>e.mtbKinds.includes(v.kind)).reduce((acc,v)=>acc+v.distance,0)||0)+' km · Navegación '+(e.r.mtb?.navEligible?'comparable':'sin datos suficientes')+'.</p>':'')+motionContribution(e)+'</section>';
 }
