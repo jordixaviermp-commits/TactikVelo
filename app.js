@@ -125,7 +125,7 @@ function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
   return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
 }
-// El Motor Opus 5.6 y el Motor Carretera parten del ritmo elegido, no del horario central: de él solo toman las paradas.
+// El Motor Opus 5.6 y el Motor Road 2.0 parten del ritmo elegido, no del horario central: de él solo toman las paradas.
 function motionFor(engine='motion'){
   if(!S.track||!S.tl||!S.pace)return null;
   return parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,

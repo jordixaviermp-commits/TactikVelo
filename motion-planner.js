@@ -5,14 +5,14 @@ import { motionStudy, motionShare, motionGround, motionKinds, COMPANY, isRoad } 
 import { motionLearning, motionTotals } from './motion-learning.js';
 import { clock, delta } from './analytics.js';
 
-const NAMES={motion:'Motor Opus 5.6',road:'Motor Carretera'};
+const NAMES={motion:'Motor Opus 5.6',road:'Motor Road 2.0'};
 const studies={motion:new WeakMap(),road:new WeakMap()}, NONE=[]; // la misma lista vacía, para que la caché la reconozca
 const km=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:1});
 const n=x=>Math.round(x).toLocaleString('es-ES');
 const percent=x=>(x>0?'+':x<0?'−':'')+Math.abs(x*100).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
 const minutes=ms=>{const m=Math.round(ms/60000);return m?(m>0?'+':'−')+Math.abs(m)+' min':Math.abs(ms)<1000?'sin efecto':'menos de 1 min';};
 
-/** Con quién se rueda, para el Motor Carretera. Pertenece a la ruta, como la dificultad de los senderos en MTB. */
+/** Con quién se rueda, para el Motor Road 2.0. Pertenece a la ruta, como la dificultad de los senderos en MTB. */
 export function companySelector(pace,active) {
   if(!isRoad(pace))return '';
   const selected=COMPANY[pace.company]?pace.company:'solo';
@@ -32,7 +32,7 @@ export function withCompany(pace,choice) {
 }
 
 /**
- * Estudio del Motor Opus 5.6 para la ruta abierta, o del Motor Carretera con `engine:'road'`. `tl` es siempre el horario central: aporta las paradas y hace
+ * Estudio del Motor Opus 5.6 para la ruta abierta, o del Motor Road 2.0 con `engine:'road'`. `tl` es siempre el horario central: aporta las paradas y hace
  * de clave de la caché. `deps`: valores que obligan a recalcular (firme consultado y preferencias).
  */
 export function parallelMotion({track,tl,pace,start,surfaces,ground,samples,response,rides=NONE,deps=NONE,engine='motion'}) {
@@ -94,7 +94,7 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
   return `<details class="planner-detail" data-sec="motion-study" ${open?'open':''}>
     <summary><b>${name} · en prueba</b><small class="planner-note">${arrival(timeline.total)} · margen ±${n(margin/60000)} min</small><span>Detalles</span></summary>
     <div class="precision-body">
-      <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>${name.replace('Opus ','Opus&nbsp;')}</th></tr></thead><tbody>
+      <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>${name.replace(/ (?=\d)/,'&nbsp;')}</th></tr></thead><tbody>
       ${stat('Duración',clock(base.total),clock(timeline.total))}
       ${stat('Llegada',arrival(base.total),arrival(timeline.total))}
       ${stat('Trabajo',n(baseLoad.kJ)+' kJ',n(load.kJ)+' kJ')}

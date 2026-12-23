@@ -127,7 +127,7 @@ export const BIKES=Object.freeze({
   gravel:{cda:.36,crr:.0080,rough:1.25,top:top(.9),side:[2.2,1.1],brake:.85,vary:1.015,thin:.017,margin:.08,fallback:'t',half:20},
   mtb:{cda:.41,crr:.0123,rough:1,top:top(1),side:[1.8,1.2],brake:.7,vary:1.03,thin:.027,margin:.08,fallback:'m',half:15}
 });
-// ---------- Motor Carretera ----------
+// ---------- Motor Road 2.0 ----------
 // El mismo simulador con el asfalto ajustado aparte: 29 salidas de zonas distintas (llano, Prelitoral, Prepirineo y
 // Pirineo). `steep`: parte del tope de velocidad que se pierde en una bajada del 15 %. Otras 8 salidas quedaron fuera.
 export const ROAD=Object.freeze({crr:.0005,steep:.1});
@@ -403,7 +403,7 @@ function groundCells(track,bike,ground,surfaces) {
  * Estudio del recorrido con el Motor Opus 5.6.
  * `stops`: [{ d, ms }] ya decididas por el Planner; se conservan exactas. `surfaces`: tramos del Planner (tres clases).
  * `ground`: tramos con el firme detallado de `matchGround`. `samples` y `response`: los de la previsión.
- * `learning`: { effort, time } de tus salidas. `road`: usa el ajuste del Motor Carretera si la bici es de carretera. Devuelve `null` si faltan datos para simular.
+ * `learning`: { effort, time } de tus salidas. `road`: usa el ajuste del Motor Road 2.0 si la bici es de carretera. Devuelve `null` si faltan datos para simular.
  */
 export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,samples=[],response=null,start=0,hasEle=true,noise=0,learning=null,road=false}={}) {
   const total=points?.at?.(-1)?.d;

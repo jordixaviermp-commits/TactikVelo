@@ -12,7 +12,7 @@ const height=d=>d<20000?200:d<30000?200+(d-20000)*.07:d<40000?900-(d-30000)*.07:
 const track=buildTrack(Array.from({length:1201},(_,i)=>({lat:41+i*50*unit,lon:1,ele:height(i*50)})));
 const run=(o={},p={})=>motionStudy({points:track.points,pace:{...pace,...p},surfaces:[{d0:0,d1:1e9,cls:'carretera'}],...o});
 
-test('el Motor Carretera cambia el asfalto y no toca el Opus 5.6 ni otras bicis',()=>{
+test('el Motor Road 2.0 cambia el asfalto y no toca el Opus 5.6 ni otras bicis',()=>{
   const opus=run(),road=run({road:true}),change=road.timeline.moving/opus.timeline.moving-1;
   assert.ok(change>0&&change<.02,String(change));
   assert.equal(run({},{company:'pack'}).timeline.moving,opus.timeline.moving);
@@ -51,13 +51,13 @@ test('cada motor guarda su estudio, su nombre y su origen',()=>{
   assert.notEqual(road.timeline.moving,opus.timeline.moving);
   assert.equal(parallelMotion({...args,engine:'road'}),road);
   assert.equal(parallelMotion({...args,engine:'road',pace:{...pace,profile:'mtb'}}),null);
-  assert.match(motionPanel(road,{arrival:String}),/<b>Motor Carretera · en prueba/);
+  assert.match(motionPanel(road,{arrival:String}),/<b>Motor Road 2.0 · en prueba/);
   assert.match(motionPanel(opus,{arrival:String}),/<b>Motor Opus 5.6 · en prueba/);
   assert.equal(motionSnapshot(road).engine,'road');
   assert.equal('engine' in motionSnapshot(opus),false);
   assert.ok(validMotionSnapshot(motionSnapshot(road),track.points.at(-1).d));
 });
 
-test('el veredicto del tiempo nombra el Motor Carretera',()=>{
-  assert.match(planVerdict({engine:'road',dry:true,climbs:[],fmt:String}).line,/Falta agua · Motor Carretera/);
+test('el veredicto del tiempo nombra el Motor Road 2.0',()=>{
+  assert.match(planVerdict({engine:'road',dry:true,climbs:[],fmt:String}).line,/Falta agua · Motor Road 2.0/);
 });
