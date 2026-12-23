@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {buildTrack,predictScenarios,readProjectBackup} from '../logic.js';
 import {groundCode,matchGround,motionStudy,motionSnapshot,powerAtGrade} from '../motion-engine.js';
 import {motionComparison,motionLearning,validMotionSnapshot} from '../motion-learning.js';
-import {parallelMotion} from '../motion-planner.js';
+import {learningNotice,parallelMotion} from '../motion-planner.js';
 import {freezePlan} from '../analytics.js';
 import {approvedMotion,motionState} from '../analytics-learning.js';
 
@@ -96,6 +96,30 @@ test('aprende con prudencia, solo de la misma clase de bici y sin cambiar los va
   assert.equal(motionLearning(rides,{...pace,profile:'road_aero'}),null);
   assert.equal(motionLearning(rides,pace,{before:start}),null);
   assert.deepEqual(motionLearning(rides,{...pace,intent:'custom'}).effort,{flat:1,climb:1,down:1});
+});
+
+test('con vatios propios se aprieta solo lo justo para no caerse en una rampa dura',()=>{
+  const ramp=g=>buildTrack(Array.from({length:261},(_,i)=>({lat:41+i*10*unit,lon:1,ele:300+Math.max(0,Math.min(600,i*10-1000))*g}))).points;
+  const at=(g,ftp=250)=>{
+    const s=motionStudy({points:ramp(g),pace:{...pace,ftp,intent:'custom',pFlat:150,pClimb:180,pDown:50},surfaces:all('pista')}),{T,J}=s.raw;
+    return {w:(J[131]-J[130])/(T[131]-T[130]),kmh:36/(T[131]-T[130])};
+  };
+  assert.ok(at(.08).w<181);
+  assert.ok(at(.2).w>181&&Math.abs(at(.2).kmh-5)<.1);
+  assert.ok(at(.3).w<=300.5&&at(.3).kmh<5);
+});
+
+test('las salidas propias mueven la base un 10 % como mucho y avisan al llegar al tope',()=>{
+  const ride=(i,k)=>({at:start-(i+1)*864e5,end:start-(i+1)*864e5+7.2e6,m:{version:1,profile:'mtb',intent:'z2',ftp:250,kg:84,routeMs:7.2e6,
+    rows:['up','flat','down'].map(kind=>({kind,distance:9000,realMs:2.4e6*k,rawMs:2.4e6,predictedMs:2.4e6,baseMs:2.4e6,rawW:200,realW:200,elasticity:-.5}))}});
+  const far=motionLearning(Array.from({length:12},(_,i)=>ride(i,1.3)),pace,{before:start,ms:7.2e6});
+  assert.ok(far,'las salidas de prueba son válidas');
+  assert.equal(far.time.up,1.1);
+  assert.equal(far.capped,true);
+  assert.match(learningNotice(far),/FTP.*peso/);
+  const near=motionLearning(Array.from({length:12},(_,i)=>ride(i,1.04)),pace,{before:start,ms:7.2e6});
+  assert.ok(near.time.up<1.1&&!near.capped);
+  assert.equal(learningNotice(near),'');
 });
 
 test('solo enseñan las salidas que el ciclista incluye, una vez aunque tengan copias',()=>{

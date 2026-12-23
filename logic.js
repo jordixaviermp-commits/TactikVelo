@@ -444,7 +444,7 @@ export function junctionPasses(points, lat, lon) {
     .sort((a,b)=>a.off-b.off).map(q=>Math.round(q.d));
 }
 
-// ---------- Altitud del modelo del terreno (Open-Meteo, Copernicus DEM 90 m) ----------
+// ---------- Altitud del modelo del terreno fuera de España (Open-Meteo, Copernicus DEM 90 m) ----------
 /**
  * Puntos donde pedir la altitud del terreno: uno cada `step` m (como mucho `max`).
  * Open-Meteo cuenta cada punto como una llamada y el plan gratuito admite 600 por minuto (que también

@@ -843,3 +843,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Medido con 33 salidas reales de un solo ciclista. Las 16 de carretera y 9 de MTB sirvieron también para ajustarlo; 8 de MTB de montaña quedaron fuera. A igual potencia media, error medio del total: carretera 1,3 % (Motor 2.0 1,5 %), MTB de ajuste 1,6 % (Motor MTB de la v124 2,2 %) y MTB de montaña 4,5 % (4,8 %). Solo con FTP y objetivo, MTB de ajuste 2,3 % (2,9 %) y montaña 5,3 % (5,9 %): con tan pocas salidas, la ventaja sobre el Motor MTB es pequeña. En carretera el total es algo peor que el del Motor 2.0 (2,8 % frente a 2,3 %). Gravel no tiene medidas: es una interpolación.
 - Tiempo de cálculo en un ordenador, mediana de 33 rutas: 8–9 ms. Central y Conservador juntos tardan 38–42 ms, y el Motor MTB de la v122 añadía 21 ms.
 - **Guardar referencia** no guardaba el plan y cambiaba el color del mapa: el selector de color del mapa recogía cualquier `data-mode`. Ahora solo atiende a `#modes`.
+
+## v126 · Base común y altitud del IGN
+
+- La base de los motores se configura para cualquier ciclista. Las salidas incluidas en Analytics mueven el Motor Opus 5.6 como mucho un 10 %, en vatios y en tiempo. Al llegar al tope se pide revisar el FTP y el peso.
+- Con vatios propios, el Motor Opus 5.6 los supera solo en rampas donde no bastan para mantener 5 km/h, hasta 1,2 veces el FTP. Si ni así alcanza, sube más despacio.
+- La altitud del terreno sale del MDT de 25 m del IGN en España (`terrain-ign.js`). Si falta algún cuadro o la ruta sale de España, se usa Open-Meteo para toda la ruta. Los planes que ya usaban la altitud del terreno conservan la suya hasta pulsar **Actualizar altitud del terreno**.
+- Error medio del total con las 33 salidas de comprobación, a igual potencia media y cambiando solo la altitud: carretera 3,0 % con el modelo de 90 m y 1,4 % con el del IGN; MTB del Segrià 1,8 y 1,9 %; montaña 7,1 y 3,8 %. Si el archivo ya trae buena altitud, no hace falta cambiarla.

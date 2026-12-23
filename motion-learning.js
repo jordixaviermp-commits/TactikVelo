@@ -96,13 +96,15 @@ function estimate(samples,{spread,prior,limits:[lo,hi]}) {
   const error=sd/Math.sqrt(Math.max(.05,effective)),shrunk=mean*prior*prior/(prior*prior+error*error);
   return clamp(Math.exp(Math.sign(shrunk)*Math.max(0,Math.abs(shrunk)-.5*error)),lo,hi);
 }
-const EFFORT={spread:.1,prior:.12,limits:[.75,1.35]},TIME={spread:.05,prior:.05,limits:[.85,1.2]};
+// La base es común para todos. Las salidas de cada uno la mueven un poco: como mucho un 10 %.
+const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.05,prior:.05,limits:LIMITS};
 
 /**
  * Ajuste personal para un ritmo. `rides`: [{ at, end, m }] con la comparación `m` de cada salida incluida.
  * Solo cuentan las terminadas antes de `before`, y más las de duración parecida a `ms`.
  * Los vatios se aprenden del mismo objetivo con un FTP similar; con vatios propios se respetan los escritos.
  * Devuelve { n, power, effort, time, changes, used } o `null` si no hay ninguna salida útil. `power`: alguna trae vatios.
+ * `capped`: algún ajuste ha llegado al tope.
  */
 export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
   const near=(a,b,limit)=>positive(a)&&positive(b)&&Math.abs(Math.log(a/b))<limit;
@@ -137,5 +139,5 @@ export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
     if(kind!=='down'&&Math.abs(effort[ANCHOR[kind]]-1)>=.01)changes.push({kind,what:'watts',factor:effort[ANCHOR[kind]]});
     if(Math.abs(time[kind]-1)>=.01)changes.push({kind,what:'time',factor:time[kind]});
   }
-  return {n:past.length,power,effort,time,changes,used:past.map(r=>r.at)};
+  return {n:past.length,power,effort,time,changes,capped:changes.some(c=>LIMITS.includes(c.factor)),used:past.map(r=>r.at)};
 }
