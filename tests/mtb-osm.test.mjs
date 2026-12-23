@@ -63,3 +63,30 @@ test('Una pista blanda o rota rueda peor sin gastar más vatios ni afectar al as
   const road=track(0,'carretera');
   assert.deepEqual(run(road,[{d0:0,d1:2000,q:'broken'}]).timeline,run(road,[]).timeline);
 });
+
+test('Sin camino en el mapa se calcula como sendero, sin declararlo sendero ni aprender',()=>{
+  const input=track(-.10,''),end=input.points.at(-1).d,gap=[{d0:0,d1:end,q:'unmapped'}];
+  const unknown=run(input,[]),open=run(input,gap),trail=run(track(-.10,'sendero'),[]);
+  assert.ok(open.timeline.moving>unknown.timeline.moving);
+  assert.ok(Math.abs(open.timeline.moving/trail.timeline.moving-1)<.03);
+  assert.ok(run(input,gap,'veryTechnical').timeline.moving>open.timeline.moving);
+  assert.equal(open.trail.metres,0);
+  assert.ok(Math.abs(open.osm.unmapped-end)<.01);
+  assert.ok(open.sectors.every(s=>s.level==='baja'));
+  const known=track(-.10,'pista');
+  assert.deepEqual(run(known,gap).timeline,run(known,[]).timeline);
+});
+
+test('En MTB el asfalto rueda peor que en carretera y mejor que la pista',()=>{
+  for(const slope of [0,.06]){
+    const road=track(slope,'carretera'),study=run(road,[]);
+    assert.ok(study.timeline.moving>road.tl.moving);
+    assert.ok(study.timeline.moving<run(track(slope,'pista'),[]).timeline.moving);
+  }
+});
+
+test('La rampa por sendero no arrastra el recorte de velocidad del llano',()=>{
+  const ratio=slope=>run(track(slope,'sendero'),[]).timeline.moving/run(track(slope,'pista'),[]).timeline.moving;
+  assert.ok(ratio(.12)<1.15);
+  assert.ok(ratio(.12)<ratio(.05) && ratio(.05)<ratio(0));
+});

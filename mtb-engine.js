@@ -1,7 +1,7 @@
 // Cálculo MTB derivado del central. Conserva viento, desgaste y calibración.
 // Puede compararse o elegirse como motor para esta ruta.
 // Distancias en metros, tiempos en ms. La incertidumbre nunca genera trabajo.
-import { bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
+import { SURFACE_PHYSICS, bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
   surfaceModel, timeAt, windingFactors } from './lib/track.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { mtbLabels as labels, mtbTrailKey } from './mtb-history.js';
@@ -271,6 +271,9 @@ function compact(sectors) {
 // Rodadura orientativa de una pista blanda o rota. Queda entre la pista normal
 // (0,009) y el sendero (0,018) del modelo; no procede de medidas propias.
 const TRACK_CRR=Object.freeze({rough:.012,broken:.016});
+// Una cubierta de MTB rueda peor en asfalto que la de carretera del modelo común
+// (0,0045), y no se baja a 60 km/h por caminos asfaltados estrechos.
+const MTB_ROAD=Object.freeze({crr:.0105,speedMultiplier:.97,vmax:45});
 const TRAIL_LEVELS=['flow','normal','technical','veryTechnical'];
 
 // `quality`: dificultad que declara OpenStreetMap por tramo ({d0,d1,q}). En Auto
@@ -304,8 +307,8 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
   const model=surfaceModel(distance,known,'mtb');
   const chosen=mtbTrailKey(pace);
   const graded=(quality || []).filter(s=>s && finite(s.d0) && finite(s.d1) && s.d1>s.d0 &&
-    (Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q))).sort((a,b)=>a.d0-b.d0);
-  const osm={trail:0,levels:{},track:0};
+    (s.q==='unmapped' || Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q))).sort((a,b)=>a.d0-b.d0);
+  const osm={trail:0,levels:{},track:0,unmapped:0};
   const trail={metres:0,ms:0},walls={metres:0,ms:0,watts:0};
   const power=paceWatts(pace);
   const mass=clamp(pace.rider || 72,30,150)+clamp(pace.bike || 8,5,30);
@@ -337,6 +340,12 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
       if(known[j].cls==='sendero')trailM+=Math.max(0,Math.min(b,known[j].d1)-Math.max(a,known[j].d0));
     }
     const declared=graded[qi]?.d0<=mid ? graded[qi].q : '';
+    // OSM respondió y no hay camino cerca: en MTB suele ser un sendero nuevo.
+    const unmapped=!surface && !trailM && declared==='unmapped';
+    if(unmapped){
+      trailM=len;
+      osm.unmapped+=len;
+    }
     const level=trailM && TRAIL_LEVELS.includes(declared) ? declared : '';
     const difficulty=chosen || level;
     if(level){
@@ -347,7 +356,12 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
       finite(profile.local[clamp(Math.round(mid/5),3,profile.local.length-4)]);
     const g=local[i], oldG=grades[i], ramp=profile.ramps[ri], winding=bends[i]<1;
     let watts=baseW, rawMs=baseMs;
-    const physics=model.at(a,b);
+    const common=model.at(a,b);
+    const physics=!usable ? common : surface==='carretera' ? MTB_ROAD : unmapped ? SURFACE_PHYSICS.sendero : common;
+    if(physics!==common && baseW>0){
+      const roll=q=>Math.min(q.vmax/3.6,Math.max(5/3.6,speedFor(.97*baseW,oldG,{mass,cda:BIKE_PROFILES.mtb.cda,crr:q.crr})))*q.speedMultiplier;
+      rawMs*=roll(common)/roll(physics);
+    }
     const linked=surface!=='carretera' && finite(curves.cruising[i]);
     const maxSpeed=physics.vmax/3.6;
     const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]) : maxSpeed;
@@ -380,13 +394,11 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
       const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda:BIKE_PROFILES.mtb.cda,crr})));
       rawMs*=Math.max(1,roll(physics.crr)/roll(softCrr));
     }
-    if (trailM && usable && !winding && !linked){
-      // La resistencia del sendero ya está en la física. En subida se
-      // atenúa parte de la reducción fija de velocidad si se puede pedalear.
-      const pedalling=clamp((g-.015)/.05,0,1);
-      const relief=difficulty==='flow' && g>-.03 ? .08 : .06*pedalling;
-      rawMs*=1-(trailM/len)*relief;
-    }
+    // En rampa manda la gravedad: recortar un 30 % la velocidad equivaldría a
+    // perder casi un tercio de los vatios. El recorte se retira al empinarse.
+    const climbing=trailM && usable ? .30*clamp((g-.015)/.075,0,1) : 0;
+    const flowing=difficulty==='flow' && trailM && usable && !winding && !linked && g>-.03 ? .08 : 0;
+    rawMs*=1-(trailM/len)*Math.max(climbing,flowing);
     if (winding) {
       windingM+=len;
       const turn=turns[ti];
@@ -436,7 +448,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     if(trailDelay && g<-.02) watts*=adjusted/dt[i];
     if (factor!==1 && dt[i]!==rawMs) appliedFactors[type.kind]=factor;
     w[i]=auto ? Math.min(watts, Math.max(baseW,ftp*1.1)) : Math.min(watts,baseW);
-    if(trailM>0){
+    if(trailM>0 && !unmapped){
       trail.metres+=trailM;
       trail.ms+=trailDelay+adjusted*trailM/len;
     }

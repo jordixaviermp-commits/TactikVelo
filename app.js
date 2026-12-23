@@ -1102,11 +1102,12 @@ function rawSurfaceSegments(surface=S.surf) {
 function surfState() {
   return S.sources?.surface===false ? 'off' : S.sLoading ? 'loading' : S.pendingSurface ? 'pending' : !S.surf ? 'off' : Array.isArray(S.surf.quality) ? 'ready' : 'missing';
 }
-/** Dificultad declarada en OpenStreetMap, en las distancias del track que se planifica. */
+/** Dificultad declarada en OpenStreetMap, en las distancias del track que se planifica.
+ *  'unmapped': OSM respondió y no hay camino cerca. Un trozo sin respuesta (`miss`) no cuenta como tal. */
 function surfQuality(surface=S.surf) {
-  if (!Array.isArray(surface?.quality)||S.sources?.surface===false) return [];
+  if (!surface||S.sources?.surface===false) return [];
   const off = S.surfOffset || 0, len = S.track.distance;
-  return surface.quality.map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), q: g.q })).filter((g) => g.d1 > g.d0);
+  return [...(surface.quality||[]), ...surface.segs.filter((g) => !g.cls && !g.miss).map((g) => ({ d0: g.d0, d1: g.d1, q: 'unmapped' }))].map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), q: g.q })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
 const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };

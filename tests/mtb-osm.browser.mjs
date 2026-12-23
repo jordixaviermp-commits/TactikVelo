@@ -9,7 +9,7 @@ const unit=180/Math.PI/6371008.8;
 const gpx=`<?xml version="1.0"?><gpx version="1.1"><trk><name>Baixada</name><trkseg>${Array.from({length:1201},(_,i)=>
   `<trkpt lat="${41+i*5*unit}" lon="1"><ele>${1200-i*.5}</ele></trkpt>`).join('')}</trkseg></trk></gpx>`;
 const way=(id,a,b,tags)=>({type:'way',id,tags,nodes:[id*10,id*10+1],geometry:[a,b].map(d=>({lat:41+d*unit,lon:1}))});
-const elements=[way(1,0,2000,{highway:'path','mtb:scale':'3'}),way(2,2000,4000,{highway:'path'}),way(3,4000,6100,{highway:'track',tracktype:'grade5'})];
+const elements=[way(1,0,2000,{highway:'path','mtb:scale':'3'}),way(2,2000,4000,{highway:'path'}),way(3,4000,5000,{highway:'track',tracktype:'grade5'})];
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 try{
   for(const width of [320,1280]){
@@ -48,7 +48,7 @@ try{
     await openPanel();
     const text=await osm.innerText();
     assert.match(text,/en 2 de 4 km de sendero: muy técnico 2 km/);
-    assert.match(text,/Pista blanda o rota: 2 km/);
+    assert.match(text,/Sin camino en el mapa: 0,9\d km.*Pista blanda o rota: 1,0\d km/);
     assert.ok(await osm.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if(process.env.SHOT)await page.locator('[data-mtb-terrain]').screenshot({path:`${process.env.SHOT}-${width}.png`});
     const total=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).summary.total);
