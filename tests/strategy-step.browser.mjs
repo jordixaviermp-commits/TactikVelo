@@ -125,7 +125,7 @@ try{
     await close();
     await act('step-scenarios').click();
     assert.deepEqual(await dialog.locator('[name="scenario"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
-      ['central','slow','precision','motion']);
+      ['central','slow','precision','road','motion']);
     await close();
 
     if(unavailable){
