@@ -118,6 +118,7 @@ Mi roadbook copia la pestaña Consulta de En ruta: misma cabecera, mapa, franja 
 
 - **Cifras de un vistazo.** Llegada, Muros y Viento de cara. Una cifra que se puede tocar filtra; activa lleva la cifra y el subrayado en lima.
 - **Puntos nuevos.** Subida en `--tick`, muro en `--bad` y viento de cara en `--w-cara`, siempre con icono y texto. El perfil marca los muros sobre el relieve y el viento en la franja inferior con los colores `--w-*`.
+- **Configuración.** La fila Salida indica motor y ritmo; al abrirla, una lista de nombre y valor con los términos y cifras del Planner.
 - **Edición.** Los controles aparecen dentro de la fila abierta, miden 44 px y muestran el valor actual. Tras un cambio, el aviso del mapa indica la nueva llegada y Deshacer queda disponible en la cabecera.
 - **Duraciones.** Se escriben con su unidad («59 min»); `HH:MM` queda reservado a las horas del día.
 

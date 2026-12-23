@@ -94,6 +94,13 @@ export function editorFor(p,book,change,open){
     box.prepend(make('p','tv-meta','Vatios de toda la subida: '+c.name));
     return box;
   }
+  if(p.kind==='start'){
+    // Resumen de lo configurado: se lee aquí y se cambia en su página del Planner.
+    const box=make('div','rm-edit'),dl=make('dl','rm-setup');
+    for(const [name,value] of book.setup.rows)dl.append(make('dt','',name),make('dd','',value));
+    box.append(dl,line('rm-choices',button('Cambiar ritmo','setup-pace',()=>open('pace')),button('Cambiar nutrición','setup-food',()=>open('sec-avit'))));
+    return box;
+  }
   if(p.kind==='food'){
     const m=book.meals.find(x=>x.i===p.i);
     return m?mealEditor(m,book.foods,change):null;

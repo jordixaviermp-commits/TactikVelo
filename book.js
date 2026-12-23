@@ -10,9 +10,9 @@ import {editorFor} from './book-edit.js';
 const isIntake=p=>p.kind==='food'||p.kind==='drink';
 /** Los puntos de En ruta más subidas, muros y viento. Cada toma conserva su posición en el plan para poder editarla. */
 export function bookEvents(route){
-  const meals=route.mobileMeals??route.meals??[],{climbs=[],walls=[],wind}=route.book;
+  const meals=route.mobileMeals??route.meals??[],{climbs=[],walls=[],wind,setup}=route.book;
   return [
-    ...mobilePlan({...route,mobileMeals:[]}),
+    ...mobilePlan({...route,mobileMeals:[]}).map(p=>p.kind==='start'&&setup?{...p,note:setup.note}:p),
     ...meals.flatMap(m=>mobilePlan({points:route.points,mobileMeals:[m]}).filter(isIntake).map(p=>Number.isInteger(m.i)?{...p,i:m.i}:p)),
     ...climbs.map(c=>({kind:'climb',d:c.start,end:c.end,label:c.name,note:c.note,detail:c.detail,c:c.i})),
     ...walls.map(w=>({kind:'wall',d:w.start,end:w.end,label:w.name,note:w.note,detail:w.detail,c:w.i})),
