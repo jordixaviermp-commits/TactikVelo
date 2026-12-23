@@ -132,7 +132,7 @@ const TRAIL={flow:1.1,technical:.85,veryTechnical:.65};
 // ---------- Reparto de la potencia ----------
 // Con un objetivo de vatios nadie pasa de golpe de llano a subida. Esta es la forma medida: los vatios de
 // subida del plan se alcanzan al 4 %, siguen creciendo en las rampas y se dejan de dar bajando fuerte.
-// Con vatios propios no se pasa de los que ha escrito el usuario.
+// Con vatios propios no se pasa de los que ha escrito el usuario, salvo lo justo para no caerse (`UPRIGHT`).
 const UP=[[0,0],[.01,.16],[.02,.56],[.03,.85],[.04,1],[.055,1.12],[.07,1.22],[.09,1.35],[.12,1.55],[.16,1.65]];
 const DOWN=[[0,0],[.01,.13],[.02,.36],[.035,.68],[.05,1],[.07,1.27],[.09,1.5],[.13,1.7]];
 function ramp(nodes,x) {
@@ -243,8 +243,9 @@ function airField(track,samples,response,start) {
 }
 
 // ---------- Simulador ----------
+const UPRIGHT=5/3.6; // m/s: por debajo cuesta mantener el equilibrio subiendo
 function simulate(track,o) {
-  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,chosen}=o;
+  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,upright,chosen,hard}=o;
   const cap=new Float64Array(n+1),T=new Float64Array(n+1),J=new Float64Array(n+1),tired=drift?new Uint8Array(n):null;
   // Velocidad máxima al entrar en cada celda para poder frenar antes de lo que viene.
   cap[n]=limit[n-1];
@@ -291,6 +292,17 @@ function simulate(track,o) {
       const need=(inertia*(u*u-v*v)/ds+grip+drag*rel*abs)*u/ETA;
       if(need<power)power=Math.max(0,need);
       braked+=2*ds/(u+v);
+    }
+    // Rampa que no se puede subir con los vatios escritos: se aprieta lo justo para no caerse, hasta `upright` W.
+    // Si ni así alcanza, se sube más despacio, como a pie.
+    const most=chosen?.[i]?hard:upright; // los vatios de una subida también son vatios escritos
+    if(most>power&&slope>0&&u<UPRIGHT&&u<cap[i+1]){
+      const aim=Math.min(UPRIGHT,cap[i+1]),rel=aim+wind,abs=Math.sqrt(rel*rel+cross*cross);
+      const need=(inertia*Math.max(0,aim*aim-v*v)/ds+grip+drag*rel*abs)*aim/ETA;
+      if(need>power){
+        power=Math.min(need,most);
+        u=power===need?aim:Math.max(u,power*ETA/need*aim);
+      }
     }
     if(u<VMIN)u=VMIN;
     const dt=2*ds/(u+v)*(factor?factor[i]:1);
@@ -378,7 +390,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
     for(let i=0;i<n;i++){while(k<list.length&&list[k].d<=i*ds)sum+=list[k++].ms/1000;stopSum[i]=sum;}
   }
   const plan=paceWatts(pace),auto=pace.intent!=='custom'&&Object.hasOwn(INTENTS,pace.intent);
-  const shape=auto?{limit:1.2*clamp(finite(pace.ftp)?pace.ftp:250,80,600)}:{exact:true};
+  const hard=1.2*clamp(finite(pace.ftp)?pace.ftp:250,80,600),shape=auto?{limit:hard}:{exact:true};
   // Los vatios fijados en una subida son una decisión: ni se reparten por la rampa ni los cambian la fatiga o lo aprendido.
   const fixed=(pace.efforts||[]).filter(e=>e.w>0&&e.d1>e.d0);
   const chosen=fixed.length?Float64Array.from(track.effort,(_,i)=>{const d=(i+.5)*ds;return fixed.find(e=>d>=e.d0&&d<e.d1)?.w||0;}):null;
@@ -389,7 +401,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const drift=d?{f:1-between(d.pct,1,30,5)/100,afterMs:between(d.afterH,.5,24,4)*3600000,afterM:between(d.afterKm,10,1000,100)*1000}:null;
   const mass=between(pace.rider,30,150,72)+between(pace.bike,5,30,8)+KIT;
   const air=airField(track,samples,response,start);
-  const base={mass,cda:bike.cda,crr,limit,brake:bike.brake,air,drift,stopSum,chosen,factor:timeFactor(track,NEUTRAL.time,bike)};
+  const base={mass,cda:bike.cda,crr,limit,brake:bike.brake,air,drift,stopSum,chosen,upright:auto?0:hard,hard,factor:timeFactor(track,NEUTRAL.time,bike)};
   const raw=simulate(track,{...base,watts});
   let run=raw;
   const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;

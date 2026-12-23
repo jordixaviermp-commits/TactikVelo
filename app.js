@@ -2,6 +2,7 @@
 import * as R from './logic.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { parallelMotion, motionPanel } from './motion-planner.js';
+import { ignElevation } from './terrain-ign.js';
 import { matchGround, motionSnapshot } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
@@ -43,7 +44,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v126';
+const APP_VERSION = 'v127';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -879,7 +880,7 @@ const wxStaleNote = () => {
 };
 window.addEventListener('online', () => { if (S.track && S.stage === 'plan' && S.wxStale && !S.wxLoading) fetchWeather(); });
 
-/** Altitud del modelo del terreno para el track (Open-Meteo, de 100 en 100 puntos). */
+/** Altitud del modelo del terreno para el track: IGN en España y Open-Meteo (de 100 en 100 puntos) en el resto. */
 async function fetchDem() {
   if (S.demLoading || !S.track) return;
   const { signal } = ROUTE_CTL;
@@ -887,10 +888,12 @@ async function fetchDem() {
   try {
     let d = 0;
     const pts = S.raw.map(([lat, lon], i) => { if (i) d += R.haversine(S.raw[i - 1][0], S.raw[i - 1][1], lat, lon); return { lat, lon, d }; });
-    const samples = R.demSamples(pts);
-    const elevs = [];
+    const fine = await ignElevation(pts, { signal });
+    if (signal.aborted) return;
+    const samples = fine?.samples || R.demSamples(pts);
+    const elevs = fine?.elevs || [];
     let waited = false;
-    for (const url of R.demUrls(samples)) {
+    for (const url of fine ? [] : R.demUrls(samples)) {
       let res = await fetch(url, { signal }), j = await res.json().catch(() => ({}));
       if (signal.aborted) return;
       // pasado el límite por minuto de Open-Meteo: se espera un minuto y se reintenta una sola vez
@@ -910,7 +913,7 @@ async function fetchDem() {
   } catch (e) {
     if (signal.aborted) return;
     S.demErr = `No se ha podido cargar la altitud del terreno (${e.message}).`;
-    if (S.track?.hasEle) S.eleSrc = 'file';
+    if (S.track?.hasEle && !S.dem) S.eleSrc = 'file';
   }
   S.demLoading = false; S.demWait = false;
   build(); update(); fetchWeather();
@@ -2000,7 +2003,7 @@ async function installApp() {
     <div class="row"><button class="btn primary" data-act="install-copy">Copiar el enlace</button></div></div>`;
   if (!dialog.open) dialog.showModal();
 }
-const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
+const foot = () => `<p class="foot">Previsión: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Altitud en España: <a href="https://www.scne.es/" target="_blank" rel="noopener">IGN, CC BY 4.0 scne.es</a>.
   El track y tus ajustes se guardan en este dispositivo${cloudConfigured()?' · sincronización privada opcional':''}. · <a href="privacy.html" target="_blank" rel="noopener">Privacidad</a></p>`;
 
 async function readFile(file) {
@@ -3444,13 +3447,14 @@ function eleHtml() {
   const noisy = S.eleSrc === 'file' && q.noise >= 4;
   const note = S.demWait ? 'Open-Meteo pide esperar: en un minuto se vuelve a pedir la altitud del terreno…'
     : S.demLoading ? 'Cargando la altitud del terreno…'
-    : S.eleSrc === 'dem' ? 'Modelo del terreno Copernicus (90 m): uniforme para cualquier track, pero no ve puentes ni túneles (se corrigen solos los saltos de ida y vuelta).'
+    : S.eleSrc === 'dem' ? 'Modelo del terreno: IGN (25 m) en España y Copernicus (90 m) en el resto. Es uniforme para cualquier track, pero no ve puentes ni túneles (se corrigen solos los saltos de ida y vuelta).'
     : !S.track.hasEle ? 'El archivo no trae altitud.'
     : `La que trae el archivo${q.noise ? ` (ruido ±${nf1.format(q.noise)} m${q.repaired ? `, ${q.repaired} salto${q.repaired > 1 ? 's' : ''} de túnel o puente arreglado${q.repaired > 1 ? 's' : ''}` : ''})` : ''}.`;
   return `<p class="lbl">Altitud<span data-info-anchor="altitud"></span></p>
     <div class="seg"><button data-elesrc="file" class="${S.eleSrc === 'file' ? 'on' : ''}" ${S.track.hasEle ? '' : 'disabled'}>Del archivo</button><button data-elesrc="dem" class="${S.eleSrc === 'dem' ? 'on' : ''}">Del terreno</button></div>
     <p class="hint info" data-info="altitud">${note}</p>
     ${noisy ? '<p class="warn">La altitud de este archivo tiene mucho ruido (suele pasar con el GPS del móvil o del reloj). Prueba con la del terreno: el desnivel y las subidas saldrán más fiables.</p>' : ''}
+    ${S.eleSrc === 'dem' && S.dem && !S.demLoading ? '<button type="button" class="btn small" data-act="dem-reload">Actualizar altitud del terreno</button>' : ''}
     ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
 }
 function riderGarage(){return normalizeGarage(store.get(RIDER_KEY,null))}
@@ -9774,6 +9778,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'serv-reload') fetchServices(true);
   else if (act === 'serv-kind') { S.svKind = b.dataset.k; renderRest(); }
   else if (act === 'fuente-go') { if(b.closest('.fuentes'))goTo('f-bidones');else {goTo('profbox'); focusAt(+b.dataset.d);} }
+  else if (act === 'dem-reload') fetchDem();
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);

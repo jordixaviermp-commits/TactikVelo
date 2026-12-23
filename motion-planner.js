@@ -44,6 +44,11 @@ export function learningText(learning) {
   return [...lines].map(([kind,parts])=>motionKinds[kind]+': '+parts.join(' y '));
 }
 
+/** Aviso cuando el ajuste llega al tope: lo normal es que un dato del perfil no sea correcto. */
+export function learningNotice(learning) {
+  return learning?.capped?'El ajuste ha llegado a su tope del 10 %. Revisa tu FTP y el peso de ciclista y bici.':'';
+}
+
 export function motionPanel(study,{active=false,arrival,open,detailed=true,searching=false}={}) {
   if(!study)return '';
   const {base,timeline,baseLoad,load,margin,learning}=study;
@@ -52,7 +57,7 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
   const effects=['Viento: '+(cost.wind===null?'sin previsión':minutes(cost.wind)),
     'Firme: '+(study.coverage>0?minutes(cost.ground):'sin datos'),'Curvas y frenadas: '+minutes(cost.bends)];
   const ground=motionGround(study),known=ground.filter(g=>g.metres>=100).slice(0,6);
-  const changes=learningText(learning);
+  const changes=learningText(learning),notice=learningNotice(learning);
   return `<details class="planner-detail" data-sec="motion-study" ${open?'open':''}>
     <summary><b>Motor Opus 5.6 · en prueba</b><small class="planner-note">${arrival(timeline.total)} · margen ±${n(margin/60000)} min</small><span>Detalles</span></summary>
     <div class="precision-body">
@@ -71,13 +76,14 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
       <details class="planner-detail"><summary><b>Ritmo por pendiente</b><small class="planner-note">Subidas, llano y bajadas</small><span>Detalles</span></summary>
       <table class="precision-table"><thead><tr><th>Terreno</th><th>Marcha</th><th>Media</th></tr></thead><tbody>
       ${motionShare(study).map(r=>stat(r.label+' · '+km(r.metres)+' km',clock(r.ms),n(r.watts)+' W<br>'+r.kmh.toLocaleString('es-ES',{maximumFractionDigits:1})+' km/h')).join('')}</tbody></table>
-      <p class="hint">${study.manual?'Se respetan tus vatios: no se superan los que has escrito.':'Los vatios del plan se reparten como se pedalea de verdad: más en las rampas y menos en los falsos llanos.'}</p></details>
+      <p class="hint">${study.manual?'Se respetan tus vatios. Solo se superan en rampas donde no bastan para mantener el equilibrio (5 km/h).':'Los vatios del plan se reparten como se pedalea de verdad: más en las rampas y menos en los falsos llanos.'}</p></details>
       <details class="planner-detail"><summary><b>Firme utilizado</b><small class="planner-note">${n(study.coverage*100)} % identificado</small><span>Detalles</span></summary>
       <ul class="precision-sectors">${known.map(g=>`<li>${g.label} · ${km(g.metres)} km</li>`).join('')}</ul>
       ${searching?'<p class="hint">Buscando el firme en OpenStreetMap.</p>':detailed?'':`<p class="hint">El firme guardado de esta ruta solo distingue carretera, pista y sendero. Actualízalo para usar el estado de cada pista.</p>
       <button type="button" class="btn small" data-act="surf-reload">Actualizar firme</button>`}</details>
       <details class="planner-detail"><summary><b>Tu ajuste personal</b><small class="planner-note">${learning?learning.n+(learning.n===1?' salida incluida':' salidas incluidas'):'Sin salidas incluidas'}</small><span>Detalles</span></summary>
       ${changes.length?`<ul class="precision-sectors">${changes.map(c=>`<li>${c}</li>`).join('')}</ul>`:`<p class="hint">${learning?'Tus salidas coinciden con la previsión. No hace falta ajustar nada.':'Guarda la referencia antes de salir e incluye la salida en Analytics para que el motor aprenda de ti.'}</p>`}
+      ${notice?`<p class="warn">${notice}</p>`:''}
       <p class="hint">Con potenciómetro separa los vatios que das del tiempo que tardas con ellos. Sin él solo ajusta el tiempo.</p></details>
     </div></details>`;
 }

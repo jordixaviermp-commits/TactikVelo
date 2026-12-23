@@ -844,7 +844,14 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Tiempo de cálculo en un ordenador, mediana de 33 rutas: 8–9 ms. Central y Conservador juntos tardan 38–42 ms, y el Motor MTB de la v122 añadía 21 ms.
 - **Guardar referencia** no guardaba el plan y cambiaba el color del mapa: el selector de color del mapa recogía cualquier `data-mode`. Ahora solo atiende a `#modes`.
 
-## v126 · Mi roadbook: la Consulta de En ruta, editable
+## v126 · Base común y altitud del IGN
+
+- La base de los motores se configura para cualquier ciclista. Las salidas incluidas en Analytics mueven el Motor Opus 5.6 como mucho un 10 %, en vatios y en tiempo. Al llegar al tope se pide revisar el FTP y el peso.
+- Con vatios propios, el Motor Opus 5.6 los supera solo en rampas donde no bastan para mantener 5 km/h, hasta 1,2 veces el FTP. Si ni así alcanza, sube más despacio.
+- La altitud del terreno sale del MDT de 25 m del IGN en España (`terrain-ign.js`). Si falta algún cuadro o la ruta sale de España, se usa Open-Meteo para toda la ruta. Los planes que ya usaban la altitud del terreno conservan la suya hasta pulsar **Actualizar altitud del terreno**.
+- Error medio del total con las 33 salidas de comprobación, a igual potencia media y cambiando solo la altitud: carretera 3,0 % con el modelo de 90 m y 1,4 % con el del IGN; MTB del Segrià 1,8 y 1,9 %; montaña 7,1 y 3,8 %. Si el archivo ya trae buena altitud, no hace falta cambiarla.
+
+## v127 · Mi roadbook: la Consulta de En ruta, editable
 
 - **Dos pantallas separadas.** En ruta (`race-mobile.js`, `en-ruta-*.js`, `css/race-mobile.css`) es la pantalla de respaldo cuando falla el GPS de la bici: no cambia. Mi roadbook es una copia de su pestaña Consulta con archivos propios: `book.js` (control), `book-view.js`, `book-map.js`, `book-edit.js` y `css/book.css`. Puede leer utilidades de En ruta, pero no al revés; lo vigila `tests/potencia-subidas.test.mjs`. No tiene GPS, sonido ni avisos de toma.
 - **Es un resumen del Planner, sin parámetros propios.** Usa su mismo reloj (`plannerTimeline`, `withPlanner`): el motor elegido y, en Automático, el central. No usar `withPlan` ni el horario conservador para sus horas. Las tomas son las de la lista del Planner, en sus mismos km; las subidas, las de su filtro más las que tengan potencia propia. La fila **Salida** muestra lo configurado: motor, ritmo, vatios, FTP, bici, hidratos y bebida. En Automático, la lista de tomas del Planner lleva horas del horario conservador; el roadbook conserva el km y escribe la hora de paso del Planner. Con un motor elegido coinciden km y hora. La hoja completa sigue la misma regla. Lo comprueba `tests/roadbook-planner.browser.mjs`.

@@ -1,7 +1,7 @@
 import { esc, km } from './analytics-report.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { mtbLabels } from './mtb-history.js';
-import { learningText } from './motion-planner.js';
+import { learningText, learningNotice } from './motion-planner.js';
 import { learningProgress, motionState } from './analytics-learning.js';
 
 const percent=n=>Math.round(n*100)+' %';
@@ -60,7 +60,7 @@ export function progressPanel(history,selected,{focus=null,overview=false}={}){
       const v=mtb.checks[k],checks=v?.checks||0;
       return '<div class="an-learn-row"><span><b>'+esc(label)+'</b><small>'+(v?.n||0)+' muestras · '+checks+'/3 pruebas'+(checks?' · '+percent(v.before)+' → '+percent(v.after):'')+'</small></span>'+badge(v?.validated?'Factor '+factor(mtb.factors[k]):checks>=3?'Sin mejora':'Pendiente',v?.validated?'is-ok':'')+'</div>';
     }).join('')+navigation+'</div>':'')+
-    '<div class="an-learning-module"><h4>Motor Opus 5.6</h4><div class="an-learn-value"><b class="tv-value">'+(motion?.n||0)+'</b>'+badge(learned.length?'Ajuste personal activo':'En observación',learned.length?'is-ok':'')+'</div><p class="hint">Salidas incluidas con esta clase de bici. '+(learned.length?esc(learned.join(' · '))+'.':'Aprende cuántos vatios das y cuánto tardas con ellos en subidas, llano y bajadas.')+'</p></div></div>'+
+    '<div class="an-learning-module"><h4>Motor Opus 5.6</h4><div class="an-learn-value"><b class="tv-value">'+(motion?.n||0)+'</b>'+badge(learned.length?'Ajuste personal activo':'En observación',learned.length?'is-ok':'')+'</div><p class="hint">Salidas incluidas con esta clase de bici. '+(learned.length?esc(learned.join(' · '))+'.':'Aprende cuántos vatios das y cuánto tardas con ellos en subidas, llano y bajadas.')+'</p>'+(learningNotice(motion)?'<p class="warn">'+esc(learningNotice(motion))+'</p>':'')+'</div></div>'+
     '<p class="hint">El factor 1,000 mantiene la previsión de marcha original. Las cantidades de nutrición y el FTP quedan intactos.</p></section>';
 }
 export function contributionPanel(e,progress){

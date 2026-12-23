@@ -54,7 +54,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const bike=S.bikeChoice?.name||BIKE_PROFILES[S.pace.profile]?.label||S.pace.terrain;
   const start=new Date(S.start).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   add('Recorrido',fmt(S.track.distance/1000)+' km · '+S.name);
-  add('Altitud y pendientes',S.track.hasEle?(S.eleSrc==='dem'?'Open-Meteo':'Archivo')+' · '+Math.round(S.track.gain)+' m+':S.demErr||'Se estima sin pendientes',state(true,S.demLoading,S.track.hasEle,S.track.quality?.noise>=4));
+  add('Altitud y pendientes',S.track.hasEle?(S.eleSrc==='dem'?'Terreno':'Archivo')+' · '+Math.round(S.track.gain)+' m+':S.demErr||'Se estima sin pendientes',state(true,S.demLoading,S.track.hasEle,S.track.quality?.noise>=4));
   add('Salida',start);
   add('Ciclista y bicicleta',`${bike} · ${S.pace.rider} kg + ${S.pace.bike} kg · FTP ${S.pace.ftp} W`,
     S.pace.ok?.profile&&S.pace.ok?.rider&&S.pace.ok?.bike?'ok':'partial');
