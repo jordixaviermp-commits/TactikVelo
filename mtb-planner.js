@@ -74,11 +74,12 @@ function osmSummary({osm,trail},manual,state){
   if(trail.metres>0){
     const levels=Object.keys(osmLabels).filter(k=>osm.levels[k]>0).map(k=>osmLabels[k]+' '+km(osm.levels[k])+' km');
     parts.push(levels.length?`OpenStreetMap indica la dificultad en ${km(osm.trail)} de ${km(trail.metres)} km de sendero: ${levels.join(', ')}${manual?'. Se aplica la que has elegido':''}.`:
-      'OpenStreetMap no indica la dificultad de estos senderos.');
+      state==='lite'?'':'OpenStreetMap no indica la dificultad de estos senderos.');
   }
+  if(state==='lite')parts.unshift('Mapa de respaldo, sin la dificultad de los senderos. <button type="button" class="linkbtn" data-act="surf-reload">Volver a buscar el firme</button>');
   if(osm.unmapped>0)parts.push(`Sin camino en el mapa: ${km(osm.unmapped)} km, calculados como sendero.`);
   if(osm.track>0)parts.push(`Pista blanda o rota: ${km(osm.track)} km, con más rodadura.`);
-  return parts.join(' ');
+  return parts.filter(Boolean).join(' ');
 }
 export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,osmState='ready'}){
   if(!study)return '';

@@ -34,9 +34,9 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
     courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, matchGround, motionSnapshot, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -241,6 +241,29 @@ test('El firme de OSM que llega tarde no sustituye el horario guardado ni el env
   // El cambio mostrado tiene que cuadrar con los dos relojes redondeados.
   assert.equal(api.stepDelta((160*60+44)*1000,(194*60+16)*1000),'+33 min');
   assert.notEqual(api.prepareRacePair('central',true).plan.code,code);
+});
+test('Si OpenStreetMap no contesta se usa el mapa de respaldo y no se pierde un firme completo',async()=>{
+  const {S,api}=dashboard();
+  const geometry=S.raw.map(([lat,lon])=>({lat,lon})),way=tags=>({elements:[{type:'way',tags,geometry}]});
+  let asked=0;
+  api.delayOverpass(Promise.resolve({error:'sin respuesta'}));
+  await api.fetchSurface(true);
+  assert.ok(S.surf.segs.every(g=>g.miss)&&S.sErr,'sin respaldo queda pendiente');
+  api.backupMap(async()=>{asked++;return way({highway:'track',tracktype:'grade3'});});
+  await api.fetchSurface(true);
+  assert.equal(S.sErr,'');
+  assert.ok(asked>0&&S.surf.lite.length===asked);
+  assert.ok(S.surf.segs.every(g=>g.cls==='pista')&&S.surf.detail.every(g=>g.k==='3'));
+  api.delayOverpass(Promise.resolve({json:way({highway:'path','mtb:scale':'2'})}));
+  await api.fetchSurface(true);
+  assert.equal(S.surf.lite,undefined);
+  assert.equal(S.surf.quality[0].q,'technical');
+  const full=JSON.stringify([S.surf.segs,S.surf.quality,S.surf.detail]);
+  asked=0;
+  api.delayOverpass(Promise.resolve({error:'sin respuesta'}));
+  await api.fetchSurface(true);
+  assert.equal(asked,0);
+  assert.equal(JSON.stringify([S.surf.segs,S.surf.quality,S.surf.detail]),full);
 });
 test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o paradas manuales',async()=>{
   const {S,api,dialog,render}=dashboard();

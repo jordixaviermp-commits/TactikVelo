@@ -850,3 +850,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Con vatios propios, el Motor Opus 5.6 los supera solo en rampas donde no bastan para mantener 5 km/h, hasta 1,2 veces el FTP. Si ni así alcanza, sube más despacio.
 - La altitud del terreno sale del MDT de 25 m del IGN en España (`terrain-ign.js`). Si falta algún cuadro o la ruta sale de España, se usa Open-Meteo para toda la ruta. Los planes que ya usaban la altitud del terreno conservan la suya hasta pulsar **Actualizar altitud del terreno**.
 - Error medio del total con las 33 salidas de comprobación, a igual potencia media y cambiando solo la altitud: carretera 3,0 % con el modelo de 90 m y 1,4 % con el del IGN; MTB del Segrià 1,8 y 1,9 %; montaña 7,1 y 3,8 %. Si el archivo ya trae buena altitud, no hace falta cambiarla.
+
+## v127 · Respaldo del mapa
+
+- Si ningún servidor de Overpass contesta en 90 s, el firme sale de las teselas vectoriales de OpenStreetMap de VersaTiles (`surface-tiles.js`). El resto de la ruta usa ya el respaldo, sin volver a esperar.
+- El respaldo trae tipo de vía, superficie y `tracktype`. No trae `smoothness`, `mtb:scale` ni los cruces de la navegación MTB. Los tramos quedan en `S.surf.lite` y la app lo indica. «Volver a buscar» pide otra vez los datos completos.
+- Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
+- Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).

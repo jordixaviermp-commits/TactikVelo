@@ -3,6 +3,7 @@ import * as R from './logic.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { parallelMotion, motionPanel } from './motion-planner.js';
 import { ignElevation } from './terrain-ign.js';
+import { surfaceTiles } from './surface-tiles.js';
 import { matchGround, motionSnapshot } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
@@ -42,7 +43,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v126';
+const APP_VERSION = 'v127';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -932,6 +933,15 @@ function childCtl(parent) {
   return c;
 }
 let SURF_CTL = null, SV_CTL = null;
+const MAP_WAIT = 90000; // ms que se espera a Overpass, entre todos los servidores, antes de usar el respaldo
+/** Overpass con un tope de tiempo total. */
+async function overpassWithin(query, ms, signal) {
+  const limit = childCtl(signal), timer = setTimeout(() => limit.abort(), ms);
+  try {
+    const r = await overpass(query, 75000, limit.signal);
+    return r.aborted && !signal.aborted ? { error: 'los servidores no han contestado a tiempo' } : r;
+  } finally { clearTimeout(timer); }
+}
 /**
  * Hace la consulta probando los servidores por orden (con un reintento tras unos segundos si dicen que
  * están ocupados). Devuelve { json } o { error } con lo que ha dicho cada servidor, para enseñarlo tal cual.
@@ -1062,15 +1072,30 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   if(resume&&have.detail)result.detail=[...have.detail];
   const topology=S.pace?.profile==='mtb';
   if(topology)result.junctions=resume?[...(have.junctions||[])]:[];
-  const failed = []; let lastErr = '';
+  if (resume && have.lite) result.lite = have.lite.filter(([a, b]) => !chunks.some((c) => c[0] === a && c[1] === b));
+  const failed = []; let lastErr = '', down = false, kept = 0;
   for (let k = 0; k < chunks.length; k++) {
     if (sig.aborted || key !== surfKey()) return; // se ha cambiado de ruta o de sentido: quien lo cambia ya reinicia el estado
     S.sProg = `Buscando en OpenStreetMap qué es carretera, pista o sendero (unos 30 a 45 segundos por cada 30 km). Van ${k + 1} de ${chunks.length} trozo${chunks.length > 1 ? 's' : ''} de unos ${Math.round((chunks[0][1] - chunks[0][0]) / 1000)} km.`;
     surfStatus();
     const [d0, d1] = chunks[k];
-    if (k) await sleep(1500, sig); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
+    if (k && !down) await sleep(1500, sig); // sin prisa entre trozos: los servidores públicos limitan las consultas seguidas
     if (sig.aborted) return;
-    const { json, error } = await overpass(R.surfaceQuery(P, d0, d1, topology), 75000, sig);
+    // Si ya han fallado todos los servidores, el resto de la ruta no vuelve a esperarlos.
+    let { json, error } = down ? { error: lastErr } : await overpassWithin(R.surfaceQuery(P, d0, d1, topology), MAP_WAIT, sig);
+    if (!json && !sig.aborted) {
+      down = true; lastErr = error;
+      const inside = (g) => g.d0 >= d0 - 1 && g.d1 <= d1 + 1, old = resume ? [] : (have?.segs || []).filter(inside);
+      if (old.some((g) => g.cls) && !old.some((g) => g.miss) && !have.lite?.some((c) => c[0] === d0 && c[1] === d1)) {
+        // Lo guardado es más completo que el respaldo: se conserva.
+        result.segs.push(...old); result.quality.push(...(have.quality || []).filter(inside));
+        if (have.detail) (result.detail ||= []).push(...have.detail.filter(inside));
+        if (topology) result.junctions.push(...(have.junctions || []).filter((d) => d >= d0 && d < d1));
+        kept++; continue;
+      }
+      json = await surfaceTiles(P, d0, d1, { signal: sig });
+      if (json) (result.lite ||= []).push([d0, d1]);
+    }
     if (sig.aborted || key !== surfKey()) return; // cancelada: no se toca S.surf ni se guarda lo parcial (los trozos sin pedir no tendrían marca «miss»)
     if (!json) {
       // ese trozo queda «sin datos», pero se sigue con los demás
@@ -1091,6 +1116,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     }
   }
   S.sLoading = false; S.sProg = '';
+  if (kept) { if (kept === chunks.length) result.at = have.at; toast('OpenStreetMap no contesta. Se mantiene el firme que ya tenías.', true); }
   result.segs.sort((a, b) => a.d0 - b.d0); result.quality.sort((a, b) => a.d0 - b.d0);
   result.detail?.sort((a,b)=>a.d0-b.d0);
   if (failed.length) S.sErr = `No se ha podido saber la superficie ${failed.length === all.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}. Lo que sí se ha bajado queda guardado: «Volver a buscar» pide solo lo que falta.`;
@@ -1134,7 +1160,7 @@ function groundSegs() {
 }
 /** Estado de la dificultad para el panel MTB. El firme guardado antes de v124 no la lleva ('missing'). */
 function surfState() {
-  return S.sources?.surface===false ? 'off' : S.sLoading ? 'loading' : S.pendingSurface ? 'pending' : !S.surf ? 'off' : Array.isArray(S.surf.quality) ? 'ready' : 'missing';
+  return S.sources?.surface===false ? 'off' : S.sLoading ? 'loading' : S.pendingSurface ? 'pending' : !S.surf ? 'off' : !Array.isArray(S.surf.quality) ? 'missing' : S.surf.lite?.length ? 'lite' : 'ready';
 }
 /** Dificultad declarada en OpenStreetMap, en las distancias del track que se planifica.
  *  'unmapped': OSM respondió y no hay camino cerca. Un trozo sin respuesta (`miss`) no cuenta como tal. */
@@ -1146,6 +1172,7 @@ function surfQuality(surface=S.surf) {
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
 const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };
 const surfColor = (c) => SURF_COL[c];
+const LITE_NOTE = 'Los servidores de OpenStreetMap no contestaban y se ha usado su mapa de respaldo: trae el firme, pero no la dificultad de los senderos.';
 function surfStatus() { const el = document.getElementById('surfstatus'); if (el) el.innerHTML = S.sProg ? `<em>${esc(S.sProg)}</em>` : S.sErr ? `<span class="bad">${esc(S.sErr)}</span> <button class="linkbtn" data-act="surf-reload">Reintentar</button>` : ''; }
 
 /** Nombre de una subida: el tuyo si lo has puesto, si no el de OpenStreetMap (collado, pico o pueblo), o ''. */
@@ -2183,7 +2210,7 @@ async function prepareMobilePaths(route,signal,progress){
     if(i)await sleep(1500,signal);
     if(signal.aborted)return '';
     progress('Preparando caminos · '+(i+1)+' de '+chunks.length);
-    const {json}=await overpass(R.surfaceQuery(route.points,d0,d1),75000,signal);
+    const json=(await overpassWithin(R.surfaceQuery(route.points,d0,d1),MAP_WAIT,signal)).json||await surfaceTiles(route.points,d0,d1,{signal});
     if(signal.aborted||LIB_REMOVED.has(route.id))return '';
     const sketch=pathSketch(json?.elements);
     if(sketch.length&&await savePaths(route.pathKey,d0,d1,sketch))count++;
@@ -4661,7 +4688,7 @@ function renderSummary() {
       const share=S.tl.surface?.senderoShare;
       const coverage=Number.isFinite(share)&&known>0&&known<.999;
       const label=coverage?`${int(known*100)} % identificado · ≈ ${int(share*100)} % sendero`:parts.join(', ')||'Sin datos';
-      return `<details class="fact" data-k="superficie"><summary><b>Superficie</b><span class="s1-value">${label}${S.sLoading ? ' <span class="muted">(aún buscando)</span>' : ''}</span></summary><p>${coverage?`El ritmo usa el porcentaje de sendero estimado sobre el firme conocido. Sobre el recorrido completo se han identificado ${parts.join(', ')||'0 % de los tramos'}. `:''}${known<.995?`Queda un ${int(Math.max(0,1-known)*100)} % sin identificar. `:''}Se usa el camino de OpenStreetMap más cercano al track en la misma dirección. Datos del ${new Date(S.surf.at).toLocaleDateString('es-ES')}. <button class="linkbtn" data-act="surf-reload">Volver a buscar</button></p></details>`;
+      return `<details class="fact" data-k="superficie"><summary><b>Superficie</b><span class="s1-value">${label}${S.sLoading ? ' <span class="muted">(aún buscando)</span>' : ''}</span></summary><p>${coverage?`El ritmo usa el porcentaje de sendero estimado sobre el firme conocido. Sobre el recorrido completo se han identificado ${parts.join(', ')||'0 % de los tramos'}. `:''}${known<.995?`Queda un ${int(Math.max(0,1-known)*100)} % sin identificar. `:''}Se usa el camino de OpenStreetMap más cercano al track en la misma dirección. Datos del ${new Date(S.surf.at).toLocaleDateString('es-ES')}. ${S.surf.lite?.length ? LITE_NOTE + ' ' : ''}<button class="linkbtn" data-act="surf-reload">Volver a buscar</button></p></details>`;
     })()}
     <details class="fact s1-weather" data-k="luz" data-sec="s1-luz" ${isOpen('s1-luz',false)?'open':''}><summary><b>Luz</b><span class="s1-value">${light}</span></summary><p>${lightDetail} Con la salida y la puesta de sol del día, en el punto de salida; se usa la llegada conservadora.</p></details>
     ${(() => {
