@@ -2380,3 +2380,45 @@ test('climbWatts: media de los vatios del puerto, con la deriva por tiempo en ma
   assert.ok(Math.abs(R.climbWatts(a.points, conParada.seg, c) - R.climbWatts(a.points, sinParada.seg, c)) < 0.5, 'las paradas no adelantan la fatiga');
   assert.ok(R.climbWatts(a.points, sinParada.seg, c) < w - 5, 'cansado pedalea menos');
 });
+
+// ---------- Tramos con viento de cara (Mi roadbook) ----------
+{
+  // 10 km al norte, 10 km al sur y 10 km al norte: con viento norte, cara, favor y cara.
+  const km=1/111.195, legs=[];
+  for(let i=0;i<=300;i++)legs.push({lat:41+km*(i<=100?i/10:i<=200?20-i/10:i/10-20),lon:1+(i>100&&i<=200?.0001:0),ele:100});
+  const track=R.buildTrack(legs), total=track.distance;
+  const row=(d,extra={})=>({d,wind:20,windFrom:0,gust:35,outsideForecast:false,...extra});
+  const rows=(f=()=>({}))=>Array.from({length:31},(_,i)=>row(total*i/30,f(i)));
+  test('headwindStretches da los km de cara según la dirección real del recorrido',()=>{
+    const w=R.headwindStretches(track.points,rows());
+    assert.equal(w.stretches.length,2);
+    assert.ok(Math.abs(w.stretches[0].from)<1&&Math.abs(w.stretches[0].to-10000)<=500,JSON.stringify(w.stretches[0]));
+    assert.ok(Math.abs(w.stretches[1].from-20000)<=500&&Math.abs(w.stretches[1].to-total)<1);
+    assert.ok(Math.abs(w.headM-20000)<=1000);
+    assert.equal(w.unknownM,0);
+    assert.ok(Math.abs(w.stretches[0].head-20)<.5);
+    assert.equal(w.stretches[0].level,'moderado');
+    assert.equal(w.stretches[0].gust,35);
+  });
+  test('headwindStretches señala el tramo que más perjudica, no el primero ni el más largo',()=>{
+    const w=R.headwindStretches(track.points,rows(i=>i>=20?{wind:40,gust:null}:{}));
+    assert.equal(w.worst,1);
+    assert.equal(w.stretches[1].level,'fuerte');
+    assert.equal(w.stretches[1].gust,null);
+  });
+  test('headwindStretches no confunde falta de previsión con calma',()=>{
+    const cut=R.headwindStretches(track.points,rows(i=>i>=15?{outsideForecast:true,wind:undefined,windFrom:null}:{}));
+    assert.equal(cut.stretches.length,1);
+    assert.ok(Math.abs(cut.unknownM-15500)<=1000,String(cut.unknownM));
+    const none=R.headwindStretches(track.points,rows(()=>({windFrom:null})));
+    assert.equal(none.headM,0);
+    assert.ok(Math.abs(none.unknownM-total)<1);
+    assert.ok(Math.abs(R.headwindStretches(track.points,[]).unknownM-total)<1);
+    const calm=R.headwindStretches(track.points,rows(()=>({wind:3,windFrom:null})));
+    assert.equal(calm.unknownM,0);
+    assert.equal(calm.headM,0);
+  });
+  test('headLevel separa suave, moderado y fuerte por la componente frontal',()=>{
+    assert.deepEqual([6,11.9,12,21.9,22].map(R.headLevel),['suave','suave','moderado','moderado','fuerte']);
+  });
+}

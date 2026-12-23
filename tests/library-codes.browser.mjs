@@ -89,6 +89,11 @@ try {
       assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('.library-dlg,.library-share-dlg,.recent-list,.recent-list > li,.library-garmin')].every(n=>n.scrollWidth<=n.clientWidth+1)),'Sin desbordamientos a '+width+' px');
     }
     await reloadLibrary();assert.equal(await rows.count(),2);await checkLayout();
+    // Acceso directo: dos acciones en su propia fila, con zona táctil suficiente.
+    for(const kind of ['book','ride']){
+      const box=await row(first).locator('.library-'+kind+'-btn').boundingBox();
+      assert.ok(box.height>=44&&box.width>=64,'Botón '+kind+' a '+width+' px');
+    }
     if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-library-'+width+'.png'});
     const expected=[];
     async function copy(route,kind){
@@ -141,6 +146,17 @@ try {
     await open(first);await share.getByText(/No se han podido leer los códigos/).waitFor();
     assert.equal(await share.locator('[data-act^="lib-copy-"],[data-act="lib-prepare"]').count(),0);
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('races',id)).displayCode,first.id),second.display);
+    // Mi roadbook se abre directamente en la ruta elegida y ofrece volver a la lista.
+    await back();
+    await row(first).locator('[data-act="lib-book"]').click();
+    const book=page.locator('#tp-roadbook .rb-book');await book.waitFor();
+    assert.equal(await dialog.count(),0);
+    assert.match(await book.locator('.rb-name').innerText(),/Volta als Secans/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('.rb-routes').click();await rows.first().waitFor();
+    await act('close');await book.waitFor();
+    await page.locator('#top [data-pv="back"]').click();await page.locator('.pv-board .pv-book-launch').waitFor();
+    await page.locator('.pv-book-launch').click();await book.waitFor();
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Mis rutas, copia directa y manual de TV1, TD1 y TD2 a '+width+' px');

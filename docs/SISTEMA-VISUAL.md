@@ -112,6 +112,10 @@ Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa d
 
 El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin en las vistas previas y el simulador, los códigos de transferencia y la lógica de los cálculos. Las cifras de ejemplo pertenecen a la demo.
 
+### Mi roadbook · v123
+
+La portada en lima es un panel, no un botón: iguala el peso de Crear estrategia sin sumar otra acción principal, y las acciones van debajo en marino. Cada tipo de punto tiene icono, color y texto: comida en lima, agua en cian, subida en pizarra, viento de cara en `--w-cara`, avisos en `--bad`. La intensidad del viento se lee en la palabra, en las barras y en la cifra. Los estilos están en `css/hoja-ruta.css`. En Mis rutas, el acceso lleva un tinte del lima porque se repite en cada ruta.
+
 ## Comprobación antes de entregar
 
 Desde la raíz, ejecuta las pruebas de identidad y marca, y después la prueba de navegador con Playwright.

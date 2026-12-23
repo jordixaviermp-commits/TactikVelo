@@ -8,7 +8,7 @@ const legacy = new Map([
   ['analytics.css', [0, 25]],
   ['app.css', [0, 49]],
   ['base.css', [0, 4]],
-  ['estilo.css', [0, 206]],
+  ['estilo.css', [0, 185]],
   ['notice-center.css', [0, 12]],
   ['race-event.css', [0, 13]],
   ['race-mobile.css', [0, 4]],

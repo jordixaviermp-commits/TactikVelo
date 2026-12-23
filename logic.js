@@ -2238,6 +2238,47 @@ export function windKm(ds, wx, total) {
   out.penalty = pen / total;
   return out;
 }
+/** Intensidad del viento de cara por su componente frontal media (km/h). */
+export const headLevel = (head) => (head >= 22 ? 'fuerte' : head >= 12 ? 'moderado' : 'suave');
+/**
+ * Tramos con viento de cara, con la dirección real del recorrido cada `step` m. La previsión de cada celda es la de la
+ * muestra más cercana (`rows`: weatherAlong). Une tramos separados por `bridge` m o menos y no lista los de menos de `min` m,
+ * aunque sí los suma en `headM`. Lo que no tiene previsión va a `unknownM`: nunca se da por calma.
+ * `impact` = componente frontal × distancia; `worst` es el índice del tramo donde más se acumula.
+ */
+export function headwindStretches(points, rows, { step = 500, bridge = 1000, min = 1000 } = {}) {
+  const total = points?.at(-1)?.d;
+  const out = { cells: [], stretches: [], headM: 0, unknownM: 0, worst: -1 };
+  if (!(total > 0) || !rows?.length) return { ...out, unknownM: total > 0 ? total : 0 };
+  const n = Math.max(1, Math.round(total / step)), size = total / n;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const from = i * size, to = i === n - 1 ? total : from + size, mid = (from + to) / 2;
+    while (j + 1 < rows.length && Math.abs(rows[j + 1].d - mid) <= Math.abs(rows[j].d - mid)) j++;
+    const w = rows[j], speed = w.outsideForecast ? NaN : w.wind;
+    const known = Number.isFinite(speed) && (speed < 6 || Number.isFinite(w.windFrom));
+    const rel = known ? windRelative(headingAt(points, mid, size / 2), w.windFrom ?? 0, speed) : null;
+    const cell = { from, to, kind: rel ? rel.kind : 'sin', head: rel ? rel.head : null, wind: known ? speed : null, gust: known && Number.isFinite(w.gust) ? w.gust : null };
+    out.cells.push(cell);
+    if (!known) out.unknownM += to - from;
+    else if (rel.kind === 'cara') out.headM += to - from;
+  }
+  const groups = [];
+  for (const c of out.cells) {
+    if (c.kind !== 'cara') continue;
+    const g = groups.at(-1);
+    // Una racha a favor o un hueco de previsión separa siempre dos tramos.
+    if (g && c.from - g.to <= bridge + 1 && !out.cells.some((x) => x.from >= g.to - 1 && x.to <= c.from + 1 && ['favor', 'sin'].includes(x.kind))) { g.to = c.to; g.cells.push(c); }
+    else groups.push({ from: c.from, to: c.to, cells: [c] });
+  }
+  out.stretches = groups.filter((g) => g.to - g.from >= Math.min(min, total / 4) - 1).map(({ from, to, cells }) => {
+    const m = cells.reduce((a, c) => a + c.to - c.from, 0), impact = cells.reduce((a, c) => a + c.head * (c.to - c.from), 0);
+    const gusts = cells.map((c) => c.gust).filter((g) => g !== null);
+    return { from, to, head: impact / m, wind: Math.max(...cells.map((c) => c.wind)), gust: gusts.length ? Math.max(...gusts) : null, impact, level: headLevel(impact / m) };
+  });
+  out.stretches.forEach((s, i) => { if (out.worst < 0 || s.impact > out.stretches[out.worst].impact) out.worst = i; });
+  return out;
+}
 /**
  * Compara salidas candidatas por el viento. `cands`: [{ st, head, favor, penalty, gust, ... }]; `base`: la de referencia (la que tienes puesta).
  * Si hay una candidata con >10 km menos de viento de cara (o >5 km/h menos de media) que `base`, devuelve { st, saveKm, savePenalty }; si no, null.

@@ -734,7 +734,14 @@ try {
     assert.ok(await book.locator('.rb-tools [data-pv="!llevar"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="start"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="toma"],.rb-list [data-kind="station"]').count()>0);
+    // El control del perfil responde al teclado y conserva el km al cambiar de filtro.
+    const position=book.locator('#rb-pos'), reading=book.locator('#rb-read');
+    await position.press('End');
+    assert.match(await reading.innerText(),/Fin del recorrido|Aquí/);
+    await position.press('Home');for(let i=0;i<40;i++)await position.press('ArrowRight');
+    const place=await reading.innerText();assert.doesNotMatch(place,/Km 0,0/);
     await book.locator('.rb-filters [data-rb="actions"]').click();
+    assert.equal(await reading.innerText(),place);
     assert.equal(await book.locator('[data-kind="climb-start"], [data-kind="wall"]').count(),0);
     await book.locator('.rb-filters [data-rb="km"]').click();
     assert.equal(await book.locator('.rb-list li').count(),48);

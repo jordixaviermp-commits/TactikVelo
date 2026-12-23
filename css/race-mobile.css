@@ -137,10 +137,13 @@ body:has(#race-mobile[open]) { overflow:hidden }
 .rm-work small{font-size:var(--tv-label);color:var(--muted)}
 .rm-climbs button{padding:8px;border:1px solid var(--line);overflow-wrap:anywhere;white-space:normal}
 /* Acceso directo al plan guardado, sin abrir el menú Compartir. */
-.mini-list.recent-list>li:has(.library-ride-btn){grid-template-columns:minmax(0,1fr) 52px 44px 44px;gap:4px}
-.recent-list .library-ride-btn{display:grid;justify-items:center;align-content:center;line-height:1.05;font-size:var(--tv-meta);gap:4px;min-height:48px;padding:0}
-.recent-list .library-ride-btn svg.ic{margin:0;color:var(--meteo)}
-@media(max-width:460px){.recent-list>li:has(.library-ride-btn) .library-trace{display:none}}
+.recent-list .library-go{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:4px}
+.recent-list .library-go .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:var(--tv-hit);padding:4px 8px;font:680 var(--tv-label)/1.2 var(--font);border-color:var(--navy)}
+.recent-list .library-go svg.ic{margin:0;width:18px;height:18px;flex:none}
+.recent-list .library-ride-btn{white-space:nowrap}
+.recent-list .library-ride-btn svg.ic{color:var(--meteo)}
+/* Tinte y no lima pleno: hay un botón por ruta y la acción principal de la vista es única. */
+.recent-list .library-book-btn{background:color-mix(in srgb,var(--volt) 32%,var(--surface));color:var(--navy)}
 @media(max-width:860px){
   .rm-grid{grid-template-columns:100%;grid-template-rows:minmax(0,49%) minmax(0,1fr);padding:0;gap:0}
   .rm-view,.rm-sheet{border:0}

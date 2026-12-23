@@ -821,3 +821,15 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v122 · Circulares que empiezan antes de la salida
 
 - Si el ciclocomputador empieza a grabar poco antes del punto de salida de una circular, los primeros puntos caen sobre el final del recorrido y la salida entera se descartaba («No hay suficiente distancia común fiable»). `matchRide` detecta ese caso (hasta 5 km grabados antes, o un cuarto de las rutas cortas), repite la lectura desde el paso por la salida y conserva la que reconoce más puntos. Lo grabado antes queda sin clasificar. Empezar a mitad de la circular se lee como antes.
+
+## v123 · Mi roadbook como pantalla principal de consulta
+
+- **Una sola pantalla.** Mi roadbook reúne la portada con horarios, el perfil, el viento, los avituallamientos, la nutrición y el paso a paso. Usa las mismas tarjetas numeradas que el Planner (`pvHead`, `plannerSupply(supply,false)`), sin los accesos de edición. Todo sale de `pvRoadbook`; el estado de la pantalla está en `RB` y no se guarda.
+- **Perfil.** El viento de cara, la comida y el agua van en carriles alineados por km. Un `input type="range"` transparente cubre el dibujo: sirve con el dedo, el ratón y el teclado. La lectura muestra hora, altitud, viento y el siguiente punto.
+- **Viento.** `R.headwindStretches` recorre la ruta cada 500 m con su dirección real y la previsión de la muestra más cercana. Une tramos separados por 1 km o menos y omite de la lista los de menos de 1 km, aunque los suma en el total. «Donde más te perjudica» es el mayor producto de componente frontal por distancia; no estima minutos perdidos ni tiene en cuenta el abrigo del terreno. Intensidad por componente frontal media: suave por debajo de 12 km/h, moderado hasta 22 y fuerte desde 22.
+- **Precisión.** La previsión se consulta en 40 puntos como máximo (cada 2 km en rutas cortas, cada 5 km en una de 200 km). Los límites de los tramos dependen de la dirección del track, no de un viento medido en cada km.
+- **Horario.** Las horas y el viento siguen el escenario conservador (o el motor elegido), como la lista. Sin previsión, o con previsión parcial, se indica: no se da por calma.
+- `headShare` usa el mismo cálculo, así que el porcentaje «de cara» de Tiempo y del resumen para compartir puede variar respecto a v122.
+- **Mis rutas.** Las rutas con plan guardado, tengan o no los códigos Garmin listos, muestran **Mi roadbook** y **En ruta** en una fila propia. Compartir y ⋮ quedan junto al nombre. «Solo ruta» no cambia. Al entrar desde ahí, la cabecera ofrece **Mis rutas** además de **Planner**.
+- **Altitud al reabrir.** `openRoute` pide el relieve después de pintar. Antes lo pedía sin la vista creada: `update()` fallaba, `demLoading` quedaba activo y una ruta sin altitud no la recuperaba. Lo cubre `tests/altitud-reabrir.browser.mjs`.
+- El historial de tomas en el Edge está evaluado en [su propio documento](GARMIN-HISTORIAL-TOMAS.md). Esta entrega no cambia Connect IQ, los códigos ni su formato.
