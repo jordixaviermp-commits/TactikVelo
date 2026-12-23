@@ -1,134 +1,65 @@
-/* Mi roadbook · consulta del plan completo. Mismo lenguaje que las tarjetas numeradas del Planner. */
-.rb-book{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:6px 0 14px;color:var(--navy);font:500 var(--tv-label)/1.35 var(--font);overflow-wrap:anywhere;min-width:0}
-.rb-card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--tv-radius)}
-.rb-book small{color:var(--muted)}
-.rb-cover{border-color:var(--navy)}
-.rb-book svg.ic{margin:0;flex:none}
-/* Portada en volt: el mismo peso que la acción Crear estrategia */
-.rb-name{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--volt);border-bottom:1px solid var(--navy)}
-.rb-name>svg.ic{width:24px;height:24px}
-.rb-name>div{flex:1;min-width:0}
-.rb-name b{display:block;font:800 var(--tv-section)/1.1 var(--font-display);font-stretch:var(--tv-condensed)}
-.rb-book .rb-name small{color:var(--navy);font-size:var(--tv-meta);text-transform:capitalize}
-.rb-name>span{font:750 18px/1.1 var(--mono);white-space:nowrap}
+/* Mi roadbook · solo distribución. Colores, letra, tarjetas, perfil, leyenda e iconos son los compartidos:
+   pv-* (tarjetas del Planner), .profile y .legend (perfil), tone-* y .qv-ic (hoja de ruta de la vista rápida). */
+.rb-book{display:grid;grid-template-columns:minmax(0,1fr);gap:calc(2*var(--tv-step));margin:6px 0 var(--tv-gap);color:var(--navy);font:500 var(--tv-label)/1.35 var(--font);overflow-wrap:anywhere;min-width:0}
+.rb-card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--tv-radius);overflow:clip}
+.rb-book small{color:var(--muted);font-size:var(--tv-meta)}
+.rb-name{display:flex;align-items:center;justify-content:space-between;gap:var(--tv-gap);padding:10px var(--tv-gap);background:var(--navy);color:var(--surface)}
+.rb-name b{font:800 var(--tv-section)/1.12 var(--font-display);font-stretch:var(--tv-condensed);min-width:0}
+.rb-name span{font:700 var(--tv-label)/1.2 var(--mono);white-space:nowrap;color:var(--volt)}
 .rb-clock{display:grid;grid-template-columns:.75fr 1.15fr 1.1fr;border-bottom:1px solid var(--line)}
-.rb-clock span{display:grid;gap:3px;align-content:start;padding:9px 4px;color:var(--muted);font-size:var(--tv-meta);font-weight:600;text-align:center}
-.rb-clock span+span{border-left:1px solid var(--line)}
-.rb-clock b{color:var(--navy);font:750 18px/1.12 var(--mono)}
-.rb-facts-main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
-.rb-book .rb-fact{display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:start;gap:3px 4px;padding:8px 2px 8px 8px;text-align:left}
-.rb-fact+.rb-fact{border-left:1px solid var(--line)}
-.rb-fact svg.ic{width:15px;height:15px}
-.rb-fact small{font-size:12px}
-.rb-fact strong{grid-column:1/-1;font:720 17px/1.15 var(--mono);letter-spacing:-.05em}
-.rb-fact em{font:550 11px var(--font);letter-spacing:0;color:var(--muted)}
-/* Perfil con carriles alineados por kilómetro */
-.rb-course{padding:10px 12px 6px}
-.rb-read{min-height:52px}
-.rb-read>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font:600 var(--tv-label)/1.4 var(--mono)}
-.rb-read p{margin:3px 0 6px;font-size:var(--tv-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rb-now{display:inline-flex;align-items:center;gap:5px;font-family:var(--font);color:var(--muted)}
-.rb-now.is-cara{color:var(--w-cara)}
-.rb-now svg.ic{width:16px;height:16px}
-.rb-plot{--rb-gutter:24px;position:relative;display:grid}
-.rb-relief{height:104px;margin-left:var(--rb-gutter);border-bottom:1px solid var(--navy)}
-.rb-relief{position:relative}
-.rb-relief svg{position:absolute;inset:0;display:block;width:100%;height:100%}
-.rb-relief polyline{fill:none;stroke:var(--navy);stroke-width:1.8;stroke-linejoin:round}
-.rb-flat{display:block;padding:8px 0 0 10px;color:var(--muted);font:600 var(--tv-meta)/1.3 var(--font)}
-.rb-land{fill:var(--card-2)}
-.rb-lane{display:grid;grid-template-columns:var(--rb-gutter) minmax(0,1fr);align-items:center;min-height:22px}
-.rb-lane svg.ic{display:block;width:16px;height:16px}
-.rb-lane>div{position:relative;height:14px;background:var(--bg);border-block:1px solid var(--line)}
-.rb-lane small{display:block;padding-left:6px;font-size:11px;line-height:12px}
-.rb-blow{position:absolute;inset-block:0;min-width:3px;background:var(--w-cara)}
-.rb-blow.is-moderado{inset-block:3px 0}
-.rb-blow.is-suave{inset-block:7px 0}
-.rb-dot{position:absolute;top:0;width:12px;height:12px;margin-left:-6px;border:1.5px solid var(--navy);background:var(--volt)}
-.rb-dot.is-water{background:var(--cyan);border-radius:50%}
-.rb-dot.is-alert{background:var(--bad)}
-.rb-scale{display:flex;justify-content:space-between;margin-left:var(--rb-gutter);font:600 11px/1.6 var(--mono);color:var(--muted)}
-.rb-slide{position:absolute;inset:0 0 18px var(--rb-gutter)}
-.rb-slide i{position:absolute;inset-block:0;width:2px;margin-left:-1px;background:var(--navy);pointer-events:none}
-.rb-slide i::before{content:"";position:absolute;top:0;left:-6px;width:14px;height:14px;background:var(--volt);border:2px solid var(--navy);border-radius:50%}
-/* El centro del tirador nativo recorre todo el ancho del dibujo. */
+.rb-clock span{display:grid;gap:3px;align-content:start;padding:9px var(--tv-step);color:var(--muted);font-size:var(--tv-meta);font-weight:600;text-align:center}
+.rb-clock b{color:var(--navy);font:720 var(--tv-section)/1.12 var(--mono);letter-spacing:-.045em}
+.rb-clock span+span,:is(.rb-tools,.rb-filters,.rb-pages)>*+*{border-left:1px solid var(--line)}
+.rb-tools,.rb-filters,.rb-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.rb-tools{grid-template-columns:1.55fr 1.1fr .95fr}
+.rb-book :is(.rb-tools,.rb-filters,.rb-pages) .pv-btn{min-height:var(--tv-hit);font-size:var(--tv-meta);font-weight:680;padding:5px 3px}
+.rb-book .rb-tools .pv-btn:first-child{background:var(--volt)}
+/* Perfil: el control nativo cubre la zona dibujada y mueve la misma marca que el cursor del Planner */
+.rb-course{padding:var(--tv-step) var(--tv-gap) calc(2*var(--tv-step));border-top:1px solid var(--line)}
+.rb-course .readout{font-size:var(--tv-label);line-height:1.45}
+.rb-plot{position:relative}
+.rb-slide{position:absolute}
+.rb-slide i{position:absolute;inset-block:0;border-left:1px dashed var(--navy);pointer-events:none}
+.rb-slide i::before{content:"";position:absolute;top:var(--rb-h);left:-6px;width:7px;height:7px;margin-top:-6px;background:var(--navy);border:2px solid var(--bg);border-radius:50%}
 .rb-slide input{position:absolute;top:0;left:-8px;width:calc(100% + 16px);height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
 .rb-slide:has(input:focus-visible){outline:3px solid var(--meteo);outline-offset:2px}
-.rb-tools,.rb-filters,.rb-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
-.rb-tools{grid-template-columns:1.55fr 1.1fr .95fr;background:var(--navy)}
-.rb-book :is(.rb-tools,.rb-filters,.rb-pages) .pv-btn{font-size:var(--tv-meta);font-weight:680;padding:5px 3px}
-.rb-book .rb-tools .pv-btn{color:var(--surface)}
-.rb-tools .pv-btn+.pv-btn{border-left:1px solid var(--slate)}
-.rb-tools .pv-btn:hover{background:var(--slate)}
-/* Viento */
-.rb-wind-sum{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:9px 11px;border-bottom:1px solid var(--line)}
-.rb-wind-sum svg.ic{width:22px;height:22px;color:var(--w-cara)}
-.rb-wind-sum b{font:760 17px/1.2 var(--font)}
-.rb-wind-sum span{color:var(--muted);font-size:var(--tv-meta)}
-.rb-gusts{list-style:none;margin:0;padding:0}
-.rb-gust{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:8px 11px;border-bottom:1px solid var(--line)}
-.rb-gust b{display:block;font-size:var(--tv-label);font-weight:720}
+/* Viento de cara */
+.rb-headwind{border-top:1px solid var(--line)}
+.rb-gusts,.rb-list{list-style:none;margin:0;padding:0}
+.rb-gust{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--tv-gap);padding:8px var(--tv-gap) 8px var(--tv-pad);border-top:1px solid var(--line)}
+.rb-gust :is(b,small){display:block}
 .rb-gust div>b{font-family:var(--mono);letter-spacing:-.03em}
-.rb-gust small{display:block;font-size:12px;line-height:1.4}
-.rb-gust.is-worst{background:var(--tv-error-bg)}
-.rb-gust em{grid-column:2/-1;font:700 12px/1.3 var(--font);color:var(--bad)}
-.rb-head-wind{text-align:right}
-.rb-force{display:flex;align-items:flex-end;gap:2px;height:22px}
-.rb-force i{width:5px;height:22px;border:1px solid var(--w-cara)}
-.rb-force i:nth-child(1){height:8px}
-.rb-force i:nth-child(2){height:15px}
-.rb-force i.on{background:var(--w-cara)}
-.rb-more summary{min-height:var(--tv-hit);display:flex;align-items:center;padding:0 11px;cursor:pointer;font-weight:650;border-bottom:1px solid var(--line)}
-.rb-wind .pv-note{margin:0}
-.rb-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.rb-facts span{padding:7px 3px 7px 9px;display:grid;gap:2px;align-content:space-between}
-.rb-facts span+span{border-left:1px solid var(--line)}
-.rb-facts small{font-size:12px;line-height:1.2}
-.rb-facts b{font:700 var(--tv-label)/1.2 var(--mono);letter-spacing:-.04em}
-/* Lista de paso */
-.rb-sheet h3{margin:0;padding:10px 12px 4px;font:780 var(--tv-section)/1.18 var(--font-display);font-stretch:var(--tv-condensed);text-transform:uppercase}
-.rb-key{display:flex;flex-wrap:wrap;gap:6px 14px;padding:4px 12px 10px;font-size:var(--tv-meta)}
-.rb-key span{display:inline-flex;align-items:center;gap:6px}
-.rb-tile{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--navy);border-radius:var(--tv-radius);background:var(--card-2);color:var(--navy)}
-.rb-tile svg.ic{width:19px;height:19px}
-.rb-key .rb-tile{width:22px;height:22px}
-.rb-key .rb-tile svg.ic{width:14px;height:14px}
-.rb-food{--rb-tone:var(--volt)}.rb-water{--rb-tone:var(--cyan)}.rb-hill{--rb-tone:var(--slate)}.rb-wind{--rb-tone:var(--w-cara)}.rb-edge{--rb-tone:var(--navy)}.rb-alert{--rb-tone:var(--bad)}.rb-plain{--rb-tone:var(--card-2)}
-:is(.rb-line,.rb-key span) .rb-tile{background:var(--rb-tone)}
-:is(.rb-hill,.rb-wind,.rb-alert) .rb-tile{color:var(--surface)}
-.rb-edge .rb-tile{color:var(--volt)}
+.rb-gust>span{text-align:right}
+.rb-more summary{min-height:var(--tv-hit);display:flex;align-items:center;padding:0 var(--tv-pad);cursor:pointer;font-weight:640;border-top:1px solid var(--line)}
+/* Paso a paso */
+.rb-sheet h3{margin:0;padding:10px var(--tv-gap);font:800 var(--tv-section)/1.12 var(--font-display);font-stretch:var(--tv-condensed);text-transform:uppercase}
 .rb-filters,.rb-pages{border-top:1px solid var(--line);background:var(--bg)}
-:is(.rb-filters,.rb-pages)>*+*{border-left:1px solid var(--line)}
 .rb-book .rb-filters [aria-pressed=true]{background:var(--navy);box-shadow:inset 0 -3px var(--volt);color:var(--surface)}
-.rb-pages span{align-self:center;text-align:center;color:var(--muted);font:600 12px var(--mono)}
+.rb-pages span{align-self:center;text-align:center;color:var(--muted);font:600 var(--tv-meta) var(--mono)}
 .rb-pages button:disabled{opacity:.42;cursor:default}
-.rb-note{margin:0;padding:9px 12px;color:var(--muted);font-size:var(--tv-meta);line-height:1.4}
-.rb-list{padding:0;margin:0;list-style:none}
-.rb-line{display:grid;grid-template:"tile km det w" auto "tile time det w" auto / 32px 54px minmax(0,1fr) auto;gap:0 10px;align-items:center;border-top:1px solid var(--line);padding:9px 12px;min-height:54px}
-.rb-line>span:nth-child(1){grid-area:km;align-self:end;font:750 16px/1.25 var(--mono);letter-spacing:-.04em}
+.rb-note{margin:0;padding:9px var(--tv-gap);color:var(--muted);font-size:var(--tv-meta);line-height:1.4}
+.rb-line{position:relative;display:grid;grid-template:"km ic det w" auto "time ic det w" auto / 3.4rem 1.4rem minmax(0,1fr) auto;gap:0 10px;align-items:center;border-top:1px solid var(--line);padding:9px var(--tv-gap) 9px var(--tv-pad)}
+.rb-line>span:nth-child(1){grid-area:km;align-self:end;font:720 var(--tv-body)/1.25 var(--mono);letter-spacing:-.04em}
 .rb-line>span:nth-child(2){grid-area:time;align-self:start;font:600 var(--tv-meta)/1.3 var(--mono);color:var(--muted)}
-.rb-line .rb-tile{grid-area:tile}
+.rb-line>.qv-ic{grid-area:ic;padding:0}
 .rb-line>div{grid-area:det;min-width:0}
-.rb-line>span:last-child{grid-area:w;text-align:right;font:650 var(--tv-meta)/1.3 var(--mono)}
-.rb-line b{font-size:15px;font-weight:720;line-height:1.28}
-.rb-line small{display:block;font-size:12px;line-height:1.35;margin-top:2px}
+.rb-line>span:last-child{grid-area:w;text-align:right;font:640 var(--tv-meta)/1.3 var(--mono)}
+.rb-line small{display:block;line-height:1.35;margin-top:2px}
 .rb-line.rb-edge{background:var(--card-2)}
 .rb-line.rb-alert{background:var(--tv-error-bg)}
-.rb-line.rb-alert b,.rb-late{color:var(--bad)}
+.rb-book :is(.rb-alert b,.rb-late){color:var(--bad)}
 .rb-ok{color:var(--tv-ok)}
-.rb-book .rb-enable{width:100%;padding:9px 12px;background:var(--surface)}
-.rb-official{padding:9px 12px}
+.rb-book .rb-head{background:var(--card-2);padding-block:6px;grid-template:"km ic det w" auto / 3.4rem 1.4rem minmax(0,1fr) auto}
+.rb-head::after{content:none!important}
+.rb-book .rb-head>:is(span,div):nth-child(n){font:700 var(--tv-meta)/1.3 var(--font);letter-spacing:0;color:var(--muted)}
+.rb-head>span:nth-child(2){display:none}
+.rb-book .rb-enable{width:100%;padding:9px var(--tv-gap)}
+.rb-official{padding:9px var(--tv-gap)}
 .rb-official summary{cursor:pointer;font-weight:650}
 .pv-pagehead:has(.rb-routes){grid-template-columns:auto minmax(0,1fr) auto}
 .rb-routes svg.ic{width:18px;height:18px;margin:0}
 @media(max-width:380px){
- .rb-line{padding-inline:8px;column-gap:7px;grid-template-columns:30px 48px minmax(0,1fr) auto}
- .rb-line .rb-tile{width:30px}
- .rb-line>span:nth-child(1){font-size:14px}
- .rb-line>span:nth-child(2),.rb-line>span:last-child{font-size:12px}
- .rb-clock b{font-size:16px}
- .rb-fact strong{font-size:15px}
- .rb-gust{padding-inline:8px;column-gap:7px}
- .rb-tools .pv-btn svg,.rb-fact svg.ic{display:none}
+ .rb-line,.rb-book .rb-head{column-gap:7px;grid-template-columns:3.1rem 1.25rem minmax(0,1fr) auto;padding-inline:var(--tv-gap) 8px}
+ .rb-clock b{font-size:var(--tv-body)}
+ .rb-tools .pv-btn svg{display:none}
 }
-@media(min-width:650px){.rb-relief{height:150px}.rb-facts-main strong{font-size:var(--tv-value)}}

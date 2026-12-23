@@ -45,3 +45,13 @@ test('Las hojas de la aplicación reutilizan la paleta y las familias del proyec
     assert.ok(colors.length <= maxColors, file + ' debe usar la paleta común. Excepciones ' + colors.length + '/' + maxColors);
   }
 });
+
+test('Mi roadbook solo organiza: colores, letra y símbolos son los compartidos', () => {
+  const css = readFileSync(new URL('../css/hoja-ruta.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|color-mix/i);
+  assert.doesNotMatch(css, /font-size:\s*[\d.]/);
+  for (const [, value] of css.matchAll(/font:([^;}]+)/g)) assert.match(value, /var\(--tv-[a-z]+\).*var\(--(font|mono|font-display)\)/);
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const book = app.slice(app.indexOf('function rbCourse('), app.indexOf('function pvRoadbookView('));
+  for (const shared of ['profileSvg(', 'catLegend()', 'hojaTone(', 'hojaIcon(', 'pvHead(', 'pvStat(']) assert.ok(book.includes(shared), shared);
+});

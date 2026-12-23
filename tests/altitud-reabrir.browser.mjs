@@ -36,7 +36,7 @@ try {
   online=true;
   await page.locator('.welcome [data-act="recent"]').first().click();
   await page.locator('[data-act="lib-book"]').first().click();
-  await page.locator('.rb-book .rb-land').waitFor();
+  await page.locator('#rb-profile polygon').waitFor();
   assert.equal(await page.locator('.rb-flat').count(),0);
   assert.ok(asked>0);
   assert.deepEqual(errors,[]);

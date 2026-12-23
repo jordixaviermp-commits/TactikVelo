@@ -114,7 +114,16 @@ El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin
 
 ### Mi roadbook · v123
 
-La portada en lima es un panel, no un botón: iguala el peso de Crear estrategia sin sumar otra acción principal, y las acciones van debajo en marino. Cada tipo de punto tiene icono, color y texto: comida en lima, agua en cian, subida en pizarra, viento de cara en `--w-cara`, avisos en `--bad`. La intensidad del viento se lee en la palabra, en las barras y en la cifra. Los estilos están en `css/hoja-ruta.css`. En Mis rutas, el acceso lleva un tinte del lima porque se repite en cada ruta.
+Mi roadbook no tiene estilo propio: reúne piezas que ya existen y conserva su significado.
+
+| Parte | Pieza compartida |
+|---|---|
+| Nombre, horarios y acciones | Cabecera marino con la distancia en lima. «Garmin y compartir» es el único botón lima. |
+| 01 Ruta, 02 Tiempo, 03 Avituallamientos, 04 Nutrición | `pvHead` y `pvStat`, con los mismos títulos, orden y cifras que el Planner |
+| Perfil | `profileSvg`, con sus iconos de toma, la franja de viento y las leyendas de categorías y viento |
+| Paso a paso | Barra de color `tone-*` e icono de línea de la vista rápida (`hojaTone`, `hojaIcon`) |
+
+El tipo «viento de cara» se añade a esa tabla con el color de dato `--w-cara` y el icono de viento. La intensidad se escribe con una palabra y su cifra. `css/hoja-ruta.css` solo contiene distribución: una prueba impide colores, familias y tamaños de letra literales. En Mis rutas, «Mi roadbook» y «En ruta» son acciones `.tv-action` neutras.
 
 ## Comprobación antes de entregar
 
