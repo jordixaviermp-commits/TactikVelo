@@ -37,6 +37,7 @@ try {
   await page.locator('#homebtn').click();
   online=true;
   await page.locator('.welcome [data-act="recent"]').first().click();
+  await page.locator('[data-act="lib-options"]').first().click();
   await page.locator('[data-act="lib-book"]').first().click();
   // La altitud llega con Mi roadbook ya abierto: se repinta sin volver a entrar.
   await height.filter({hasText:/^\d+ m$/}).waitFor();

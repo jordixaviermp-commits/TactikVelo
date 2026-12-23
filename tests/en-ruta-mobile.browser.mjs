@@ -191,14 +191,15 @@ async function checkEntries(page) {
   const plan = await confirmStrategy(page,{mode:'completa'});
   const hub = page.locator('#dialog[open]');
   const modal = page.locator('#race-mobile[open]');
-  async function visit(trigger) {
+  async function visit(trigger, menu) {
+    if (menu) await menu.click();
     await trigger.click();
     await modal.locator('[data-rm-mode="consult"][aria-pressed=true]').waitFor();
     await modal.locator('[data-rm-mode="nav"]').waitFor();
     await modal.locator('[data-rm-back]').click();
     await page.locator('#race-mobile').waitFor({state:'detached'});
-    await trigger.waitFor();
-    assert.ok(await trigger.evaluate(b=>b===document.activeElement),'Vuelve el foco al acceso que abrió En ruta');
+    await (menu||trigger).waitFor();
+    assert.ok(await (menu||trigger).evaluate(b=>b===document.activeElement),'Vuelve el foco al acceso que abrió En ruta');
     const restored = await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     assert.equal(restored.id,plan.id);
     assert.equal(restored.strategyRevision?.stamp,plan.strategyRevision.stamp);
@@ -206,7 +207,7 @@ async function checkEntries(page) {
   await visit(page.locator('.pv-board [data-act="er-open"]'));
   await page.locator('#homebtn').click();
   await page.locator('.welcome [data-act="recent"]').click();
-  await visit(hub.locator('[data-act="lib-enruta"]').first());
+  await visit(hub.locator('[data-act="lib-enruta"]').first(), hub.locator('[data-act="lib-options"]').first());
   await hub.locator('[data-act="lib-share"]').first().click();
   await visit(hub.locator('[data-act="lib-run"][data-do="enruta"]'));
   await hub.locator('[data-act="lib-share-back"]').first().click();
@@ -230,7 +231,8 @@ async function checkMtbEntries(page) {
   const modal=page.locator('#race-mobile[open]');
   const km=modal.locator('.rm-km'), eta=modal.locator('.rm-arrival');
   const fix=data=>page.evaluate(p=>window.gpsTest.send(p),data);
-  async function visit(trigger) {
+  async function visit(trigger, menu) {
+    if (menu) await menu.click();
     await trigger.click();
     await modal.locator('[data-rm-gps]').click();
     await fix({d:1040});
@@ -257,7 +259,7 @@ async function checkMtbEntries(page) {
   await visit(page.locator('.pv-board [data-act="er-open"]'));
   await page.locator('#homebtn').click();
   await page.locator('.welcome [data-act="recent"]').click();
-  await visit(page.locator('#dialog[open] [data-act="lib-enruta"]').first());
+  await visit(page.locator('#dialog[open] [data-act="lib-enruta"]').first(), page.locator('#dialog[open] [data-act="lib-options"]').first());
   await page.locator('#dialog[open] [data-act=close]').click();
   await page.locator('.welcome [data-act="hub-race"]').click();
   await visit(page.locator('#dialog[open] [data-act="hub-enruta"]'));

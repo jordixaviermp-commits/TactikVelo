@@ -2,6 +2,19 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v131 · Bidones y comida, aparte
+
+- Mi perfil tiene tres entradas: **Mis datos** (FTP y peso), **Mi garaje** y **Bidones y comida**.
+- **Bidones y comida** pregunta los bidones de salida (dos por defecto) y admite hasta 10 geles y barritas. Al usar mis bidones salen siempre los indicados, aunque la ruta pida menos. Los productos sustituyen en el reparto solo a las categorías que incluyen.
+- El perfil añade `count` y `kind: 'solido'`; los perfiles anteriores no cambian. Una versión antigua en caché ignora los hábitos con más de tres productos hasta actualizarse.
+- En Mi garaje, Editar y Eliminar tienen el mismo tamaño y posición en todas las bicicletas.
+- En Personalizada, **Usar mis bidones** se puede marcar aunque Mi perfil esté sin tocar: aplica 600 ml con los hidratos en automático y lo indica como «tamaño estándar». El formato del perfil y su sincronización no cambian.
+
+## v130 · Mis rutas en una línea
+
+- Cada ruta ocupa una tarjeta con recorrido, nombre, **Compartir** y **⋮**. El desplegable de ⋮ reúne Mi roadbook y En ruta (si hay plan guardado), Abrir en Planner, Renombrar y Eliminar ruta.
+- Se retiran Favorita, Duplicar y el estado Pendiente / Competición / Realizada, con sus filtros. Quedan «Todas» y «Próximas». Los datos ya guardados no se borran.
+
 ## v128 · Mi perfil en la cabecera
 
 - El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.
@@ -879,14 +892,14 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
 - Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).
 
-## v130 · Margen de llegada con la duda del viento
+## v132 · Margen de llegada con la duda del viento
 
 - El margen del Motor Opus 5.6 suma la duda del viento (`windDoubt`). La hora prevista no cambia.
 - Con la previsión cargada se piden a Open-Meteo unas 40 previsiones posibles en 8 puntos como máximo (`wind-ensemble.js`): ICON hasta 6,5 días y ECMWF hasta 14. Solo si se usa el motor o se abre su panel. No se guardan. Sin ellas se aplica el error típico según los días que faltan.
 - El margen base no se reduce los días claros: mide el error del motor con el viento real, no el de la previsión.
 - Comprobación con 60 días de previsiones pasadas en 5 rutas genéricas: el tiempo falla un 1,2–1,6 % de punto a punto a un día y un 4,2–5,0 % a siete; en circulares, 0,3–0,9 % y 0,8–1,6 %. De uno a tres días las previsiones del conjunto se parecen demasiado, por eso se les añade el error de un día.
 
-## v131 · Motor Road 2.0 en prueba
+## v132 · Motor Road 2.0 en prueba
 
 - Motor nuevo (`road`), solo para bicis de carretera. Usa el simulador del Motor Opus 5.6 con el asfalto ajustado aparte (`ROAD` en `motion-engine.js`): algo más de rodadura y más prudencia en bajadas empinadas. No parte del Central ni lo cambia.
 - Opción «Vas a rodar»: solo, en grupo o en pelotón (`pace.company`). Pertenece a la ruta. Baja la resistencia del aire (`COMPANY`) y amplía el margen. Con una bici que no es de carretera se borra.

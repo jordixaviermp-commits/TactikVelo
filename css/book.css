@@ -34,6 +34,3 @@
   .rm-glance span{white-space:nowrap}
   .rm-glance small{font-size:.75rem}
 }
-/* Mis rutas: accesos a Mi roadbook y En ruta en una fila propia. */
-.recent-list .library-go{grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;margin-top:var(--tv-step);background:none}
-.recent-list .library-go .tv-action{font-size:var(--tv-label);white-space:nowrap}
