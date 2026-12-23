@@ -1454,6 +1454,7 @@ export async function decodePlan(code) {
   let total = 0; for (let i = 1; i < pts.length; i++) total += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
   if (total < 200) throw new Error('enlace dañado');
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
+  if (pace.climbs) pace.climbs = pace.climbs.map((c) => ({ ...c, d0: c.d0 * sc, d1: c.d1 * sc }));
   const range = Array.isArray(head.range) && head.range.length === 2 && head.range.every((x) => typeof x === 'number' && Number.isFinite(x)) && head.range[0] >= 0 && head.range[1] > head.range[0] && head.range[1] * sc <= total * 1.05 + 100 ? [head.range[0] * sc, Math.min(head.range[1] * sc, total)] : null;
   const wps = (Array.isArray(head.wps) ? head.wps : []).slice(0, 40).filter((w) => w && typeof w.d === 'number' && Number.isFinite(w.d) && w.d >= 0 && w.d * sc <= total * 1.05 + 100)
     .map((w) => ({ d: Math.min(w.d * sc, total), type: w.poi&&!['water','service'].includes(w.poi.category)?'otro':str(w.type, 12) || 'otro', name: str(w.name, 60) || 'Aviso',
@@ -1707,6 +1708,20 @@ export function paceWatts(pace) {
   if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
+/** Potencia elegida para subidas concretas (`pace.climbs`): `d0`/`d1` en metros de la ruta entera, en el sentido `rev`,
+ *  y una zona (`k`, sigue al FTP) o unos vatios (`w`). Lo que no cuadra se descarta. */
+export function climbPower(list) {
+  return (Array.isArray(list) ? list : []).filter((c) => c && Number.isFinite(c.d0) && Number.isFinite(c.d1) && c.d0 >= 0 && c.d1 > c.d0 &&
+    (Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' || Number.isFinite(c.w))).slice(0, 60)
+    .map((c) => ({ d0: c.d0, d1: c.d1, rev: c.rev === true, ...(Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' ? { k: c.k } : { w: Math.round(clampN(c.w, 60, 600, 200)) }) }));
+}
+export const zoneWatts = (pace, k) => Math.round(clampN(pace?.ftp, 80, 600, 250) * INTENTS[k].climb);
+/** Ritmo listo para el motor: las subidas elegidas, en metros del track que se calcula (tramo y sentido actuales). */
+export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
+  const own = climbPower(pace?.climbs).filter((c) => c.rev === !!rev && c.d1 > off);
+  if (!own.length) return pace;
+  return { ...pace, efforts: own.map((c) => ({ d0: c.d0 - off, d1: c.d1 - off, w: c.k ? zoneWatts(pace, c.k) : c.w })) };
+}
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
 export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
@@ -1717,7 +1732,7 @@ export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeF
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
+    timeFactor, smoothPower: true, ...(p.efforts?.length ? { efforts: p.efforts } : {}), terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
     drift: d ? { progressive:true, f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -1868,6 +1883,8 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  const own = climbPower(o.climbs);
+  if (own.length) base.climbs = own;
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
@@ -2262,6 +2279,47 @@ export function windKm(ds, wx, total) {
     if (Number.isFinite(w.gust) && w.gust > out.gust) { out.gust = w.gust; out.gustAt = ds[k]; }
   }
   out.penalty = pen / total;
+  return out;
+}
+/** Intensidad del viento de cara por su componente frontal media (km/h). */
+export const headLevel = (head) => (head >= 22 ? 'fuerte' : head >= 12 ? 'moderado' : 'suave');
+/**
+ * Tramos con viento de cara, con la dirección real del recorrido cada `step` m. La previsión de cada celda es la de la
+ * muestra más cercana (`rows`: weatherAlong). Une tramos separados por `bridge` m o menos y no lista los de menos de `min` m,
+ * aunque sí los suma en `headM`. Lo que no tiene previsión va a `unknownM`: nunca se da por calma.
+ * `impact` = componente frontal × distancia; `worst` es el índice del tramo donde más se acumula.
+ */
+export function headwindStretches(points, rows, { step = 500, bridge = 1000, min = 1000 } = {}) {
+  const total = points?.at(-1)?.d;
+  const out = { cells: [], stretches: [], headM: 0, unknownM: 0, worst: -1 };
+  if (!(total > 0) || !rows?.length) return { ...out, unknownM: total > 0 ? total : 0 };
+  const n = Math.max(1, Math.round(total / step)), size = total / n;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const from = i * size, to = i === n - 1 ? total : from + size, mid = (from + to) / 2;
+    while (j + 1 < rows.length && Math.abs(rows[j + 1].d - mid) <= Math.abs(rows[j].d - mid)) j++;
+    const w = rows[j], speed = w.outsideForecast ? NaN : w.wind;
+    const known = Number.isFinite(speed) && (speed < 6 || Number.isFinite(w.windFrom));
+    const rel = known ? windRelative(headingAt(points, mid, size / 2), w.windFrom ?? 0, speed) : null;
+    const cell = { from, to, kind: rel ? rel.kind : 'sin', head: rel ? rel.head : null, wind: known ? speed : null, gust: known && Number.isFinite(w.gust) ? w.gust : null };
+    out.cells.push(cell);
+    if (!known) out.unknownM += to - from;
+    else if (rel.kind === 'cara') out.headM += to - from;
+  }
+  const groups = [];
+  for (const c of out.cells) {
+    if (c.kind !== 'cara') continue;
+    const g = groups.at(-1);
+    // Una racha a favor o un hueco de previsión separa siempre dos tramos.
+    if (g && c.from - g.to <= bridge + 1 && !out.cells.some((x) => x.from >= g.to - 1 && x.to <= c.from + 1 && ['favor', 'sin'].includes(x.kind))) { g.to = c.to; g.cells.push(c); }
+    else groups.push({ from: c.from, to: c.to, cells: [c] });
+  }
+  out.stretches = groups.filter((g) => g.to - g.from >= Math.min(min, total / 4) - 1).map(({ from, to, cells }) => {
+    const m = cells.reduce((a, c) => a + c.to - c.from, 0), impact = cells.reduce((a, c) => a + c.head * (c.to - c.from), 0);
+    const gusts = cells.map((c) => c.gust).filter((g) => g !== null);
+    return { from, to, head: impact / m, wind: Math.max(...cells.map((c) => c.wind)), gust: gusts.length ? Math.max(...gusts) : null, impact, level: headLevel(impact / m) };
+  });
+  out.stretches.forEach((s, i) => { if (out.worst < 0 || s.impact > out.stretches[out.worst].impact) out.worst = i; });
   return out;
 }
 /**
