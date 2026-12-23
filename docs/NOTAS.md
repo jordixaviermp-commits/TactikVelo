@@ -878,3 +878,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - El respaldo trae tipo de vía, superficie y `tracktype`. No trae `smoothness`, `mtb:scale` ni los cruces de la navegación MTB. Los tramos quedan en `S.surf.lite` y la app lo indica. «Volver a buscar» pide otra vez los datos completos.
 - Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
 - Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).
+
+## v130 · Margen de llegada con la duda del viento
+
+- El margen del Motor Opus 5.6 suma la duda del viento (`windDoubt`). La hora prevista no cambia.
+- Con la previsión cargada se piden a Open-Meteo unas 40 previsiones posibles en 8 puntos como máximo (`wind-ensemble.js`): ICON hasta 6,5 días y ECMWF hasta 14. Solo si se usa el motor o se abre su panel. No se guardan. Sin ellas se aplica el error típico según los días que faltan.
+- El margen base no se reduce los días claros: mide el error del motor con el viento real, no el de la previsión.
+- Comprobación con 60 días de previsiones pasadas en 5 rutas genéricas: el tiempo falla un 1,2–1,6 % de punto a punto a un día y un 4,2–5,0 % a siete; en circulares, 0,3–0,9 % y 0,8–1,6 %. De uno a tres días las previsiones del conjunto se parecen demasiado, por eso se les añade el error de un día.

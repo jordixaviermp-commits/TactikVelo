@@ -242,6 +242,49 @@ function airField(track,samples,response,start) {
   return {rows,at,mix,start:start/1000};
 }
 
+/** Viento de cara (m/s) en la celda i a los `sec` segundos de la salida. NaN si no hay previsión a esa hora. */
+function headwind(air,track,i,sec) {
+  const at=row=>{
+    const x=(air.start+sec-row.t0)/3600;
+    if(!(x>=0&&x<=row.size-1))return NaN;
+    const k=Math.min(row.size-2,Math.floor(x)),z=x-k,s=Math.sin(track.head[i]),c=Math.cos(track.head[i]);
+    return (row.u[k]+(row.u[k+1]-row.u[k])*z)*s+(row.v[k]+(row.v[k+1]-row.v[k])*z)*c;
+  };
+  const a=at(air.rows[air.at[i]]),f=air.mix[i];
+  return f>0?a+(at(air.rows[air.at[i]+1])-a)*f:a;
+}
+// Error típico del viento previsto (m/s). Medido con 60 días de previsiones pasadas en 5 rutas genéricas:
+// crece con la antelación. A pocos días las previsiones del conjunto se parecen demasiado y se quedan cortas,
+// así que su dispersión se suma al error de un día en vez de sustituirlo.
+const WIND_ERROR={day:.9,more:.3,max:3};
+/**
+ * Duda de la llegada por el viento: { ms, count }, con el error que no superan 8 de cada 10 días.
+ * `members`: respuestas de `ensembleMembers` en `points`. Sin ellas se usa el error típico según `lead` (días).
+ */
+export function windDoubt(study,{members=null,points=[],start=0,lead=1}={}) {
+  const {track,raw}=study,{n}=track;
+  if(!study.air)return null;
+  // Lo que añade a cada celda 1 m/s más de cara. Evita repetir la simulación con cada previsión.
+  const more=study.simulate({gust:.5}),less=study.simulate({gust:-.5}),cost=new Float64Array(n);
+  let east=0,north=0;
+  for(let i=0;i<n;i++){
+    cost[i]=(more.T[i+1]-more.T[i])-(less.T[i+1]-less.T[i]);
+    east+=cost[i]*Math.sin(track.head[i])*RIDER_WIND;north+=cost[i]*Math.cos(track.head[i])*RIDER_WIND;
+  }
+  const sense=Math.hypot(east,north),sums=[];
+  for(const m of members||[]){
+    const air=airField(track,points,m,start);
+    if(!air||air.rows.length<points.length)continue;
+    let s=0;
+    for(let i=0;i<n;i+=5){let c=0;for(let k=i;k<Math.min(n,i+5);k++)c+=cost[k];s+=c*headwind(air,track,i,raw.T[i]+(study.stopSum?study.stopSum[i]:0));}
+    if(finite(s))sums.push(s);
+  }
+  const far=clamp(lead,1,16)-1;
+  if(sums.length<10)return {ms:1280*sense*Math.min(WIND_ERROR.max,WIND_ERROR.day+WIND_ERROR.more*far),count:0};
+  const mean=sums.reduce((a,b)=>a+b,0)/sums.length,spread=Math.sqrt(sums.reduce((a,b)=>a+(b-mean)**2,0)/(sums.length-1));
+  return {ms:1280*Math.hypot(sense*WIND_ERROR.day,spread),count:sums.length};
+}
+
 // ---------- Simulador ----------
 const UPRIGHT=5/3.6; // m/s: por debajo cuesta mantener el equilibrio subiendo
 function simulate(track,o) {
@@ -267,6 +310,7 @@ function simulate(track,o) {
       }
       if(!calm&&finite(u)&&finite(w)){sin=Math.sin(head[i]);cos=Math.cos(head[i]);wind=u*sin+w*cos;cross=u*cos-w*sin;}
     }
+    if(o.gust)wind+=o.gust;
     if(!(i&15))rho=airDensity(ele[i],warm); // cambia muy despacio
     const slope=g[i],grip=mass*G/Math.sqrt(1+slope*slope)*(slope+crr[i]),drag=.5*rho*cda;
     let power=watts[i];
@@ -413,7 +457,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const timeline=stitch(points,track,run,list,{flat:plan.flat,air,coverage,codes});
   const again=change=>simulate(track,{...base,watts,...change});
   const spared=change=>(raw.T[n]-again(change).T[n])*1000;
-  return {timeline,track,raw,run,codes,known,coverage,learned,air:!!air,plan,watts,shape,mass,simulate:again,
+  return {timeline,track,raw,run,stopSum,codes,known,coverage,learned,air:!!air,plan,watts,shape,mass,simulate:again,
     // Sin confirmar el firme o el viento el margen crece.
     margin:timeline.moving*(bike.margin+(1-coverage)*.03+(air?0:.015)),
     /** ms que añade cada cosa, repitiendo la simulación sin ella. */

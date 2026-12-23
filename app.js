@@ -4,7 +4,8 @@ import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } fr
 import { parallelMotion, motionPanel } from './motion-planner.js';
 import { ignElevation } from './terrain-ign.js';
 import { surfaceTiles } from './surface-tiles.js';
-import { matchGround, motionSnapshot } from './motion-engine.js';
+import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
+import { matchGround, motionSnapshot, windDoubt } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
 import * as Wizard from './strategy-config.js';
@@ -45,7 +46,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v129';
+const APP_VERSION = 'v130';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -129,10 +130,34 @@ function motionFor(){
     response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,rides:motionHistory,
     surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]});
 }
+// Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
+let GUSTS={key:'',members:null,points:[]};
+function askGusts(){
+  const key=wxKeyNow();
+  if(GUSTS.key===key||S.wxLoading||S.wxStale||!S.wx||S.wxKey!==key||navigator.onLine===false)return;
+  const points=ensemblePoints(S.samples),url=ensembleUrl(points,startOfDay(S.start),86400000+planTotal());
+  GUSTS={key,members:null,points};
+  if(!url)return;
+  const mine=GUSTS,{signal}=ROUTE_CTL;
+  fetch(url,{signal}).then(r=>r.ok?r.json():null).then(json=>{
+    mine.members=json&&ensembleMembers(json);
+    if(mine.members&&mine===GUSTS&&!signal.aborted&&key===wxKeyNow())update();
+  }).catch(()=>{}); // sin ellas queda el error típico según los días que faltan
+}
+function windDoubtFor(study){
+  if(!study.air)return null;
+  const members=GUSTS.key===wxKeyNow()?GUSTS.members:null;
+  if(study.doubt===undefined||study.doubtFrom!==members){
+    study.doubtFrom=members;
+    study.doubt=windDoubt(study,{members,points:GUSTS.points,start:S.start,lead:(S.start-(S.wxStale||Date.now()))/86400000});
+  }
+  return study.doubt;
+}
 function motionHtml(){
   const study=motionFor();
   if(!study)return '';
-  return motionPanel(study,{active:S.exp?.engine==='motion',arrival:mtbClock,open:isOpen('motion-study'),
+  if(S.exp?.engine==='motion'||isOpen('motion-study'))askGusts();
+  return motionPanel(study,{doubt:windDoubtFor(study),active:S.exp?.engine==='motion',arrival:mtbClock,open:isOpen('motion-study'),
     detailed:!S.surf?.segs?.some(g=>g.cls)||!!S.surf.detail,searching:!!S.sLoading});
 }
 const mtbClock=ms=>pvClock(S.start+Math.round(ms/60000)*60000);

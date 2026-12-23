@@ -49,9 +49,19 @@ export function learningNotice(learning) {
   return learning?.capped?'El ajuste ha llegado a su tope del 10 %. Revisa tu FTP y el peso de ciclista y bici.':'';
 }
 
-export function motionPanel(study,{active=false,arrival,open,detailed=true,searching=false}={}) {
+/** Margen de llegada con la duda del viento. Los dos errores son independientes: no se suman enteros. */
+export function arrivalMargin(study,doubt) {
+  return doubt?Math.hypot(study.margin,doubt.ms):study.margin;
+}
+function doubtText(doubt) {
+  if(!doubt)return '';
+  const size=doubt.ms<60000?'menos de 1 min':'±'+n(doubt.ms/60000)+' min';
+  return `<small>Duda del viento: ${size}, según ${doubt.count?doubt.count+' previsiones':'los días que faltan'}.</small>`;
+}
+
+export function motionPanel(study,{active=false,arrival,open,detailed=true,searching=false,doubt=null}={}) {
   if(!study)return '';
-  const {base,timeline,baseLoad,load,margin,learning}=study;
+  const {base,timeline,baseLoad,load,learning}=study,margin=arrivalMargin(study,doubt);
   const diff=timeline.total-base.total,cost=study.cost??=study.effects();
   const stat=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const effects=['Viento: '+(cost.wind===null?'sin previsión':minutes(cost.wind)),
@@ -72,6 +82,7 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
       <div class="precision-choice" data-motion-effects><b>Qué suma o resta tiempo</b>
         ${effects.map(x=>`<small>${x}</small>`).join('')}
         <b>Llegada entre ${arrival(timeline.total-margin)} y ${arrival(timeline.total+margin)}</b>
+        ${doubtText(doubt)}
         <small>Margen orientativo según las salidas de validación. Las paradas imprevistas van aparte.</small></div>
       <details class="planner-detail"><summary><b>Ritmo por pendiente</b><small class="planner-note">Subidas, llano y bajadas</small><span>Detalles</span></summary>
       <table class="precision-table"><thead><tr><th>Terreno</th><th>Marcha</th><th>Media</th></tr></thead><tbody>
