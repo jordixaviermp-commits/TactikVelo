@@ -73,7 +73,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
 | `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. Una consulta en curso se muestra como información, una consulta fallida como aviso y un conflicto comprobado como crítico. La campana identifica el origen y permite consultar la sección correspondiente. |
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
-| `.tv-strategy-bar` | Acción Crear/Actualizar estrategia y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Un toque calcula y guarda; la ayuda abre los detalles opcionales, no un formulario obligatorio. Los motivos de los avisos se consultan en la campana. |
+| `.tv-strategy-bar` | Acción Crear/Actualizar estrategia (o Llevar y compartir, si no hay cambios que recalcular) y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Un toque calcula y guarda; la ayuda abre los detalles opcionales, no un formulario obligatorio. Los motivos de los avisos se consultan en la campana. |
 | `.tv-check-group` y etiquetas con checkbox | Casilla nativa de 18 px a la izquierda, texto a su lado y fila pulsable de al menos 44 px. Agrupa consultas con divisores discretos, sin cajas ni espacios verticales redundantes. Los chips del mapa y las listas de equipo conservan su patrón propio. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
@@ -95,7 +95,7 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 - Automática / Personalizada es independiente de Sencilla / Rápida / Completa. Solo Personalizada muestra el grupo compartido de casillas: FTP y ritmo, bidones y alimentos habituales (los dos últimos en Rápida y Completa). Los datos persistentes se editan en el desplegable de Mi perfil. La pantalla previa muestra resúmenes y elecciones, no formularios de productos.
 - Las filas de datos, escenarios y confianza abren el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
 - La barra inferior reúne el aviso, la duración, la llegada y una acción principal. En pantallas de poca altura la barra se desplaza con el contenido. El botón de regreso permite volver a Nueva ruta o cancelar la edición.
-- En la portada del Planner, el control de ajustes junto a **Actualizar estrategia** reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
+- En la portada del Planner, el control de ajustes junto a la acción principal reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
 
 Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Personalizada y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
 

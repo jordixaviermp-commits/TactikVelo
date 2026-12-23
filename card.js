@@ -9,7 +9,7 @@ const C = { ink: '#0B111E', muted: '#4B5870', line: '#CBD5E1', accent: '#006B82'
   cara: '#d92d20', lateral: '#e07a14', favor: '#16a34a', poco: '#7a8594', none: '#7a8594', orange: '#C2600C' };
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const TFONT = 'Saira, Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const hm = R.clockTime;
 const kindColor = (w) => (w && w.wind !== undefined ? C[w.rel.kind] : C.none);
 
 function loadImage(src, cors = false, timeout = 7000) {

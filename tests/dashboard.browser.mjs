@@ -386,7 +386,7 @@ try {
     assert.equal(reviewed.feeding,false);
     assert.equal(reviewed.exp.tomas,false);
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await create.getAttribute('aria-label'),'Actualizar estrategia');
+    assert.equal(await create.getAttribute('aria-label'),'Llevar y compartir');
     assert.ok(reviewed.strategyRevision?.stamp);
     assert.deepEqual(reviewed.pace,beforeReview.pace);
     assert.deepEqual(reviewed.wps,beforeReview.wps);

@@ -6,7 +6,7 @@ import { BRAND, drawMark } from './brand.js';
 const W = 900, M = 40;
 const C = { ink: '#17181b', muted: '#5c6068', line: '#e4e2dc', accent: '#0B111E', sil: '#e7e5df', red: '#c1121f', blue: '#1e88e5', band: '#f3f2ee' };
 export const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-export const hm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+export const hm = R.clockTime;
 const nf1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 export const kmf = (m) => nf1(m / 1000);
 
