@@ -48,6 +48,7 @@ try {
     };
     await page.goto(base);
     // Las preferencias viven en Mi perfil y se guardan independientemente.
+    await page.locator('#accountbtn').click();
     await act('rider-edit').click();
     const profileForm=page.locator('#rider-profile-form');
     await profileForm.locator('#profile-habits summary').click();

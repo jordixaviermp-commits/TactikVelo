@@ -1816,6 +1816,11 @@ dialog .cloud-dlg h3 { margin:0; gap:.4rem; border-bottom:1px solid var(--line);
 .cloud-dlg h3 .linkbtn { margin-right:-.45rem; min-width:44px; padding:.25rem; }
 .cloud-dlg button { min-width:0; white-space:normal; }
 .cloud-dlg button:disabled { opacity:.62; cursor:progress; }
+.profile-links { display:grid; gap:.5rem; }
+.dlg .profile-links .btn.block { display:flex; flex-direction:row; justify-content:flex-start; align-items:center; gap:.8rem; min-height:52px; padding:.5rem .9rem; text-align:left; }
+.profile-links .btn svg.ic { flex:none; width:22px; height:22px; margin:0; }
+.profile-links small { display:block; font-weight:500; color:var(--muted); }
+.cloud-dlg .profile-sync { margin:0; padding-top:.6rem; border-top:1px solid var(--line); font-size:.88rem; }
 .cloud-dlg .btn.block,.cloud-dlg p { margin:0; }
 .cloud-dlg .hint,.cloud-dlg .warn { font-size:.84rem; line-height:1.45; }
 .cloud-dlg [role="status"]:empty { display:none; }

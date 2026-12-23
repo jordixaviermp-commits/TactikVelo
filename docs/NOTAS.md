@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v126 · Mi perfil en la cabecera
+
+- El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.
+- El icono está disponible sin cuenta y sin servicio de nube: los datos del ciclista son locales.
+
 ## v114 · En ruta desde el móvil
 
 - **Planner → En ruta**, **Mis rutas → En ruta** en las rutas con estrategia y **Race Display → En ruta con el móvil** abren la misma pantalla. Consulta es la vista inicial. Cambiar a Navegación mantiene la posición, la suscripción al GPS y las tomas marcadas en esta sesión. El acceso desde Planner o Mis rutas funciona sin Garmin.

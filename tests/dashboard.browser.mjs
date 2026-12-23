@@ -39,11 +39,13 @@ try {
     await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
     await page.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'export const PACING_URL=null, GARMIN_STORE_ID=null;'}));
     await page.goto(origin);
-    await page.locator('[data-act="rider-edit"]').click();
+    await page.locator('#accountbtn').click();
+    await page.locator('#dialog [data-act="rider-edit"]').click();
     await page.locator('#rider-profile-form [name="ftp"]').fill('245');
     await page.locator('#rider-profile-form [name="mass"]').fill('68.5');
     await page.locator('#rider-profile-form button[type="submit"]').click();
-    await page.locator('[data-act="garage-open"]').click();
+    await page.locator('#accountbtn').click();
+    await page.locator('#dialog [data-act="garage-open"]').click();
     for(const [name,profile,mass] of [['Road test','road_aero','8.1'],['MTB test','mtb','11.2']]){
       await page.locator('#dialog [data-act="garage-add"]').click();
       await page.locator('#garage-bike-form [name="name"]').fill(name);
@@ -82,7 +84,7 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
-    assert.ok(await page.locator('#accountbtn').isHidden(), 'Sin servicio de nube el acceso de cuenta no ocupa espacio');
+    assert.ok(await page.locator('#accountbtn').isVisible(), 'Sin servicio de nube el icono sigue dando acceso a Mi perfil');
     const family = async locator => locator.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim());
     const heading = welcome.locator('#welcome-title');
     assert.equal(await family(heading),'Saira','Inicio usa la misma familia de títulos del Planner');
