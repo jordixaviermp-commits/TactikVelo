@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v132 · Compartir sin selector de motor
+
+- **Llevar y compartir** (desde Mis rutas y desde el Planner) ya no ofrece «Horario para compartir». Se comparte lo configurado en el Planner, que es el único sitio donde se elige el motor.
+- **Trayecto FIT** y **Race Display** tampoco eligen motor: usan el horario del Planner. En el FIT queda una casilla para activar o desactivar el Virtual Partner. Una preparación guardada con otro horario se puede conservar o actualizar al del Planner.
+
 ## v131 · Bidones y comida, aparte
 
 - Mi perfil tiene tres entradas: **Mis datos** (FTP y peso), **Mi garaje** y **Bidones y comida**.
