@@ -1,0 +1,39 @@
+/* Mi roadbook usa los estilos de En ruta (race-mobile.css). Aquí solo está lo que añade. */
+.rm-wall{--pin:var(--bad);--glyph:var(--surface)}
+.rm-badge.rm-climb,.rm-pin.rm-climb,g.rm-climb{--pin:var(--tick);--glyph:var(--surface)}
+.rm-wind{--pin:var(--w-cara);--glyph:var(--surface)}
+/* Mi roadbook: llegada, muros y viento de cara de un vistazo. */
+.rm-glance button{display:grid;justify-items:center;gap:3px;min-width:0;min-height:var(--tv-hit);background:none;color:inherit;border:0;border-right:1px solid var(--slate);border-radius:0;padding:0 5px}
+.rm-glance button:last-child{border-right:0}
+.rm-glance small{font:530 var(--tv-meta)/1.2 var(--font);color:var(--line);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rm-glance [aria-pressed=true] strong{color:var(--volt)}
+.rm-glance [aria-pressed=true]{box-shadow:inset 0 -3px var(--volt)}
+#race-mobile .rm-glance .ic{width:15px;height:15px}
+/* Mi roadbook: controles para cambiar el plan dentro de la fila elegida. */
+#race-mobile [data-rm-undo]:disabled{background:transparent;color:var(--line);border-color:var(--slate)}
+.rm-read em{font-style:normal;color:var(--navy);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.rm-read em::before{content:'';width:9px;height:9px;background:var(--dot)}
+.rm-detail:has(>.rm-edit){padding:0;gap:0}
+.rm-detail:has(>.rm-edit)>span:not(:empty){padding:10px 14px}
+.rm-edit{width:100%;background:var(--surface);border-top:1px solid var(--line)}
+.rm-set{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:var(--tv-hit);margin:0;padding:0 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--navy);font:600 var(--tv-label)/1.25 var(--font);text-align:left;cursor:pointer}
+.rm-set:last-child{border-bottom:0}
+.rm-set>span:first-child{color:var(--muted)}
+.rm-set>span+span{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.rm-set>b{font:inherit;font-weight:680;text-align:right;color:var(--meteo);overflow-wrap:anywhere}
+.rm-set>b::after{content:'›';margin-left:8px}
+.rm-set i{font-style:normal;color:var(--meteo)}
+#race-mobile .rm-set :is(input,select){width:100%;min-width:0;min-height:var(--tv-hit);margin:0;padding:0;border:0;border-radius:0;background-color:transparent;color:var(--meteo);font:680 1rem/1.25 var(--font);text-align:right;text-align-last:right;cursor:pointer}
+#race-mobile .rm-set input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.rm-set input::-webkit-inner-spin-button{display:none}
+#race-mobile .rm-set input[type=time]{width:auto;justify-self:end}
+.rm-set:focus-within{outline:2px solid var(--meteo);outline-offset:-2px}
+#race-mobile .rm-set :is(input,select):focus{outline:0;box-shadow:none}
+@media(max-width:380px){
+  #race-mobile .rm-glance .ic,.rm-read:has(em) b{display:none}
+  .rm-glance span{white-space:nowrap}
+  .rm-glance small{font-size:.75rem}
+}
+/* Mis rutas: accesos a Mi roadbook y En ruta en una fila propia. */
+.recent-list .library-go{grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;margin-top:var(--tv-step);background:none}
+.recent-list .library-go .tv-action{font-size:var(--tv-label);white-space:nowrap}

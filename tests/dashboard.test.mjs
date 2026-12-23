@@ -796,6 +796,10 @@ test('Los pasos de cada modo están ordenados y el roadbook se abre sin plan ni 
     assert.equal(S.view,mode);
     assert.equal(S.feeding,false);
     assert.doesNotMatch(rb,/NaN|undefined|data-kind="toma"/);
+    // Sin previsión se dice: nunca se presenta como ausencia de viento.
+    assert.match(rb,/No se puede saber dónde tendrás viento de cara/);
+    assert.doesNotMatch(rb,/Sin viento de cara|data-kind="wind"/);
+    assert.match(rb,/id="rb-pos"/);
   }
 });
 test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revisión de tomas',async()=>{

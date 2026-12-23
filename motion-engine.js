@@ -245,7 +245,7 @@ function airField(track,samples,response,start) {
 // ---------- Simulador ----------
 const UPRIGHT=5/3.6; // m/s: por debajo cuesta mantener el equilibrio subiendo
 function simulate(track,o) {
-  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,upright}=o;
+  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,upright,chosen,hard}=o;
   const cap=new Float64Array(n+1),T=new Float64Array(n+1),J=new Float64Array(n+1),tired=drift?new Uint8Array(n):null;
   // Velocidad máxima al entrar en cada celda para poder frenar antes de lo que viene.
   cap[n]=limit[n-1];
@@ -270,7 +270,7 @@ function simulate(track,o) {
     if(!(i&15))rho=airDensity(ele[i],warm); // cambia muy despacio
     const slope=g[i],grip=mass*G/Math.sqrt(1+slope*slope)*(slope+crr[i]),drag=.5*rho*cda;
     let power=watts[i];
-    if(drift){
+    if(drift&&!chosen?.[i]){
       const f=clamp(Math.max(drift.afterMs>0?(t*1000-drift.afterMs)/3600000:0,drift.afterM>0?(i*ds-drift.afterM)/20000:0),0,1);
       if(f>0){power*=1-(1-drift.f)*f;tired[i]=1;}
     }
@@ -295,11 +295,12 @@ function simulate(track,o) {
     }
     // Rampa que no se puede subir con los vatios escritos: se aprieta lo justo para no caerse, hasta `upright` W.
     // Si ni así alcanza, se sube más despacio, como a pie.
-    if(upright>power&&slope>0&&u<UPRIGHT&&u<cap[i+1]){
+    const most=chosen?.[i]?hard:upright; // los vatios de una subida también son vatios escritos
+    if(most>power&&slope>0&&u<UPRIGHT&&u<cap[i+1]){
       const aim=Math.min(UPRIGHT,cap[i+1]),rel=aim+wind,abs=Math.sqrt(rel*rel+cross*cross);
       const need=(inertia*Math.max(0,aim*aim-v*v)/ds+grip+drag*rel*abs)*aim/ETA;
       if(need>power){
-        power=Math.min(need,upright);
+        power=Math.min(need,most);
         u=power===need?aim:Math.max(u,power*ETA/need*aim);
       }
     }
@@ -390,14 +391,18 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   }
   const plan=paceWatts(pace),auto=pace.intent!=='custom'&&Object.hasOwn(INTENTS,pace.intent);
   const hard=1.2*clamp(finite(pace.ftp)?pace.ftp:250,80,600),shape=auto?{limit:hard}:{exact:true};
-  const profile=w=>Float64Array.from(track.effort,g=>powerAtGrade(w,g,shape));
+  // Los vatios fijados en una subida son una decisión: ni se reparten por la rampa ni los cambian la fatiga o lo aprendido.
+  const fixed=(pace.efforts||[]).filter(e=>e.w>0&&e.d1>e.d0);
+  const chosen=fixed.length?Float64Array.from(track.effort,(_,i)=>{const d=(i+.5)*ds;return fixed.find(e=>d>=e.d0&&d<e.d1)?.w||0;}):null;
+  const profile=w=>Float64Array.from(track.effort,(g,i)=>chosen?.[i]||powerAtGrade(w,g,shape));
+  const watts=profile(plan);
   const d=pace.drift?.on?pace.drift:null;
   const between=(x,a,b,z)=>finite(x)?clamp(x,a,b):z;
   const drift=d?{f:1-between(d.pct,1,30,5)/100,afterMs:between(d.afterH,.5,24,4)*3600000,afterM:between(d.afterKm,10,1000,100)*1000}:null;
   const mass=between(pace.rider,30,150,72)+between(pace.bike,5,30,8)+KIT;
   const air=airField(track,samples,response,start);
-  const base={mass,cda:bike.cda,crr,limit,brake:bike.brake,air,drift,stopSum,upright:auto?0:hard,factor:timeFactor(track,NEUTRAL.time,bike)};
-  const raw=simulate(track,{...base,watts:profile(plan)});
+  const base={mass,cda:bike.cda,crr,limit,brake:bike.brake,air,drift,stopSum,chosen,upright:auto?0:hard,hard,factor:timeFactor(track,NEUTRAL.time,bike)};
+  const raw=simulate(track,{...base,watts});
   let run=raw;
   const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;
   if(learned){
@@ -406,9 +411,9 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
     run=simulate(track,{...base,watts:profile(own),factor:timeFactor(track,time,bike)});
   }
   const timeline=stitch(points,track,run,list,{flat:plan.flat,air,coverage,codes});
-  const again=change=>simulate(track,{...base,watts:profile(plan),...change});
+  const again=change=>simulate(track,{...base,watts,...change});
   const spared=change=>(raw.T[n]-again(change).T[n])*1000;
-  return {timeline,track,raw,run,codes,known,coverage,learned,air:!!air,plan,shape,mass,simulate:again,
+  return {timeline,track,raw,run,codes,known,coverage,learned,air:!!air,plan,watts,shape,mass,simulate:again,
     // Sin confirmar el firme o el viento el margen crece.
     margin:timeline.moving*(bike.margin+(1-coverage)*.03+(air?0:.015)),
     /** ms que añade cada cosa, repitiendo la simulación sin ella. */
@@ -428,7 +433,7 @@ export function motionSnapshot(study) {
     if(last&&(last.kind===kind||last.to*ds-last.from*ds<least))last.to=i+1;
     else sectors.push({kind,from:i,to:i+1});
   }
-  const more=study.simulate({watts:Float64Array.from(track.effort,g=>1.1*powerAtGrade(study.plan,g,study.shape))});
+  const more=study.simulate({watts:study.watts.map(w=>1.1*w)});
   const time=Object.fromEntries(kinds.map(k=>[k,[0,0]]));
   for(let i=0;i<n;i++){
     const t=time[kindAt(track.effort[i])];

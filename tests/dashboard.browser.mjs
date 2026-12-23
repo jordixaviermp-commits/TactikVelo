@@ -728,13 +728,20 @@ try {
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
     await top.locator('#view [data-view="completa"]').click();
-    await board.locator('[data-pv="roadbook"]').click();
+    await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
     const book=top.locator('#tp-roadbook .rb-book');
     await book.waitFor();
     assert.ok(await book.locator('.rb-tools [data-pv="!llevar"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="start"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="toma"],.rb-list [data-kind="station"]').count()>0);
+    // El control del perfil responde al teclado y conserva el km al cambiar de filtro.
+    const position=book.locator('#rb-pos'), reading=book.locator('#rb-read');
+    await position.press('End');
+    assert.match(await reading.innerText(),/Fin del recorrido|Aquí/);
+    await position.press('Home');for(let i=0;i<40;i++)await position.press('ArrowRight');
+    const place=await reading.innerText();assert.doesNotMatch(place,/Km 0,0/);
     await book.locator('.rb-filters [data-rb="actions"]').click();
+    assert.equal(await reading.innerText(),place);
     assert.equal(await book.locator('[data-kind="climb-start"], [data-kind="wall"]').count(),0);
     await book.locator('.rb-filters [data-rb="km"]').click();
     assert.equal(await book.locator('.rb-list li').count(),48);
@@ -1109,7 +1116,7 @@ try {
   assert.equal(await avit.locator('.off-leg').count(),3);
   assert.equal(await avit.locator('[data-official-only]').count(),0);
   await back();
-  await board.locator('[data-pv="roadbook"]').click();
+  await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
   const legs=top.locator('.rb-official');
   await legs.locator('summary').click();
   assert.equal(await legs.locator('.off-leg').count(),3);
