@@ -821,3 +821,12 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v122 · Circulares que empiezan antes de la salida
 
 - Si el ciclocomputador empieza a grabar poco antes del punto de salida de una circular, los primeros puntos caen sobre el final del recorrido y la salida entera se descartaba («No hay suficiente distancia común fiable»). `matchRide` detecta ese caso (hasta 5 km grabados antes, o un cuarto de las rutas cortas), repite la lectura desde el paso por la salida y conserva la que reconoce más puntos. Lo grabado antes queda sin clasificar. Empezar a mitad de la circular se lee como antes.
+
+## v124 · Dificultad de OpenStreetMap en el motor MTB
+
+- La consulta de firme ya recibía `mtb:scale`, `smoothness` y `tracktype`. `R.wayDifficulty` los lee y `matchSurface` los devuelve aparte (`S.surf.quality`, tramos `{d0,d1,q}`). Los tramos de firme no cambian: Central, Conservador, Motor 2.0, Analytics y los códigos de Garmin reciben lo mismo que antes. No hay consultas nuevas.
+- **Senderos.** `mtb:scale` 0 es fluido, 1 medio (el modelo de siempre), 2 técnico y 3 o más muy técnico. Sin esa etiqueta se usa `smoothness`. `sac_scale` es de senderismo y no se usa. En **Auto** se aplica por tramo donde hay dato. Una dificultad elegida a mano manda en todos los senderos.
+- **Pistas.** Un piso blando (`grade4`, `very_bad`) o roto (`grade5`, `horrible` o peor) usa una rodadura de 0,012 o 0,016, entre la pista normal (0,009) y el sendero (0,018). Son valores orientativos, pendientes de contrastar con salidas reales. Se aplica también con la dificultad de sendero elegida a mano.
+- La dificultad de sendero solo actúa en bajadas, curvas enlazadas y sendero fluido, como el selector. Una subida técnica no se penaliza.
+- El firme guardado por versiones anteriores no tiene este dato. El panel MTB lo dice y ofrece volver a buscar. Con el motor MTB activo, un cambio de dificultad se propone con «Comparar» y no mueve solo el horario guardado.
+- Auto conserva su clave de calibración, así que su historial mezcla salidas previstas con y sin este dato.

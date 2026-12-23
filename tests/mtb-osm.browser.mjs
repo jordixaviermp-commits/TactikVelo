@@ -1,0 +1,77 @@
+// Dificultad de OpenStreetMap en el panel MTB, con Overpass simulado.
+import assert from 'node:assert/strict';
+import {resolve,sep} from 'node:path';
+import {chromium} from 'playwright';
+import {confirmStrategy} from './strategy-flow.mjs';
+
+const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
+const unit=180/Math.PI/6371008.8;
+const gpx=`<?xml version="1.0"?><gpx version="1.1"><trk><name>Baixada</name><trkseg>${Array.from({length:1201},(_,i)=>
+  `<trkpt lat="${41+i*5*unit}" lon="1"><ele>${1200-i*.5}</ele></trkpt>`).join('')}</trkseg></trk></gpx>`;
+const way=(id,a,b,tags)=>({type:'way',id,tags,nodes:[id*10,id*10+1],geometry:[a,b].map(d=>({lat:41+d*unit,lon:1}))});
+const elements=[way(1,0,2000,{highway:'path','mtb:scale':'3'}),way(2,2000,4000,{highway:'path'}),way(3,4000,6100,{highway:'track',tracktype:'grade5'})];
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
+try{
+  for(const width of [320,1280]){
+    const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'}),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    await page.route('**/*',r=>{
+      const u=r.request().url();
+      if(/overpass|interpreter/.test(u)){
+        const surface=decodeURIComponent(r.request().postData()||u).includes('way["highway"]');
+        return r.fulfill({json:{elements:surface?elements:[]}});
+      }
+      if(!u.startsWith(origin))return r.abort();
+      const p=resolve(root,new URL(u).pathname.slice(new URL(origin).pathname.length)||'index.html');
+      return p.startsWith(root+sep)?r.fulfill({path:p}):r.abort();
+    });
+    const action=name=>page.locator('[data-act="'+name+'"]:visible').first();
+    const dialog=page.locator('#dialog[open]');
+    const osm=page.locator('[data-mtb-osm]');
+    const openPanel=async()=>{
+      await page.locator('.pv-route-title [data-pv=ruta]').click();
+      const study=page.locator('[data-sec=mtb-study]');
+      if(!await study.evaluate(e=>e.open))await study.locator(':scope > summary').click();
+    };
+    await page.goto(origin);
+    await page.locator('#file').setInputFiles({name:'Baixada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
+    const advanced=page.locator('[data-sec="setup-advanced"]');
+    await advanced.locator('summary').first().click();
+    await advanced.locator('[data-profile=mtb]').click();
+    await action('go').click();
+    await page.waitForFunction(()=>Object.values(JSON.parse(localStorage['tv-superficie']||'{}'))[0]?.quality?.length===2);
+    await action('step-scenarios').click();
+    await dialog.locator('[name=scenario][value=mtb]').check();
+    await dialog.locator('.step-dialog button.is-primary[type=submit]').click();
+    await confirmStrategy(page,{mode:'completa'});
+    await openPanel();
+    const text=await osm.innerText();
+    assert.match(text,/en 2 de 4 km de sendero: muy técnico 2 km/);
+    assert.match(text,/Pista blanda o rota: 2 km/);
+    assert.ok(await osm.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if(process.env.SHOT)await page.locator('[data-mtb-terrain]').screenshot({path:`${process.env.SHOT}-${width}.png`});
+    const total=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).summary.total);
+    const before=await total();
+    // Un firme guardado por una versión anterior no tiene dificultad. El dato
+    // nuevo se propone, sin mover por su cuenta el horario guardado.
+    await page.evaluate(()=>{
+      const all=JSON.parse(localStorage['tv-superficie']);
+      for(const s of Object.values(all))delete s.quality;
+      localStorage['tv-superficie']=JSON.stringify(all);
+    });
+    await page.reload();
+    await action('resume').click();
+    await openPanel();
+    assert.match(await osm.innerText(),/sin consultar/);
+    await osm.locator('[data-act=surf-reload]').click();
+    await osm.locator('[data-act=step-review-data]').click();
+    assert.match(await dialog.innerText(),/Con el nuevo firme/);
+    await dialog.locator('[data-act=step-apply-data]').click();
+    await osm.filter({hasText:'muy técnico 2 km'}).waitFor();
+    assert.ok(Math.abs(await total()-before)<1000);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('Dificultad OSM · '+width+' px · lectura, firme antiguo y propuesta');
+  }
+}finally{await browser.close();}

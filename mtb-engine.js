@@ -225,7 +225,7 @@ function trailLimit(trail,g,winding) {
   return Infinity;
 }
 
-function sectorType(surface, g, winding, broad, reliable) {
+function sectorType(surface, g, winding, broad, reliable, graded) {
   const kind=g>=.08 ? 'subida' : g<=-.08 ? 'bajada' : winding ? 'ratonero'
     : surface==='sendero' ? 'fluido' : surface || 'desconocido';
   const reasons=[];
@@ -237,7 +237,7 @@ function sectorType(surface, g, winding, broad, reliable) {
     (!reliable||surface==='sendero'||winding||Math.abs(g)>=.08) ? 'media' : 'alta';
   if (winding) reasons.push('Curvas enlazadas');
   if (Math.abs(g)>=.08) reasons.push('Pendiente pronunciada');
-  if (surface==='sendero') reasons.push('Dificultad del sendero sin verificar');
+  if (surface==='sendero' && !graded) reasons.push('Dificultad del sendero sin verificar');
   return {kind, label:labels[kind], level, reasons};
 }
 
@@ -268,7 +268,14 @@ function compact(sectors) {
   return result;
 }
 
-export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors={}}={}) {
+// Rodadura orientativa de una pista blanda o rota. Queda entre la pista normal
+// (0,009) y el sendero (0,018) del modelo; no procede de medidas propias.
+const TRACK_CRR=Object.freeze({rough:.012,broken:.016});
+const TRAIL_LEVELS=['flow','normal','technical','veryTechnical'];
+
+// `quality`: dificultad que declara OpenStreetMap por tramo ({d0,d1,q}). En Auto
+// se usa donde existe. La dificultad elegida a mano manda en todos los senderos.
+export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,noise=0,factors={}}={}) {
   const n=points?.length-1, distance=points?.at(-1)?.d;
   if ((pace?.profile || pace?.terrain)!=='mtb' || (pace.terrain && pace.terrain!=='mtb') || !(n>0) || !(distance>0) ||
       !finite(distance) || points[0].d!==0 || tl?.seg?.dt?.length!==n ||
@@ -295,7 +302,10 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
     edge=Math.max(edge,s.d1);
   }
   const model=surfaceModel(distance,known,'mtb');
-  const difficulty=mtbTrailKey(pace);
+  const chosen=mtbTrailKey(pace);
+  const graded=(quality || []).filter(s=>s && finite(s.d0) && finite(s.d1) && s.d1>s.d0 &&
+    (Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q))).sort((a,b)=>a.d0-b.d0);
+  const osm={trail:0,levels:{},track:0};
   const trail={metres:0,ms:0},walls={metres:0,ms:0,watts:0};
   const power=paceWatts(pace);
   const mass=clamp(pace.rider || 72,30,150)+clamp(pace.bike || 8,5,30);
@@ -308,7 +318,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
   const t=new Float64Array(n+1), dt=new Float64Array(n), w=new Float32Array(n);
   const movingAt=tl.movingAt?new Float64Array(n+1):null;
   const sectors=[], appliedFactors={};
-  let moving=0, reference=0, windingM=0, uncertaintyMs=0, si=0, ti=0, ri=0;
+  let moving=0, reference=0, windingM=0, uncertaintyMs=0, si=0, ti=0, ri=0, qi=0;
 
   for (let i=0;i<n;i++) {
     const a=points[i].d, b=points[i+1].d, mid=(a+b)/2, len=b-a;
@@ -317,6 +327,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
         !finite(baseW) || baseW<0) return null;
     if (!len) {t[i+1]=tl.t[i+1]+moving-reference; if (movingAt) movingAt[i+1]=moving; continue;}
     while (si<known.length && known[si].d1<=a+1e-5) si++;
+    while (qi<graded.length && graded[qi].d1<=mid) qi++;
     while (ti+1<turns.length && Math.abs(turns[ti+1].d-mid)<Math.abs(turns[ti].d-mid)) ti++;
     while (ri<profile.ramps.length && profile.ramps[ri].b<=mid) ri++;
     const surface=known[si]?.d0<=a+1e-5 && known[si].d1>=b-1e-5 ? known[si].cls : '';
@@ -324,6 +335,13 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
     let trailM=0;
     for(let j=si;j<known.length && known[j].d0<b;j++){
       if(known[j].cls==='sendero')trailM+=Math.max(0,Math.min(b,known[j].d1)-Math.max(a,known[j].d0));
+    }
+    const declared=graded[qi]?.d0<=mid ? graded[qi].q : '';
+    const level=trailM && TRAIL_LEVELS.includes(declared) ? declared : '';
+    const difficulty=chosen || level;
+    if(level){
+      osm.trail+=trailM;
+      osm.levels[level]=(osm.levels[level]||0)+trailM;
     }
     const reliable=!!profile.local && len<=15 &&
       finite(profile.local[clamp(Math.round(mid/5),3,profile.local.length-4)]);
@@ -354,6 +372,13 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
       // los cambios de ritmo. Solo una fracción mejora la velocidad media.
       const drive=steady+(watts-steady)*(surface==='sendero' ? .25 : .4);
       rawMs*=speed(baseW,oldG,5/3.6)/speed(drive,g,2.5/3.6);
+    }
+    const softCrr=surface==='pista' ? TRACK_CRR[declared] : undefined;
+    if (softCrr){
+      osm.track+=len;
+      // Solo cambia la rodadura. Un cociente conserva viento, fatiga y calibración.
+      const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda:BIKE_PROFILES.mtb.cda,crr})));
+      rawMs*=Math.max(1,roll(physics.crr)/roll(softCrr));
     }
     if (trailM && usable && !winding && !linked){
       // La resistencia del sendero ya está en la física. En subida se
@@ -394,7 +419,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
       }
     }
     if(linked && !winding)windingM+=len;
-    const type=sectorType(surface,g,winding || linked,usable && len<=20.00001,reliable);
+    const type=sectorType(surface,g,winding || linked,usable && len<=20.00001,reliable,!!level);
     // Las frenadas ya incluidas cuentan para el límite. Un ajuste histórico
     // tampoco puede eludirlo. El prorrateo conserva los metros mixtos.
     const freeMs=Math.max(rawMs,len*1000/cruiseSpeed);
@@ -437,7 +462,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
     ...(movingAt?{movingAt}:{}),...(tl.surface?{surface:{...tl.surface}}:{})};
   if (tl.seg.tired) timeline.seg.tired=tl.seg.tired.slice();
   if(walls.ms>0)walls.watts=wallWork/walls.ms;
-  return {timeline,trail,walls,sectors:compact(sectors),ramps:profile.ramps,gradeReliable:!!profile.reliable,
+  return {timeline,trail,osm,walls,sectors:compact(sectors),ramps:profile.ramps,gradeReliable:!!profile.reliable,
     windingM,uncertaintyMs,appliedFactors};
 }
 

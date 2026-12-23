@@ -563,6 +563,26 @@ export function surfaceClass(tags = {}) {
   if (h === 'cycleway') return 'carretera';
   return 'carretera';
 }
+/**
+ * Dificultad que declara OpenStreetMap, solo para el motor MTB. '' = sin dato útil.
+ * Sendero: 'flow', 'normal' (el modelo de siempre), 'technical' o 'veryTechnical'. Manda `mtb:scale` (0 a 6);
+ * si falta, `smoothness`. Con varios valores («1;2») cuenta el más difícil. `sac_scale` es de senderismo y no se usa.
+ * Pista: 'rough' o 'broken' si el piso es blando o está roto. Manda `smoothness`; si falta, `tracktype`.
+ */
+export function wayDifficulty(tags = {}) {
+  const cls = surfaceClass(tags), smooth = tags.smoothness || '';
+  if (cls === 'sendero') {
+    const grades = String(tags['mtb:scale'] ?? '').split(';').map((v) => /^\s*([0-6])[+-]?\s*$/.exec(v)?.[1]).filter(Boolean).map(Number);
+    if (grades.length) return ['flow', 'normal', 'technical'][Math.max(...grades)] || 'veryTechnical';
+    if (['excellent', 'good', 'intermediate'].includes(smooth)) return 'flow';
+    if (smooth === 'horrible') return 'technical';
+    return ['very_horrible', 'impassable'].includes(smooth) ? 'veryTechnical' : '';
+  }
+  if (cls !== 'pista') return '';
+  if (['horrible', 'very_horrible', 'impassable'].includes(smooth)) return 'broken';
+  if (smooth) return smooth === 'very_bad' ? 'rough' : '';
+  return { grade4: 'rough', grade5: 'broken' }[tags.tracktype] || '';
+}
 /** Trozos de la ruta (de unos `size` m) que se consultan por separado. */
 export function surfaceChunks(points, size = 30000) {
   const total = points[points.length - 1].d, n = Math.max(1, Math.round(total / size)), out = [];
@@ -602,15 +622,16 @@ export function readOverpass(status, text) {
  * Firme a lo largo de la ruta entre d0 y d1: cada `step` m se busca el camino más cercano (a menos de
  * 25 m) que vaya en la misma dirección que la ruta (así un cruce no se confunde con la carretera).
  * Devuelve tramos [{ d0, d1, cls }] con cls carretera, pista, sendero o '' (desconocido).
+ * `quality` (opcional): lista donde se añaden aparte los tramos { d0, d1, q } con dificultad declarada (`wayDifficulty`).
  */
-export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } = {}) {
+export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25, quality = null } = {}) {
   const lat0 = points[0].lat, kx = 111320 * Math.cos(rad(lat0)), ky = 110540;
   const segs = [];
   for (const w of ways || []) {
-    const g = w.geometry || [], cls = surfaceClass(w.tags);
+    const g = w.geometry || [], cls = surfaceClass(w.tags), q = quality ? wayDifficulty(w.tags) : '';
     for (let i = 1; i < g.length; i++) {
       const ax = g[i - 1].lon * kx, ay = g[i - 1].lat * ky, bx = g[i].lon * kx, by = g[i].lat * ky;
-      segs.push({ ax, ay, bx, by, cls, ang: Math.atan2(bx - ax, by - ay), minx: Math.min(ax, bx) - maxDist, maxx: Math.max(ax, bx) + maxDist, miny: Math.min(ay, by) - maxDist, maxy: Math.max(ay, by) + maxDist });
+      segs.push({ ax, ay, bx, by, cls, q, ang: Math.atan2(bx - ax, by - ay), minx: Math.min(ax, bx) - maxDist, maxx: Math.max(ax, bx) + maxDist, miny: Math.min(ay, by) - maxDist, maxy: Math.max(ay, by) + maxDist });
     }
   }
   const out = [];
@@ -620,7 +641,7 @@ export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } =
     const p = pointAt(points, mid), px = p.lon * kx, py = p.lat * ky;
     const q1 = pointAt(points, Math.max(0, mid - 30)), q2 = pointAt(points, Math.min(points[points.length - 1].d, mid + 30));
     const head = Math.atan2((q2.lon - q1.lon) * kx, (q2.lat - q1.lat) * ky);
-    let best = '', bd = Infinity;
+    let best = '', bestQ = '', bd = Infinity;
     for (const s of segs) {
       if (px < s.minx || px > s.maxx || py < s.miny || py > s.maxy) continue;
       const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1;
@@ -629,9 +650,13 @@ export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } =
       const dAng = Math.abs(((s.ang - head + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); // 0 = misma dirección o contraria
       const off = Math.min(dAng, Math.PI - dAng);
       if (off > 0.6) dist += 40; // casi perpendicular: es un cruce
-      if (dist < bd) { bd = dist; best = s.cls; }
+      if (dist < bd) { bd = dist; best = s.cls; bestQ = s.q; }
     }
     push(d, dm, bd <= maxDist ? best : '');
+    if (quality && bestQ && bd <= maxDist) {
+      const last = quality.at(-1);
+      if (last && last.q === bestQ && Math.abs(last.d1 - d) < 1e-6) last.d1 = dm; else quality.push({ d0: d, d1: dm, q: bestQ });
+    }
   }
   return out;
 }

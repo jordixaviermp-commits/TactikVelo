@@ -39,7 +39,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v122';
+const APP_VERSION = 'v124';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -110,7 +110,7 @@ async function refreshMtbHistory(){
 }
 function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
-  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:S.pace,start:S.start,surfaces:surfSegs(),reports:mtbHistory});
+  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:S.pace,start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
 }
 const mtbClock=ms=>pvClock(S.start+Math.round(ms/60000)*60000);
 function mtbHtml(){
@@ -118,7 +118,7 @@ function mtbHtml(){
   if(!study)return '';
   const off=S.surfOffset||0;
   const junctions=(S.sources?.surface===false?[]:S.surf?.junctions||[]).filter(d=>d>off&&d<off+S.track.distance);
-  return mtbPanel(study,{active:S.exp?.engine==='mtb',arrival:mtbClock,open:isOpen('mtb-study'),junctions,marked:S.wps.filter(confirmedTurn).length});
+  return mtbPanel(study,{active:S.exp?.engine==='mtb',arrival:mtbClock,open:isOpen('mtb-study'),junctions,osmState:surfState(),marked:S.wps.filter(confirmedTurn).length});
 }
 const K_TIME_CAL = 'tv-tiempo-cal-v1', K_WATER_CHECK = 'tv-fuentes-verificadas-v1';
 const timeRows = () => { const r=store.get(K_TIME_CAL,[]); return Array.isArray(r)?r:[]; };
@@ -1036,7 +1036,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
   const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
   SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
-  S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] }; refreshDataNotices();
+  S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [], quality: resume ? [...(have.quality || [])] : [] }; refreshDataNotices();
   const topology=S.pace?.profile==='mtb';
   if(topology)result.junctions=resume?[...(have.junctions||[])]:[];
   const failed = []; let lastErr = '';
@@ -1054,7 +1054,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
       result.segs.push({ d0, d1, cls: '', miss: 1 });
       failed.push(`km ${Math.round(d0 / 1000)}-${Math.round(d1 / 1000)}`); lastErr = error;
     } else {
-      result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
+      result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1, { quality: result.quality }));
       // Reutilizar la geometría ya consultada. No se descargan teselas en lote.
       if(!LIB_REMOVED.has(S.id))void savePaths(key,d0,d1,pathSketch(json.elements||[])).catch(()=>{});
       if(topology)result.junctions.push(...mtbJunctions(P,json.elements||[],d0,d1));
@@ -1066,11 +1066,13 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     }
   }
   S.sLoading = false; S.sProg = '';
-  result.segs.sort((a, b) => a.d0 - b.d0);
+  result.segs.sort((a, b) => a.d0 - b.d0); result.quality.sort((a, b) => a.d0 - b.d0);
   if (failed.length) S.sErr = `No se ha podido saber la superficie ${failed.length === all.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}. Lo que sí se ha bajado queda guardado: «Volver a buscar» pide solo lo que falta.`;
   // Un cálculo confirmado conserva su firme hasta que el ciclista acepte el cambio.
   const current=rawSurfaceSegments().filter(g=>g.cls), next=rawSurfaceSegments(result).filter(g=>g.cls);
-  if(S.strategyRevision&&JSON.stringify(current)!==JSON.stringify(next)){
+  // La dificultad solo mueve el horario del motor MTB.
+  const graded=S.exp?.engine==='mtb'&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
+  if(S.strategyRevision&&(graded||JSON.stringify(current)!==JSON.stringify(next))){
     if(next.length)S.pendingSurface={key,candidate:result};
     return update();
   }
@@ -1095,6 +1097,16 @@ function rawSurfaceSegments(surface=S.surf) {
   if (!surface||S.sources?.surface===false) return [];
   const off = S.surfOffset || 0, len = S.track.distance;
   return surface.segs.map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), cls: g.cls })).filter((g) => g.d1 > g.d0);
+}
+/** Estado de la dificultad para el panel MTB. El firme guardado antes de v124 no la lleva ('missing'). */
+function surfState() {
+  return S.sources?.surface===false ? 'off' : S.sLoading ? 'loading' : S.pendingSurface ? 'pending' : !S.surf ? 'off' : Array.isArray(S.surf.quality) ? 'ready' : 'missing';
+}
+/** Dificultad declarada en OpenStreetMap, en las distancias del track que se planifica. */
+function surfQuality(surface=S.surf) {
+  if (!Array.isArray(surface?.quality)||S.sources?.surface===false) return [];
+  const off = S.surfOffset || 0, len = S.track.distance;
+  return surface.quality.map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), q: g.q })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
 const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };
