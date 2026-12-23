@@ -114,16 +114,14 @@ El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin
 
 ### Mi roadbook · v123
 
-Mi roadbook no tiene estilo propio: reúne piezas que ya existen y conserva su significado.
+Mi roadbook copia la pestaña Consulta de En ruta: misma cabecera, mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Mi roadbook.**
 
-| Parte | Pieza compartida |
-|---|---|
-| Nombre, horarios y acciones | Cabecera marino con la distancia en lima. «Garmin y compartir» es el único botón lima. |
-| 01 Ruta, 02 Tiempo, 03 Avituallamientos, 04 Nutrición | `pvHead` y `pvStat`, con los mismos títulos, orden y cifras que el Planner |
-| Perfil | `profileSvg`, con sus iconos de toma, la franja de viento y las leyendas de categorías y viento |
-| Paso a paso | Barra de color `tone-*` e icono de línea de la vista rápida (`hojaTone`, `hojaIcon`) |
+- **Cifras de un vistazo.** Llegada, Muros y Viento de cara. Una cifra que se puede tocar filtra; activa lleva la cifra y el subrayado en lima.
+- **Puntos nuevos.** Subida en `--tick`, muro en `--bad` y viento de cara en `--w-cara`, siempre con icono y texto. El perfil marca los muros sobre el relieve y el viento en la franja inferior con los colores `--w-*`.
+- **Edición.** Los controles aparecen dentro de la fila abierta, miden 44 px y muestran el valor actual. Tras un cambio, el aviso del mapa indica la nueva llegada y Deshacer queda disponible en la cabecera.
+- **Duraciones.** Se escriben con su unidad («59 min»); `HH:MM` queda reservado a las horas del día.
 
-El tipo «viento de cara» se añade a esa tabla con el color de dato `--w-cara` y el icono de viento. La intensidad se escribe con una palabra y su cifra. `css/hoja-ruta.css` solo contiene distribución: una prueba impide colores, familias y tamaños de letra literales. En Mis rutas, «Mi roadbook» y «En ruta» son acciones `.tv-action` neutras.
+La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.
 
 ## Comprobación antes de entregar
 

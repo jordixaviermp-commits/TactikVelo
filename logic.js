@@ -1428,6 +1428,7 @@ export async function decodePlan(code) {
   let total = 0; for (let i = 1; i < pts.length; i++) total += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
   if (total < 200) throw new Error('enlace dañado');
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
+  if (pace.climbs) pace.climbs = pace.climbs.map((c) => ({ ...c, d0: c.d0 * sc, d1: c.d1 * sc }));
   const range = Array.isArray(head.range) && head.range.length === 2 && head.range.every((x) => typeof x === 'number' && Number.isFinite(x)) && head.range[0] >= 0 && head.range[1] > head.range[0] && head.range[1] * sc <= total * 1.05 + 100 ? [head.range[0] * sc, Math.min(head.range[1] * sc, total)] : null;
   const wps = (Array.isArray(head.wps) ? head.wps : []).slice(0, 40).filter((w) => w && typeof w.d === 'number' && Number.isFinite(w.d) && w.d >= 0 && w.d * sc <= total * 1.05 + 100)
     .map((w) => ({ d: Math.min(w.d * sc, total), type: w.poi&&!['water','service'].includes(w.poi.category)?'otro':str(w.type, 12) || 'otro', name: str(w.name, 60) || 'Aviso',
@@ -1681,6 +1682,20 @@ export function paceWatts(pace) {
   if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
+/** Potencia elegida para subidas concretas (`pace.climbs`): `d0`/`d1` en metros de la ruta entera, en el sentido `rev`,
+ *  y una zona (`k`, sigue al FTP) o unos vatios (`w`). Lo que no cuadra se descarta. */
+export function climbPower(list) {
+  return (Array.isArray(list) ? list : []).filter((c) => c && Number.isFinite(c.d0) && Number.isFinite(c.d1) && c.d0 >= 0 && c.d1 > c.d0 &&
+    (Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' || Number.isFinite(c.w))).slice(0, 60)
+    .map((c) => ({ d0: c.d0, d1: c.d1, rev: c.rev === true, ...(Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' ? { k: c.k } : { w: Math.round(clampN(c.w, 60, 600, 200)) }) }));
+}
+export const zoneWatts = (pace, k) => Math.round(clampN(pace?.ftp, 80, 600, 250) * INTENTS[k].climb);
+/** Ritmo listo para el motor: las subidas elegidas, en metros del track que se calcula (tramo y sentido actuales). */
+export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
+  const own = climbPower(pace?.climbs).filter((c) => c.rev === !!rev && c.d1 > off);
+  if (!own.length) return pace;
+  return { ...pace, efforts: own.map((c) => ({ d0: c.d0 - off, d1: c.d1 - off, w: c.k ? zoneWatts(pace, c.k) : c.w })) };
+}
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
 export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB'});
@@ -1691,7 +1706,7 @@ export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeF
   const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
+    timeFactor, smoothPower: true, ...(p.efforts?.length ? { efforts: p.efforts } : {}), terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
     drift: d ? { progressive:true, f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -1842,6 +1857,8 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  const own = climbPower(o.climbs);
+  if (own.length) base.climbs = own;
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)

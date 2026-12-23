@@ -728,7 +728,7 @@ try {
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
     await top.locator('#view [data-view="completa"]').click();
-    await board.locator('[data-pv="roadbook"]').click();
+    await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
     const book=top.locator('#tp-roadbook .rb-book');
     await book.waitFor();
     assert.ok(await book.locator('.rb-tools [data-pv="!llevar"]').isVisible());
@@ -1116,7 +1116,7 @@ try {
   assert.equal(await avit.locator('.off-leg').count(),3);
   assert.equal(await avit.locator('[data-official-only]').count(),0);
   await back();
-  await board.locator('[data-pv="roadbook"]').click();
+  await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
   const legs=top.locator('.rb-official');
   await legs.locator('summary').click();
   assert.equal(await legs.locator('.off-leg').count(),3);

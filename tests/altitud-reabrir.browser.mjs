@@ -31,13 +31,15 @@ try {
   await page.locator('[data-act="step-completa"]').click();
   await page.locator('[data-act="step-create"]').click();
   await page.locator('.pv-book-launch').click();
-  await page.locator('.rb-flat').waitFor();
+  const book=page.locator('#race-mobile[open]'),height=book.locator('.rm-read b');
+  await height.filter({hasText:'Sin altitud'}).waitFor();
+  await book.locator('[data-rm-back]').click();await book.waitFor({state:'detached'});
   await page.locator('#homebtn').click();
   online=true;
   await page.locator('.welcome [data-act="recent"]').first().click();
   await page.locator('[data-act="lib-book"]').first().click();
-  await page.locator('#rb-profile polygon').waitFor();
-  assert.equal(await page.locator('.rb-flat').count(),0);
+  // La altitud llega con Mi roadbook ya abierto: se repinta sin volver a entrar.
+  await height.filter({hasText:/^\d+ m$/}).waitFor();
   assert.ok(asked>0);
   assert.deepEqual(errors,[]);
   console.log('Altitud recuperada al reabrir desde Mis rutas');

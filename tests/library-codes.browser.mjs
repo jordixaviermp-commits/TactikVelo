@@ -149,14 +149,16 @@ try {
     // Mi roadbook se abre directamente en la ruta elegida y ofrece volver a la lista.
     await back();
     await row(first).locator('[data-act="lib-book"]').click();
-    const book=page.locator('#tp-roadbook .rb-book');await book.waitFor();
+    const book=page.locator('#race-mobile[open]');await book.waitFor();
     assert.equal(await dialog.count(),0);
-    assert.match(await book.locator('.rb-name').innerText(),/Volta als Secans/);
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.locator('.rb-routes').click();await rows.first().waitFor();
-    await act('close');await book.waitFor();
-    await page.locator('#top [data-pv="back"]').click();await page.locator('.pv-board .pv-book-launch').waitFor();
-    await page.locator('.pv-book-launch').click();await book.waitFor();
+    assert.match(await book.locator('#rm-title').textContent(),/Volta als Secans/);
+    assert.match(await book.locator('.rm-top small').innerText(),/mi roadbook/i);
+    assert.ok(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await book.locator('[data-rm-back]').click();await rows.first().waitFor();
+    await act('close');
+    await page.locator('.pv-board .pv-book-launch').click();await book.waitFor();
+    await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
+    await page.locator('#tp-roadbook .rb-book').waitFor();
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Mis rutas, copia directa y manual de TV1, TD1 y TD2 a '+width+' px');

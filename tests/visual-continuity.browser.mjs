@@ -62,6 +62,11 @@ try{
     const visited=new Set();
     for(const dest of ['pace','ruta','profbox','tiempo','f-paradas','sec-avit','roadbook','briefing']){
       await board.locator('[data-pv="'+dest+'"]:visible').first().click();
+      if(dest==='roadbook'){
+        const book=page.locator('#race-mobile[open]');
+        await book.waitFor();
+        await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
+      }
       await checkTitle(page.locator('.pv-pagehead h2'),dest);
       visited.add(dest);
       const tabs=await page.locator('#top .pv-local [data-pv]:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));

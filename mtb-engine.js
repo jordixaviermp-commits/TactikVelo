@@ -298,6 +298,8 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
   const difficulty=mtbTrailKey(pace);
   const trail={metres:0,ms:0},walls={metres:0,ms:0,watts:0};
   const power=paceWatts(pace);
+  // Los vatios fijados en una subida son una decisión: no se retocan por la rampa.
+  const chosen=mid=>(pace.efforts||[]).some(e=>mid>=e.d0&&mid<e.d1);
   const mass=clamp(pace.rider || 72,30,150)+clamp(pace.bike || 8,5,30);
   const ftp=clamp(pace.ftp || 250,80,600);
   const auto=pace.intent!=='custom' && Object.hasOwn(INTENTS,pace.intent);
@@ -335,7 +337,8 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
     const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]) : maxSpeed;
     const uphill=usable ? effortGrade(points,i,g,oldG,mid) : 0;
     const exposure=baseMs/1000;
-    const extraW=canSurge && surface!=='carretera' && uphill>.04 && baseW>0 ?
+    const fixed=!!pace.efforts && chosen(mid);
+    const extraW=canSurge && !fixed && surface!=='carretera' && uphill>.04 && baseW>0 ?
       surge(baseW,ftp,uphill,uphillSeconds+exposure/2) : 0;
     // Tras una subida larga también se puede volver a acelerar. Acotar la
     // memoria del repecho y disiparla durante el alivio, sin borrar la deriva.
@@ -346,7 +349,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],hasEle=true,noise=0,factors
       // ya presentes en el tramo. En muros se admite avanzar a menos de 5 km/h.
       const options={mass,cda:BIKE_PROFILES.mtb.cda,crr:physics.crr};
       const speed=(p,slope,min)=>Math.min(maxSpeed,Math.max(min,speedFor(.97*p,slope,options))*physics.speedMultiplier);
-      const effort=target(g)/target(oldG);
+      const effort=fixed?1:target(g)/target(oldG);
       watts*=auto?effort:Math.min(1,effort);
       const steady=watts;
       if (auto) watts=Math.min(watts+extraW,ftp*1.1);

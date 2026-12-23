@@ -1,0 +1,218 @@
+// Mi roadbook: copia de la pantalla Consulta de En ruta, con el plan editable y sin GPS.
+// En ruta no depende de este archivo: es la pantalla de respaldo durante la marcha y se mantiene aparte.
+import {pointAt} from './lib/track.js';
+import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
+const added={
+  wind:'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
+  wall:'M2 20h20V4Z',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3'
+};
+export const icon=k=>Object.hasOwn(added,k)?'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="'+added[k]+'"/></svg>':shared(k);
+const pathOf=k=>/ d="([^"]+)"/.exec(icon(k))[1];
+const badge=k=>'<span class="rm-badge rm-'+k+'">'+icon(k)+'</span>';
+const control=(key,label,glyph)=>'<button type="button" class="tv-action" data-rm-'+key+' aria-label="'+label+'" title="'+label+'">'+icon(glyph)+'</button>';
+const links=[['pace','Ritmo de toda la ruta'],['f-bidones','Bidones y agua'],['roadbook','Hoja completa del roadbook'],['!llevar','Garmin y compartir']];
+export function makeView(route){
+  const el=document.createElement('dialog');
+  // El mismo identificador que En ruta: comparten hoja de estilos y nunca están abiertas a la vez.
+  el.id='race-mobile';el.className='tv-ui';el.dataset.book='';el.dataset.mode='consult';el.setAttribute('aria-labelledby','rm-title');
+  el.innerHTML=`
+    <header class="rm-top">
+      <img alt="" src="icons/mark.svg" width="32" height="32">
+      <div><small>Mi roadbook</small><h2 class="tv-title" id="rm-title"></h2></div>
+      <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}<span>Deshacer</span></button>
+      ${control('back','Volver','close')}
+    </header>
+    <div class="rm-tabs" role="group" aria-label="Mi roadbook y En ruta">
+      <button type="button" class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Roadbook</button>
+      <button type="button" class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}En ruta</button>
+      ${control('options','Más opciones del roadbook','options')}
+    </div>
+    <div class="rm-grid">
+      <section class="rm-view" aria-label="Recorrido y perfil">
+        <div class="rm-mapbox">
+          <div class="rm-map" aria-label="Mapa del recorrido"></div>
+          <div class="rm-guidance"><div class="rm-status" role="status"></div></div>
+          <div class="rm-map-tools">
+            ${control('fit','Ver toda la ruta','fit')}
+            ${control('locate','Volver a mi km','locate')}
+          </div>
+          <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
+          <button type="button" class="rm-peek" hidden><span></span>${icon('close')}</button>
+        </div>
+        <div class="rm-metrics rm-glance">
+          <div><span>Llegada</span><strong class="rm-eta"></strong><small></small></div>
+          ${[['wall','Muros'],['wind','Viento de cara']].map(([k,label])=>`<button type="button" data-rm-show="${k}" aria-pressed="false"><span>${icon(k)}${label}</span><strong></strong><small></small></button>`).join('')}
+        </div>
+        <div class="rm-profile"><div class="rm-elevation"></div>
+         <input type="range" min="0" step="any" value="0" aria-label="Explorar la ruta por distancia">
+        </div>
+        <div class="rm-read"><strong></strong><span></span><b></b><em></em></div>
+      </section>
+      <section class="rm-sheet" aria-label="Chuleta de ruta">
+        <div class="rm-sheet-top">
+          <h3 class="tv-section">Chuleta de ruta</h3>
+          <select aria-label="Filtrar puntos del plan"><option value="all">Todos</option><option value="intake">Tomas</option><option value="stop">Paradas</option><option value="climb">Subidas</option><option value="wall">Muros</option><option value="wind">Viento de cara</option></select>
+          ${control('expand','Ampliar chuleta','fit')}
+        </div>
+        <div class="rm-head"><span>Km</span><span>Punto del plan</span><span>Hora</span></div>
+        <div class="rm-scroll" tabindex="0" aria-label="Puntos del plan"><div class="rm-rows"></div></div>
+        <div class="rm-bottom">
+          <button type="button" data-rm-add>${icon('plus')}<span></span></button>
+          <button type="button" data-rm-now>${icon('locate')}Volver a mi km</button>
+        </div>
+      </section>
+    </div>
+    <section class="rm-settings" aria-label="Opciones del roadbook" hidden>
+      <h3 class="tv-section">Plan de la ruta</h3>
+      ${links.map(([k,label])=>`<button type="button" class="tv-action" data-rm-link="${k}">${label}</button>`).join('')}
+      <h3 class="tv-section">Mapa</h3>
+      <label><input type="checkbox" data-rm-local>Usar solo el mapa local</label>
+      <p class="tv-meta">Con el mapa en línea, OpenStreetMap recibe solicitudes de la zona visible.</p>
+      <label><input type="checkbox" checked data-rm-points>Puntos del plan en el mapa y el perfil</label>
+      <button type="button" class="tv-action is-navy" data-rm-done>Volver al roadbook</button>
+    </section>`;
+  el.querySelector('h2').textContent=route.name||'Mi roadbook';
+  return el;
+}
+
+export function drawProfile(box,points,hasEle,events,d,selected,{cells=[],walls=[],stretch=null}={}){
+  const total=points.at(-1).d,span=total;
+  const from=0,end=total;
+  const width=Math.max(270,box.clientWidth||360);
+  const x=v=>15+(width-30)*(v-from)/span;
+  const sample=Array.from({length:161},(_,i)=>hasEle?pointAt(points,from+i*span/160).es:0);
+  const lo=Math.min(...sample),high=Math.max(1,Math.max(...sample)-lo);
+  const y=h=>hasEle?57-27*(h-lo)/high:53;
+  const line=sample.map((h,i)=>x(from+span*i/160).toFixed(1)+','+y(h).toFixed(1)).join(' ');
+  let last=-100;
+  const marks=[];
+  for(const p of events){
+    if(p.d<Math.max(from,d-1)||p.d>end||p.kind==='start')continue;
+    const px=x(p.d);
+    if(px-last<24)continue;
+    last=px;
+    const py=y(hasEle?pointAt(points,p.d).es:0),cy=Math.max(11,py-16);
+    marks.push(`<g transform="translate(${px} ${cy})" class="rm-${p.kind}"><path stroke="var(--pin)" stroke-width="1.5" d="M0 9V${py-cy}"/><circle r="10" fill="var(--pin)"/><path transform="translate(-7 -7) scale(.58)" stroke="var(--glyph)" fill="none" stroke-width="2.5" stroke-linejoin="round" d="${pathOf(p.kind)}"/></g>`);
+  }
+  const ticks=width<450?4:6;
+  const axis=Array.from({length:ticks+1},(_,i)=>{
+    const v=from+span*i/ticks;
+    return '<text x="'+x(v)+'" text-anchor="'+(i===0?'start':i===ticks?'end':'middle')+'" y="76">'+numberKm(v)+'</text>';
+  }).join('');
+  const px=x(d),py=y(hasEle?pointAt(points,d).es:0);
+  const hint=Number.isFinite(selected)&&selected>=from&&selected<=end?'<path stroke="var(--navy)" stroke-dasharray="3 3" d="M'+x(selected)+' 2V61"/>':'';
+  // El viento va en su franja, bajo el perfil, con los colores de viento de toda la app.
+  let wind='';
+  for(let i=0;i<cells.length;){
+    let k=i;
+    while(k+1<cells.length&&cells[k+1].kind===cells[i].kind)k++;
+    const a=Math.max(from,cells[i].from),b=Math.min(end,cells[k].to);
+    if(b>a&&cells[i].kind!=='sin')wind+='<rect x="'+x(a).toFixed(1)+'" y="62" width="'+(x(b)-x(a)).toFixed(1)+'" height="4" fill="var(--w-'+cells[i].kind+')"/>';
+    i=k+1;
+  }
+  // Los muros se marcan sobre el propio perfil, aunque su icono no quepa.
+  const steep=walls.filter(w=>w.end>from&&w.start<end).map(w=>{
+    const a=Math.max(from,w.start),b=Math.min(end,w.end),grow=Math.max(0,3-(x(b)-x(a)))/2;
+    return '<path d="M'+(x(a)-grow).toFixed(1)+' 61V'+y(hasEle?pointAt(points,a).es:0).toFixed(1)+'L'+(x(b)+grow).toFixed(1)+' '+y(hasEle?pointAt(points,b).es:0).toFixed(1)+'V61Z" fill="var(--bad)"/>';
+  }).join('');
+  const zone=stretch?'<rect x="'+x(stretch.d).toFixed(1)+'" y="2" width="'+Math.max(2,x(stretch.end)-x(stretch.d)).toFixed(1)+'" height="59" fill="none" stroke="var(--navy)" stroke-width="1.5"/>':'';
+  box.innerHTML=`<svg viewBox="0 0 ${width} 79" preserveAspectRatio="none" aria-hidden="true">
+    <defs><clipPath id="rb-covered"><rect width="${px}" height="63"/></clipPath></defs>
+    <polygon points="15,61 ${line} ${width-15},61" fill="var(--rm-hill)" stroke="var(--tick)" stroke-width="1.3"/>
+    <polygon clip-path="url(#rb-covered)" points="15,61 ${line} ${width-15},61" fill="var(--line)" stroke="var(--muted)" stroke-width="1.3"/>
+    ${axis}${steep}${wind}${zone}${hint}<path d="M${px} 4V61" stroke="var(--k-lluvia)" stroke-width="2"/>
+    <circle cx="${px}" cy="${py}" r="5" fill="var(--k-lluvia)" stroke="white" stroke-width="2"/>
+    ${marks.join('')}</svg>`;
+  return {from,span};
+}
+
+export function makeSheet(modal,events,onSelect,book){
+  const find=s=>modal.querySelector(s),scroll=find('.rm-scroll'),list=find('.rm-rows');
+  const select=find('.rm-sheet select');
+  let selected=null,visible=[],position=0,follow=true,anchor=null;
+  const intake=p=>p.kind==='food'||p.kind==='drink';
+  const detail=document.createElement('div');detail.className='rm-detail';
+  let rows;
+  function build(){rows=new Map(events.map(p=>{
+    const row=document.createElement('button');
+    row.className='rm-point rm-'+p.kind;
+    row.dataset.rmRow=p.id;
+    row.innerHTML='<span class="rm-number"></span><span class="rm-label">'+badge(p.kind)+'<span><small>Siguiente</small><b></b></span></span><strong></strong>';
+    row.firstChild.textContent=numberKm(p.d);
+    row.querySelector('b').textContent=p.label;
+    const note=p.refill&&!p.pickup?(p.confirmed?'Recarga confirmada':'Agua sin verificar'):p.note;
+    if(note){
+      const extra=document.createElement('span');
+      extra.className='rm-water-note';extra.textContent=note;
+      row.querySelector('b').after(extra);
+    }
+    row.onclick=()=>choose(selected===p?null:p);
+    return [p,row];
+  }))}
+  build();
+  function showInfo(){
+    detail.remove();
+    if(!selected)return;
+    const p=selected;
+    detail.replaceChildren();
+    const text=document.createElement('span');
+    text.textContent=p.detail||'';
+    detail.append(text);
+    function action(label,fn){
+      const b=document.createElement('button');b.textContent=label;b.className='tv-action';b.onclick=fn;detail.append(b);
+    }
+    const editor=book.editor(p);
+    if(editor)detail.append(editor);
+    action('Ver en mapa',()=>onSelect(p,true));
+    rows.get(p).after(detail);
+  }
+  function choose(p,notify=true){
+    if(selected)rows.get(selected).setAttribute('aria-expanded','false');
+    selected=p;
+    if(p){
+      if(!visible.includes(p)){select.value='all';filter();}
+      follow=false;rows.get(p).setAttribute('aria-expanded','true');
+    }else follow=true;
+    if(notify)onSelect(p);
+    showInfo();align();
+  }
+  const matches=p=>select.value==='all'||(['climb','wall','wind'].includes(select.value)?p.kind===select.value:select.value==='intake'?intake(p):['stop','water','finish'].includes(p.kind));
+  function filter(){
+    visible=events.filter(matches);
+    list.replaceChildren(...visible.map(p=>rows.get(p)));
+    if(!visible.length){
+      const empty=document.createElement('p');empty.className='rm-empty';empty.textContent=select.value==='climb'?'Sin subidas destacadas.':['wall','wind'].includes(select.value)?book.none(select.value):select.value==='stop'?'Sin paradas previstas.':'Sin tomas previstas en esta estrategia.';list.append(empty);
+    }
+    anchor=null;update(position);
+  }
+  function align(){
+    if(!scroll.clientHeight||!visible.length)return;
+    const i=visible.indexOf(selected||anchor);
+    const target=selected?i:i===-1?visible.length-1:Math.max(0,i-(scroll.clientHeight>=211?2:1));
+    const el=rows.get(visible[Math.max(0,target)]);
+    if(el)scroll.scrollTop=el.getBoundingClientRect().top-list.getBoundingClientRect().top;
+  }
+  function update(d){
+    position=d;
+    const next=visible.find(p=>p.d>=d-1&&p.kind!=='start');
+    for(const p of visible){
+      const row=rows.get(p),past=p.d<d-1;
+      row.classList.toggle('is-past',past);row.classList.toggle('is-next',p===next);
+      const value=book.hour(p.d);
+      if(row.lastChild.textContent!==value)row.lastChild.textContent=value;
+    }
+    if(anchor!==next){anchor=next;if(follow)align();else if(selected)showInfo()}
+  }
+  select.onchange=()=>{choose(null);filter();align()};
+  for(const type of ['touchstart','wheel','pointerdown','keydown'])scroll.addEventListener(type,()=>{follow=false},{passive:true});
+  filter();
+  // Tras un cambio del plan se rehacen las filas sin perder el filtro ni la fila abierta.
+  function setEvents(list,open){
+    const top=scroll.scrollTop;
+    events=list;selected=null;detail.remove();build();filter();
+    if(open)choose(open,false);else scroll.scrollTop=top;
+  }
+  // Los datos de un vistazo filtran la chuleta; otro toque la devuelve completa.
+  function show(kind){select.value=select.value===kind?'all':kind;select.dispatchEvent(new Event('change'))}
+  return {choose,update,align,setEvents,show,matches,filter:()=>select.value,reset:()=>choose(null,false)};
+}
