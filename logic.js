@@ -1551,38 +1551,60 @@ export function parseRideFIT(buf) {
  * solo desde un poco por detrás hasta lo que se puede haber avanzado en ese tiempo (así, en una ida y vuelta por
  * la misma carretera, la vuelta no salta a la ida). Se descartan los puntos a más de 150 m; tras 8 seguidos
  * fuera se busca en todo lo que queda por delante (atajos). Devuelve { pts: [{ d, t, w, lat, lon }], off, n }.
+ * Circulares: si la grabación empieza poco antes de la salida, los primeros puntos caen sobre el final del
+ * recorrido y, como no se puede volver atrás, se perdería la salida entera. En ese caso se repite desde el paso
+ * por la salida y se conserva la lectura que reconoce más puntos; `n` cuenta entonces desde ese paso.
  */
 export function matchRide(points, ride, { maxOff = 150 } = {}) {
   const kx = 111320 * Math.cos(rad(points[0].lat)), ky = 110540, total = points[points.length - 1].d;
   const px = points.map((q) => q.lon * kx), py = points.map((q) => q.lat * ky);
-  const pts = []; let lastD = null, lastT = 0, miss = 0, off = 0;
   const project = (x,y,i) => {
     const vx=px[i+1]-px[i], vy=py[i+1]-py[i];
     const f=Math.max(0,Math.min(1,((x-px[i])*vx+(y-py[i])*vy)/(vx*vx+vy*vy||1)));
     return {d:points[i].d+(points[i+1].d-points[i].d)*f, e:Math.hypot(x-px[i]-vx*f,y-py[i]-vy*f)};
   };
-  for (const r of ride) {
-    const x=r.lon*kx,y=r.lat*ky;
-    const dt=Math.min(120,Math.max(1,(r.t-lastT)/1000));
-    const a=lastD===null?0:Math.max(0,indexAt(points,Math.max(0,lastD-100))-1);
-    const b=lastD===null||miss>=8?points.length-2:Math.min(points.length-2,indexAt(points,Math.min(total,lastD+30*dt+300)));
-    let best=null;
-    for(let i=a;i<=b;i++){
-      const q=project(x,y,i);
-      if(q.e>maxOff || (lastD!==null && (q.d<lastD-100 || (miss<8&&q.d>lastD+30*dt+300)))) continue;
-      // En cruces/ida y vuelta se prefiere el primer tramo si los errores son similares.
-      if(!best||q.e<best.e-3)best=q;
+  // `maxFirst`: último metro en el que se admite el primer punto reconocido.
+  const follow = (from, maxFirst) => {
+    const pts = []; let lastD = null, lastT = 0, miss = 0, off = 0;
+    for (let k = from; k < ride.length; k++) {
+      const r=ride[k], x=r.lon*kx,y=r.lat*ky;
+      const dt=Math.min(120,Math.max(1,(r.t-lastT)/1000));
+      const a=lastD===null?0:Math.max(0,indexAt(points,Math.max(0,lastD-100))-1);
+      const b=lastD===null||miss>=8?points.length-2:Math.min(points.length-2,indexAt(points,Math.min(total,lastD+30*dt+300)));
+      let best=null;
+      for(let i=a;i<=b;i++){
+        const q=project(x,y,i);
+        if(q.e>maxOff || (lastD===null ? q.d>maxFirst : q.d<lastD-100 || (miss<8&&q.d>lastD+30*dt+300))) continue;
+        // En cruces/ida y vuelta se prefiere el primer tramo si los errores son similares.
+        if(!best||q.e<best.e-3)best=q;
+      }
+      if(!best){
+        off++;miss++;
+        if(pts.length<3){pts.length=0;lastD=null;}
+        continue;
+      }
+      miss=0;const d=lastD===null?best.d:Math.max(lastD,best.d);
+      lastD=d;lastT=r.t;
+      pts.push({d,t:r.t,w:r.w,lat:r.lat,lon:r.lon});
     }
-    if(!best){
-      off++;miss++;
-      if(pts.length<3){pts.length=0;lastD=null;}
-      continue;
-    }
-    miss=0;const d=lastD===null?best.d:Math.max(lastD,best.d);
-    lastD=d;lastT=r.t;
-    pts.push({d,t:r.t,w:r.w,lat:r.lat,lon:r.lon});
+    return { pts, off, n: ride.length - from };
+  };
+  const first = follow(0, Infinity);
+  // Margen antes de la salida (hasta 5 km grabados, o un cuarto de las rutas cortas).
+  const margin = Math.min(5000, total / 4);
+  if (!first.pts.length || first.pts[0].d < total - margin) return first;
+  // Máxima aproximación en el primer paso por la salida.
+  let from = -1, near = maxOff;
+  for (let k = 0, run = 0; k < ride.length && run <= margin; k++) {
+    const x=ride[k].lon*kx, y=ride[k].lat*ky;
+    if (k) run += Math.hypot(x-ride[k-1].lon*kx, y-ride[k-1].lat*ky);
+    const gap = Math.hypot(x-px[0], y-py[0]);
+    if (gap <= near) { from = k; near = gap; }
+    else if (from >= 0 && gap > maxOff) break;
   }
-  return { pts, off, n: ride.length };
+  if (from < 0) return first;
+  const again = follow(from, total / 2);
+  return again.pts.length > first.pts.length ? again : first;
 }
 const lerpAt = (ds, vs, d) => {
   let lo = 0, hi = ds.length;

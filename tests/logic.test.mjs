@@ -654,6 +654,33 @@ test('matchRide: ida y vuelta con una pausa larga no salta a la vuelta', () => {
   assert.ok(m.pts[m.pts.length - 1].d > t.distance * 0.97, `llega a ${m.pts[m.pts.length - 1].d}`);
 });
 
+// Circuito de 20 km que cierra a unos 100 m, como una ruta real dibujada a mano.
+function circuito() {
+  const R0 = 20000 / (2 * Math.PI), KY = 110540, KX = 111320 * Math.cos(41.9 * Math.PI / 180);
+  const en = (m) => ({ lat: 41.9 + R0 * Math.sin(m / R0) / KY, lon: 0.3 + R0 * Math.cos(m / R0) / KX });
+  const raw = []; for (let m = 0; m <= 19900; m += 50) raw.push({ ...en(m), ele: 200 });
+  // Actividad a 8 m/s entre dos metros del circuito (negativos: antes de la salida).
+  const salida = (desde, hasta) => { const out = []; for (let m = desde, i = 0; m <= hasta; m += 8, i++) out.push({ ...en(m), t: i * 1000, w: null }); return out; };
+  return { t: R.buildTrack(raw), salida };
+}
+
+test('matchRide: en una circular, grabar desde antes de la salida no pierde la actividad', () => {
+  const { t, salida } = circuito(), ride = salida(-250, 19600);
+  const m = R.matchRide(t.points, ride);
+  assert.ok(m.pts[0].d < 50, `empieza en el km ${m.pts[0].d / 1000}`);
+  assert.ok(m.pts.at(-1).d > t.distance - 600, `llega al km ${m.pts.at(-1).d / 1000}`);
+  assert.ok(m.pts.length / m.n > 0.99, `${m.pts.length} de ${m.n}`);
+  // Lo grabado antes de pasar por la salida queda fuera, no como tiempo parado en el km 0.
+  assert.ok(m.pts[0].t >= 25000 && m.pts[0].t <= 40000, `primer punto a los ${m.pts[0].t / 1000} s`);
+});
+
+test('matchRide: empezar a mitad de una circular se sigue leyendo desde ese punto', () => {
+  const { t, salida } = circuito(), ride = salida(10000, 29000);
+  const m = R.matchRide(t.points, ride);
+  assert.equal(m.n, ride.length);
+  assert.ok(Math.abs(m.pts[0].d - 10000) < 100, `empieza en el km ${m.pts[0].d / 1000}`);
+});
+
 test('enlace del plan: una ruta muy sinuosa conserva el tramo y los avisos', async () => {
   const raw = []; for (let i = 0; i < 3000; i++) raw.push({ lat: 41.9 + i * 0.00002 + 0.01 * Math.sin(i / 8), lon: 0.3 + 0.01 * Math.cos(i / 8), ele: 200 });
   const t = R.buildTrack(raw);
