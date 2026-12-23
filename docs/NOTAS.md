@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v127 · Mi perfil en la cabecera
+## v128 · Mi perfil en la cabecera
 
 - El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.
 - El icono está disponible sin cuenta y sin servicio de nube: los datos del ciclista son locales.
