@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v128 · Mi perfil en la cabecera
+
+- El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.
+- El icono está disponible sin cuenta y sin servicio de nube: los datos del ciclista son locales.
+
 ## v114 · En ruta desde el móvil
 
 - **Planner → En ruta**, **Mis rutas → En ruta** en las rutas con estrategia y **Race Display → En ruta con el móvil** abren la misma pantalla. Consulta es la vista inicial. Cambiar a Navegación mantiene la posición, la suscripción al GPS y las tomas marcadas en esta sesión. El acceso desde Planner o Mis rutas funciona sin Garmin.
@@ -867,7 +872,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Altitud al reabrir.** `openRoute` pide el relieve después de pintar. Lo cubre `tests/altitud-reabrir.browser.mjs`.
 - El historial de tomas en el Edge está evaluado en [su propio documento](GARMIN-HISTORIAL-TOMAS.md). Esta entrega no cambia Connect IQ, los códigos ni su formato.
 
-## v128 · Respaldo del mapa
+## v129 · Respaldo del mapa
 
 - Si ningún servidor de Overpass contesta en 90 s, el firme sale de las teselas vectoriales de OpenStreetMap de VersaTiles (`surface-tiles.js`). El resto de la ruta usa ya el respaldo, sin volver a esperar.
 - El respaldo trae tipo de vía, superficie y `tracktype`. No trae `smoothness`, `mtb:scale` ni los cruces de la navegación MTB. Los tramos quedan en `S.surf.lite` y la app lo indica. «Volver a buscar» pide otra vez los datos completos.

@@ -45,7 +45,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v128';
+const APP_VERSION = 'v129';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1590,7 +1590,7 @@ function renderHome() {
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
-    <div class="setup-home-tools"><button class="btn" data-act="rider-edit">Mi perfil</button><button class="btn" data-act="garage-open">Mi garaje</button></div>${installRow()}${foot()}
+    ${installRow()}${foot()}
   </div>`;
   refreshAnalyticsHome();
 }
@@ -2701,15 +2701,32 @@ function accountAvatar(user){
 }
 function refreshAccount(){
   const button=document.getElementById('accountbtn');
-  if(!button||!cloudConfigured())return;
+  if(!button)return;
+  // Sin nube el icono sigue dando acceso a los datos del ciclista, que son locales.
+  if(!cloudConfigured()){
+    button.title='Mi perfil';
+    button.setAttribute('aria-label','Mi perfil');
+    button.dataset.state='guest';
+    button.innerHTML=`${accountAvatar(null)}<span class="account-label">Mi perfil</span>`;
+    button.hidden=false;
+    return;
+  }
   const user=cloudClient().who(),state=accountState(user);
   const title=accountTitle(user);
-  const label=title+' · Sincronización'+(state.label?' · '+state.label:'');
+  const label='Mi perfil · '+title+' · Sincronización'+(state.label?' · '+state.label:'');
   button.title=label;
   button.setAttribute('aria-label',label);
   button.dataset.state=state.key;
-  button.innerHTML=`${accountAvatar(user)}<span class="account-label">${user?'Mi cuenta':'Entrar'}${state.label?`<small>${state.label}</small>`:''}</span>`;
+  button.innerHTML=`${accountAvatar(user)}<span class="account-label">Mi perfil${state.label?`<small>${state.label}</small>`:''}</span>`;
   button.hidden=false;
+}
+function profileLinks(){
+  return `<div class="profile-links"><button class="btn block" data-act="rider-edit">${ic('user')}<span><b>Mis datos</b><small>FTP, peso, bidones y geles</small></span></button><button class="btn block" data-act="garage-open">${ic('route')}<span><b>Mi garaje</b><small>Mis bicicletas</small></span></button></div>`;
+}
+function showProfile(){
+  dialog.innerHTML=`<div class="dlg cloud-dlg"><h3><span>${accountAvatar(null)}Mi perfil</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>${profileLinks()}</div>`;
+  dialog.setAttribute('aria-label','Mi perfil');
+  if(!dialog.open)dialog.showModal();
 }
 function cloudLibraryEntry(){
   if(!cloudConfigured())return '<p class="hint cloud-pending">Sincronización privada · '+(CLOUD_CONFIG?.enabled===false?'piloto de sincronización en validación':'pendiente de activar')+'.</p>';
@@ -2751,7 +2768,9 @@ function showCloud(){
   const message=SYNC.busy?accountState(user).label:SYNC.message;
   const privacyOpen=dialog.open&&dialog.querySelector('.cloud-dlg .cloud-info[open]');
   dialog.innerHTML=`<div class="dlg cloud-dlg">
-    <h3><span>${accountAvatar(user)}${title}</span>${back}</h3>
+    <h3><span>${accountAvatar(user)}Mi perfil</span>${back}</h3>
+    ${profileLinks()}
+    <h4 class="profile-sync">Sincronización · ${title}</h4>
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
     ${!user?`${!SYNC.sent?'<p class="hint">Te enviaremos un código de un solo uso. Puedes seguir usando TactikVelo sin cuenta.</p>':''}
@@ -2786,7 +2805,7 @@ function showCloud(){
       <a href="privacy.html#es" target="_blank" rel="noopener">Privacidad y solicitud de eliminación de cuenta</a>
     </details>`:''}
   </div>`;
-  dialog.setAttribute('aria-label',title);
+  dialog.setAttribute('aria-label','Mi perfil');
   if(!dialog.open)dialog.showModal();
 }
 function cloudRefresh(){
@@ -2906,7 +2925,7 @@ async function cloudCycle({prefer=null,manual=false,restore=null,profilePrefer=n
   finally{SYNC.busy=false;cloudRefresh();if(dialog.open&&dialog.querySelector('.cloud-capacity'))void cloudMeasure();}
 }
 async function cloudAction(act){
-  if(!cloudConfigured())return;
+  if(!cloudConfigured()){if(act==='cloud-open')showProfile();return;}
   if(act==='cloud-open'){
     SYNC.fromLibrary=dialog.open&&!!dialog.querySelector('.library-dlg');
     if(!SYNC.error&&!SYNC.conflict&&!SYNC.recovery)SYNC.message='';
@@ -2970,7 +2989,7 @@ async function cloudAction(act){
   }
 }
 function cloudBoot(){
-  if(!cloudConfigured())return;
+  if(!cloudConfigured()){refreshAccount();return;}
   const c=cloudClient(),user=c.who();
   try{SYNC.auto=!!user&&sessionStorage.getItem('tv-cloud-auto-'+user.id)==='1';}catch{/* sin persistencia */}
   refreshAccount();
@@ -3506,7 +3525,7 @@ function setupIntentHtml(){
 
 function riderEdit(){
   const g=riderGarage(),active=!!S.track&&S.stage==='setup'&&!S.raceView;
-  dialog.innerHTML=`<div class="dlg setup-dialog tv-ui step-dialog"><h3>Mi perfil <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><form id="rider-profile-form"><div class="setup-form"><p class="hint">Datos de referencia para nuevas rutas. No modifican rutas antiguas.</p><div class="grid2"><label class="setup-field">FTP (W)<input name="ftp" type="number" min="80" max="600" step="1" value="${esc(g.rider.ftp??'')}"></label><label class="setup-field">Masa ciclista (kg)<input name="mass" type="number" min="30" max="150" step="0.1" value="${esc(g.rider.mass??'')}"></label></div>
+  dialog.innerHTML=`<div class="dlg setup-dialog tv-ui step-dialog"><h3>Mis datos <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><form id="rider-profile-form"><div class="setup-form"><p class="hint">Datos de referencia para nuevas rutas. No modifican rutas antiguas.</p><div class="grid2"><label class="setup-field">FTP (W)<input name="ftp" type="number" min="80" max="600" step="1" value="${esc(g.rider.ftp??'')}"></label><label class="setup-field">Masa ciclista (kg)<input name="mass" type="number" min="30" max="150" step="0.1" value="${esc(g.rider.mass??'')}"></label></div>
     <details class="setup-details" id="profile-habits"><summary>Bidones y geles habituales</summary><div class="step-body"></div><p role="alert" class="bad" hidden></p></details>
     ${active?'<label class="check"><input name="apply" type="checkbox" checked> Aplicar FTP y peso a esta ruta</label>':''}<button class="btn primary block" type="submit">Guardar perfil</button><p class="hint" role="status" id="rider-save-msg"></p></div></form></div>`;
   if(!dialog.open)dialog.showModal();

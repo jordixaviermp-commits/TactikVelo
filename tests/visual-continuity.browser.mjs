@@ -43,7 +43,10 @@ try{
       await button.click();assert.equal(await dialog.evaluate(el=>el.open),false);
     };
     for(const action of ['rider-edit','garage-open','recent','hub-race']){
-      await page.locator('.welcome [data-act="'+action+'"]').click();
+      if(action==='rider-edit'||action==='garage-open'){
+        await page.locator('#accountbtn').click();
+        await dialog.locator('[data-act="'+action+'"]').click();
+      }else await page.locator('.welcome [data-act="'+action+'"]').click();
       await checkTitle(dialog.locator(':is(.dlg,.setup-dialog) > h3'),action);
       await checkClose();
     }
