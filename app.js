@@ -2228,26 +2228,48 @@ const ownPower=c=>{
   const off=S.surfOffset||0,a=c.start+off,b=c.end+off;
   return (S.pace.climbs||[]).find(p=>!!p.rev===!!S.reversed&&Math.min(p.d1,b)-Math.max(p.d0,a)>=(b-a)/2)||null;
 };
+const PACE_LIMITS={ftp:[80,600],pFlat:[60,500],pClimb:[60,600],pDown:[20,400],rider:[30,150],bike:[5,30]};
+// Los mismos cambios de Ritmo, desde su página o desde Mi roadbook.
+function paceIntent(to){
+  if(!R.INTENTS[to]||to===S.pace.intent)return false;
+  if(to==='custom'){const w=watts();Object.assign(S.pace,{pFlat:w.flat,pClimb:w.climb,pDown:w.down});} // «Personalizado» parte de lo que ya se ve
+  S.pace.intent=to;delete S.pace.migrated;
+  return true;
+}
+function paceValue(key,v){
+  const lim=PACE_LIMITS[key];
+  if(!Number.isFinite(v)||!lim)return false;
+  S.pace[key]=Math.max(lim[0],Math.min(lim[1],v));S.pace.ok={...R.paceOk(S.pace.ok),[key]:true};
+  if(['ftp','pFlat','pClimb','pDown'].includes(key))delete S.pace.migrated;
+  return true;
+}
 /** Lo configurado en el Planner, con sus mismos nombres y cifras. */
 function bookSetup(){
   const p=S.pace,wt=watts(),I=R.INTENTS[p.intent]||R.INTENTS.custom,tl=plannerTimeline(),c=workConfig();
   const engine=engineName()+(!S.exp.engine&&S.exp.reference?' · '+referenceLabel(S.exp.reference):'');
   const bike=(R.BIKE_PROFILES[p.profile]||R.BIKE_PROFILES.road_endurance).label,work=routeWork(tl)?.total;
   const custom=p.intent==='custom',bottles=S.feeding?fuel().bottles.filter(b=>!b.pick).length:0;
+  const num=(key,value,unit,[min,max])=>({key,value,unit,min,max,step:unit==='kg'?.1:1});
+  const power=(label,k,v)=>[label,v+' W',num(k,v,'W',PACE_LIMITS[k])];
+  // Nombre, valor y qué pasa al tocarlo: se cambia ahí mismo o se abre su página del Planner.
   const rows=[
-    ['Motor',engine],
-    ['Salida',dayShort(S.start)+' · '+hm(S.start)+(S.reversed?' · Sentido inverso':'')+(S.range?' · Tramo':'')],
-    ['Llegada',pvClock(S.start+Math.round(tl.total/60000)*60000)+(Number.isFinite(S.arrivalGoal)?' · Meta '+pvClock(S.arrivalGoal):'')],
-    ['Duración',clockDuration(tl.total)+' h'+(tl.moving>0?' · '+nf1.format(S.track.distance*3600/tl.moving)+' km/h':'')],
-    ['Bici',bike+' · '+p.bike+' kg'],
-    ['Ciclista',p.rider+' kg'+(custom?'':' · FTP '+p.ftp+' W'+(p.ok?.ftp?'':' sin confirmar'))],
-    ['Ritmo',I.label],
-    ['Llano',wt.flat+' W'],['Subida',wt.climb+' W'],['Bajada',wt.down+' W'],
-    ...(p.drift.on?[['Deriva','−'+p.drift.pct+' % desde '+nf1.format(p.drift.afterH)+' h o el km '+p.drift.afterKm]]:[]),
-    ...(Number.isFinite(work)?[['Trabajo',int(work)+' kJ']]:[]),
-    ...(S.feeding&&!officialOnly()?[['Hidratos',int(S.gph)+' g/h'],['Tomas',!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ']]:[]),
-    ...(S.feeding?[['Bebida',int(mlPerHour())+' ml/h · '+(bottles===1?'1 bidón':bottles+' bidones')]]:[]),
-    ...(officialOnly()?[['Avituallamiento','Solo puestos oficiales']]:[])
+    ['Motor',engine,'!engine'],
+    ['Salida',dayShort(S.start)+' · '+hm(S.start)+(S.reversed?' · Sentido inverso':'')+(S.range?' · Tramo':''),'!start-calendar'],
+    ['Llegada',pvClock(S.start+Math.round(tl.total/60000)*60000)+(Number.isFinite(S.arrivalGoal)?' · Meta '+pvClock(S.arrivalGoal):''),'!deadlines'],
+    ['Duración',clockDuration(tl.total)+' h'+(tl.moving>0?' · '+nf1.format(S.track.distance*3600/tl.moving)+' km/h':''),'ruta'],
+    ...(Number.isFinite(work)?[['Trabajo',int(work)+' kJ','ruta']]:[]),
+    ['Ritmo',I.label,{key:'intent',value:p.intent,options:Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])}],
+    ['FTP'+(p.ok?.ftp?'':' sin confirmar'),p.ftp+' W',num('ftp',p.ftp,'W',PACE_LIMITS.ftp)],
+    power('Llano','pFlat',wt.flat),power('Subida','pClimb',wt.climb),power('Bajada','pDown',wt.down),
+    ...(p.drift.on?[['Deriva','−'+p.drift.pct+' % desde '+nf1.format(p.drift.afterH)+' h o el km '+p.drift.afterKm,'pace']]:[]),
+    ['Ciclista',p.rider+' kg',num('rider',p.rider,'kg',PACE_LIMITS.rider)],
+    ['Bici',bike,'pace'],
+    ['Peso de la bici',p.bike+' kg',num('bike',p.bike,'kg',PACE_LIMITS.bike)],
+    ...(officialOnly()?[['Avituallamiento','Solo puestos oficiales','f-paradas']]:
+      !S.feeding?[['Nutrición','Sin configurar','sec-avit']]:[
+        ['Hidratos',int(S.gph)+' g/h',num('gph',int(S.gph),'g/h',[1,200])],
+        ['Tomas',!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ','!work-settings'],
+        ['Bebida',int(mlPerHour())+' ml/h · '+(bottles===1?'1 bidón':bottles+' bidones'),'f-bidones']])
   ];
   return {note:engine+' · '+I.label,rows};
 }
@@ -2259,7 +2281,7 @@ function bookRoute(){
     return {...route,drinkReminders:drinks,mobileMeals:tomas.map((t,i)=>({...mobileMeal(t,work),ms:R.timeAt(S.track.points,S.tl.t,t.d),i})),book:bookData(tomas)};
   });
 }
-const bookSnapshot=()=>planCopy({pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,tomas:!!S.exp.tomas});
+const bookSnapshot=()=>planCopy({pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,gph:S.gph,gphAuto:S.gphAuto===true,tomas:!!S.exp.tomas});
 /** Un cambio hecho en la pantalla se aplica al plan: se recalcula, se guarda y se repinta con lo nuevo. */
 function bookChange(c){
   if(!BOOK||BOOK.id!==S.id||!S.track)return;
@@ -2267,7 +2289,7 @@ function bookChange(c){
   let open=null;
   if(c.type==='undo'){
     const last=BOOK.undo.pop();if(!last)return;
-    Object.assign(S,{pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding});S.exp.tomas=last.tomas;
+    Object.assign(S,{pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding,gph:last.gph,gphAuto:last.gphAuto});S.exp.tomas=last.tomas;
   }else if(c.type==='climb'){
     const climb=S.climbs[c.i];if(!climb)return;
     const off=S.surfOffset||0,a=climb.start+off,b=climb.end+off;
@@ -2276,6 +2298,19 @@ function bookChange(c){
     S.pace={...S.pace,climbs:rest};
     if(!rest.length)delete S.pace.climbs;
     open=c.wall===undefined?{kind:'climb',c:c.i,d:climb.start}:{kind:'wall',c:c.wall,d:S.walls[c.wall].start};
+  }else if(c.type==='setup'){
+    if(c.key==='gph'){
+      // Igual que en Hidratos por hora: el objetivo nuevo rehace las tomas.
+      if(!keepOwn())return bookRefresh({open:{kind:'start',d:0}});
+      S.gph=c.value;S.gphAuto=false;fuel().tomas=null;
+    }
+    else if(c.key==='intent')paceIntent(c.value);
+    else{
+      // Escribir los vatios de llano, subida o bajada es pasar a un ritmo personalizado.
+      if(['pFlat','pClimb','pDown'].includes(c.key))paceIntent('custom');
+      paceValue(c.key,c.value);
+    }
+    open={kind:'start',d:0};
   }else if(c.type==='stop'){
     const w=S.wps.find(w=>Math.abs(w.d-c.d)<1&&w.stop>0);if(!w)return;
     w.stop=c.min;open={kind:'stop',d:c.d};
@@ -2317,14 +2352,37 @@ function bookRefresh(extra={}){
   try{BOOK.view.refresh(bookRoute(),{...extra,undo:BOOK.undo.length>0});}
   catch(e){toast('No se pudo actualizar el roadbook. '+e.message,true);}
 }
-function openBook(library=false){
+// Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
+let BOOK_BACK=null;
+const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
+function bookLeave(id,from,library){
+  RB.library=library;
+  if(id==='ride')return openPlannerMobile(null);
+  if(id==='roadbook')return goTo(id);
+  const mine=BOOK_BACK={id:S.id,library,from};
+  if(id==='!engine')stepPanel('scenarios');else plannerLink(id);
+  if(!dialog.open)return;
+  // Un diálogo puede abrir otro: se vuelve cuando ya no queda ninguno.
+  const done=()=>setTimeout(()=>{
+    if(BOOK_BACK!==mine)return;
+    if(dialog.open)dialog.addEventListener('close',done,{once:true});
+    else if(!plannerPage)bookReturn();
+  });
+  dialog.addEventListener('close',done,{once:true});
+}
+function bookReturn(){
+  const back=bookBack();BOOK_BACK=null;
+  if(back)openBook(back.library,back.from);
+}
+function openBook(library=false,open=null){
+  BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
   try{
     const from=document.activeElement?.dataset?.pv;
     BOOK={id:S.id,undo:[],library};
     BOOK.view=openRouteBook({route:bookRoute(),focusD:Number.isFinite(S.cursorD)?S.cursorD:undefined,onChange:bookChange,
-      onLink:id=>{RB.library=library;if(id==='ride')openPlannerMobile(null);else if(id==='roadbook')goTo(id);else plannerLink(id);},
+      onLink:(id,from)=>bookLeave(id,from,library),
       onExit:leaving=>{
         BOOK=null;
         if(leaving)return;
@@ -2332,6 +2390,7 @@ function openBook(library=false){
         else if(from)document.querySelector('#top [data-pv="'+from+'"]')?.focus({preventScroll:true});
       }});
     if(!BOOK?.view){BOOK=null;goTo('roadbook');}
+    else if(open)bookRefresh({open});
   }catch(e){BOOK=null;toast('No se pudo abrir el roadbook. '+e.message,true);}
 }
 /** De Mis rutas a Mi roadbook, sin pasar por la portada del Planner. */
@@ -4682,7 +4741,11 @@ function plannerLink(id) {
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
     return goTo('f-paradas');
   }
-  if(id==='back')return goTo('top');
+  if(id==='back'){
+    const back=bookBack();
+    goTo('top');BOOK_BACK=back;
+    return bookReturn();
+  }
   if(id==='!start-calendar')return startPickerOpen();
   if(id==='!best')return openBest();
   if(id==='!deadlines')return showDeadlines();
@@ -4764,7 +4827,7 @@ function pvHeading(id) {
     export:[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]
   }[group];
   const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
-  return '<div class="pv-pagehead">'+jump('back',pvArrow+' Planner','pv-back','Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
+  return '<div class="pv-pagehead">'+jump('back',pvArrow+(bookBack()?' Mi roadbook':' Planner'),'pv-back',bookBack()?'Volver a Mi roadbook':'Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
 }
 function pvSchedule(end,tl=S.tl){
   const a=pvArrival(end);
@@ -9055,6 +9118,7 @@ function goTo(id) {
     if(full){full.classList.remove('full');document.body.classList.remove('noscroll');}
   }
   plannerPage=target;
+  if(!target)BOOK_BACK=null;
   update();
   // En las vistas breves las búsquedas de logística se inician al abrir su ficha.
   if(target==='f-serv'&&!S.services&&!S.svErr)void fetchServices();
@@ -10081,23 +10145,14 @@ document.addEventListener('change', (e) => {
     S.pace[k] = v; if (k === 'refillMin') retime(); update();
   }
   else if (t.dataset.intent !== undefined) {
-    const to = t.value;
-    if (R.INTENTS[to] && to !== S.pace.intent) {
-      if (to === 'custom') { const w = watts(); Object.assign(S.pace, { pFlat: w.flat, pClimb: w.climb, pDown: w.down }); } // «Personalizado» parte de lo que ya se ve
-      S.pace.intent = to; delete S.pace.migrated; retime(); update();
-    }
+    if (paceIntent(t.value)) { retime(); update(); }
   } else if (t.dataset.driftOn !== undefined) { S.pace.drift = { ...S.pace.drift, on: t.checked }; retime(); update(); }
   else if (t.dataset.drift) {
     const v = parseFloat(String(t.value).replace(',', '.')), lim = { pct: [1, 30], afterH: [0.5, 24], afterKm: [10, 1000] }[t.dataset.drift];
     if (Number.isFinite(v) && lim) { S.pace.drift = { ...S.pace.drift, [t.dataset.drift]: Math.max(lim[0], Math.min(lim[1], v)) }; retime(); update(); }
   } else if (t.dataset.pace) {
     const v = parseFloat(String(t.value).replace(',', '.'));
-    const lim = { ftp: [80, 600], pFlat: [60, 500], pClimb: [60, 600], pDown: [20, 400], rider: [30, 150], bike: [5, 30] }[t.dataset.pace];
-    if (Number.isFinite(v) && lim) {
-      S.pace[t.dataset.pace] = Math.max(lim[0], Math.min(lim[1], v)); S.pace.ok = { ...R.paceOk(S.pace.ok), [t.dataset.pace]: true };
-      if (['ftp', 'pFlat', 'pClimb', 'pDown'].includes(t.dataset.pace)) delete S.pace.migrated;
-      retime(); update();
-    }
+    if (paceValue(t.dataset.pace, v)) { retime(); update(); }
   } else if (t.id === 'every') { if (!keepOwn()) { t.value = S.every; return; } S.every = +t.value; fuel().tomas = null; update(); }
   else if (t.dataset.tomatime !== undefined) { const c = own(), i = +t.dataset.tomatime, tk = c[i]; delete tk.stepDistance; tk.ms = +t.value; c.sort((x, y) => x.ms - y.ms); update(); tomaSheet(c.indexOf(tk)); }
   else if (t.dataset.tomaadd !== undefined && t.value) {

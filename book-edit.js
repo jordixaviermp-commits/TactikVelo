@@ -5,34 +5,51 @@ export const minutes=ms=>{const m=Math.round(ms/60000);if(ms>0&&m<1)return '<1\u
 const n0=new Intl.NumberFormat('es-ES',{maximumFractionDigits:0});
 const n1=new Intl.NumberFormat('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
 const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el};
-function button(label,key,run,{on,name,cls=''}={}){
-  const b=make('button','tv-action '+cls,label);
-  b.type='button';b.dataset.rmEdit=key;b.onclick=run;
-  if(on!==undefined){b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-navy',on)}
-  if(name)b.setAttribute('aria-label',name);
-  return b;
-}
-function field(label,key,value,{min,max,step,unit},run){
-  const box=make('label','rm-field',label),wrap=make('span'),input=make('input');
-  Object.assign(input,{type:'number',min,max,step,value,inputMode:'numeric'});
+// Todo se cambia tocando el propio dato: una lista de nombre y valor, sin botones.
+const box=(...rows)=>{const el=make('div','rm-edit');el.append(...rows.filter(Boolean));return el};
+/** Dato que se escribe. */
+function field(label,key,value,{min,max,step=1,unit},run){
+  const row=make('label','rm-set'),wrap=make('span'),input=make('input');
+  Object.assign(input,{type:'number',min,max,step,value,inputMode:step<1?'decimal':'numeric'});
   input.dataset.rmEdit=key;
+  input.onfocus=()=>input.select();
   input.onchange=()=>{
     const v=input.valueAsNumber;
     if(!Number.isFinite(v)){input.value=value;return}
-    run(Math.round(Math.max(min,Math.min(max,v))));
+    run(Number((Math.round(Math.max(min,Math.min(max,v))/step)*step).toFixed(1)));
   };
-  wrap.append(input,make('i','',unit));box.append(wrap);
-  return box;
+  wrap.append(input,make('i','',unit));row.append(make('span','',label),wrap);
+  return row;
 }
+/** Dato que se elige. */
 function choice(label,key,options,value,run){
-  const box=make('label','rm-field',label),select=make('select');
+  const row=make('label','rm-set'),select=make('select');
   select.dataset.rmEdit=key;
   for(const [v,text] of options)select.append(new Option(text,v,false,String(v)===String(value)));
   select.onchange=()=>{if(select.value!=='')run(select.value)};
-  box.append(select);
-  return box;
+  row.onclick=e=>{if(e.target!==select)try{select.showPicker()}catch{}};
+  row.append(make('span','',label),select);
+  return row;
 }
-const line=(cls,...nodes)=>{const el=make('div',cls);el.append(...nodes);return el};
+function clock(label,key,value,run){
+  const row=make('label','rm-set'),input=make('input'),mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+  Object.assign(input,{type:'time',value});input.dataset.rmEdit=key;
+  input.onchange=()=>{
+    if(!input.value){input.value=value;return}
+    // La diferencia más corta: una toma de las 23:55 puede pasar a las 00:10.
+    const diff=(mins(input.value)-mins(value)+2160)%1440-720;
+    if(diff)run(diff*60000);
+  };
+  row.append(make('span','',label),input);
+  return row;
+}
+/** Dato que se cambia en su página: tocarlo lleva allí y, al volver, se regresa a esta fila. */
+function link(label,key,value,run){
+  const row=make('button','rm-set');
+  row.type='button';row.dataset.rmEdit=key;row.onclick=run;
+  row.append(make('span','',label),make('b','',value));
+  return row;
+}
 
 /** Texto secundario de una fila: lo que hay que saber sin abrirla. */
 export function climbNote(c){
@@ -45,70 +62,50 @@ export function climbDetail(c){
 export const wallNote=w=>['Máx. '+n0.format(w.max)+' %',Number.isFinite(w.watts)?n0.format(w.watts)+'\u00a0W':'',minutes(w.ms)].filter(Boolean).join(' · ');
 export const windNote=s=>minutes(s.ms)+' · '+s.label+' · '+n0.format(s.head)+'\u00a0km/h de frente';
 
-function climbEditor(c,change){
+function climbEditor(c,change,title='Intensidad'){
   const set=power=>change({type:'climb',i:c.i,...power});
-  const box=make('div','rm-edit');
-  const now=Math.round(c.own?.w??c.target);
-  const watts=field('Vatios','climb-w',now,{min:60,max:600,step:5,unit:'W'},w=>set({w}));
+  const watts=field('Vatios','climb-w',Math.round(c.own?.w??c.target),{min:60,max:600,unit:'W'},w=>set({w}));
   // La zona sigue al FTP; una cifra escrita a mano queda fija.
-  const own=line('rm-item',...(c.zones.length?[choice('Zona','climb-zone',[['','A medida'],...c.zones.map(z=>[z.k,z.label])],c.own?.k||'',k=>set({k}))]:[]),watts);
-  own.hidden=!c.own;
-  const option=(label,note,key,run,on)=>{
-    const b=button('',key,run,{on});
-    b.append(make('span','',label),make('small','',note));
-    return b;
-  };
-  box.append(line('rm-choices',
-    option('Plan',c.plan+'\u00a0W','climb-plan',()=>c.own?set({}):(own.hidden=true),!c.own),
-    option('Personalizar',c.own?now+'\u00a0W':'Zona o vatios','climb-own',()=>{own.hidden=false;own.querySelector('select,input').focus()},!!c.own)),own);
-  if(!c.zones.length)box.append(make('p','tv-meta','Confirma tu FTP en Ritmo para elegir por zonas.'));
-  return box;
+  return box(choice(title,'climb-zone',[['plan','Plan · '+c.plan+' W'],...c.zones.map(z=>[z.k,z.label+' · '+z.w+' W']),['own','A medida']],
+    c.own?c.own.k||'own':'plan',k=>k==='own'?watts.querySelector('input').focus():set(k==='plan'?{}:{k})),watts);
 }
-function mealEditor(m,foods,change){
-  const act=(op,data)=>change({type:'toma',i:m.i,op,...data}),box=make('div','rm-edit');
-  m.items.forEach((it,j)=>{
-    if(!it.editable){box.append(make('p','tv-meta',it.name+' · se cambia en Paradas o en Bidones y agua'));return}
+function mealEditor(m,foods,change,open){
+  const act=(op,data)=>change({type:'toma',i:m.i,op,...data}),several=m.items.length>1;
+  return box(...m.items.flatMap((it,j)=>{
+    if(!it.editable)return [link(it.name,'item-'+j,'Paradas y agua',()=>open('f-paradas'))];
     const options=foods.some(f=>f.id===it.id)?foods:[{id:it.id,name:it.name,hc:it.hc},...foods];
-    box.append(line('rm-item',
+    const units=[...new Set([1,2,3,4,it.n])].sort((a,b)=>a-b);
+    return [
       choice('Producto','swap-'+j,options.map(f=>[f.id,f.name+' · '+(f.id===it.id?it.hc:f.hc)+' g']),it.id,id=>act('swap',{j,id})),
-      field('Hidratos por unidad','grams-'+j,it.hc,{min:0,max:150,step:1,unit:'g'},hc=>act('grams',{j,hc}))));
-    box.append(line('rm-steps',
-      button('−1','less-'+j,()=>act('count',{j,n:-1}),{name:'Quitar una unidad de '+it.name}),
-      make('b','rm-count',it.n+(it.n===1?' unidad':' unidades')),
-      button('+1','more-'+j,()=>act('count',{j,n:1}),{name:'Añadir una unidad de '+it.name})));
-  });
-  box.append(line('rm-steps',button('−5\u00a0min','earlier',()=>act('time',{ms:-300000}),{name:'Adelantar 5 minutos'}),
-    make('b','rm-count',m.time),button('+5\u00a0min','later',()=>act('time',{ms:300000}),{name:'Retrasar 5 minutos'})));
-  box.append(line('rm-item',choice('Añadir a esta toma','add',[['','Elige un producto'],...foods.map(f=>[f.id,f.name+' · '+f.hc+' g'])],'',id=>act('add',{id})),
-    button('Quitar toma','remove',()=>act('remove'))));
-  return box;
+      field('Hidratos','grams-'+j,it.hc,{min:0,max:150,unit:'g'},hc=>act('grams',{j,hc})),
+      choice('Unidades','units-'+j,[...units.map(n=>[n,n]),[0,several?'Quitar producto':'Quitar toma']],it.n,n=>act('count',{j,n:Number(n)-it.n}))
+    ];
+  }),clock('Hora','time',m.time,ms=>act('time',{ms})),
+  choice('Añadir','add',[['','Otro producto'],...foods.map(f=>[f.id,f.name+' · '+f.hc+' g'])],'',id=>act('add',{id})));
 }
+const setupRow=(r,change,open)=>{
+  const [label,value,how]=r,run=v=>change({type:'setup',key:how.key,value:v});
+  if(how?.options)return choice(label,'set-'+how.key,how.options,how.value,run);
+  if(how?.unit)return field(label,'set-'+how.key,how.value,how,run);
+  return link(label,'set-'+label.toLowerCase(),value,()=>open(how));
+};
 /** Controles de un punto. Devuelve null si ese punto solo se consulta. */
 export function editorFor(p,book,change,open){
   if(p.kind==='climb')return climbEditor(book.climbs.find(c=>c.i===p.c),change);
   if(p.kind==='wall'){
     // El muro se gestiona con la potencia de la subida que lo contiene.
     const c=book.climbs.find(c=>c.i===book.walls.find(w=>w.i===p.c).climb);
-    if(!c)return null;
-    const box=climbEditor(c,x=>change({...x,wall:p.c}));
-    box.prepend(make('p','tv-meta','Vatios de toda la subida: '+c.name));
-    return box;
+    return c?climbEditor(c,x=>change({...x,wall:p.c}),c.name):null;
   }
-  if(p.kind==='start'){
-    // Resumen de lo configurado: se lee aquí y se cambia en su página del Planner.
-    const box=make('div','rm-edit'),dl=make('dl','rm-setup');
-    for(const [name,value] of book.setup.rows)dl.append(make('dt','',name),make('dd','',value));
-    box.append(dl,line('rm-choices',button('Cambiar ritmo','setup-pace',()=>open('pace')),button('Cambiar nutrición','setup-food',()=>open('sec-avit'))));
-    return box;
-  }
+  if(p.kind==='start')return box(...book.setup.rows.map(r=>setupRow(r,change,open)));
   if(p.kind==='food'){
     const m=book.meals.find(x=>x.i===p.i);
-    return m?mealEditor(m,book.foods,change):null;
+    return m?mealEditor(m,book.foods,change,open):null;
   }
   if(p.kind==='stop'){
     const s=book.stops.find(x=>Math.abs(x.d-p.d)<1);
-    if(s)return line('rm-edit',choice('Tiempo parado','stop',s.options.map(v=>[v,v?v+'\u00a0min':'Sin parar']),s.min,v=>change({type:'stop',d:s.d,min:Number(v)})));
+    return s?box(choice('Tiempo parado','stop',s.options.map(v=>[v,v?v+' min':'Sin parar']),s.min,v=>change({type:'stop',d:s.d,min:Number(v)}))):null;
   }
-  if(p.kind==='drink'||p.kind==='water')return line('rm-edit',button('Cambiar bidones y agua','water',()=>open('f-bidones')));
+  if(p.kind==='drink'||p.kind==='water')return box(link('Bidones y agua','water','Cambiar',()=>open('f-bidones')));
   return null;
 }

@@ -42,18 +42,17 @@ try{
     // Un puerto a Sweet Spot y otro a unos vatios concretos.
     const climbs=book.locator('.rm-point.rm-climb');
     await climbs.first().click();
-    // Solo dos opciones a la vista; el detalle aparece al personalizar.
-    assert.equal(await book.locator('.rm-choices button').count(),2);
-    assert.ok(await edit('climb-w').isHidden());
-    await edit('climb-own').click();await edit('climb-zone').selectOption('sweet');
+    // Se cambia tocando el dato: sin botones dentro de la fila.
+    assert.equal(await book.locator('.rm-detail .tv-action').count(),0);
+    assert.equal(await edit('climb-zone').inputValue(),'plan');
+    await edit('climb-zone').focus();await edit('climb-zone').selectOption('sweet');
     await opened.filter({hasText:'Sweet Spot'}).waitFor();
-    assert.equal(await edit('climb-own').getAttribute('aria-pressed'),'true');
     assert.equal(await edit('climb-zone').inputValue(),'sweet');
     // Un dato que llega solo no quita la elección, el foco ni la fila abierta.
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.rmEdit),'climb-zone','el foco sigue en el control usado');
     assert.notEqual(await arrival.innerText(),was);
-    await climbs.nth(1).click();await edit('climb-own').click();
+    await climbs.nth(1).click();
     await edit('climb-w').fill('201');await edit('climb-w').press('Tab');
     await opened.filter({hasText:'Fijada por ti'}).waitFor();
     let now=await plan();
@@ -80,11 +79,12 @@ try{
     assert.equal(now.fuel.tomas.at(-1).items[0].food.hc,50);
     assert.equal(now.fuel.tomas.length,count);
     const ms=now.fuel.tomas.at(-1).ms;
-    await edit('earlier').click();
+    const [h,m]=(await edit('time').inputValue()).split(':').map(Number),earlier=h*60+m-5;
+    await edit('time').fill(String(Math.floor(earlier/60)).padStart(2,'0')+':'+String(earlier%60).padStart(2,'0'));
     assert.equal((await plan()).fuel.tomas.at(-1).ms,ms-300000);
-    await edit('more-0').click();
+    await edit('units-0').selectOption('2');
     await opened.filter({hasText:/2 × Gel · 50 g/}).waitFor();
-    await edit('remove').click();
+    await edit('units-0').selectOption('0');
     assert.equal(await meals.count(),count-1);
     await book.locator('.rm-profile input').evaluate(el=>{el.value=el.max*.9;el.dispatchEvent(new Event('input',{bubbles:true}))});
     await book.locator('[data-rm-add]').click();
@@ -114,7 +114,31 @@ try{
     assert.equal(now.pace.climbs,undefined);assert.equal(now.fuel.tomas??null,null);
     assert.equal(await arrival.innerText(),was);
     await book.locator('.rm-sheet select').first().selectOption('all');
-    await climbs.first().click();await edit('climb-own').click();await edit('climb-zone').selectOption('race');
+    
+    // La configuración: el FTP se escribe ahí mismo; el agua abre su página y se vuelve a la misma fila.
+    await book.locator('.rm-point.rm-start').click();
+    const ftp=(await plan()).pace.ftp;
+    await edit('set-ftp').fill(String(ftp+20));await edit('set-ftp').press('Tab');
+    assert.equal((await plan()).pace.ftp,ftp+20);
+    assert.notEqual(await arrival.innerText(),was);
+    await undo.click();assert.equal((await plan()).pace.ftp,ftp);
+    await edit('set-pClimb').fill('210');await edit('set-pClimb').press('Tab');
+    let pace=(await plan()).pace;
+    assert.deepEqual([pace.intent,pace.pClimb],['custom',210]);
+    await undo.click();pace=(await plan()).pace;
+    assert.notEqual(pace.intent,'custom');
+    await edit('set-bebida').click();
+    const back=page.locator('#top [data-pv="back"]');
+    await back.filter({hasText:'Mi roadbook'}).click();
+    await book.locator('.rm-point.rm-start[aria-expanded="true"]').waitFor();
+    await edit('set-motor').click();
+    await page.locator('#dialog input[name="scenario"][value="slow"]').check();
+    await page.locator('#dialog form button[type="submit"]:not([name="automatic"])').click();
+    await opened.filter({hasText:'Conservador'}).waitFor();
+    await edit('set-motor').click();await page.locator('#dialog button[name="automatic"]').click();
+    await opened.filter({hasText:'Automático'}).waitFor();
+    assert.equal(await arrival.innerText(),was);
+    await climbs.first().click();await edit('climb-zone').selectOption('race');
     const total=(await plan()).summary.total;
     await book.locator('[data-rm-mode="nav"]').click();
     const ride=page.locator('#race-mobile[open]');
@@ -154,7 +178,6 @@ try{
   assert.equal(await rows.count(),2);
   await rows.first().click();
   assert.match(await book.locator('.rm-detail').innerText(),/% del trabajo hecho/);
-  await book.locator('[data-rm-edit="climb-own"]').click();
   await book.locator('[data-rm-edit="climb-zone"]').selectOption('tempo');
   await book.locator('.rm-point.rm-wall[aria-expanded="true"]').filter({hasText:/21\d\sW/}).waitFor();
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).pace.climbs.map(c=>c.k)),['tempo']);

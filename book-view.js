@@ -58,7 +58,6 @@ export function makeView(route){
         <div class="rm-scroll" tabindex="0" aria-label="Puntos del plan"><div class="rm-rows"></div></div>
         <div class="rm-bottom">
           <button type="button" data-rm-add>${icon('plus')}<span></span></button>
-          <button type="button" data-rm-now>${icon('locate')}Volver a mi km</button>
         </div>
       </section>
     </div>
@@ -158,12 +157,8 @@ export function makeSheet(modal,events,onSelect,book){
     const text=document.createElement('span');
     text.textContent=p.detail||'';
     detail.append(text);
-    function action(label,fn){
-      const b=document.createElement('button');b.textContent=label;b.className='tv-action';b.onclick=fn;detail.append(b);
-    }
     const editor=book.editor(p);
     if(editor)detail.append(editor);
-    action('Ver en mapa',()=>onSelect(p,true));
     rows.get(p).after(detail);
   }
   function choose(p,notify=true){

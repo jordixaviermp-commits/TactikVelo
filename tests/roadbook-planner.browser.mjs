@@ -65,7 +65,7 @@ try{
     const start=book.locator('.rm-point.rm-start');
     assert.ok((await start.innerText()).includes(planner.motor.replace(/ \W$/,'').trim()),engine+': motor');
     await start.click();
-    const setup=await text(book.locator('.rm-setup'));
+    const setup=await book.locator('.rm-edit').evaluate(el=>[...el.querySelectorAll('.rm-set')].map(r=>[...r.querySelectorAll('b,i,input,select')].map(x=>x.matches('select')?x.selectedOptions[0].text:x.value??x.textContent).join(' ')).join(' | '));
     for(const value of [planner.arrival,planner.duration.replace(' h',''),planner.work+' kJ',planner.gph.replace(/\s*g\/h/,'')+' g/h',...planner.watts.map(w=>w.replace(/\s+/g,' ').trim())])
       assert.ok(setup.includes(value),engine+': '+value+' en '+setup);
     // La hoja completa cuenta lo mismo.

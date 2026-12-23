@@ -77,10 +77,9 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
     b.innerHTML=icon(expanded?'close':'fit');
     draw();sheet.align();
   }
-  function select(p,openMap=false){
+  function select(p){
     look=p;peek.hidden=!p;
     if(p)peek.querySelector('span').textContent='Km '+numberKm(p.d)+' · '+p.label;
-    if(openMap)setExpanded(false);
     map.inspect(p);draw();
   }
   function locate(){look=null;peek.hidden=true;sheet.reset();map.locate();draw()}
@@ -105,7 +104,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   find('[data-rm-mode=consult]').onclick=find('[data-rm-done]').onclick=()=>setSettings(false);
   find('[data-rm-options]').onclick=()=>setSettings(controls.hidden);
   find('[data-rm-expand]').onclick=()=>setExpanded(!expanded);
-  peek.onclick=find('[data-rm-locate]').onclick=find('[data-rm-now]').onclick=locate;
+  peek.onclick=find('[data-rm-locate]').onclick=locate;
   slider.oninput=()=>explore(slider.valueAsNumber);
   pointSwitch.onchange=draw;
 
@@ -116,7 +115,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};
   find('[data-rm-back]').onclick=back;
   // Primero se cierra esta pantalla (y su entrada del historial) y después se abre el destino.
-  function leave(id){next=()=>onLink(id);back()}
+  function leave(id){const from=look;next=()=>onLink(id,from);back()}
   modal.addEventListener('cancel',e=>{
     e.preventDefault();
     if(!controls.hidden)setSettings(false);else if(expanded)setExpanded(false);else back();
