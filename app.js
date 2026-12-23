@@ -5879,6 +5879,7 @@ const planCopy=v=>JSON.parse(JSON.stringify(v));
 // Identidad del pacing decidido por el usuario, independiente de consultas
 // externas y de cálculos automáticos de agua.
 // El ritmo se normaliza como al reabrir la ruta: el orden de sus campos no es un cambio del ciclista.
+// strategyStamp no lo usa: Race Display guarda esa huella con cada preparación.
 const paceStamp=()=>R.migratePace(S.pace);
 function pacingInputStamp(){
   return fingerprint([S.id,S.start,S.reversed,S.range,paceStamp(),S.sources,S.exp?.engine?['engine',S.exp.engine]:S.exp?.reference,S.priority,S.outing,S.wps,S.cutoffs,S.arrivalGoal,S.track?.distance]);
@@ -5890,7 +5891,7 @@ function strategyStamp(){
   // Identity of the reviewed inputs and resulting schedule; no personal data
   // is sent to any external service, and the hash is not a security token.
   const f=S.fuel?{...S.fuel}:null;if(f)delete f.waterAck;
-  return fingerprint([S.id,S.start,S.reversed,S.range,paceStamp(),S.sources,S.exp?.engine||S.exp?.reference,S.priority,S.outing,S.wps,f,S.gph,S.every,S.feedMode,S.feeding,S.exp?.engine?exportSettings({...S.exp,reference:S.exp.engine}):S.exp,
+  return fingerprint([S.id,S.start,S.reversed,S.range,S.pace,S.sources,S.exp?.engine||S.exp?.reference,S.priority,S.outing,S.wps,f,S.gph,S.every,S.feedMode,S.feeding,S.exp?.engine?exportSettings({...S.exp,reference:S.exp.engine}):S.exp,
     S.arrivalGoal,S.cutoffs,S.track?.distance,S.track?.hasEle,S.surf?.segs,S.wxStale,S.wxErr,S.wxLoading,
     S.tl?.t,S.tlSlow?.t,S.stopsKey,[S.alongCentral,S.alongSlow].map(rows=>rows?.map(w=>[w.d,w.eta,w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code,w.outsideForecast])),
     S.fountains?.at,sourceChecks(),pantry(),workConfig()]);

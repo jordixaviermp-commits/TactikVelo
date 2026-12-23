@@ -815,5 +815,5 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Hidratos de partida.** Una ruta nueva empieza en el objetivo recomendado para su intensidad (`CARB_BANDS`) y lo sigue hasta que el ciclista elige el suyo (`gphAuto`). Personalizado conserva el último. Las rutas guardadas mantienen su cifra, y una ruta nueva ya no hereda la de la ruta anterior.
 - **Mejor hora.** La tarjeta del día elegido enseña la misma salida que «Recomendado». Los demás días siguen con la previsión semanal.
 - **Portada.** Con la estrategia al día, la acción principal es **Llevar y compartir**. **Actualizar estrategia** vuelve cuando el ciclista cambia un ajuste. La previsión y las consultas de OSM se recalculan solas y no la piden.
-- La huella de la estrategia normaliza el ritmo. Antes, reabrir la primera ruta de un dispositivo la marcaba como cambiada sin estarlo.
+- Las huellas de los ajustes (`pacingInputStamp` y `strategyUndoStamp`) normalizan el ritmo. Antes, reabrir la primera ruta de un dispositivo la marcaba como cambiada sin estarlo. `strategyStamp` no cambia: Race Display la guarda con cada preparación.
 - No cambian los códigos ni el formato de Race Display.

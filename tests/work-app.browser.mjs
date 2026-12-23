@@ -65,12 +65,22 @@ try {
     assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await act('close',ui.locator('.strategy-dlg h3'));
     await ui.waitFor({state:'hidden'});
+    // Sin cambios, la acción principal es usar el plan. Al cambiar la hora vuelve Actualizar estrategia.
+    const main=page.locator('#top .dash-tac-btn');
+    assert.equal(await main.getAttribute('aria-label'),'Llevar y compartir');
+    await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
+    const hour=ui.locator('#start-hour');
+    await hour.fill(String((Number(await hour.inputValue())+1)%24).padStart(2,'0'));
+    await act('start-apply',ui);
+    await ui.waitFor({state:'hidden'});
+    assert.equal(await main.getAttribute('aria-label'),'Actualizar estrategia');
     await act('tactica',page.locator('#top'));
     await page.waitForFunction(previous=>{
       const revision=JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision;
       return !!revision?.stamp && revision.at!==previous;
     },created.strategyRevision.at,{timeout:20000});
     assert.equal(await ui.count(),0);
+    await page.locator('#top .dash-tac-btn[aria-label="Llevar y compartir"]').waitFor();
     const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
     const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();
     await showRoute();
