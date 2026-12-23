@@ -365,7 +365,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     view='report';
     const r=report,p=plan;
     const limited=partial(r);
-    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
+    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','road','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
       <h2>${esc(r.routeName||p.name)}</h2><p>${subtitle}</p><small>${esc(r.notes?.comment||'')}</small></div>

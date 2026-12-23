@@ -885,3 +885,13 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Con la previsión cargada se piden a Open-Meteo unas 40 previsiones posibles en 8 puntos como máximo (`wind-ensemble.js`): ICON hasta 6,5 días y ECMWF hasta 14. Solo si se usa el motor o se abre su panel. No se guardan. Sin ellas se aplica el error típico según los días que faltan.
 - El margen base no se reduce los días claros: mide el error del motor con el viento real, no el de la previsión.
 - Comprobación con 60 días de previsiones pasadas en 5 rutas genéricas: el tiempo falla un 1,2–1,6 % de punto a punto a un día y un 4,2–5,0 % a siete; en circulares, 0,3–0,9 % y 0,8–1,6 %. De uno a tres días las previsiones del conjunto se parecen demasiado, por eso se les añade el error de un día.
+
+## v131 · Motor Carretera en prueba
+
+- Motor nuevo (`road`), solo para bicis de carretera. Usa el simulador del Motor Opus 5.6 con el asfalto ajustado aparte (`ROAD` en `motion-engine.js`): algo más de rodadura y más prudencia en bajadas empinadas. No parte del Central ni lo cambia.
+- Opción «Vas a rodar»: solo, en grupo o en pelotón (`pace.company`). Pertenece a la ruta. Baja la resistencia del aire (`COMPANY`) y amplía el margen. Con una bici que no es de carretera se borra.
+- Ajustado con 29 salidas en solitario de Segrià, Prelitoral, Prepirineo y Pirineo. Error medio del tiempo total en 8 salidas reservadas, con la misma potencia media: Central 3,4 %, Motor 2.0 3,1 %, Opus 5.6 2,1 %, Carretera 1,9 %.
+- El efecto del grupo sale de solo tres salidas (dos de equipo y una marcha), sin otras para comprobarlo.
+- No mejoraron el error, y no se añadieron: rodadura según la temperatura, otra resistencia al subir o bajar y otro factor de viento.
+- Una salida quedó fuera porque su potenciómetro se desvió: subiendo, los vatios medidos no explicaban la velocidad. Otra acaba en pista.
+- El plan guardado con este motor lleva `engine:'road'` en `motion`. El aprendizaje de Analytics es común con el Opus 5.6 y conserva el tope del 10 %.

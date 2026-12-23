@@ -67,7 +67,7 @@ export function motionComparison(plan,intervals,events=[],baseAt) {
   const rows=[...groups.values()].filter(g=>g.distance>=500&&g.rawMs>=120000&&g.baseMs>0).map(({rawJ,realJ,knownMs,...g})=>({...g,
     rawW:rawJ/g.rawMs*1000,realW:knownMs>=.9*g.realMs?realJ/knownMs*1000:null,elasticity:elasticity[g.kind]}));
   if(!rows.length)return null;
-  const m={version:1,profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
+  const m={version:1,...(snapshot.engine==='road'?{engine:'road'}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
   return validMotionComparison(m)?m:null;
 }
 

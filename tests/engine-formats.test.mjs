@@ -49,12 +49,13 @@ test('el horario MTB y sus vatios se conservan en Analytics, la copia, FIT y TV1
   assert.equal(Math.round(fit.tSec.at(-1)),garmin.total);
 });
 
-test('la copia admite estrategias antiguas y los cuatro motores, MTB solo con bici MTB',()=>{
+test('la copia admite estrategias antiguas y todos los motores, MTB y Carretera solo con su bici',()=>{
   for(const exp of [undefined,{reference:'slow'},...Object.keys(STRATEGY_ENGINES).map(engine=>({engine,reference:engine}))]){
-    const result=restore({...backup,strategies:[{...strategy,exp}]});
+    const own=exp?.engine==='road'?{pace:{profile:'road_aero'}}:{};
+    const result=restore({...backup,strategies:[{...strategy,...own,exp}]});
     assert.deepEqual(result.strategies[0].exp,exp);
   }
-  for(const exp of [{engine:'beta'},{engine:'mtb'},{reference:'mtb'},{engine:['central']}]){
+  for(const exp of [{engine:'beta'},{engine:'mtb'},{reference:'mtb'},{engine:'road'},{reference:'road'},{engine:['central']}]){
     assert.throws(()=>restore({...backup,strategies:[{...strategy,exp,pace:{profile:'gravel'}}]}),/estrategia/);
   }
   assert.throws(()=>freezePlan({...input,pace:{profile:'gravel'}}),/MTB/);

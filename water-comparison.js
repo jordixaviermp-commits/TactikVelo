@@ -201,7 +201,7 @@ export function waterScenarios({total,options,refills=[],picks=[],points,times,t
   return {rate,range,rows,total,start,temp,sweat,climate,hasPending:supplies.some(q=>!q.confirmed)};
 }
 
-const engineNames={central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'};
+const engineNames={central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',road:'Motor Carretera',motion:'Motor Opus 5.6'};
 export function waterPanel(data,{engine,selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false,compareOnly=false}={}) {
   if(!data)return '<p class="hint">Faltan datos de la ruta para calcular la autonomía.</p>';
   const timing=Object.hasOwn(engineNames,engine)?'el horario elegido ('+engineNames[engine]+')':'el tiempo conservador';

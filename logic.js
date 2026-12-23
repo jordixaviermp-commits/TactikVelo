@@ -1724,7 +1724,8 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',road:'Motor Carretera',motion:'Motor Opus 5.6'});
+const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
@@ -1883,6 +1884,7 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  if (roadBike({ profile }) && ['group','pack'].includes(o.company)) base.company = o.company;
   const own = climbPower(o.climbs);
   if (own.length) base.climbs = own;
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
@@ -2890,10 +2892,11 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, motion = null, engine, dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, dry = false, stale = false, ...opts }) {
   const scenarios = [['Central',central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (road) scenarios.push([STRATEGY_ENGINES.road,road]);
   if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
   const reports = [], reasons = [], groups = new Map();
@@ -3414,7 +3417,8 @@ export const workRanges = {
 function validEngineSettings({exp,pace}) {
   if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
   if(exp?.reference!=null && typeof exp.reference!=='string')return false;
-  return (exp?.engine!=='mtb' && exp?.reference!=='mtb') || mtbBike(pace);
+  const uses=key=>exp?.engine===key||exp?.reference===key;
+  return (!uses('mtb')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
 }
 
 // La referencia MTB elegida debe corresponder al mismo tiempo de marcha

@@ -114,7 +114,7 @@ function analyse({points, tl, slow, pace, options = {}, climbs = [], engine}) {
   const { faster, saving } = alternatives(points, tl, pace, options, last?.start ?? end, engine);
   const long = engine==='slow' || slow===tl ? null : workCurve(points, slow);
   const label = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : STRATEGY_ENGINES.central;
-  const plan = engine==='mtb' ? 'plan MTB' : engine==='precision'||engine==='motion' ? 'plan del '+label : 'plan '+label.toLowerCase();
+  const plan = engine==='mtb' ? 'plan MTB' : ['precision','road','motion'].includes(engine) ? 'plan del '+label : 'plan '+label.toLowerCase();
   const bounds = [...cuts].sort((a,b) => a - b);
   const sectors = bounds.slice(1).map((b, i) => {
     const a = bounds[i], hill = key.find(c => c.start === a && c.end === b);
