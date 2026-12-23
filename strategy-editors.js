@@ -150,6 +150,7 @@ function applyNutrition(s,data) {
     f.bottlesMode='manual';
     f.holders=Math.max(f.holders||0,count);
   }
+  if(gph!==s.gph)s.gphAuto=false; // objetivo propio: deja de seguir la intensidad
   Object.assign(s,{gph,feedMode,fuel:f});
   return null;
 }

@@ -1294,12 +1294,15 @@ export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.
         if(++accepted>=3)break;
       }
     }
-    if (!best) return { day, none: true };
-    const { wx } = best;
-    return { day, st: best.st, score: best.score, tmin: best.tmin, tmax: best.tmax,
-      headShare: wx.filter((w) => w.rel.kind === 'cara').length / wx.length, meanHead: wx.reduce((a, w) => a + Math.max(0, w.rel.head), 0) / wx.length,
-      darkMin: best.dark, maxWind: Math.max(...wx.map((w) => w.wind)), rain: Math.max(...wx.map((w) => w.rainProb ?? 0)), code: wx.reduce((c, w) => (w.code > c ? w.code : c), 0), reliability: reliability(k) };
+    return best ? daySummary(day, best.st, best.wx, best.dark, k) : { day, none: true };
   });
+}
+/** Resumen de salir a `st` ese día (`wx`: tiempo en cada punto; `dark`: minutos sin luz; `daysAhead`: días que faltan). */
+export function daySummary(day, st, wx, dark, daysAhead) {
+  const temps = wx.map((w) => w.temp), tmin = Math.min(...temps), tmax = Math.max(...temps);
+  return { day, st, score: dayScore(wx, dark, tmin, tmax), tmin, tmax,
+    headShare: wx.filter((w) => w.rel.kind === 'cara').length / wx.length, meanHead: wx.reduce((a, w) => a + Math.max(0, w.rel.head), 0) / wx.length,
+    darkMin: dark, maxWind: Math.max(...wx.map((w) => w.wind)), rain: Math.max(...wx.map((w) => w.rainProb ?? 0)), code: wx.reduce((c, w) => (w.code > c ? w.code : c), 0), reliability: reliability(daysAhead) };
 }
 
 /** Al cambiar de tramo se conservan los puntos que quedan fuera y se recuperan
@@ -1804,6 +1807,10 @@ export function rideLoad(seg, ftp = 0) {
   return { kJ, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms };
 }
 /** Hidratos que sugiere cada intención (g/h): z2 50–60, tempo 70–80, sweet spot y competición 85–100+. `mid` es lo que aplica el botón. */
+/** Hora de un paso previsto, al minuto más cercano: la misma regla que las duraciones. Así «2 h 43» desde las 9:00 es siempre 11:43. */
+export const toMinute = (ms) => Math.round(ms / 60000) * 60000;
+export const clockTime = (ms) => new Date(toMinute(ms)).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
 export const CARB_BANDS = { z2: { lo: 50, hi: 60, mid: 55 }, tempo: { lo: 70, hi: 80, mid: 75 }, sweet: { lo: 85, hi: 100, mid: 90, plus: true }, race: { lo: 85, hi: 100, mid: 95, plus: true } };
 /**
  * Sugerencia de g/h para un ritmo: por su intención; «Personalizado» solo si hay FTP confirmado, y entonces por el IF
@@ -2565,7 +2572,7 @@ export function gearList({ along = [], climbs = [], points = [], t = null, sun =
   const add = (id, label, why, crit = true, ref = null) => items.push({ id, label, why, crit, kind: 'meteo', ...(ref ? { ref } : {}) });
   const a = (along || []).filter((w) => Number.isFinite(w?.temp));
   const feel = (w) => (Number.isFinite(w.feels) ? w.feels : w.temp), km1 = (d) => `${(d / 1000).toFixed(d >= 100000 ? 0 : 1).replace('.', ',')}`;
-  const hmm = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const hmm = clockTime;
   if (a.length) {
     const cold = a.reduce((b, w) => (feel(w) < feel(b) ? w : b), a[0]), f = feel(cold);
     if (f < 10) { add('manguitos', 'Manguitos', `MÍN ${Math.round(f)}°C · km ${km1(cold.d)}`); add('chaleco', 'Chaleco cortavientos', `MÍN ${Math.round(f)}°C`); }
@@ -3391,7 +3398,7 @@ export function readProjectBackup(text){
     ids.add(r.id);
   }
   for(const p of x.strategies){
-    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validEngineSettings(p)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
+    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validEngineSettings(p)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','gphAuto','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
       !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
       (p.workKj!=null&&(!finite(p.workKj)||p.workKj<0))||(p.fuel!=null&&!validFuel(p.fuel))||
       (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');

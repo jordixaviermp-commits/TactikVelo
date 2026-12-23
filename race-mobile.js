@@ -3,7 +3,7 @@
 import {mtbArrival} from './mtb-route.js';
 import {mtbPositionOK} from './mtb-navigation.js';
 import {arrivalForecast} from './precision-engine.js';
-import {pointAt,timeAt} from './logic.js';
+import {pointAt,timeAt,clockTime} from './logic.js';
 import {workAt} from './work-plan.js';
 import {createRouteReminders} from './route-reminders.js';
 import {mobilePlan,gainProfile} from './en-ruta-plan.js';
@@ -11,7 +11,7 @@ import {routeTurns,turnAt,matchFix} from './en-ruta-nav.js';
 import {makeRideMap} from './en-ruta-map.js';
 import {makeView,makeSheet,drawProfile,icon,km,gap,numberKm} from './en-ruta-view.js';
 
-const clock=ms=>new Date(ms).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+const clock=clockTime;
 const workLabel=kj=>Math.round(kj)+' kJ';
 const directions={IZQ:['left','Izquierda'],DER:['right','Derecha'],RECTO:['straight','Recto']};
 const isIntake=p=>p.kind==='food'||p.kind==='drink';

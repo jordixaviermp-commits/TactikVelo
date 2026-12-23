@@ -280,11 +280,11 @@ try {
     const risk=top.locator('#tp-tiempo .verdict-compact');
     await risk.getByText('NO-GO // RIESGO',{exact:true}).waitFor();
     assert.equal(await risk.locator('.verdict-detail').isVisible(),false);
-    // La previsión puede actualizar el nodo entre la apertura y la medición.
-    assert.ok(await risk.evaluate(el=>{
-      const height=el.getBoundingClientRect().height;
+    // La previsión puede sustituir el nodo entre la apertura y la medición: se busca y se mide en el mismo paso.
+    await page.waitForFunction(()=>{
+      const height=document.querySelector('#top #tp-tiempo .verdict-compact')?.getBoundingClientRect().height;
       return height>0&&height<=44;
-    }));
+    });
     await risk.locator('summary').click();
     assert.ok(await risk.locator('.verdict-detail').isVisible());
     await risk.locator('summary').click();
@@ -386,7 +386,7 @@ try {
     assert.equal(reviewed.feeding,false);
     assert.equal(reviewed.exp.tomas,false);
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await create.getAttribute('aria-label'),'Actualizar estrategia');
+    assert.equal(await create.getAttribute('aria-label'),'Llevar y compartir');
     assert.ok(reviewed.strategyRevision?.stamp);
     assert.deepEqual(reviewed.pace,beforeReview.pace);
     assert.deepEqual(reviewed.wps,beforeReview.wps);

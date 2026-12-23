@@ -3,7 +3,7 @@ import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
 import * as mtbRoute from '../mtb-route.js';
 import * as habits from '../nutrition-habits.js';
-import { PRIORITIES } from '../rider-profile.js';
+import * as rider from '../rider-profile.js';
 import * as strategy from '../strategy-engine.js';
 import * as Wizard from '../strategy-config.js';
 import {hydrationReminders} from '../hydration-reminders.js';
@@ -32,8 +32,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, PRIORITIES, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -190,7 +190,7 @@ test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantien
   assert.ok(S.strategyRevision?.pacingStamp);
   assert.equal(S.feeding,true);
   assert.equal(!!dialog.open,false);
-  assert.match(render(),/Actualizar estrategia/);
+  assert.match(render(),/data-act="llevar"[^>]*aria-label="Llevar y compartir"/);
   const notices=api.noticeEntries();
   assert.ok(notices.some(r=>r.id==='data-osm-water'&&r.level==='info'&&r.source==='bidones'));
   assert.ok(notices.some(r=>r.id==='data-osm-surface'&&r.level==='info'&&r.source==='ruta'));
@@ -199,7 +199,8 @@ test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantien
   assert.ok(!api.noticeEntries().some(r=>r.id==='data-osm-water'||r.id==='data-osm-surface'));
   S.svLoading=false; S.fErr='Servidor no disponible';
   assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'&&r.level==='warn'&&r.hint.includes('Servidor no disponible')));
-  assert.match(render(),/Actualizar estrategia/);
+  // Que lleguen o fallen las consultas no pide actualizar: el ciclista no ha cambiado nada.
+  assert.doesNotMatch(render(),/Actualizar estrategia/);
 });
 test('El firme de OSM que llega tarde no sustituye el horario guardado ni el enviado a Garmin',async()=>{
   const {S,api,render,dialog}=dashboard('sencilla');
@@ -252,7 +253,7 @@ test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o pa
   assert.equal(api.fuel().bottlesMode,'manual');
   assert.equal(api.fuel().bottles.length,0);
   assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
-  assert.match(render(),/Actualizar estrategia/);
+  assert.match(render(),/data-act="llevar"/);
   assert.match(render(),/Avisos críticos · consulta la campana/);
 });
 test('Cambiar de ruta antes del cálculo no guarda en otra ruta',async()=>{
@@ -277,8 +278,8 @@ test('Sencilla guarda el ritmo sin generar avituallamiento y ofrece deshacer',as
   assert.equal(S.exp.tomas,false);
   assert.equal(S.view,'sencilla');
   const html=render();
-  assert.match(html,/Actualizar estrategia/);
-  assert.doesNotMatch(html,/data-act="smart-undo"|dash-tac-summary|dash-tac-status|Fuentes pendientes/);
+  assert.match(html,/data-act="llevar"/);
+  assert.doesNotMatch(html,/Actualizar estrategia|data-act="smart-undo"|dash-tac-summary|dash-tac-status|Fuentes pendientes/);
   const info=api.tacticInfoHtml();
   assert.match(info,/data-act="smart-undo"/);
   assert.match(info,/data-act="strategy-details"/);
@@ -1094,5 +1095,131 @@ test('v115 · cambiar de bicicleta retira el motor MTB sin extenderlo a carreter
     assert.equal(api.plannerRaceMode(),'central');
     assert.equal(api.referenceTimeline('mtb'),null);
     assert.equal(S.tl,api.referenceTimeline('central'));
+  }
+});
+
+test('v121 · la misma llegada se escribe igual en todas las pantallas',()=>{
+  const {api,S}=dashboard();
+  S.start=new Date(2030,0,1,9,0).getTime();
+  // 2 h 42 min 35 s: la duración se lee 2 h 43 y la llegada tiene que ser 11:43.
+  assert.equal(R.clockTime(S.start+(2*3600+42*60+35)*1000),'11:43');
+  assert.equal(R.clockTime(S.start+(2*3600+42*60+25)*1000),'11:42');
+  for(const seconds of [10,35,50]){
+    const total=(2*3600+52*60+seconds)*1000, clock=R.clockTime(S.start+total);
+    S.tlSlow={...S.tlSlow,total};
+    assert.equal(api.arrivalMax(),clock);
+    assert.equal(api.strategyArrival({start:S.start,total:total-600000,slow:total},true),clock);
+    assert.ok(api.conservativeNote().includes(seconds<30?'02:52':'02:53'));
+  }
+  // El redondeo también decide el día.
+  S.start=new Date(2030,0,1,23,0).getTime();
+  assert.equal(api.pvClock(S.start+(59*60+45)*1000),'00:00 (2/1)');
+  for(const file of ['app.js','card.js','chuleta.js','race-mobile.js'])
+    assert.doesNotMatch(fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),/toLocaleTimeString/,file+' usa R.clockTime');
+});
+
+test('v121 · Nueva ruta avisa de que la hora es provisional y el paso siguiente explica el cambio del firme',()=>{
+  const {api,S}=dashboard('sencilla');
+  assert.match(api.arriveHtml(),/Llegada provisional/);
+  assert.match(api.arriveHtml(),/sin datos del firme/);
+  assert.equal(api.surfaceEffect(S.tl),'');
+  const before=S.tl.total;
+  S.surf={segs:[{d0:0,d1:S.track.distance,cls:'sendero'}]};
+  api.retime();
+  const minutes=Math.round(S.tl.total/60000)-Math.round(before/60000);
+  assert.ok(minutes>0);
+  assert.equal(api.surfaceEffect(S.tl),'El firme de la ruta suma '+minutes+' min a la llegada.');
+  S.sLoading=true;
+  assert.match(api.surfaceEffect(S.tl),/con los tramos recibidos hasta ahora\.$/);
+  S.sLoading=false;
+  assert.doesNotMatch(api.arriveHtml(),/provisional|sin datos del firme/);
+  // Sin consulta de firme no hay nada pendiente que anunciar.
+  S.surf=null;S.sources=Wizard.preferences({surface:false});api.retime();
+  assert.doesNotMatch(api.arriveHtml(),/provisional/);
+});
+
+test('v121 · los hidratos de una ruta nueva siguen la intensidad hasta que el ciclista elige',()=>{
+  const {api,S}=dashboard(), pts=S.raw;
+  const open=settings=>{api.loadRouteInputs('Ruta',pts,settings);api.build();return S.gph;};
+  S.gph=100; // el objetivo de la ruta anterior no se hereda
+  assert.equal(open(null),R.CARB_BANDS[S.pace.intent].mid);
+  assert.equal(S.gphAuto,true);
+  for(const intent of ['tempo','sweet','race','z2']){
+    S.pace.intent=intent;api.retime();
+    assert.equal(S.gph,R.CARB_BANDS[intent].mid);
+  }
+  S.pace.intent='custom';api.retime();
+  assert.equal(S.gph,R.CARB_BANDS.z2.mid,'Personalizado conserva el último objetivo');
+  S.gph=72;S.gphAuto=false;S.pace.intent='race';api.retime();
+  assert.equal(S.gph,72);
+  // Las rutas guardadas antes de este cambio conservan su cifra, aunque sea la inicial de entonces.
+  const pace={...S.pace,intent:'z2'};
+  assert.equal(open({id:'antigua',pace,gph:80}),80);
+  assert.equal(S.gphAuto,false);
+  assert.equal(open({id:'nueva',pace:{...pace,intent:'tempo'},gph:55,gphAuto:true}),75);
+});
+
+test('v121 · la tarjeta del día elegido y «Recomendado» proponen la misma hora',()=>{
+  const {api,S}=dashboard(),d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+2);
+  const day=+d;
+  forecastFixture(api,day,{speed:20,direction:0});
+  // La previsión semanal ve el día igual a todas horas; la detallada mejora por la tarde.
+  const weekly=JSON.parse(JSON.stringify(S.wx));
+  for(const w of S.wx)w.hourly.wind_speed_10m.splice(13,2,4,4);
+  S.wx=[...S.wx];api.retime();
+  api.setWeek({json:weekly,samples:S.samples});
+  const best=api.bestOfDay(day), rough=api.weekDays()[2], row=api.weekRows()[2];
+  assert.ok(best);
+  assert.notEqual(rough.st,best.st);
+  assert.equal(row.st,best.st);
+  assert.equal(row.day,day);
+  assert.equal(row.maxWind,Math.max(...best.wx.map(w=>w.wind)));
+  assert.equal(api.weekRows()[3].st,api.weekDays()[3].st,'Los demás días siguen con la semanal');
+  // Si el detalle no encuentra franja, la tarjeta tampoco la ofrece.
+  for(const w of S.wx)w.hourly.weather_code.fill(96);
+  S.wx=[...S.wx];api.retime();
+  assert.equal(api.bestOfDay(day),null);
+  assert.equal(api.weekRows()[2].none,true);
+  // Sin detalle disponible, la semanal es la única referencia.
+  S.wxStale=Date.now();
+  assert.equal(api.weekRows()[2].st,rough.st);
+});
+
+test('v121 · la portada solo ofrece actualizar cuando el ciclista ha cambiado algo',async()=>{
+  const {api,S,render}=dashboard('sencilla');
+  await api.tacticaStart();
+  assert.match(render(),/data-act="llevar"/);
+  // La previsión que llega después se recalcula sola.
+  forecastFixture(api,Date.UTC(2030,0,1),{speed:20,direction:0});
+  await api.tacticaStart();
+  for(const w of S.wx)w.hourly.wind_speed_10m.fill(30);
+  S.wx=[...S.wx];api.retime();
+  assert.match(render(),/data-act="llevar"/);
+  const changes=[()=>{S.start+=900000;},()=>{S.pace={...S.pace,ftp:S.pace.ftp+20};},()=>{S.gph+=5;},()=>{S.wps.push({d:3000,type:'otro',name:'Bar',stop:10});},()=>{S.view='completa';}];
+  for(const change of changes){
+    change();api.retime();
+    assert.match(render(),/data-act="tactica" aria-label="Actualizar estrategia"/,String(change));
+    await api.tacticaStart();
+    assert.match(render(),/data-act="llevar"/,String(change));
+  }
+  // Las estrategias guardadas antes no tienen esta huella: se comparan con la del ritmo.
+  delete S.strategyRevision.inputStamp;
+  assert.match(render(),/data-act="llevar"/);
+  S.start+=900000;api.retime();
+  assert.match(render(),/Actualizar estrategia/);
+});
+
+test('v121 · reabrir una ruta recién creada no pide actualizar la estrategia',async()=>{
+  for(const bike of [{profile:'road_endurance',terrain:'road'},{profile:'mtb',terrain:'mtb',mtbTrail:'technical'}]){
+    const {api,S,render}=dashboard(), pts=S.raw;
+    api.loadRouteInputs('Ruta',pts,null);
+    S.pace={...S.pace,...bike};S.stage='plan';
+    api.build();
+    await api.tacticaStart();
+    assert.match(render(),/data-act="llevar"/);
+    const plan=JSON.parse(JSON.stringify(api.store.get('tv-ultima')));
+    api.loadRouteInputs('Ruta',pts,plan);
+    api.build();
+    assert.match(render(),/data-act="llevar"/,bike.profile);
   }
 });

@@ -808,6 +808,16 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - La previsión usa el horario base guardado y la geometría del plan, sin ajustar con la propia actividad. Se excluyen sectores incompletos, posiciones dudosas y desvíos; se rescata el regreso circular fiable cuando no se solapa. No se usa para calibrar navegación retrospectiva. Se señala el origen posterior y se conserva la confirmación independiente MTB.
 - Motor 2.0 usa también las muestras parciales de firme ya confirmadas: convierte completas y parciales a cocientes absolutos compatibles, desduplica por salida y descuenta el factor ya aplicado al horario. Se conserva la validación cronológica y el ajuste global solo con salidas completas.
 
+## v121 · Un solo dato en todas las pantallas
+
+- **Horas previstas.** Todas las vistas, las chuletas y la ficha usan `R.clockTime`, que redondea al minuto más cercano igual que las duraciones. Antes unas pantallas redondeaban y otras cortaban los segundos: la misma llegada salía como 11:43 y 11:42. El horario conservador sigue la misma regla. No usar `toLocaleTimeString` en otro módulo.
+- **Llegada provisional.** Nueva ruta se calcula sin firme y ahora lo dice. En el paso siguiente se indica cuántos minutos suma o resta el firme identificado, también mientras llegan los tramos. No cambian ni el cálculo ni el momento de la consulta a OpenStreetMap.
+- **Hidratos de partida.** Una ruta nueva empieza en el objetivo recomendado para su intensidad (`CARB_BANDS`) y lo sigue hasta que el ciclista elige el suyo (`gphAuto`). Personalizado conserva el último. Las rutas guardadas mantienen su cifra, y una ruta nueva ya no hereda la de la ruta anterior.
+- **Mejor hora.** La tarjeta del día elegido enseña la misma salida que «Recomendado». Los demás días siguen con la previsión semanal.
+- **Portada.** Con la estrategia al día, la acción principal es **Llevar y compartir**. **Actualizar estrategia** vuelve cuando el ciclista cambia un ajuste. La previsión y las consultas de OSM se recalculan solas y no la piden.
+- Las huellas de los ajustes (`pacingInputStamp` y `strategyUndoStamp`) normalizan el ritmo. Antes, reabrir la primera ruta de un dispositivo la marcaba como cambiada sin estarlo. `strategyStamp` no cambia: Race Display la guarda con cada preparación.
+- No cambian los códigos ni el formato de Race Display.
+
 ## v122 · Circulares que empiezan antes de la salida
 
 - Si el ciclocomputador empieza a grabar poco antes del punto de salida de una circular, los primeros puntos caen sobre el final del recorrido y la salida entera se descartaba («No hay suficiente distancia común fiable»). `matchRide` detecta ese caso (hasta 5 km grabados antes, o un cuarto de las rutas cortas), repite la lectura desde el paso por la salida y conserva la que reconoce más puntos. Lo grabado antes queda sin clasificar. Empezar a mitad de la circular se lee como antes.
