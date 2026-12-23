@@ -108,8 +108,8 @@ function settings(m, mode) {
     </div>
     ${m.manual?`<div class="tv-check-group ss-preferences" role="group" aria-label="Preferencias que se aplican">
       ${preference('pace','Fijar FTP y ritmo',m.fixedPace?watts(m.power):'',m.fixedPace)}
-      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil → Mis datos',m.fixedBottle,m.bottleAvailable)+
-        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil → Mis datos',m.fixedFood,m.foodAvailable):''}
+      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil → Bidones y comida',m.fixedBottle,m.bottleAvailable)+
+        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil → Bidones y comida',m.fixedFood,m.foodAvailable):''}
     </div>`:''}
   </div>
   <div class="tv-panel">

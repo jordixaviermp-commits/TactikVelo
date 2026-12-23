@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v131 · Bidones y comida, aparte
+
+- Mi perfil tiene tres entradas: **Mis datos** (FTP y peso), **Mi garaje** y **Bidones y comida**.
+- **Bidones y comida** pregunta los bidones de salida (dos por defecto) y admite hasta 10 geles y barritas. Al usar mis bidones salen siempre los indicados, aunque la ruta pida menos. Los productos sustituyen en el reparto solo a las categorías que incluyen.
+- El perfil añade `count` y `kind: 'solido'`; los perfiles anteriores no cambian. Una versión antigua en caché ignora los hábitos con más de tres productos hasta actualizarse.
+- En Mi garaje, Editar y Eliminar tienen el mismo tamaño y posición en todas las bicicletas.
+- En Personalizada, **Usar mis bidones** se puede marcar aunque Mi perfil esté sin tocar: aplica 600 ml con los hidratos en automático y lo indica como «tamaño estándar». El formato del perfil y su sincronización no cambian.
+
 ## v130 · Mis rutas en una línea
 
 - Cada ruta ocupa una tarjeta con recorrido, nombre, **Compartir** y **⋮**. El desplegable de ⋮ reúne Mi roadbook y En ruta (si hay plan guardado), Abrir en Planner, Renombrar y Eliminar ruta.

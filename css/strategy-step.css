@@ -200,6 +200,13 @@ main:has(> .strategy-step) { max-width:1080px; }
   min-width:0; gap:var(--tv-step);
 }
 .step-dialog .habit-gel label:first-child {justify-content:center; margin:0;}
+/* Dos filas por producto: nombre arriba; tipo y gramos debajo. */
+.step-dialog .habit-gel > :nth-child(1) {grid-area:1/1;}
+.step-dialog .habit-gel > :nth-child(2) {grid-area:1/2/2/4;}
+.step-dialog .habit-gel > :nth-child(3) {grid-area:2/2;}
+.step-dialog .habit-gel > :nth-child(4) {grid-area:2/3;}
+.step-dialog .habit-gel > :nth-child(5) {grid-area:1/4;}
+.step-dialog .habit-gel + .habit-gel {border-top:1px solid var(--line); padding-top:calc(2 * var(--tv-step));}
 .step-dialog .habit-gel .tv-action {padding:0; font-size:var(--tv-section);}
 .step-dialog[data-step-panel="habits"] .step-body .tv-action {margin:0;}
 .step-dialog [data-add-gel][hidden], .step-dialog [data-gels]:empty {display:none;}

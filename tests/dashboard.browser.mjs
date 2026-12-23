@@ -84,6 +84,7 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
+    await page.locator('#accountbtn').waitFor();
     assert.ok(await page.locator('#accountbtn').isVisible(), 'Sin servicio de nube el icono sigue dando acceso a Mi perfil');
     const family = async locator => locator.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim());
     const heading = welcome.locator('#welcome-title');

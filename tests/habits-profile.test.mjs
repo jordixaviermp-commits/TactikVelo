@@ -43,7 +43,8 @@ test('Inconsistent habits do not change the rest of the profile',()=>{
     {ml:600,gels:[]},{ml:600,bottleHc:60},{...habits,ml:'750'},
     ...[-1,251,45.5,false].map(bottleHc=>({...habits,bottleHc})),
     {...habits,gels:{}},{...habits,gels:[null]},
-    {...habits,gels:[...habits.gels,{name:'D',hc:25}]},
+    {...habits,gels:Array.from({length:11},(_,i)=>({name:'P'+i,hc:25}))},
+    {...habits,count:0},{...habits,count:7},
     {...habits,gels:[habits.gels[0],{name:' LIMÓN ',hc:30,on:false}]}
   ];
   for(const edit of [
