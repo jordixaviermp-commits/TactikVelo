@@ -48,18 +48,19 @@ export const windNote=s=>minutes(s.ms)+' · '+s.label+' · '+n0.format(s.head)+'
 function climbEditor(c,change){
   const set=power=>change({type:'climb',i:c.i,...power});
   const box=make('div','rm-edit');
-  const zone=(label,w,key,power,on)=>{
-    const b=button('',key,()=>set(power),{on});
-    b.append(make('span','',label),make('small','',w+'\u00a0W'));
+  const now=Math.round(c.own?.w??c.target);
+  const watts=field('Vatios','climb-w',now,{min:60,max:600,step:5,unit:'W'},w=>set({w}));
+  // La zona sigue al FTP; una cifra escrita a mano queda fija.
+  const own=line('rm-item',...(c.zones.length?[choice('Zona','climb-zone',[['','A medida'],...c.zones.map(z=>[z.k,z.label])],c.own?.k||'',k=>set({k}))]:[]),watts);
+  own.hidden=!c.own;
+  const option=(label,note,key,run,on)=>{
+    const b=button('',key,run,{on});
+    b.append(make('span','',label),make('small','',note));
     return b;
   };
-  box.append(line('rm-choices',zone('Plan',c.plan,'climb-plan',{},!c.own),
-    ...c.zones.map(z=>zone(z.label,z.w,'climb-'+z.k,{k:z.k},c.own?.k===z.k))));
-  const now=Math.round(c.own?.w??c.target);
-  box.append(line('rm-steps',
-    button('−5','climb-less',()=>set({w:Math.max(60,now-5)}),{name:'Bajar 5 vatios'}),
-    field('Vatios en esta subida','climb-w',now,{min:60,max:600,step:5,unit:'W'},w=>set({w})),
-    button('+5','climb-more',()=>set({w:Math.min(600,now+5)}),{name:'Subir 5 vatios'})));
+  box.append(line('rm-choices',
+    option('Plan',c.plan+'\u00a0W','climb-plan',()=>c.own?set({}):(own.hidden=true),!c.own),
+    option('Personalizar',c.own?now+'\u00a0W':'Zona o vatios','climb-own',()=>{own.hidden=false;own.querySelector('select,input').focus()},!!c.own)),own);
   if(!c.zones.length)box.append(make('p','tv-meta','Confirma tu FTP en Ritmo para elegir por zonas.'));
   return box;
 }

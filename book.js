@@ -130,13 +130,13 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   // Repintar en mitad de un toque o de una cifra perdería ese toque o esa cifra.
   let pressing=false;
   const resume=()=>setTimeout(()=>{if(waiting&&modal.open){const {fresh,undo}=waiting;refresh(fresh,{undo})}});
-  modal.addEventListener('focusout',e=>{if(e.target.matches?.('.rm-edit input'))resume()});
+  modal.addEventListener('focusout',e=>{if(e.target.matches?.('.rm-edit :is(input,select)'))resume()});
   modal.addEventListener('pointerdown',()=>{pressing=true},true);
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{pressing=false;resume()},{capture:true,signal});
   function refresh(fresh,{open,text,undo}={}){
     if(!modal.open||fresh.points.length!==points.length)return;
     // Un dato que llega solo (previsión, altitud) espera.
-    if(!text&&(pressing||document.activeElement?.matches?.('.rm-edit input'))){waiting={fresh,undo};return}
+    if(!text&&(pressing||document.activeElement?.matches?.('.rm-edit :is(input,select)'))){waiting={fresh,undo};return}
     waiting=null;
     const held=open||look,key=document.activeElement?.closest?.('[data-rm-edit]')?.dataset.rmEdit;
     const row=document.activeElement?.matches?.('.rm-point');

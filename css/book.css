@@ -19,6 +19,7 @@
 .rm-choices small{font:600 var(--tv-meta)/1.1 var(--mono)}
 .rm-steps{display:grid;grid-template-columns:76px minmax(0,1fr) 76px;gap:6px;align-items:end}
 .rm-item{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px;align-items:end}
+.rm-item[hidden]{display:none}
 .rm-count{display:grid;place-items:center;min-height:var(--tv-hit);font:670 var(--tv-label)/1.2 var(--mono)}
 .rm-field{display:grid;gap:3px;min-width:0;font:600 var(--tv-meta)/1.2 var(--font);color:var(--muted)}
 .rm-field>span{display:flex;align-items:center;border:1px solid var(--line-strong);background:var(--surface);border-radius:var(--tv-radius)}
