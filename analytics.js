@@ -2,6 +2,7 @@
 // logística estimada. Todo en metros y milisegundos. Sin efectos sobre Planner.
 import { mtbDeviations } from './mtb-navigation.js';
 import { mtbComparison } from './mtb-history.js';
+import { motionComparison } from './motion-learning.js';
 import { mtbReplayStudy } from './mtb-engine.js';
 import { matchRide, timeAt, pointAt, timeCalibrationSample, terrainCalibrationKey, indexAt, validMtbReference } from './logic.js';
 import { workAt, workCurve } from './work-plan.js';
@@ -26,7 +27,7 @@ function movement(points,tl) {
   // timeAt en el punto exacto de una parada devuelve la llegada.
   return points.map(p=>timeAt(points,tl.t,p.d)-stops.reduce((s,w)=>s+(w.d<p.d?w.ms:0),0));
 }
-export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0,nutrition=null,mtb=null}) {
+export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pace,surfaces=[],stops=[],climbs=[],raceId=null,source='guardado',head=null,hasEle=true,calibrationModel=0,nutrition=null,mtb=null,motion=null}) {
   if(!points?.length||!timeline?.t||!baseline?.t||!finite(timeline.total)||timeline.total<=0) throw Error('Horario no disponible');
   const p=points.map(q=>({lat:q.lat,lon:q.lon,d:q.d,es:hasEle&&finite(q.es)?q.es:null}));
   const stopMap=new Map();
@@ -36,7 +37,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
   }
   const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
-    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{})};
+    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{}),...(motion?{motion:copy(motion)}:{})};
   if(mode==='mtb' && (!timeline.mtb || !validMtbReference(plan)))throw Error('Referencia del motor MTB no disponible para esta ruta.');
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
 }
@@ -425,6 +426,10 @@ export function analyzeRide(plan,input,{name='Actividad',replayMtb=false,route=n
       });
       if(mtb)report.mtb=mtb;
     }
+  }
+  if(plan.motion){
+    const motion=motionComparison(plan,intervals,deviations?.events||[],(a,b)=>at(p,plan.base,b)-at(p,plan.base,a));
+    if(motion)report.motion=motion;
   }
   return report;
 }

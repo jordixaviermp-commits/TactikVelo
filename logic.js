@@ -1,6 +1,7 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
+import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { normalizeHabits } from './rider-profile.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
@@ -563,6 +564,26 @@ export function surfaceClass(tags = {}) {
   if (h === 'cycleway') return 'carretera';
   return 'carretera';
 }
+/**
+ * Dificultad que declara OpenStreetMap, solo para el motor MTB. '' = sin dato útil.
+ * Sendero: 'flow', 'normal' (el modelo de siempre), 'technical' o 'veryTechnical'. Manda `mtb:scale` (0 a 6);
+ * si falta, `smoothness`. Con varios valores («1;2») cuenta el más difícil. `sac_scale` es de senderismo y no se usa.
+ * Pista: 'rough' o 'broken' si el piso es blando o está roto. Manda `smoothness`; si falta, `tracktype`.
+ */
+export function wayDifficulty(tags = {}) {
+  const cls = surfaceClass(tags), smooth = tags.smoothness || '';
+  if (cls === 'sendero') {
+    const grades = String(tags['mtb:scale'] ?? '').split(';').map((v) => /^\s*([0-6])[+-]?\s*$/.exec(v)?.[1]).filter(Boolean).map(Number);
+    if (grades.length) return ['flow', 'normal', 'technical'][Math.max(...grades)] || 'veryTechnical';
+    if (['excellent', 'good', 'intermediate'].includes(smooth)) return 'flow';
+    if (smooth === 'horrible') return 'technical';
+    return ['very_horrible', 'impassable'].includes(smooth) ? 'veryTechnical' : '';
+  }
+  if (cls !== 'pista') return '';
+  if (['horrible', 'very_horrible', 'impassable'].includes(smooth)) return 'broken';
+  if (smooth) return smooth === 'very_bad' ? 'rough' : '';
+  return { grade4: 'rough', grade5: 'broken' }[tags.tracktype] || '';
+}
 /** Trozos de la ruta (de unos `size` m) que se consultan por separado. */
 export function surfaceChunks(points, size = 30000) {
   const total = points[points.length - 1].d, n = Math.max(1, Math.round(total / size)), out = [];
@@ -602,15 +623,16 @@ export function readOverpass(status, text) {
  * Firme a lo largo de la ruta entre d0 y d1: cada `step` m se busca el camino más cercano (a menos de
  * 25 m) que vaya en la misma dirección que la ruta (así un cruce no se confunde con la carretera).
  * Devuelve tramos [{ d0, d1, cls }] con cls carretera, pista, sendero o '' (desconocido).
+ * `quality` (opcional): lista donde se añaden aparte los tramos { d0, d1, q } con dificultad declarada (`wayDifficulty`).
  */
-export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } = {}) {
+export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25, quality = null } = {}) {
   const lat0 = points[0].lat, kx = 111320 * Math.cos(rad(lat0)), ky = 110540;
   const segs = [];
   for (const w of ways || []) {
-    const g = w.geometry || [], cls = surfaceClass(w.tags);
+    const g = w.geometry || [], cls = surfaceClass(w.tags), q = quality ? wayDifficulty(w.tags) : '';
     for (let i = 1; i < g.length; i++) {
       const ax = g[i - 1].lon * kx, ay = g[i - 1].lat * ky, bx = g[i].lon * kx, by = g[i].lat * ky;
-      segs.push({ ax, ay, bx, by, cls, ang: Math.atan2(bx - ax, by - ay), minx: Math.min(ax, bx) - maxDist, maxx: Math.max(ax, bx) + maxDist, miny: Math.min(ay, by) - maxDist, maxy: Math.max(ay, by) + maxDist });
+      segs.push({ ax, ay, bx, by, cls, q, ang: Math.atan2(bx - ax, by - ay), minx: Math.min(ax, bx) - maxDist, maxx: Math.max(ax, bx) + maxDist, miny: Math.min(ay, by) - maxDist, maxy: Math.max(ay, by) + maxDist });
     }
   }
   const out = [];
@@ -620,7 +642,7 @@ export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } =
     const p = pointAt(points, mid), px = p.lon * kx, py = p.lat * ky;
     const q1 = pointAt(points, Math.max(0, mid - 30)), q2 = pointAt(points, Math.min(points[points.length - 1].d, mid + 30));
     const head = Math.atan2((q2.lon - q1.lon) * kx, (q2.lat - q1.lat) * ky);
-    let best = '', bd = Infinity;
+    let best = '', bestQ = '', bd = Infinity;
     for (const s of segs) {
       if (px < s.minx || px > s.maxx || py < s.miny || py > s.maxy) continue;
       const vx = s.bx - s.ax, vy = s.by - s.ay, L2 = vx * vx + vy * vy || 1;
@@ -629,9 +651,13 @@ export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25 } =
       const dAng = Math.abs(((s.ang - head + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); // 0 = misma dirección o contraria
       const off = Math.min(dAng, Math.PI - dAng);
       if (off > 0.6) dist += 40; // casi perpendicular: es un cruce
-      if (dist < bd) { bd = dist; best = s.cls; }
+      if (dist < bd) { bd = dist; best = s.cls; bestQ = s.q; }
     }
     push(d, dm, bd <= maxDist ? best : '');
+    if (quality && bestQ && bd <= maxDist) {
+      const last = quality.at(-1);
+      if (last && last.q === bestQ && Math.abs(last.d1 - d) < 1e-6) last.d1 = dm; else quality.push({ d0: d, d1: dm, q: bestQ });
+    }
   }
   return out;
 }
@@ -1698,7 +1724,7 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
@@ -2864,10 +2890,11 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, engine, dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, motion = null, engine, dry = false, stale = false, ...opts }) {
   const scenarios = [['Central',central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
   const reports = [], reasons = [], groups = new Map();
   if (dry) reasons.push({ level:'bad', text:active?'Falta agua · '+active:'Falta agua en el escenario conservador' });
@@ -3469,6 +3496,7 @@ export function readProjectBackup(text){
     if(p.nutrition!=null){const n=p.nutrition, validReminder=(q)=>pointValid(q)&&q.d<=p.points.at(-1).d&&finite(q.ms)&&q.ms>=0&&q.ms<=p.total+1000;
       if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
     if(!validMtbReference(p))throw Error('Sectores MTB no válidos.');
+    if(!validMotionSnapshot(p.motion,p.points.at(-1).d))throw Error('Sectores del Motor Opus 5.6 no válidos.');
     planIds.add(p.id);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.
@@ -3492,6 +3520,7 @@ export function readProjectBackup(text){
     if(!validMtbComparison(r?.mtb,r?.elapsed)||r?.navigation!=null&&(!object(r.navigation)||
        !['detourMs','uncertainMs','workMs'].every(k=>finite(r.navigation[k])&&r.navigation[k]>=0)||
        !nonnegative(r.navigation.workKj)||r.navigation.detourMs>r.elapsed))throw Error('Informe MTB no válido.');
+    if(!validMotionComparison(r?.motion))throw Error('Comparación del Motor Opus 5.6 no válida.');
     if(object(r)&&(!validWork(r.work)||['surfaceRows','sections','splits'].some(k=>r[k]!=null&&
       (!Array.isArray(r[k])||!r[k].every(row=>object(row)&&validWork(row.work))))||
       Array.isArray(r.graph)&&!r.graph.every(q=>object(q)&&nonnegative(q.planKj)&&nonnegative(q.realKj))))

@@ -134,11 +134,12 @@ const scenarioNotes={
   central:'Sigue el ritmo elegido.',
   slow:'Añade un margen de tiempo.',
   precision:'Ajuste por tramos y viento lateral.',
-  mtb:'Rampas, frenadas y relanzamientos.'
+  mtb:'Rampas, frenadas y relanzamientos.',
+  motion:'Inercia, firme detallado y viento de cada hora.'
 };
 export function scenariosHtml(models,selected){
   const options=models.map(m=>{
-    const trial=m.key==='precision'||m.key==='mtb';
+    const trial=['precision','mtb','motion'].includes(m.key);
     return `<label class="step-scenario">
       <input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
       <b>${esc(m.name)}${trial?' <small>En prueba</small>':''}</b>

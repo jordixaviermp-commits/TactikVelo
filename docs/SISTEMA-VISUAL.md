@@ -112,7 +112,7 @@ Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa d
 
 El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin en las vistas previas y el simulador, los códigos de transferencia y la lógica de los cálculos. Las cifras de ejemplo pertenecen a la demo.
 
-### Mi roadbook · v123
+### Mi roadbook · v126
 
 Mi roadbook copia la pestaña Consulta de En ruta: misma cabecera, mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Mi roadbook.**
 

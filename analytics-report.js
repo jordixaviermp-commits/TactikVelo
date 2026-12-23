@@ -3,6 +3,7 @@ import { clock, delta, planPower } from './analytics.js';
 import { readPoint } from './analytics-chart.js';
 import { indexAt, pointAt } from './logic.js';
 import { mtbTrailSelector } from './mtb-planner.js';
+import { motionReport } from './motion-planner.js';
 
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const km=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:1,minimumFractionDigits:1});
@@ -169,7 +170,7 @@ export function overview(r,ic,replay,mode){
     ${metrics('En paradas',signed(stops),'Frente a lo previsto',tone(stops))}
   </div>
   ${limited?`<p class="an-caution"><b>Comparación parcial.</b> Solo se comparan ${km(r.distance)} km comunes. Total del archivo · ${clock(r.elapsed)}.${r.unknown?' Sin clasificar · '+clock(r.unknown)+'.':''}</p>`:''}
-  ${mtbOverview(r,replay,mode)}
+  ${motionReport(r.motion)}${mtbOverview(r,replay,mode)}
   ${workOverview(r)}
   ${featured(r,ic)}`;
 }

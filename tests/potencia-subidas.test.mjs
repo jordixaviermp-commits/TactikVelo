@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../logic.js';
 import { mtbStudy } from '../mtb-engine.js';
+import { motionStudy, motionSnapshot } from '../motion-engine.js';
 import { mobilePlan } from '../en-ruta-plan.js';
 
 // 5 km llanos, 4 km al 6 %, 3 km de bajada y otros 3 km al 5 %.
@@ -40,6 +41,18 @@ test('el sentido y el tramo sitúan cada subida; lo inválido se descarta',()=>{
   assert.deepEqual(R.climbPower([{d0:5,d1:1,w:200},{d0:0,d1:9,k:'custom'},{d0:0,d1:9,k:'constructor'},null,{d0:0,d1:9,w:9999}]),[{d0:0,d1:9,rev:false,w:600}]);
   assert.deepEqual(R.migratePace(p).climbs,[{d0:5000,d1:9000,rev:false,k:'z2'}]);
   assert.equal('climbs' in R.migratePace(pace),false);
+});
+test('el motor de celdas respeta los vatios elegidos, sin fatiga ni ajuste aprendido',()=>{
+  const drift={on:true,pct:20,afterH:.1,afterKm:1};
+  for(const profile of ['road_endurance','mtb']){
+    const base={...pace,profile,drift},study=p=>motionStudy({points:P,pace:R.resolveClimbs(p),learning:{effort:{climb:.8}}});
+    const plain=study(base),own=study({...base,climbs:[{d0:5000,d1:9000,w:240}]});
+    const watts=s=>{const ds=s.track.ds,a=Math.round(5300/ds),b=Math.round(8700/ds);return (s.run.J[b]-s.run.J[a])/(s.run.T[b]-s.run.T[a])};
+    assert.ok(Math.abs(watts(own)-240)<1,profile+' '+watts(own));
+    assert.ok(watts(plain)<200);
+    assert.ok(own.timeline.total<plain.timeline.total);
+    assert.ok(motionSnapshot(own).elasticity.up<0);
+  }
 });
 test('los horarios central, conservador y MTB respetan los vatios elegidos',()=>{
   const p=R.resolveClimbs({...pace,profile:'mtb',terrain:'mtb',climbs:[{d0:5000,d1:9000,w:230}]});

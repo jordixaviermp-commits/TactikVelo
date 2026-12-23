@@ -28,7 +28,7 @@ try{
     await scenarios.first().click();
     const dialog=page.locator('#dialog[open]');
     assert.match(await dialog.locator('.step-scenario:has([value=mtb])').innerText(),/MTB/i);
-    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(el=>el.map(x=>x.value)),['central','slow','precision','mtb']);
+    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(el=>el.map(x=>x.value)),['central','slow','precision','mtb','motion']);
     const radio=key=>dialog.locator('[name=scenario][value='+key+']');
     const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
     const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);
