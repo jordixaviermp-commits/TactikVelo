@@ -41,7 +41,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v124';
+const APP_VERSION = 'v125';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -116,7 +116,7 @@ async function refreshMtbHistory(){
 }
 function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
-  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:S.pace,start:S.start,surfaces:surfSegs(),reports:mtbHistory});
+  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:S.pace,start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
 }
 // El Motor Opus 5.6 parte del ritmo elegido, no del horario central: de él solo toma las paradas.
 function motionFor(){
@@ -137,7 +137,7 @@ function mtbHtml(){
   if(!study)return '';
   const off=S.surfOffset||0;
   const junctions=(S.sources?.surface===false?[]:S.surf?.junctions||[]).filter(d=>d>off&&d<off+S.track.distance);
-  return mtbPanel(study,{active:S.exp?.engine==='mtb',arrival:mtbClock,open:isOpen('mtb-study'),junctions,marked:S.wps.filter(confirmedTurn).length});
+  return mtbPanel(study,{active:S.exp?.engine==='mtb',arrival:mtbClock,open:isOpen('mtb-study'),junctions,osmState:surfState(),marked:S.wps.filter(confirmedTurn).length});
 }
 const K_TIME_CAL = 'tv-tiempo-cal-v1', K_WATER_CHECK = 'tv-fuentes-verificadas-v1';
 const timeRows = () => { const r=store.get(K_TIME_CAL,[]); return Array.isArray(r)?r:[]; };
@@ -1055,7 +1055,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
   const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
   SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
-  S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [] }; refreshDataNotices();
+  S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [], quality: resume ? [...(have.quality || [])] : [] }; refreshDataNotices();
   if(resume&&have.detail)result.detail=[...have.detail];
   const topology=S.pace?.profile==='mtb';
   if(topology)result.junctions=resume?[...(have.junctions||[])]:[];
@@ -1074,7 +1074,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
       result.segs.push({ d0, d1, cls: '', miss: 1 });
       failed.push(`km ${Math.round(d0 / 1000)}-${Math.round(d1 / 1000)}`); lastErr = error;
     } else {
-      result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1));
+      result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1, { quality: result.quality }));
       // La misma respuesta trae el estado de cada pista. Lo usa el Motor Opus 5.6.
       (result.detail||=[]).push(...matchGround(P,json.elements||[],d0,d1).map(g=>({d0:Math.round(g.d0),d1:Math.round(g.d1),k:g.k})));
       // Reutilizar la geometría ya consultada. No se descargan teselas en lote.
@@ -1088,14 +1088,16 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     }
   }
   S.sLoading = false; S.sProg = '';
-  result.segs.sort((a, b) => a.d0 - b.d0);
+  result.segs.sort((a, b) => a.d0 - b.d0); result.quality.sort((a, b) => a.d0 - b.d0);
   result.detail?.sort((a,b)=>a.d0-b.d0);
   if (failed.length) S.sErr = `No se ha podido saber la superficie ${failed.length === all.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}. Lo que sí se ha bajado queda guardado: «Volver a buscar» pide solo lo que falta.`;
   // Un cálculo confirmado conserva su firme hasta que el ciclista acepte el cambio.
   const current=rawSurfaceSegments().filter(g=>g.cls), next=rawSurfaceSegments(result).filter(g=>g.cls);
+  // La dificultad solo mueve el horario del motor MTB.
+  const graded=S.exp?.engine==='mtb'&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
   // El Motor Opus 5.6 también depende del estado de cada pista, aunque la clase de firme no cambie.
   const detailed=[S.exp?.engine,S.exp?.reference].includes('motion')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
-  if(S.strategyRevision&&(detailed||JSON.stringify(current)!==JSON.stringify(next))){
+  if(S.strategyRevision&&(graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
     if(next.length)S.pendingSurface={key,candidate:result};
     return update();
   }
@@ -1126,6 +1128,17 @@ function groundSegs() {
   if(!Array.isArray(S.surf?.detail)||S.sources?.surface===false)return null;
   const off=S.surfOffset||0,len=S.track.distance,chosen=S.sources?.ground&&S.sources.ground!=='auto';
   return S.surf.detail.filter(g=>!chosen||g.k!=='x').map(g=>({d0:Math.max(0,g.d0-off),d1:Math.min(len,g.d1-off),k:g.k})).filter(g=>g.d1>g.d0);
+}
+/** Estado de la dificultad para el panel MTB. El firme guardado antes de v124 no la lleva ('missing'). */
+function surfState() {
+  return S.sources?.surface===false ? 'off' : S.sLoading ? 'loading' : S.pendingSurface ? 'pending' : !S.surf ? 'off' : Array.isArray(S.surf.quality) ? 'ready' : 'missing';
+}
+/** Dificultad declarada en OpenStreetMap, en las distancias del track que se planifica.
+ *  'unmapped': OSM respondió y no hay camino cerca. Un trozo sin respuesta (`miss`) no cuenta como tal. */
+function surfQuality(surface=S.surf) {
+  if (!surface||S.sources?.surface===false) return [];
+  const off = S.surfOffset || 0, len = S.track.distance;
+  return [...(surface.quality||[]), ...surface.segs.filter((g) => !g.cls && !g.miss).map((g) => ({ d0: g.d0, d1: g.d1, q: 'unmapped' }))].map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), q: g.q })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
 const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };
