@@ -1307,13 +1307,9 @@ try {
   await src.locator('#homebtn').click();
   await src.locator('[data-act="recent"]').click();
   const library=src.locator('#dialog .library-dlg');
-  await library.locator('[data-act="lib-options"]').first().click();
-  await library.locator('[data-act="lib-favorite"]').first().click();
-  await library.locator('#lib-filter').selectOption('favoritas');
-  assert.equal(await library.locator('.recent-list > li').count(),1);
-  await library.locator('#lib-filter').selectOption('todas');
-  if(!await library.locator('[data-act="lib-duplicate"]').first().isVisible())await library.locator('[data-act="lib-options"]').first().click();
-  await library.locator('[data-act="lib-duplicate"]').first().click();
+  await src.evaluate(async()=>{const db=await import('./analytics-store.js');for(const t of ['routes','strategies']){const [r]=await db.all(t);await db.put(t,{...r,id:'copia',...(r.name?{name:r.name+' · copia'}:{})});}});
+  await src.reload();
+  await src.locator('[data-act="recent"]').click();
   await src.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
   await library.locator('#lib-search').fill('copia');
   assert.equal(await library.locator('.recent-list > li').count(),1);

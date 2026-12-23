@@ -45,7 +45,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v129';
+const APP_VERSION = 'v130';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -361,15 +361,6 @@ function libraryMeta(id,change){
 function unpinRoute(id){
   if(store.get(RD_PIN,null)===id)store.del(RD_PIN);
   if(dbAvailable())void removeRace(id).catch(()=>toast('No se pudo borrar la preparación local de carrera.',true));
-}
-async function libraryDuplicate(id){
-  const r=libraryRoutes().find(x=>x.id===id);if(!r)return;
-  const newId='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-  const copy={...r,id:newId,name:r.name+' · copia',at:Date.now(),favorite:false,status:'pendiente'};
-  saveRouteRecord(copy);
-  const plan=recentPlan(id);
-  if(plan){const p={...JSON.parse(JSON.stringify(plan)),id:newId,exported:null};LIB_PLANS.set(newId,p);store.set(K_ROUTE_PLAN(newId),p);await libWrite('strategies',p);}
-  showRecent();toast('Ruta duplicada');
 }
 async function libraryDelete(id){
   unpinRoute(id);
@@ -2541,17 +2532,16 @@ async function copyLibraryCode(button,isPlan){
 function libraryListHtml(){
   const plans=libraryRoutes(),filter=LIB_FILTER,q=LIB_QUERY.toLocaleLowerCase('es');
   const list=plans.filter(r=>{
-    const p=recentPlan(r.id),status=r.status||'pendiente';
-    return (!q||r.name.toLocaleLowerCase('es').includes(q))&&(filter==='todas'||filter==='favoritas'&&r.favorite||filter==='proximas'&&p?.start>=Date.now()&&status!=='realizada'||filter===status);
+    const p=recentPlan(r.id);
+    return (!q||r.name.toLocaleLowerCase('es').includes(q))&&(filter==='todas'||p?.start>=Date.now());
   });
   const count=`<p class="hint library-count">${list.length===plans.length?plans.length:list.length+' de '+plans.length} ${plans.length===1?'ruta guardada':'rutas guardadas'}</p>`+
     (LIB_LOADING?'<p class="hint" role="status">Cargando biblioteca local…</p>':!LIB_READY||LIB_UNSAVED?'<p class="warn">No se ha podido confirmar toda la biblioteca local. Exporta una copia antes de cerrar.</p>':'');
   return count+(list.length?`<ul class="mini-list recent-list">${list.map(r=>`<li>
-    <button class="recent-info recent-open" data-act="open-rec" data-id="${esc(r.id)}" aria-label="Abrir ${esc(r.name)} en Planner">${libraryTrace(r)}<span class="library-route-name"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}${r.favorite?' · Favorita':''}</small><small class="library-route-state" data-lib-route="${esc(r.id)}">${recentPlan(r.id)?.stage==='plan'?'Plan guardado':'Solo ruta'}</small></span></button>
+    <button class="recent-info recent-open" data-act="open-rec" data-id="${esc(r.id)}" aria-label="Abrir ${esc(r.name)} en Planner">${libraryTrace(r)}<span class="library-route-name"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}</small><small class="library-route-state" data-lib-route="${esc(r.id)}">${recentPlan(r.id)?.stage==='plan'?'Plan guardado':'Solo ruta'}</small></span></button>
     <button class="btn library-share-btn" data-act="lib-share" data-id="${esc(r.id)}" aria-label="Compartir ${esc(r.name)}" title="Llevar y compartir">${ic('share')}</button>
     <button class="iconbtn library-more" data-act="lib-options" aria-expanded="false" aria-label="Opciones de ${esc(r.name)}">⋮</button>
-    ${recentPlan(r.id)?.stage==='plan'?`<div class="library-go tv-ui tv-action-pair"><button class="tv-action library-book-btn" data-act="lib-book" data-id="${esc(r.id)}" aria-label="Mi roadbook · ${esc(r.name)}">${ic('route')}<span>Mi roadbook</span></button><button class="tv-action library-ride-btn" data-act="lib-enruta" data-id="${esc(r.id)}" aria-label="En ruta · ${esc(r.name)}">${ic('navmenu')}<span>En ruta</span></button></div>`:''}
-    <details class="library-tools"><summary>Opciones</summary><div class="library-actions"><button class="btn small" data-act="lib-plan" data-id="${esc(r.id)}">Abrir en Planner</button><button class="btn small" data-act="lib-favorite" data-id="${esc(r.id)}" aria-pressed="${!!r.favorite}">${r.favorite?'Favorita':'Marcar favorita'}</button><button class="btn small" data-act="lib-duplicate" data-id="${esc(r.id)}">Duplicar</button><button class="btn small" data-act="lib-rename" data-id="${esc(r.id)}">Renombrar</button><select data-lib-status="${esc(r.id)}" aria-label="Estado de la ruta">${[['pendiente','Pendiente'],['competicion','Competición'],['realizada','Realizada']].map(([k,l])=>`<option value="${k}" ${(r.status||'pendiente')===k?'selected':''}>${l}</option>`).join('')}</select><button class="btn small" data-act="lib-delete" data-id="${esc(r.id)}">Eliminar ruta</button></div></details></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
+    <div class="library-menu" data-id="${esc(r.id)}" role="group" aria-label="Opciones de ${esc(r.name)}" hidden>${(recentPlan(r.id)?.stage==='plan'?[['lib-book','Mi roadbook'],['lib-enruta','En ruta']]:[]).concat([['lib-plan','Abrir en Planner'],['lib-rename','Renombrar'],['lib-delete','Eliminar ruta']]).map(([act,label])=>`<button type="button" data-act="${act}" data-id="${esc(r.id)}">${label}</button>`).join('')}</div></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
 }
 function libraryTrace(r){
   const raw=r.pts||[],n=Math.min(100,raw.length);
@@ -2656,17 +2646,27 @@ async function importBackup(file){
     toast('Importadas '+routes.length+' rutas y '+reports.length+' actividades. '+(x.routes.length-routes.length)+' rutas ya existían.'+(!calSaved?' No se pudo guardar la calibración.':''));
   }catch(e){toast('No se pudo recuperar la copia: '+e.message,true);}
 }
+/** Un solo desplegable abierto a la vez; sin fila, los cierra todos. */
+function libraryMenu(li){
+  for(const menu of dialog.querySelectorAll('.library-menu')){
+    const open=menu.parentElement===li&&menu.hidden;
+    menu.hidden=!open;
+    menu.parentElement.querySelector('.library-more').setAttribute('aria-expanded',String(open));
+    if(open)menu.scrollIntoView({block:'nearest'});
+  }
+}
 function showRecent(){
   dialog.removeAttribute('aria-label');
   libraryShare=null;
-  const openIds=[...dialog.querySelectorAll('.library-tools[open] [data-act="lib-favorite"]')].map(b=>b.dataset.id);
+  const openId=dialog.querySelector('.library-menu:not([hidden])')?.dataset.id;
   const backupOpen=!!dialog.querySelector('.library-backup[open]');
   dialog.innerHTML=`<div class="dlg library-dlg"><h3>Mis rutas <button class="linkbtn" data-act="close">Cerrar</button></h3>
-    <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['favoritas','Favoritas'],['proximas','Próximas'],['competicion','Competiciones'],['realizada','Realizadas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['proximas','Próximas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="library-list"></div>
     <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda una copia privada o recupérala en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details>${cloudLibraryEntry()}</div>`;
   refreshLibraryList();
-  for(const el of dialog.querySelectorAll('.library-tools'))if(openIds.includes(el.querySelector('[data-act="lib-favorite"]').dataset.id)){el.open=true;el.parentElement.querySelector('.library-more').setAttribute('aria-expanded','true');}
+  const menu=[...dialog.querySelectorAll('.library-menu')].find(m=>m.dataset.id===openId);
+  if(menu)libraryMenu(menu.parentElement);
   if(backupOpen)dialog.querySelector('.library-backup').open=true;
   if(!dialog.open)dialog.showModal();
 }
@@ -2813,6 +2813,20 @@ function cloudRefresh(){
   if(dialog.open&&dialog.querySelector('.cloud-dlg'))showCloud();
   else if(dialog.open&&dialog.querySelector('.library-dlg'))showRecent();
 }
+// El desplegable de Mis rutas se cierra al tocar fuera, al elegir o con Escape. El foco vuelve a los tres puntos
+// antes de actuar, para que las pantallas que se abren encima sepan adónde regresar.
+dialog.addEventListener('click',e=>{
+  if(e.target.closest('.library-more'))return;
+  const item=e.target.closest('.library-menu button');
+  item?.closest('li').querySelector('.library-more').focus({preventScroll:true});
+  if(item||!e.target.closest('.library-menu'))libraryMenu(null);
+},true);
+dialog.addEventListener('keydown',e=>{
+  const menu=e.key==='Escape'&&dialog.querySelector('.library-menu:not([hidden])');
+  if(!menu)return;
+  e.preventDefault();e.stopPropagation();libraryMenu(null);
+  menu.parentElement.querySelector('.library-more').focus();
+});
 dialog.addEventListener('keydown',e=>{
   if(e.key!=='Enter'||e.isComposing||!['cloud-mail','cloud-otp'].includes(e.target.id))return;
   e.preventDefault();
@@ -9739,7 +9753,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
   else if(act==='lib-share')showLibraryShare(b.dataset.id);
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
-  else if(act==='lib-options'){const details=b.parentElement.querySelector('.library-tools');details.open=!details.open;b.setAttribute('aria-expanded',String(details.open));}
+  else if(act==='lib-options')libraryMenu(b.parentElement);
   else if(act==='lib-delete'){if(confirm('¿Eliminar esta ruta y su preparación local?'))await libraryDelete(b.dataset.id);}
   else if(act==='lib-plan'){libraryShare=null;const r=libraryRoutes().find(r=>r.id===b.dataset.id);if(r){dialog.close();openRoute(r.name,r.pts,{...(recentPlan(r.id)||{id:r.id}),dem:r.dem});}}
   else if(act==='lib-book')openLibraryBook(b.dataset.id);
@@ -9789,8 +9803,6 @@ document.addEventListener('click', async (e) => {
     if (r) openRoute(r.name, r.pts, { ...(recentPlan(r.id) || {id:r.id}), dem:r.dem });
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
   else if(act==='del-rec'){await libraryDelete(b.dataset.id);}
-  else if(act==='lib-favorite'){const r=libraryRoutes().find(r=>r.id===b.dataset.id);if(r){libraryMeta(r.id,{favorite:!r.favorite});showRecent();}}
-  else if(act==='lib-duplicate')await libraryDuplicate(b.dataset.id);
   else if(act==='lib-rename'){const r=libraryRoutes().find(r=>r.id===b.dataset.id);if(r){const name=prompt('Nombre de la ruta',r.name)?.trim().slice(0,120);if(name){libraryMeta(r.id,{name});if(S.id===r.id)S.name=name;showRecent();}}}
   else if(act==='backup-export')await exportBackup();
   else if(act==='backup-import')document.getElementById('backup-file')?.click();
@@ -10199,7 +10211,6 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('change', (e) => {
   if(e.target.id==='lib-filter'){LIB_FILTER=e.target.value;refreshLibraryList();return;}
-  if(e.target.dataset.libStatus){libraryMeta(e.target.dataset.libStatus,{status:e.target.value});showRecent();return;}
   if(e.target.id==='backup-file'){const file=e.target.files?.[0];e.target.value='';if(file)void importBackup(file);return;}
 
   const t = e.target;

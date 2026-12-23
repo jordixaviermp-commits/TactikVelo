@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v130 · Mis rutas en una línea
+
+- Cada ruta ocupa una tarjeta con recorrido, nombre, **Compartir** y **⋮**. El desplegable de ⋮ reúne Mi roadbook y En ruta (si hay plan guardado), Abrir en Planner, Renombrar y Eliminar ruta.
+- Se retiran Favorita, Duplicar y el estado Pendiente / Competición / Realizada, con sus filtros. Quedan «Todas» y «Próximas». Los datos ya guardados no se borran.
+
 ## v128 · Mi perfil en la cabecera
 
 - El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.

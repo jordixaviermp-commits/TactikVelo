@@ -68,6 +68,7 @@ try{
   assert.ok(response.fromServiceWorker());
   assert.equal(await b.evaluate(()=>fetch('./uncached-probe').then(()=>true,()=>false)),false);
   await b.locator('.welcome [data-act=recent]').click();
+  await b.locator('[data-act=lib-options]').first().click();
   await b.locator('[data-act=lib-enruta]').first().click();
   const offline=b.locator('#race-mobile');
   await offline.locator('.rm-offline').filter({hasText:/caminos locales/i}).waitFor();

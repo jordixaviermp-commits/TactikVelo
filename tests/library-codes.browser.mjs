@@ -89,11 +89,13 @@ try {
       assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('.library-dlg,.library-share-dlg,.recent-list,.recent-list > li,.library-garmin')].every(n=>n.scrollWidth<=n.clientWidth+1)),'Sin desbordamientos a '+width+' px');
     }
     await reloadLibrary();assert.equal(await rows.count(),2);await checkLayout();
-    // Acceso directo: dos acciones en su propia fila, con zona táctil suficiente.
-    for(const kind of ['book','ride']){
-      const box=await row(first).locator('.library-'+kind+'-btn').boundingBox();
-      assert.ok(box.height>=44&&box.width>=64,'Botón '+kind+' a '+width+' px');
-    }
+    // El desplegable de los tres puntos: cinco acciones con zona táctil suficiente.
+    await act('lib-options',row(first));
+    const items=row(first).locator('.library-menu button');
+    assert.deepEqual(await items.allTextContents(),['Mi roadbook','En ruta','Abrir en Planner','Renombrar','Eliminar ruta']);
+    for(const item of await items.all())assert.ok((await item.boundingBox()).height>=44,'Zona táctil a '+width+' px');
+    await checkLayout();await page.keyboard.press('Escape');
+    assert.equal(await items.first().isVisible(),false);assert.equal(await library.count(),1);
     if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-library-'+width+'.png'});
     const expected=[];
     async function copy(route,kind){
@@ -109,9 +111,7 @@ try {
     await copy(first,'plan');await copy(second,'display');
     await open(second);assert.match(await share.locator('.library-code-diff').innerText(),/códigos guardados/);if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-share-'+width+'.png'});await back();
     await search.fill('SECANS');assert.equal(await rows.count(),1);await copy(first,'display');
-    await act('lib-options',row(first));await act('lib-favorite',row(first));
-    await search.fill('');await filter.selectOption('favoritas');assert.equal(await rows.count(),1);
-    await copy(first,'plan');await filter.selectOption('todas');
+    await search.fill('');await filter.selectOption('todas');
     await page.evaluate(()=>{window.denyCopy=true;});await open(first);await act('lib-copy-display',share);
     const manual=share.locator('textarea[readonly]');await manual.waitFor();assert.equal(await manual.inputValue(),first.display);
     assert.ok(await manual.evaluate(el=>document.activeElement===el&&el.selectionEnd===el.value.length));
@@ -135,7 +135,8 @@ try {
     }
     assert.deepEqual(await current(),last);await checkLayout();await back();
     // Una copia recibe su propio par Garmin, sin afectar a la ruta activa.
-    await act('lib-options',row(first));await act('lib-duplicate',row(first));
+    await page.evaluate(async id=>{const db=await import('./analytics-store.js');for(const t of ['routes','strategies']){const r=await db.get(t,id);await db.put(t,{...r,id:'copia',...(r.name?{name:r.name+' · copia'}:{})});}},first.id);
+    await reloadLibrary();
     const duplicate=rows.filter({hasText:'· copia'});await duplicate.waitFor();
     const id=await duplicate.locator('[data-act="lib-share"]').getAttribute('data-id');assert.notEqual(id,first.id);
     await open({id});await act('lib-prepare',share);await share.locator('[data-act="lib-copy-plan"]').waitFor();
@@ -148,7 +149,7 @@ try {
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('races',id)).displayCode,first.id),second.display);
     // Mi roadbook se abre directamente en la ruta elegida y ofrece volver a la lista.
     await back();
-    await row(first).locator('[data-act="lib-book"]').click();
+    await act('lib-options',row(first));await act('lib-book',row(first));
     const book=page.locator('#race-mobile[open]');await book.waitFor();
     assert.equal(await dialog.count(),0);
     assert.match(await book.locator('#rm-title').textContent(),/Volta als Secans/);
