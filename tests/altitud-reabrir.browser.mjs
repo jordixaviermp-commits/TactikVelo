@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const root=fileURLToPath(new URL('../',import.meta.url)),base='http://localhost/TactikVelo/';
 const gpx='<?xml version="1.0"?><gpx version="1.1" creator="prueba"><trk><name>Sin relieve</name><trkseg>'+
   Array.from({length:201},(_,i)=>'<trkpt lat="'+(41.5+i*.001)+'" lon="'+(1.5+i*.001)+'"/>').join('')+'</trkseg></trk></gpx>';
-const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 try {
   const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
   page.setDefaultTimeout(15000);
