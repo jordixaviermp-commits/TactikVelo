@@ -93,7 +93,7 @@ async function phone(width,height,share){
   // Con el detalle ampliado, añadir enseña el perfil: primero para elegir el sitio y luego con lo añadido.
   await tab('ajustes');await tab('tomas');await settle();
   const count=await N.locator('.nt-body .rm-point.rm-food').count();
-  if(!await N.locator('[data-nt-aim]').count()){await N.locator('[data-nt-cursor]').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}))})}
+  if(!await N.locator('[data-nt-aim]').count()){await page.evaluate(()=>{const e=document.querySelector('#race-mobile[data-nutri] [data-nt-cursor]');e.value=0;e.dispatchEvent(new Event('input',{bubbles:true}))})}
   await N.locator('[data-nt-aim]').tap();await settle();now=await at();
   assert.ok(now.plot>=now.tilesEnd-1&&now.read<height,'el perfil se ve para elegir');await shot('elegir');
   await N.locator('[data-nt-add="meal"]').tap();await N.locator('.rm-point.rm-food[aria-expanded="true"]').waitFor();await settle();now=await at();

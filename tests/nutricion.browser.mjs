@@ -33,6 +33,9 @@ try{
     const tab=k=>N.locator(`[data-nt-tab="${k}"]`).click(),state=N.locator('.nt-state'),tiles=N.locator('.nt-tiles'),undo=N.locator('[data-nt-op="undo"]');
     const meals=N.locator('.rm-point.rm-food'),shot=n=>shots?page.screenshot({path:`${shots}/${width}-${n}.png`}):0;
     const fits=async n=>{const over=await page.evaluate(()=>{const w=innerWidth;return [...document.querySelectorAll('#race-mobile :is(.nt-body,.nt-tiles,.nt-state,.rm-top,.rm-bottom,.rm-settings) *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>w+1||r.left<-1)}).map(e=>e.className||e.tagName).slice(0,4)});assert.deepEqual(over,[],n+' se sale a '+width)};
+    // Buscar y mover el cursor en un solo paso: entre dos, un redibujo puede cambiar el control por otro igual.
+    const cursor=d=>page.evaluate(d=>{const e=document.querySelector('#race-mobile[data-nutri] [data-nt-cursor]');e.value=d;e.dispatchEvent(new Event('input',{bubbles:true}))},d);
+    const box=sel=>page.evaluate(sel=>{const r=document.querySelector('#race-mobile[data-nutri] '+sel).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}},sel);
     const enter=()=>page.locator('#top [data-pv="sec-avit"]').first().click();
     await page.locator('.pv-book-launch').waitFor();const home=await page.evaluate(()=>document.querySelector('#toast').parentElement.tagName);
     await enter();await N.waitFor();
@@ -55,19 +58,19 @@ try{
     await undo.click();await state.filter({hasText:/Automático/}).waitFor();
     assert.equal((await F()).fuel.tomas??null,null);
     // Arrastrar en el perfil.
-    const pin=N.locator('.nt-plot .rm-pin.rm-food').first(),b=await pin.boundingBox();
+    const b=await box('.nt-plot .rm-pin.rm-food');
     await page.mouse.move(b.x+12,b.y+12);await page.mouse.down();await page.mouse.move(b.x+42,b.y+12,{steps:5});await page.mouse.up();
     await state.filter({hasText:/Editado por ti/}).waitFor();
-    const at=await N.locator('.nt-plot .rm-pin.rm-food').first().boundingBox();assert.ok(at.x>b.x+20,'la toma se ha movido '+[b.x,at.x]);
+    const at=await box('.nt-plot .rm-pin.rm-food');assert.ok(at.x>b.x+20,'la toma se ha movido '+[b.x,at.x]);
     await state.locator('[data-act="fuel-auto"]').click();
     await state.filter({hasText:/Automático/}).waitFor();
     // Añadir toma, relleno y parada en el km elegido.
-    await N.locator('[data-nt-cursor]').evaluate(e=>{e.value=20000;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await cursor(20000);
     await N.locator('[data-nt-add="refill"]').click();
     await N.locator('.rm-point.rm-water[aria-expanded="true"]').waitFor();
     assert.ok((await F()).fuel.refills.some(r=>Math.abs((r.d??r)-20000)<100));
     await N.locator('[data-act="refill-del"]').click();
-    await N.locator('[data-nt-cursor]').evaluate(e=>{e.value=30000;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await cursor(30000);
     await N.locator('[data-nt-add="station"]').click();
     const stop=N.locator('.rm-point.rm-stop[aria-expanded="true"]');await stop.waitFor();await shot('parada');await fits('parada');
     await N.locator('[data-stfood]').selectOption('trae');await N.locator('[data-act="bring-add"]').first().waitFor();await fits('traen');
@@ -118,7 +121,7 @@ try{
     await N.locator('[data-fuel="refillWith"]').selectOption('igual');assert.equal((await F()).fuel.refillWith,'igual');
     await N.locator('[data-act="bottles-smart"]').click();
     // Un relleno puesto a mano se arrastra por el perfil.
-    await tab('tomas');await N.locator('[data-nt-cursor]').evaluate(e=>{e.value=15000;e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await tab('tomas');await cursor(15000);
     await N.locator('[data-nt-add="refill"]').click();await N.locator('.rm-point.rm-water[aria-expanded="true"]').waitFor();
     const fill=N.locator('.nt-plot .rm-water.is-on'),fb=await fill.boundingBox(),km0=(await F()).fuel.refills.find(r=>Math.abs(r.d-15000)<200).d;
     await page.mouse.move(fb.x+12,fb.y+12);await page.mouse.down();await page.mouse.move(fb.x+30,fb.y+12,{steps:4});await page.mouse.up();
