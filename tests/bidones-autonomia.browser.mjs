@@ -129,6 +129,19 @@ try {
       assert.equal(await sweat.inputValue(),'high');
       assert.ok(Number(await rate.inputValue())>Number(original[1]));
     }
+    // Agua y sales comparten la misma sudoración y ya no se repiten en Totales.
+    const salt=water.locator('[data-sweat-salt]'),sodium=water.locator('[data-fuel="naTarget"]');
+    await fits(water.locator('.wm-salts'),'Sales');
+    if(weather){
+      const before=Number(await sodium.inputValue());
+      await salt.selectOption('high');
+      assert.ok(Number(await sodium.inputValue())>before,'Con más sal en el sudor sube el sodio');
+      await salt.selectOption('normal');
+    }
+    await sodium.fill('700');
+    await sodium.press('Tab');
+    await water.locator('[data-act="na-auto"]').click();
+    assert.equal(await water.locator('[data-act="na-auto"]').count(),0);
     await rate.fill('615');
     await rate.press('Tab');
     await sweat.selectOption('mediumHigh');

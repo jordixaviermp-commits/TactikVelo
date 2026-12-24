@@ -10,7 +10,7 @@ test('todas las ayudas tienen un anclaje contextual declarado',()=>{
   const anchors=[...app.matchAll(/data-info-anchor="([^"]+)"/g)].flatMap(m=>m[1].split(' '));
   const fa=app.match(/const FA_INFO = \{([^}]+)\}/)[1];
   anchors.push(...[...fa.matchAll(/'([^']+)'/g)].flatMap(m=>m[1].split(' ')));
-  assert.equal(keys.length,23);
+  assert.equal(keys.length,22);
   for(const key of keys) assert.ok(anchors.includes(key),key);
   assert.match(css,/\.info-body\[hidden\]\s*\{ display: none !important;/);
   assert.doesNotMatch(css,/details\.info > summary/);

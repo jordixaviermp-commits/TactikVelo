@@ -292,7 +292,7 @@ details.sub > summary h3 { margin: 0; }
 
 /* Agua: botones y segmentos con área táctil de 44 px, y el alta de rellenos en columna */
 .refadd { display: flex; flex-direction: column; gap: .5rem; margin-top: .5rem; }
-.refadd .btn.small, .mini-list .btn.small, .sodio .seg.mini button, details.fsub .row .btn.small { min-height: 44px; }
+.refadd .btn.small, .mini-list .btn.small, details.fsub .row .btn.small { min-height: 44px; }
 
 /* Perfil a pantalla completa: ventana que se amplía con los dedos */
 dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }

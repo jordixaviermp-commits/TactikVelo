@@ -958,3 +958,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - La ruta copia los datos al elegir la bici (`pace.tyre`, `pace.position`, `pace.descent`). Las rutas guardadas no cambian. Al cambiar el tipo de bici a mano se quitan los neumáticos y la postura de la anterior.
 - El modelo y la medida del neumático siguen siendo una nota sin efecto en el cálculo. El «Tipo de bicicleta» tampoco cambia el tiempo.
 - La calibración de Central y MTB lleva la configuración en su clave (`gearKey`). Los motores Opus 5.6 y Road 2.0 aprovechan los vatios de salidas con otra configuración, pero no sus tiempos.
+
+## v140 · Agua y sales en Bidones y fuentes
+
+- **Bidones y fuentes** empieza por «Plan de agua calculado» y sigue con «Tu sudoración: agua y sales»: sudoración habitual, sal en el sudor, ml/h y mg/h de sodio, con lo que lleva el plan. Es el único sitio donde se editan.
+- **Totales** (Nutrición) se queda con hidratos, cafeína y tomas. El aviso de sodio abre Bidones y fuentes.
+- La referencia de sodio ahora también depende de cuánto se suda (`sodiumRange`, cuarto parámetro), con los mismos multiplicadores que el agua (`FL_SWEAT`). Con sudoración media no cambia. El sodio puesto a mano se respeta.

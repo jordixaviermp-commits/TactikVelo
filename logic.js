@@ -2001,9 +2001,10 @@ const r50 = (x) => Math.round(x / 50) * 50;
  * Menos de 90 min: `skip` (no hace falta añadir sal). Entre 90 min y 3 h: solo la parte baja del rango.
  * Sin temperatura válida devuelve null.
  */
-export function sodiumRange(tempC, sweat = 'normal', durMin = null) {
+/** `sweat`: lo salado que es el sudor. `level`: cuánto se suda (los mismos niveles que `fluidRange`): a más sudor, más sales. */
+export function sodiumRange(tempC, sweat = 'normal', durMin = null, level = 'normal') {
   if (typeof tempC !== 'number' || !Number.isFinite(tempC)) return null;
-  const m = NA_SWEAT[sweat] ?? 1;
+  const m = (NA_SWEAT[sweat] ?? 1) * (Object.hasOwn(FL_SWEAT, level) ? FL_SWEAT[level] : 1);
   const pts = NA_PTS;
   let lo, hi;
   if (tempC <= pts[0][0]) [, lo, hi] = pts[0];
@@ -2243,7 +2244,7 @@ export function riskRules({ along = [], climbs = [], walls = [], dry = [], fount
   }
   // sodio del plan por debajo del rango orientativo con calor
   if (na && Number.isFinite(na.perH)) {
-    const tmax = Math.max(...a.map((w) => w.temp ?? -99)), r = tmax >= 30 ? sodiumRange(tmax, na.sweat, na.durMin) : null;
+    const tmax = Math.max(...a.map((w) => w.temp ?? -99)), r = tmax >= 30 ? sodiumRange(tmax, na.sweat, na.durMin, na.level) : null;
     if (r && !r.skip && na.perH < r.lo * 0.7) out.push({ id: 'sodio', ref: 'sodio', level: 'warn', d: 0, text: `Sodio del plan: ${Math.round(na.perH)} mg/h con hasta ${Math.round(tmax)} °C`, hint: `Para ese calor se suele llevar de ${r.lo} a ${r.hi} mg/h` });
   }
   return out.sort((x, y) => (x.level === y.level ? x.d - y.d : x.level === 'bad' ? -1 : 1)).slice(0, max);

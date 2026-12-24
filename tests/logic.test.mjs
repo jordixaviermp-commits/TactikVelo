@@ -2422,3 +2422,10 @@ test('climbWatts: media de los vatios del puerto, con la deriva por tiempo en ma
     assert.deepEqual([6,11.9,12,21.9,22].map(R.headLevel),['suave','suave','moderado','moderado','fuerte']);
   });
 }
+
+test('sodio orientativo: sube con la sudoración y con el nivel medio no cambia', () => {
+  assert.deepEqual(R.sodiumRange(24, 'normal', 300, 'normal'), R.sodiumRange(24, 'normal', 300));
+  assert.deepEqual(R.sodiumRange(24, 'normal', 300, 'raro'), R.sodiumRange(24, 'normal', 300));
+  const mids = ['low', 'mediumLow', 'normal', 'mediumHigh', 'high'].map((level) => R.sodiumRange(31.5, 'normal', 300, level).mid);
+  assert.deepEqual(mids, [...mids].sort((a, b) => a - b)); assert.ok(mids[0] < mids[2] && mids[2] < mids[4]);
+});

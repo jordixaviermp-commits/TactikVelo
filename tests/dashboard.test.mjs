@@ -923,7 +923,7 @@ test('El contador general muestra lo destacado y cada aviso abre su apartado',()
   assert.doesNotMatch(bar,/data-source=|notice-split/);
   assert.match(bar,/Avisos del plan/);
   assert.deepEqual(rows.filter(r=>r.badge).map(r=>r.source),['ruta','tiempo','bidones','comida']);
-  assert.deepEqual(rows.map(r=>api.noticeDestination(r)[0]),['!deadlines','tiempo','f-bidones','f-totales','ruta']);
+  assert.deepEqual(rows.map(r=>api.noticeDestination(r)[0]),['!deadlines','tiempo','f-bidones','f-bidones','ruta']);
   assert.doesNotMatch(api.noticeButton([]),/notice-count|data-source/);
   assert.match(api.noticeButton([]),/Avisos del plan: 0 destacados/);
   S.arrivalGoal=S.start-60000;
