@@ -1260,8 +1260,7 @@ try {
   assert.match(await next.textContent(),/Comprueba/);
   await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).length>0);
   // El viento cambió el horario: el FIT sale con el Planner actual y avisa de copiar los códigos.
-  assert.match(await next.textContent(),/vuelve a copiar los dos códigos/);
-  assert.equal(await bike.locator('.fit-dlg .race-update').isVisible(),false);
+  assert.match(await bike.locator('.fit-dlg .race-update:visible').textContent(),/vuelve a copiar los dos códigos/);
   const [newId]=await plans();
   assert.notEqual(newId,oldId);
   const fitReady=bike.waitForEvent('download');

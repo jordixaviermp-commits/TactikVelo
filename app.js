@@ -8470,6 +8470,7 @@ function buildRacePair(mode,includeTerrain=displayState.terrain!==false) {
 }
 function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
+  delete raceSnapshot.recopy;
   raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
 }
@@ -8579,7 +8580,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
   dialog.innerHTML=`<div class="dlg fit-dlg" data-fit-planner><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     ${fitVpHtml()}${fitAlertsHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
-    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los códigos después de descargar.</p>
+    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los dos códigos después de descargar.</p>
     <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
     ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
     ${pending}${fitInstructions()}<button class="btn block ghost" data-act="llevar">Volver a compartir</button></div>`;
@@ -8590,22 +8591,18 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
 }
 /** Lo que se descarga es siempre el Planner actual. Si cambió, los códigos anteriores dejan de valer. */
 async function sendPlannerFit(share) {
-  let fit,files,changed;
+  let fit,files;
   try {
     refreshRaceStatus();
-    changed=!dialog.querySelector('.race-update').hidden;
-    if(changed){
+    if(dialog.querySelector('.race-update').dataset.stale){
       raceSnapshot=prepareRacePair(plannerRaceMode(),true);
+      raceSnapshot.recopy=true;
       prepareStudioTransfer();refreshRaceStatus();
     }
     ({fit,files}=raceSnapshot);
     if(fitMode()==='off'){fit=exportFIT(raceMode(raceSnapshot.plan),raceSnapshot.plan.id,false);files=fitForSharing(fit);}
   } catch(e) { return toast(`No se ha podido crear el .fit: ${e.message}`,true); }
   await transferRaceFit(raceSnapshot,share&&files,fit,files);
-  if(changed){
-    const message=dialog.querySelector('.fit-dlg .garmin-next:not([hidden])');
-    if(message)message.textContent+=' Si usas Race Display, vuelve a copiar los dos códigos.';
-  }
 }
 function refreshRaceStatus() {
   if (!dialog.open) return;
@@ -8614,12 +8611,16 @@ function refreshRaceStatus() {
   const alert=dialog.querySelector('.race-update');
   if(!alert||!raceSnapshot)return;
   const {plan,timeline}=raceSnapshot, mode=raceMode(plan);
+  let same=false;
   try {
     const current=requireTimeline(mode);
     const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
-    alert.hidden=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
-    if (alert.hidden) raceSnapshot.timeline = current;
-  } catch { alert.hidden = false; }
+    same=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
+    if (same) raceSnapshot.timeline = current;
+  } catch { same = false; }
+  alert.dataset.stale=same?'':'1';
+  // Tras renovar desde Trayecto FIT, el recordatorio de los códigos sigue hasta que se abren.
+  alert.hidden=same&&!(raceSnapshot.recopy&&dialog.querySelector('[data-fit-planner]'));
 }
 function raceReplayGuide(plan, expanded) {
   const times=[10,30,60,120].map(rate=>{
