@@ -945,3 +945,8 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Ruta ya no tiene tarjetas sueltas de Motor MTB, Road 2.0 u Opus 5.6. **Precisión y escenarios** lista todos los motores disponibles con la bici elegida (`engine-fold.js`): cerrada, cada fila da duración, diferencia con el Central, llegada y el porqué en esta ruta; abierta, lo que suma o resta tiempo, senderos, muros, firme o márgenes.
 - En carretera salen a la vez Road 2.0 y Opus 5.6. Un solo botón cambia de motor. Debajo quedan el plan A, la horquilla y la calidad de los datos.
 - No cambia ningún cálculo ni el motor guardado.
+
+## Pruebas en grupos
+
+- `node tests/run-browser.mjs` pasa todas las pruebas de navegador; con `2/4` pasa un grupo. GitHub lanza los cuatro a la vez, aparte de las de cálculo. Un fallo no detiene a las demás y su motivo queda como aviso de la ejecución.
+- Un archivo `*.browser.mjs` nuevo entra solo. `dashboard.browser.mjs` ya no carga a los demás. Los de la lista `MANUAL` siguen fuera de la comprobación automática, como antes.

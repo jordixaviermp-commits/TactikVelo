@@ -7,14 +7,6 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
-await import('./weather-consistency.browser.mjs');
-await import('./strategy-step.browser.mjs');
-await import('./habits.browser.mjs');
-await import('./mtb-planner.browser.mjs');
-await import('./mtb-parallel.browser.mjs');
-await import('./mtb-trail.browser.mjs');
-await import('./analytics-partial.browser.mjs');
-await import('./work-app.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
@@ -1687,21 +1679,3 @@ try {
   await browser?.close();
   await new Promise(r=>server.close(r));
 }
-
-// El simulador también se verifica en la ejecución de navegador de CI.
-await import('./race-simulator.browser.mjs');
-await import('./garmin-preparation.browser.mjs');
-await import('./race-map.browser.mjs');
-await import('./race-mobile.browser.mjs');
-await import('./en-ruta-mobile.browser.mjs');
-await import('./en-ruta-offline.browser.mjs');
-await import('./race-event.browser.mjs');
-await import('./mtb-simulator.browser.mjs');
-await import('./analytics.browser.mjs');
-await import('./work-plan.browser.mjs');
-await import('./work-sim.browser.mjs');
-await import('./work-analytics.browser.mjs');
-await import('./race-layout.browser.mjs');
-await import('./precision.browser.mjs');
-await import('./library-codes.browser.mjs');
-await import('./identidad.browser.mjs');
