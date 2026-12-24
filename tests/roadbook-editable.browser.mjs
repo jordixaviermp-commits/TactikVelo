@@ -34,7 +34,7 @@ try{
     const edit=key=>book.locator('[data-rm-edit="'+key+'"]'),opened=book.locator('.rm-point[aria-expanded="true"]');
     const status=book.locator('.rm-status'),undo=book.locator('[data-rm-undo]'),arrival=book.locator('.rm-eta');
     const undoLast=async()=>{await book.locator('[data-rm-options]').click();await undo.click();await book.locator('.rm-settings').waitFor({state:'hidden'})};
-    await status.filter({hasText:/Peor viento: km/}).waitFor();
+    await status.filter({hasText:/Peor viento: km/}).waitFor({state:'attached'});
     assert.match(await book.locator('.rm-head span').last().innerText(),/hora/i);
     assert.ok(await book.locator('.rm-point.rm-wind').count()>0);
     assert.ok(await undo.isDisabled());

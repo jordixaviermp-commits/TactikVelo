@@ -973,3 +973,12 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v142 · Rutómetro
 
 - **Mi roadbook** pasa a llamarse **Rutómetro** en toda la interfaz. Solo cambian los textos: las claves internas (`roadbook`, `book*.js`), los planes guardados y los códigos siguen igual. En las notas anteriores se conserva el nombre de entonces.
+
+## v143 · Capas y cambios en el mapa del Rutómetro
+
+- Sobre el mapa ampliado solo hay dos botones: cerrar y **Ajustes del mapa**, un desplegable con las capas, los km de cada tipo, Fuentes y Servicios. No añadas controles sueltos encima del mapa.
+- El mapa colorea el recorrido por **Viento**, **Firme** o **Pendiente** (`book-layers.js`), con los datos y colores del Planner. La leyenda se queda en una línea y la franja del perfil sigue la misma capa. Tocar la capa activa la quita. Donde se pasa dos veces queda encima el viento de cara o la rampa más dura.
+- En el mapa ampliado, tocar el recorrido abre los datos de ese punto (viento, firme, pendiente, vatios previstos) y permite añadir una parada o una toma. Los iconos abren la misma ficha editable que la chuleta. **Fuentes** y **Servicios** se añaden a la ruta con `savePoi`, igual que en el Planner.
+- Confirmar el plan corta la búsqueda de firme en curso. La capa **Firme** pide los trozos que falten. El firme nuevo se ve en el mapa, pero el horario no lo usa hasta aceptarlo en **Comparar**.
+- La chuleta filtra por **Firme**: tramos de 200 m o más. El mapa dibuja también los más cortos.
+- Una parada creada aquí (`type:'otro'`, «Parada») se borra al ponerla en «Sin parar».
