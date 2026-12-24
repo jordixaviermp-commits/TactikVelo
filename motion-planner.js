@@ -3,7 +3,8 @@
 import { rideLoad } from './logic.js';
 import { motionStudy, motionShare, motionGround, motionKinds, COMPANY, isRoad } from './motion-engine.js';
 import { motionLearning, motionTotals } from './motion-learning.js';
-import { clock, delta } from './analytics.js';
+import { clock } from './analytics.js';
+import { engineFold, engineTable } from './engine-fold.js';
 
 const NAMES={motion:'Motor Opus 5.6',road:'Motor Road 2.0'};
 const studies={motion:new WeakMap(),road:new WeakMap()}, NONE=[]; // la misma lista vacía, para que la caché la reconozca
@@ -80,28 +81,19 @@ function doubtText(doubt) {
   return `<small>Duda del viento: ${size}, según ${doubt.count?doubt.count+' previsiones':'los días que faltan'}.</small>`;
 }
 
-export function motionPanel(study,{active=false,arrival,open,detailed=true,searching=false,doubt=null}={}) {
+export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,searching=false,doubt=null}={}) {
   if(!study)return '';
   const name=NAMES[study.engine]||NAMES.motion;
   const {base,timeline,baseLoad,load,learning}=study,margin=arrivalMargin(study,doubt);
-  const diff=timeline.total-base.total,cost=study.cost??=study.effects();
+  const cost=study.cost??=study.effects();
   const stat=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const effects=['Viento: '+(cost.wind===null?'sin previsión':minutes(cost.wind)),
     'Firme: '+(study.coverage>0?minutes(cost.ground):'sin datos'),'Curvas y frenadas: '+minutes(cost.bends),
     ...(cost.company===null?[]:[study.company.label+': '+minutes(cost.company)])];
   const ground=motionGround(study),known=ground.filter(g=>g.metres>=100).slice(0,6);
   const changes=learningText(learning),notice=learningNotice(learning);
-  return `<details class="planner-detail" data-sec="motion-study" ${open?'open':''}>
-    <summary><b>${name}</b><small class="planner-note">${arrival(timeline.total)} · margen ±${n(margin/60000)} min</small><span>Detalles</span></summary>
-    <div class="precision-body">
-      <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>${name.replace(/ (?=\d)/,'&nbsp;')}</th></tr></thead><tbody>
-      ${stat('Duración',clock(base.total),clock(timeline.total))}
-      ${stat('Llegada',arrival(base.total),arrival(timeline.total))}
-      ${stat('Trabajo',n(baseLoad.kJ)+' kJ',n(load.kJ)+' kJ')}
-      ${stat('Potencia NP',n(baseLoad.np)+' W',n(load.np)+' W')}
-      </tbody></table>
-      <p class="hint">${Math.round(diff/1000)===0?'Misma duración que el central':delta(diff)+' frente al central'}. ${active?'Motor activo para esta estrategia.':'Puedes elegirlo como motor de la estrategia.'}</p>
-      <button type="button" class="btn block" data-act="step-engine">${active?'Cambiar motor':'Elegir motor de estrategia'}</button>
+  return engineFold({sec:study.engine==='road'?'road-study':'motion-study',name,tag,why,open,arrival,total:timeline.total,base:base.total,extra:' ±'+n(margin/60000)+' min',body:`
+      ${engineTable({name,total:timeline.total,base:base.total,arrival,load,baseLoad})}
       <div class="precision-choice" data-motion-effects><b>Qué suma o resta tiempo</b>
         ${effects.map(x=>`<small>${x}</small>`).join('')}
         <b>Llegada entre ${arrival(timeline.total-margin)} y ${arrival(timeline.total+margin)}</b>
@@ -118,8 +110,7 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
       <details class="planner-detail"><summary><b>Tu ajuste personal</b><small class="planner-note">${learning?learning.n+(learning.n===1?' salida incluida':' salidas incluidas'):'Sin salidas incluidas'}</small><span>Detalles</span></summary>
       ${changes.length?`<ul class="precision-sectors">${changes.map(c=>`<li>${c}</li>`).join('')}</ul>`:`<p class="hint">${learning?'Tus salidas coinciden con la previsión. No hace falta ajustar nada.':'Guarda la referencia antes de salir e incluye la salida en Analytics para que el motor aprenda de ti.'}</p>`}
       ${notice?`<p class="warn">${notice}</p>`:''}
-      <p class="hint">Con potenciómetro separa los vatios que das del tiempo que tardas con ellos. Sin él solo ajusta el tiempo.</p></details>
-    </div></details>`;
+      <p class="hint">Con potenciómetro separa los vatios que das del tiempo que tardas con ellos. Sin él solo ajusta el tiempo.</p></details>`});
 }
 
 /** Comparación de una salida ya hecha: tiempo real frente a los dos motores en los mismos metros. */

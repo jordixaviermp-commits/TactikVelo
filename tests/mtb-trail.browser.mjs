@@ -104,13 +104,14 @@ try{
     assert.equal((await saved()).pace.mtbTrail,'technical');
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const study=page.locator('[data-sec=mtb-study]');
+    await page.locator('.precision-panel > summary').click();
     await study.locator(':scope > summary').click();
     const terrain=await study.locator('[data-mtb-terrain]').innerText();
     assert.match(terrain,/Senderos · Técnico/);
     assert.match(terrain,/10 km/);
     assert.match(terrain,/Muros.*10 %/);
     assert.ok(await study.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await study.locator('[data-act=step-engine]').click();
+    await page.locator('.precision-panel [data-act=step-engine]').click();
     await select.selectOption('auto');
     await apply.click();
     assert.equal((await saved()).pace.mtbTrail,undefined);

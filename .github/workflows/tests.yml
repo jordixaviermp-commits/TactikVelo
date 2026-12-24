@@ -14,7 +14,13 @@ jobs:
       - run: node tests/garmin-preparation.browser.mjs
       - run: node tests/visual-continuity.browser.mjs
       - run: node tests/bidones-autonomia.browser.mjs
-      - run: node tests/dashboard.browser.mjs
+      # El motivo del fallo queda también como aviso de la ejecución.
+      - run: |
+          node tests/dashboard.browser.mjs 2>&1 | tee salida.txt
+          if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+            echo "::error::$(tail -n 45 salida.txt | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            exit 1
+          fi
       - run: node tests/work-plan.browser.mjs
       - run: node tests/work-sim.browser.mjs
       - run: node tests/app-update.browser.mjs

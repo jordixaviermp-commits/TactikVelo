@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // El motor se elige en el Planner: compartir, FIT y Race Display usan siempre ese.
 export async function chooseEngine(page,key){
-  await page.locator('#top [data-act="step-engine"]').click();
+  await page.locator('#top [data-act="step-engine"]').first().click();
   const dialog=page.locator('#dialog[open]');
   await dialog.locator('[name="scenario"][value="'+key+'"]').check();
   await dialog.locator('button.is-primary[type="submit"]').click();

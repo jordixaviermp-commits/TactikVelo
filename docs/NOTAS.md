@@ -939,3 +939,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - `drink-effort.js` reparte los ml por hora en tramos de unos 15 min según la potencia prevista: más en los duros (hasta +30 %) y menos en los suaves (hasta −25 %). El total no cambia: lo deciden la temperatura y el sudor. Es una estimación prudente, no una medida de sudoración.
 - `drinkPlan` acepta `effort` y lo usan bidones, recargas automáticas, mapa del agua, fallo de fuentes, recordatorios de bebida, tomas y códigos de Garmin. Con previsión completa se combina con el reparto por calor.
 - Consumo constante, como antes, sin potencia prevista, en salidas de menos de 30 min y con «Solo avituallamientos oficiales». Bidones y recargas fijados a mano se conservan; cambia cuándo se vacían.
+
+## v138 · Todos los motores en Precisión y escenarios
+
+- Ruta ya no tiene tarjetas sueltas de Motor MTB, Road 2.0 u Opus 5.6. **Precisión y escenarios** lista todos los motores disponibles con la bici elegida (`engine-fold.js`): cerrada, cada fila da duración, diferencia con el Central, llegada y el porqué en esta ruta; abierta, lo que suma o resta tiempo, senderos, muros, firme o márgenes.
+- En carretera salen a la vez Road 2.0 y Opus 5.6. Un solo botón cambia de motor. Debajo quedan el plan A, la horquilla y la calidad de los datos.
+- No cambia ningún cálculo ni el motor guardado.

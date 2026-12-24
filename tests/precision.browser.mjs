@@ -22,7 +22,22 @@ try{
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();
-    assert.match(await panel.innerText(),/Central[\s\S]+Conservadora[\s\S]+Motor GPT-6.3 Astra/i);
+    const folds=panel.locator('.engine-fold');
+    assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['central-study','slow-study','precision-study','road-study','motion-study']);
+    assert.match(await folds.first().locator('summary').innerText(),/Automático/i);
+    for(const fold of await folds.all()){
+      await fold.locator(':scope > summary').click();
+      assert.ok(await fold.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await fold.locator(':scope > summary').click();
+    }
+    const time=async sec=>(await panel.locator('[data-sec='+sec+'-study] > summary .planner-note').innerText()).split(' · ')[0];
+    const pick=async value=>{
+      await panel.locator('[data-act=step-engine]').click();
+      if(value)await dialog.locator('[name=scenario][value='+value+']').check();
+      else await dialog.locator('[name=automatic]').click();
+      if(value)await dialog.locator('button.is-primary[type=submit]').click();
+      await dialog.waitFor({state:'hidden'});
+    };
     assert.match(await panel.innerText(),/Horquilla orientativa/i);
     await panel.locator('[data-act=precision-pin]').click();
     assert.match(await panel.innerText(),/Plan A fijado/i);
@@ -34,13 +49,13 @@ try{
     const share=dialog.locator('.share-list');
     const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.reference);
     assert.equal(await saved(),undefined);
-    const central=await panel.locator('tbody tr').first().textContent();
-    const motorTime=(await panel.locator('.precision-choice b').innerText()).split(' · ')[1];
-    await panel.locator('[data-act=precision-use]').click();
+    const central=await time('central'), motorTime=await time('precision');
+    await pick('precision');
     assert.equal(await saved(),'precision');
-    assert.equal(await panel.locator('tbody tr').first().textContent(),central);
+    assert.equal(await time('central'),central);
+    assert.match(await panel.locator('[data-sec=precision-study] > summary').innerText(),/Elegido/i);
     assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-    await panel.locator('[data-act=llevar]').click();
+    await page.locator('#change').click();
     assert.equal(await choice.count(),0);
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await share.locator('[data-act=fit-menu]').click();
@@ -61,7 +76,7 @@ try{
     await dialog.locator('[data-act=close]').click();
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     if(!await panel.evaluate(el=>el.open))await panel.locator(':scope > summary').click();
-    await panel.locator('[data-act=precision-reset]').click();
+    await pick('');
     assert.equal(await saved(),undefined);
     assert.equal(await page.evaluate(()=>localStorage.getItem('tv-fit-virtual-partner')),null);
     await panel.locator('[data-act=precision-map]').click();

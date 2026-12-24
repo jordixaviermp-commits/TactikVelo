@@ -2,6 +2,7 @@
 import * as R from './logic.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { effortBlocks, effortDemand, delayEffort } from './drink-effort.js';
+import { engineFold, engineTable } from './engine-fold.js';
 import { engineReason } from './engine-reasons.js';
 import { parallelMotion, motionPanel, companySelector, withCompany } from './motion-planner.js';
 import { ignElevation } from './terrain-ign.js';
@@ -48,7 +49,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v137';
+const APP_VERSION = 'v138';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -150,21 +151,21 @@ function windDoubtFor(study){
   }
   return study.doubt;
 }
-function motionHtml(){
-  // En carretera se muestra su motor, salvo que la estrategia use el Opus 5.6.
-  const engine=isRoad(S.pace)&&S.exp?.engine!=='motion'?'road':'motion',study=motionFor(engine);
+function motionHtml(engine,tag){
+  const study=motionFor(engine);
   if(!study)return '';
-  if(S.exp?.engine===engine||isOpen('motion-study'))askGusts();
-  return motionPanel(study,{doubt:windDoubtFor(study),active:S.exp?.engine===engine,arrival:mtbClock,open:isOpen('motion-study'),
+  const open=isOpen(engine+'-study');
+  if(S.exp?.engine===engine||open)askGusts();
+  return motionPanel(study,{doubt:windDoubtFor(study),tag,why:engineWhy(engine,S.pace),arrival:mtbClock,open,
     detailed:!S.surf?.segs?.some(g=>g.cls)||!!S.surf.detail,searching:!!S.sLoading});
 }
 const mtbClock=ms=>pvClock(S.start+Math.round(ms/60000)*60000);
-function mtbHtml(){
+function mtbHtml(tag){
   const study=mtbFor();
   if(!study)return '';
   const off=S.surfOffset||0;
   const junctions=(S.sources?.surface===false?[]:S.surf?.junctions||[]).filter(d=>d>off&&d<off+S.track.distance);
-  return mtbPanel(study,{active:S.exp?.engine==='mtb',arrival:mtbClock,open:isOpen('mtb-study'),junctions,osmState:surfState(),marked:S.wps.filter(confirmedTurn).length});
+  return mtbPanel(study,{tag,why:engineWhy('mtb',S.pace),arrival:mtbClock,open:isOpen('mtb-study'),junctions,osmState:surfState(),marked:S.wps.filter(confirmedTurn).length});
 }
 const K_TIME_CAL = 'tv-tiempo-cal-v1', K_WATER_CHECK = 'tv-fuentes-verificadas-v1';
 const timeRows = () => { const r=store.get(K_TIME_CAL,[]); return Array.isArray(r)?r:[]; };
@@ -5029,8 +5030,6 @@ function renderTop() {
       ${deadlineCompact()}
       <nav class="pv-links pv-explore">${plannerButton('mapcard','Mapa')}${plannerButton('profbox','Perfil')}${plannerButton('climbs','Subidas')}${!activeCutoffs().length?plannerButton('!deadlines','Objetivos'):''}</nav>
       ${confidenceHtml()}
-      ${motionHtml()}
-      ${mtbHtml()}
       ${precisionHtml()}
       ${workSummary()}
       ${fitStatusHtml()}
@@ -6896,6 +6895,24 @@ function raceForMode(mode,tl) {
   return derivedMode(mode)?{...plan,reference:mode}:plan;
 }
 function precisionRouteKey(){const points=S.track.points;return JSON.stringify([S.id,S.reversed,S.range,points.length,points[0].lat,points[0].lon,points.at(-1).lat,points.at(-1).lon,S.track.distance]);}
+/** Un motor del comparador, con su duración, su motivo y lo que explica la diferencia. */
+function engineRow(key,p){
+  const tag=S.exp?.engine===key?'Elegido':!S.exp?.engine&&key==='central'?'Automático':'';
+  if(key==='mtb')return mtbHtml(tag);
+  if(key==='motion'||key==='road')return motionHtml(key,tag);
+  const tl=referenceTimeline(key),base=S.tlCentral||S.tl;
+  if(!tl)return '';
+  const load=t=>R.rideLoad(t.seg,S.pace.ftp), shared={name:REFERENCES[key],total:tl.total,base:base.total,arrival:mtbClock};
+  const info={
+    central:'Sigue el ritmo que has elegido. Los demás motores se comparan con este.',
+    slow:'Mismo recorrido con un margen de tiempo añadido, para no quedarte corto de agua, comida o luz.',
+    precision:'Ajusta el Central por tramos, según el viento lateral en asfalto y la calidad de los datos.'
+  }[key];
+  const effects=key==='precision'?`<div class="precision-choice"><b>Qué suma o resta tiempo</b>
+        <small>Viento lateral en asfalto: ${p.windMs>=1000?'+'+dur(p.windMs):'sin efecto'}</small></div>`:'';
+  return engineFold({...shared,sec:key+'-study',tag,why:engineWhy(key,S.pace),open:isOpen(key+'-study'),
+    body:(key==='central'?'':engineTable({...shared,load:load(tl),baseLoad:load(base)}))+effects+'<p class="hint">'+info+'</p>'});
+}
 function precisionHtml(){
   const p=precisionFor();if(!p)return '';
   const count=p.sectors.reduce((a,q)=>(a[q.level]=(a[q.level]||0)+1,a),{});
@@ -6904,27 +6921,24 @@ function precisionHtml(){
   const c=p.calibration.global;
   const routeKey=precisionRouteKey();
   const frozen=precisionA?.key===routeKey?precisionA:null;
-  const chosen=plannerMode()==='precision', available=!!referenceTimeline('precision');
-  const note=chosen?'Motor GPT-6.3 Astra elegido · '+dur(p.refined):frozen?analyticsDelta(p.central-frozen.total)+' frente al plan A':'Motor GPT-6.3 Astra · '+dur(p.refined);
+  const models=availableModes(), totals=models.map(k=>referenceTimeline(k)?.total).filter(x=>x>0);
+  const span=[Math.min(...totals),Math.max(...totals)].map(ms=>clockDuration(ms));
+  const note=models.length+' motores · '+(span[0]===span[1]?span[0]:'de '+span[0]+' a '+span[1])+' h';
   return `<details class="planner-detail precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
     <summary><b>Precisión y escenarios</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <div class="precision-body">
-      <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
-      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor GPT-6.3 Astra',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
-      </tbody></table>
-      <div class="precision-choice">
-        <b>${chosen?'Motor GPT-6.3 Astra elegido':'Motor GPT-6.3 Astra'} · ${raceClock(p.refined/1000)}</b>
-        <small>${available?'Meta '+hm(S.start+p.refined)+' · '+(Math.round(p.refined/1000)===Math.round(p.central/1000)?'Igual que el central':analyticsDelta(p.refined-p.central)+' frente al central'):'Horario por tramos no disponible'}</small>
-        ${chosen?`<button class="btn primary" data-act="llevar" ${available?'':'disabled'}>Compartir con Motor GPT-6.3 Astra</button>
-          <button class="linkbtn" data-act="precision-reset">Restaurar ajustes originales</button>`:
-          `<button class="btn primary" data-act="precision-use" ${available?'':'disabled'}>Usar este resultado</button>`}
-      </div>
+      <p class="hint">La misma ruta con cada motor. Abre uno para ver de dónde sale su tiempo.</p>
+      ${models.map(k=>engineRow(k,p)).join('')}
+      <button type="button" class="btn block" data-act="step-engine" aria-haspopup="dialog">${S.exp?.engine?'Cambiar motor':'Elegir motor'}</button>
+      <h3 class="eyebrow">Calidad de los datos</h3>
+      ${frozen?`<table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
+      ${row('Central',p.central,p.work)}${row('Plan A fijado',frozen.total,frozen.work)}
+      </tbody></table>`:''}
       <div class="row"><button class="btn small" data-act="precision-pin">Fijar plan A</button>${frozen?'<button class="btn small" data-act="precision-unpin">Quitar comparación</button>':''}</div>
       ${frozen?`<p class="hint">Cambio del plan actual respecto a A: <b class="num">${analyticsDelta(p.central-frozen.total)}</b>. A permanece en esta sesión; no sobrescribe la ruta.</p>`:''}
       <details class="planner-detail"><summary><b>Horquilla orientativa</b><small class="planner-note">${dur(p.lower)} – ${dur(p.upper)}</small><span>Detalles</span></summary>
       <p class="hint">El ${int(p.highCoverage*100)} % del recorrido tiene datos de calidad alta. La horquilla es una estimación, no un intervalo estadístico.</p>
       ${p.physics?`<p class="hint">Sensibilidad física en asfalto confirmado: ${dur(p.physics.ms)} analizados, de los que ${dur(p.physics.passive)} no requieren empuje en el modelo. Trabajo mecánico estimado en esa parte: ${formatK(p.physics.work)}. No extrapolado al resto.</p>`:''}
-      ${p.windMs>0?'<p class="hint">Sensibilidad al viento lateral en asfalto: +'+dur(p.windMs)+'.</p>':''}
       ${p.work!=null && p.slowWork!=null?`<p class="hint">El trabajo del escenario lento supone su potencia prevista durante el tiempo adicional. Parte de esa diferencia puede corresponder a incertidumbre del terreno; no se considera trabajo medido.</p>`:''}
       <p class="hint">Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.</p>
       </details>
@@ -9839,11 +9853,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
-  else if (act === 'precision-use' || act === 'precision-reset') {
-    S.open['precision-engine']=true;
-    if(!applyEngine(act==='precision-use'?'precision':''))return toast('No se pudo aplicar el motor a esta ruta.',true);
-    document.querySelector('.precision-choice .btn')?.focus({preventScroll:true});
-  }
   else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};S.open['precision-engine']=true;renderTop();} }
   else if (act === 'precision-unpin') { precisionA=null;S.open['precision-engine']=true;renderTop(); }
   else if (act === 'precision-map') { S.mode='precision'; goTo('mapcard'); }
