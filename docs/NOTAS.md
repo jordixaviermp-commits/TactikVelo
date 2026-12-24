@@ -1045,6 +1045,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Las salidas del ciclista mandan sobre ese criterio con 5 o más de esa clase de bici y un punto de ventaja sobre el recomendado.
 - **Confianza** (`confidence-panel.js`) dice qué datos hay, qué aporta cada uno y qué falta para subir de nivel. El nivel lo sigue decidiendo `estimationConfidence`. Ruta, la vista rápida y la configuración comparten la misma lectura.
 - **Ruta → Motor y precisión** enseña el motor del plan (en automático, Central y Conservador), el plan A, la horquilla y la calidad de los datos. La elección rápida de la portada se conserva, señala el recomendado y enlaza con la comparación.
+- El firme que llega con un plan ya guardado se puede comparar y aplicar también desde estas ventanas. Es un borrador (`stepSession.surface`): se guarda con la estrategia, y al cancelar vuelven el firme anterior y la propuesta.
 - Para cambiar solo de motor, `retime({engineOnly:true})` reutiliza el horario central. Cualquier otro cambio debe llamar a `retime()` sin opciones: vacía esa memoria.
 
 ### Motores medidos con salidas reales

@@ -82,7 +82,7 @@ function doubtText(doubt) {
 }
 
 // `row`: en el comparador, la duración y la referencia de la fila, y en `lead` la comparación que sustituye a la tabla.
-export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,searching=false,doubt=null,row={}}={}) {
+export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,searching=false,pending=false,doubt=null,row={}}={}) {
   if(!study)return '';
   const name=NAMES[study.engine]||NAMES.motion;
   const {base,timeline,baseLoad,load,learning}=study,margin=arrivalMargin(study,doubt);
@@ -106,7 +106,8 @@ export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,sear
       <p class="hint">${study.manual?'Se respetan tus vatios. Solo se superan en rampas donde no bastan para mantener el equilibrio (5 km/h).':'Los vatios del plan se reparten como se pedalea de verdad: más en las rampas y menos en los falsos llanos.'}</p></details>
       <details class="planner-detail"><summary><b>Firme utilizado</b><small class="planner-note">${n(study.coverage*100)} % identificado</small><span>Detalles</span></summary>
       <ul class="precision-sectors">${known.map(g=>`<li>${g.label} · ${km(g.metres)} km</li>`).join('')}</ul>
-      ${searching?'<p class="hint">Buscando el firme en OpenStreetMap.</p>':detailed?'':`<p class="hint">El firme guardado de esta ruta solo distingue carretera, pista y sendero. Actualízalo para usar el estado de cada pista.</p>
+      ${searching?'<p class="hint">Buscando el firme en OpenStreetMap.</p>':pending?`<p class="hint">Hay datos nuevos de OpenStreetMap sin aplicar.</p>
+      <button type="button" class="btn small" data-act="step-review-data">Comparar</button>`:detailed?'':`<p class="hint">El firme guardado de esta ruta solo distingue carretera, pista y sendero. Actualízalo para usar el estado de cada pista.</p>
       <button type="button" class="btn small" data-act="surf-reload">Actualizar firme</button>`}</details>
       <details class="planner-detail"><summary><b>Tu ajuste personal</b><small class="planner-note">${learning?learning.n+(learning.n===1?' salida incluida':' salidas incluidas'):'Sin salidas incluidas'}</small><span>Detalles</span></summary>
       ${changes.length?`<ul class="precision-sectors">${changes.map(c=>`<li>${c}</li>`).join('')}</ul>`:`<p class="hint">${learning?'Tus salidas coinciden con la previsión. No hace falta ajustar nada.':'Guarda la referencia antes de salir e incluye la salida en Analytics para que el motor aprenda de ti.'}</p>`}

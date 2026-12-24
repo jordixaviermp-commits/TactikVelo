@@ -162,7 +162,7 @@ function motionHtml(engine,tag,row){
   const open=isOpen(engine+'-study');
   if(S.exp?.engine===engine||open)askGusts();
   return motionPanel(study,{row,doubt:windDoubtFor(study),tag,why:engineWhy(engine,S.pace),arrival:mtbClock,open,
-    detailed:!S.surf?.segs?.some(g=>g.cls)||!!S.surf.detail,searching:!!S.sLoading});
+    detailed:!S.surf?.segs?.some(g=>g.cls)||!!S.surf.detail,searching:!!S.sLoading,pending:!!S.pendingSurface});
 }
 const mtbClock=ms=>pvClock(S.start+Math.round(ms/60000)*60000);
 function mtbHtml(tag,row){
@@ -3205,12 +3205,14 @@ function finishStep(save){
     const selected=strategyEvaluate(S.start);
     if(!commitStrategy(selected,strategyStatus(selected),true))return toast('Revisa la ruta y el horario antes de guardar.',true);
     SMART_UNDO.stepBefore=session.before;weatherTableMode='';
+    if(session.surface){SMART_UNDO.surfaceBefore={surf:session.surface.surf};rememberSurface(surfKey(),S.surf);}
     if(S.sources.surface&&S.sLoading&&S.surf)rememberSurface(surfKey(),S.surf);
     S.newWorkRoute=false;S.stage='plan';
   }else{
     if(S.start!==session.before.start||!S.sources.weather){
       weatherCtl?.abort();S.wxLoading=false;Object.assign(S,session.weather);
     }
+    if(session.surface){S.surf=session.surface.surf;S.pendingSurface=session.surface.pending;}
     S.pendingSurface??=session.pending;
     restoreStep(session.before);
     S.stage=session.editing?'plan':'setup';
@@ -3546,8 +3548,8 @@ function surfaceEffect(tl){
   return SURFACE_EFFECT.text&&SURFACE_EFFECT.text+(S.sLoading?', con los tramos recibidos hasta ahora.':'.');
 }
 function reviewSurface(){
-  const pending=S.pendingSurface;
-  if(!pending||pending.key!==surfKey()||S.stage!=='plan')return;
+  const pending=S.pendingSurface,draft=S.stage==='strategy';
+  if(!pending||pending.key!==surfKey()||!draft&&S.stage!=='plan')return;
   const prev=stepTimeline(),next=previewSurface(pending.candidate);
   const row=(name,tl,surf)=>{
     const m=stepMetrics(tl),coverage=Wizard.surfaceInfo(rawSurfaceSegments(surf),S.track.distance).coverage;
@@ -3556,15 +3558,21 @@ function reviewSurface(){
   pending.preview=strategyStamp();
   dialog.innerHTML=`<div class="dlg tv-ui step-dialog"><h3>Firme de OpenStreetMap<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <ul class="step-list">${row('Actual',prev,S.surf)}${row('Con el nuevo firme',next,pending.candidate)}</ul>
-    <p class="step-note">${stepDelta(prev.total,next.total)}. Se mantienen tus vatios, la salida y las paradas manuales. Si aplicas el cambio, revisa los códigos de Garmin.</p>
+    <p class="step-note">${stepDelta(prev.total,next.total)}. Se mantienen tus vatios, la salida y las paradas manuales. ${draft?'El cambio se guarda al actualizar la estrategia.':'Si aplicas el cambio, revisa los códigos de Garmin.'}</p>
     <button class="tv-action is-primary" data-act="step-apply-data">Aplicar nuevo firme</button>
     <button class="tv-action" data-act="step-keep-data">Mantener mi plan</button></div>`;
   if(!dialog.open)dialog.showModal();
 }
 function resolveSurface(apply){
-  const pending=S.pendingSurface;
-  if(!pending||pending.key!==surfKey()||S.stage!=='plan')return;
+  const pending=S.pendingSurface,draft=S.stage==='strategy';
+  if(!pending||pending.key!==surfKey()||!draft&&S.stage!=='plan')return;
   if(apply&&pending.preview!==strategyStamp())return reviewSurface();
+  if(draft){
+    // En la configuración es un borrador: se guarda con la estrategia y al cancelar vuelve el firme anterior.
+    if(apply){S.stepSession.surface??={surf:S.surf,pending};S.surf=pending.candidate;retime();}
+    S.pendingSurface=null;update();dialog.close();
+    return main.querySelector('[data-sec="step-scenarios"] > summary')?.focus({preventScroll:true});
+  }
   if(apply){
     const surf=S.surf;
     S.surf=pending.candidate;

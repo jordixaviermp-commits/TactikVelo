@@ -54,13 +54,16 @@ try{
     const before=await total();
     // Un firme guardado por una versión anterior no tiene dificultad. El dato
     // nuevo se propone, sin mover por su cuenta el horario guardado.
-    await page.evaluate(()=>{
-      const all=JSON.parse(localStorage['tv-superficie']);
-      for(const s of Object.values(all))delete s.quality;
-      localStorage['tv-superficie']=JSON.stringify(all);
-    });
-    await page.reload();
-    await action('resume').click();
+    const reopenOld=async()=>{
+      await page.evaluate(()=>{
+        const all=JSON.parse(localStorage['tv-superficie']);
+        for(const s of Object.values(all))delete s.quality;
+        localStorage['tv-superficie']=JSON.stringify(all);
+      });
+      await page.reload();
+      await action('resume').click();
+    };
+    await reopenOld();
     await openPanel();
     assert.match(await osm.innerText(),/sin consultar/);
     await osm.locator('[data-act=surf-reload]').click();
@@ -69,8 +72,40 @@ try{
     await dialog.locator('[data-act=step-apply-data]').click();
     await osm.filter({hasText:'muy técnico 2 km'}).waitFor();
     assert.ok(Math.abs(await total()-before)<1000);
+    // En la configuración, el firme nuevo es un borrador: cancelar lo descarta y guardar lo conserva.
+    await reopenOld();
+    const saved=()=>page.evaluate(()=>[Object.values(JSON.parse(localStorage['tv-superficie']))[0].quality?.length||0,JSON.parse(localStorage['tv-ultima']).summary.total]);
+    const old=await saved();
+    assert.equal(old[0],0);
+    const box=page.locator('[data-sec="step-scenarios"]');
+    const applyInStep=async from=>{
+      await action(from).click();
+      await openWindow(page,'scenarios');
+      const row=box.locator('[data-sec=mtb-study]');
+      if(!await row.evaluate(e=>e.open))await row.locator(':scope > summary').click();
+      if(await osm.locator('[data-act=surf-reload]').count())await osm.locator('[data-act=surf-reload]').click();
+      await osm.locator('[data-act=step-review-data]').click();
+      assert.match(await dialog.innerText(),/Con el nuevo firme[^]*se guarda al actualizar la estrategia/);
+      await dialog.locator('[data-act=step-apply-data]').click();
+      await osm.filter({hasText:'muy técnico 2 km'}).waitFor();
+      assert.equal(await dialog.count(),0);
+      assert.ok(await box.evaluate(e=>e.open&&e.contains(document.activeElement)));
+      assert.deepEqual(await saved(),old);
+    };
+    await applyInStep('step-configure');
+    await action('step-back').click();
+    await openPanel();
+    assert.match(await osm.innerText(),/sin aplicar/);
+    assert.deepEqual(await saved(),old);
+    await applyInStep('step-compare'); // el enlace de Ruta
+    await action('step-create').click();
+    await openPanel();
+    assert.match(await osm.innerText(),/muy técnico 2 km/);
+    const kept=await saved();
+    assert.equal(kept[0],2);
+    assert.ok(Math.abs(kept[1]-before)<1000);
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log('Dificultad OSM · '+width+' px · lectura, firme antiguo y propuesta');
+    console.log('Dificultad OSM · '+width+' px · lectura, firme antiguo, propuesta y borrador');
   }
 }finally{await browser.close();}
