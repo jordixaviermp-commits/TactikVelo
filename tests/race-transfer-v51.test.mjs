@@ -78,7 +78,7 @@ test('el modo conservador vinculado no modifica la descarga normal ni la prefere
   assert.equal(c.raceSnapshot.useTerrain,true);
   assert.equal(c.raceSnapshot.plan.mode,'slow');
 });
-test('Motor 2.0 comparte la preparación guardada y requiere confirmar el cambio de referencia',()=>{
+test('Motor GPT-6.3 Astra comparte la preparación guardada y requiere confirmar el cambio de referencia',()=>{
   const c=fixture();
   c.S.exp.reference='precision';
   c.openRace();
@@ -89,7 +89,7 @@ test('Motor 2.0 comparte la preparación guardada y requiere confirmar el cambio
   assert.equal(c.FIT_VP,'central');
   c.openFitMenu();
   assert.equal(c.raceSnapshot,first);
-  assert.match(c.dialog.innerHTML,/Referencia Motor 2\.0 · 72/);
+  assert.match(c.dialog.innerHTML,/Referencia Motor GPT-6\.3 Astra · 72/);
   c.S.exp.reference='slow';
   c.openRace();
   assert.equal(c.raceSnapshot,first);

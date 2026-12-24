@@ -47,7 +47,7 @@ El porcentaje de firme corresponde a la distancia identificada por OpenStreetMap
 
 ### Referencia y actualización
 
-- **Central** aplica el ritmo elegido. **Conservador** añade margen. **Motor 2.0**, en prueba, revisa los tramos y el viento lateral en asfalto. **Motor Opus 5.6**, en prueba, sirve para carretera, gravel y MTB, y añade inercia, frenadas y estado de las pistas. La referencia elegida se usa en la portada y al compartir. El cálculo de autonomía conserva el margen prudente.
+- **Central** aplica el ritmo elegido. **Conservador** añade margen. **Motor GPT-6.3 Astra**, en prueba, revisa los tramos y el viento lateral en asfalto. **Motor Opus 5.6**, en prueba, sirve para carretera, gravel y MTB, y añade inercia, frenadas y estado de las pistas. La referencia elegida se usa en la portada y al compartir. El cálculo de autonomía conserva el margen prudente.
 - Si llega información de firme después de guardar, el Planner compara el horario actual y el nuevo. Solo se aplica el cambio si el ciclista acepta la actualización. Mantener el horario actual conserva el plan. La actualización respeta los vatios manuales.
 - Si se definen tomas por kilómetro, los puntos deben ser crecientes y estar dentro del recorrido. Los alimentos existentes se conservan en orden. Las tomas añadidas se completan en el Planner. Volver al reparto automático desde un horario personalizado requiere confirmar su sustitución.
 - Los ajustes de bici y ciclista de este paso afectan a la ruta. El garaje y el perfil habitual se conservan.

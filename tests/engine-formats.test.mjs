@@ -83,7 +83,7 @@ test('trabajo, margen y variantes se calculan sobre el motor elegido sin borrar 
   }
   const plan2={points,tl,slow,pace,options};
   assert.match(workPlanHtml(plan2),/plan central/);
-  assert.match(workPlanHtml({...plan2,engine:'precision'}),/Motor 2.0/);
+  assert.match(workPlanHtml({...plan2,engine:'precision'}),/Motor GPT-6.3 Astra/);
 });
 
 test('los avisos del horario MTB identifican el motor sin duplicar un mismo fenómeno',()=>{

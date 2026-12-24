@@ -22,7 +22,7 @@ try{
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();
-    assert.match(await panel.innerText(),/Central[\s\S]+Conservadora[\s\S]+Motor 2.0/i);
+    assert.match(await panel.innerText(),/Central[\s\S]+Conservadora[\s\S]+Motor GPT-6.3 Astra/i);
     assert.match(await panel.innerText(),/Horquilla orientativa/i);
     await panel.locator('[data-act=precision-pin]').click();
     assert.match(await panel.innerText(),/Plan A fijado/i);
@@ -45,7 +45,7 @@ try{
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await share.locator('[data-act=fit-menu]').click();
     assert.ok(await dialog.locator('[data-fit-vp]').isChecked());
-    assert.ok((await dialog.locator('.race-code-tools').innerText()).includes('Motor 2.0 · '+motorTime));
+    assert.ok((await dialog.locator('.race-code-tools').innerText()).includes('Motor GPT-6.3 Astra · '+motorTime));
     await dialog.locator('[data-act=llevar]').click();
     await share.locator('[data-act=race-open]').click();
     assert.equal(await dialog.locator('[data-race-mode]').count(),0); // Race Display tampoco elige motor

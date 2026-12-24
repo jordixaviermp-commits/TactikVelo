@@ -1724,7 +1724,7 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
 const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 

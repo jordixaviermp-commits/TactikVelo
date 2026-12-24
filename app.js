@@ -46,7 +46,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v134';
+const APP_VERSION = 'v135';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -6862,17 +6862,17 @@ function precisionHtml(){
   const routeKey=precisionRouteKey();
   const frozen=precisionA?.key===routeKey?precisionA:null;
   const chosen=plannerMode()==='precision', available=!!referenceTimeline('precision');
-  const note=chosen?'Motor 2.0 elegido · '+dur(p.refined):frozen?analyticsDelta(p.central-frozen.total)+' frente al plan A':'Motor 2.0 · '+dur(p.refined);
+  const note=chosen?'Motor GPT-6.3 Astra elegido · '+dur(p.refined):frozen?analyticsDelta(p.central-frozen.total)+' frente al plan A':'Motor GPT-6.3 Astra · '+dur(p.refined);
   return `<details class="planner-detail precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
     <summary><b>Precisión y escenarios</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <div class="precision-body">
       <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
-      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor 2.0 · prueba',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
+      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor GPT-6.3 Astra · prueba',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
       </tbody></table>
       <div class="precision-choice">
-        <b>${chosen?'Motor 2.0 elegido':'Motor 2.0'} · ${raceClock(p.refined/1000)}</b>
+        <b>${chosen?'Motor GPT-6.3 Astra elegido':'Motor GPT-6.3 Astra'} · ${raceClock(p.refined/1000)}</b>
         <small>${available?'Meta '+hm(S.start+p.refined)+' · '+(Math.round(p.refined/1000)===Math.round(p.central/1000)?'Igual que el central':analyticsDelta(p.refined-p.central)+' frente al central'):'Horario por tramos no disponible'}</small>
-        ${chosen?`<button class="btn primary" data-act="llevar" ${available?'':'disabled'}>Compartir con Motor 2.0</button>
+        ${chosen?`<button class="btn primary" data-act="llevar" ${available?'':'disabled'}>Compartir con Motor GPT-6.3 Astra</button>
           <button class="linkbtn" data-act="precision-reset">Restaurar ajustes originales</button>`:
           `<button class="btn primary" data-act="precision-use" ${available?'':'disabled'}>Usar este resultado</button>`}
       </div>

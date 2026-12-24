@@ -65,7 +65,7 @@ test('La fila de previsión y el detalle comparten el escenario y distinguen air
   const s=route();
   // El otro horario permanece disponible, con valores diferentes.
   s.along=s.along.map((w,i)=>({...w,temp:i?12:10,feels:i?1:6,wind:i?24:30,gust:i?56:38}));
-  for(const name of ['Conservador','Motor 2.0']){
+  for(const name of ['Conservador','Motor GPT-6.3 Astra']){
     s.weatherLabel=name;
     const d=inspect(s);
     assert.equal(d.weather,name+' · Aire 10–12 °C · Sensación mín. 1 °C · Viento máx. 30 km/h · Rachas máx. 56 km/h');
@@ -77,10 +77,10 @@ test('La fila de previsión y el detalle comparten el escenario y distinguen air
 
 test('La cobertura depende del horario elegido y las ausencias se distinguen de los ceros',()=>{
   const s=route();
-  s.weatherLabel='Motor 2.0';
+  s.weatherLabel='Motor GPT-6.3 Astra';
   s.along=s.along.map(w=>({...w,temp:0,feels:null,wind:0,gust:null}));
   const d=inspect(s);
-  assert.equal(d.weather,'Motor 2.0 · Aire 0 °C · Sensación mín. — · Viento máx. 0 km/h · Rachas máx. —');
+  assert.equal(d.weather,'Motor GPT-6.3 Astra · Aire 0 °C · Sensación mín. — · Viento máx. 0 km/h · Rachas máx. —');
   assert.equal(row(d,'weather').status,'partial');
   assert.match(d.notice,/Previsión parcial/);
   s.along=s.along.map(w=>({...w,feels:0,gust:0}));
@@ -88,7 +88,7 @@ test('La cobertura depende del horario elegido y las ausencias se distinguen de 
   s.along[0]={...s.along[0],outsideForecast:true,feels:-10,gust:88};
   const partial=inspect(s);
   assert.equal(row(partial,'weather').status,'partial');
-  assert.equal(partial.weather,'Motor 2.0 · Aire 0 °C · Sensación mín. 0 °C · Viento máx. 0 km/h · Rachas máx. 0 km/h');
+  assert.equal(partial.weather,'Motor GPT-6.3 Astra · Aire 0 °C · Sensación mín. 0 °C · Viento máx. 0 km/h · Rachas máx. 0 km/h');
 });
 
 test('Los motores de agua y servicios solo se muestran en Completa',()=>{

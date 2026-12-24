@@ -27,7 +27,7 @@ test('la hora del corte se proyecta en el track real, sin promediar km/h',()=>{
 
 test('el panel de autonomía identifica el horario elegido al comparar consumos y conserva los planes anteriores',()=>{
   const data=waterScenarios(base);
-  for(const [engine,name] of [['central','Central'],['slow','Conservador'],['precision','Motor 2.0'],['mtb','Motor MTB']]){
+  for(const [engine,name] of [['central','Central'],['slow','Conservador'],['precision','Motor GPT-6.3 Astra'],['mtb','Motor MTB']]){
     for(const view of [{},{compareOnly:true,selected:550},{official:true}]){
       const html=waterPanel(data,{...view,engine});
       assert.ok(html.includes('el horario elegido ('+name+') y las paradas actuales'));

@@ -714,7 +714,7 @@ async function fitSeconds({blob}) {
   return times.map(t=>t-times[0]);
 }
 
-test('Motor 2.0 comparte los mismos tiempos y parada en FIT, GPX, Race Display y Analytics',async()=>{
+test('Motor GPT-6.3 Astra comparte los mismos tiempos y parada en FIT, GPX, Race Display y Analytics',async()=>{
   const {api,S}=dashboard(), stopIndex=100;
   S.surf={segs:[{d0:0,d1:S.track.distance,cls:'carretera'}]};
   S.wps.push({d:S.track.points[stopIndex].d,type:'oficial',name:'Avituallamiento',stop:3});

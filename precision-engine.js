@@ -125,7 +125,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   return study;
 }
 
-/** Horario del Motor 2.0 para el recorrido y la referencia central estudiados.
+/** Horario del Motor GPT-6.3 Astra para el recorrido y la referencia central estudiados.
  * La diferencia acumulada es de marcha. Las pausas del reloj original quedan
  * intactas, incluida la ubicación exacta de las paradas entre muestras GPS.
  */

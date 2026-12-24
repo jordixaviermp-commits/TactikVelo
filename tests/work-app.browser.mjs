@@ -103,7 +103,7 @@ try {
     assert.ok(await cards.nth(1).evaluate(el=>el.dataset.sec==='motion-study'));
     assert.ok(await cards.nth(3).evaluate(el=>el.matches('.tv-work')));
     assert.match(rows[3].note,/kJ\/km de media/);
-    assert.match(rows[2].note,/Motor 2\.0 · .*min/);
+    assert.match(rows[2].note,/Motor GPT-6\.3 Astra · .*min/);
     assert.match(rows[1].note,/margen ±\d+ min/);
     for (const row of rows) {
       assert.ok(row.note.trim());

@@ -46,7 +46,7 @@ test('ETA sin extrapolar paradas y sin señal caducada',()=>{
  assert.equal(arrivalForecast(points,t,2000,now+90000,observations).adapted,false);
 });
 
-test('Motor 2.0 lleva al FIT y al Race Display los mismos cambios por tramo y las paradas exactas',()=>{
+test('Motor GPT-6.3 Astra lleva al FIT y al Race Display los mismos cambios por tramo y las paradas exactas',()=>{
   const dwells=[{d:4525,min:5},{d:4500,min:2},{d:4550,min:1}];
   const central=predictScenarios(points,pace,{surfaces:surface,dwells}).tl;
   const before=JSON.stringify(central);
@@ -89,7 +89,7 @@ test('Motor 2.0 lleva al FIT y al Race Display los mismos cambios por tramo y la
   assert.equal(precisionTimeline(points,central,null),null);
 });
 
-test('Motor 2.0 pondera los sectores que cruza cada segmento y preserva los descansos repartidos',()=>{
+test('Motor GPT-6.3 Astra pondera los sectores que cruza cada segmento y preserva los descansos repartidos',()=>{
   const track=[0,1000,3000,4000].map(d=>({d,lat:41+d/100000,lon:2,es:100}));
   const surfaces=[{d0:0,d1:2000,cls:'carretera'},{d0:2000,d1:4000,cls:'pista'}];
   const central=timeline(track,{mode:'power',stopsMin:3,stopsPerHour:4,dwells:[{d:2325,min:3}]});
