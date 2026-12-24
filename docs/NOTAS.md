@@ -2,6 +2,45 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v149 · Comparador de motores y confianza en la configuración
+
+- **Actualiza tu estrategia** tiene dos ventanas que antes estaban en Ruta: **Elegir motor** (era «Precisión y escenarios») y **Confianza**. Se abren en la propia pantalla (`.ss-fold`), empiezan cerradas, se calculan al abrirlas y nada se guarda hasta pulsar «Crear estrategia» o «Actualizar estrategia».
+- **Elegir motor** (`engine-compare.js`) recomienda un motor con su motivo y compara cada uno con el que usa el plan: si la diferencia importa, pros y contras, cifras y dónde cambia el tiempo (pendiente, firme y paradas). El círculo elige y la fila abre el detalle. La app nunca cambia de motor por su cuenta.
+- **Criterio:** Road 2.0 en carretera y Opus 5.6 en gravel. En MTB, Opus 5.6 si el 20 % o más del tiempo en marcha va por sendero o fuera de los caminos del mapa; con menos, o si falta el firme de media ruta, Motor MTB. El reparto se mide con el Central para que no dependa del motor elegido.
+- Las salidas del ciclista mandan sobre ese criterio con 5 o más de esa clase de bici y un punto de ventaja sobre el recomendado.
+- **Confianza** (`confidence-panel.js`) dice qué datos hay, qué aporta cada uno y qué falta para subir de nivel. El nivel lo sigue decidiendo `estimationConfidence`. Ruta, la vista rápida y la configuración comparten la misma lectura.
+- **Ruta → Motor y precisión** enseña el motor del plan (en automático, Central y Conservador), el plan A, la horquilla y la calidad de los datos. La elección rápida de la portada se conserva, señala el recomendado y enlaza con la comparación.
+- El firme que llega con un plan ya guardado se puede comparar y aplicar también desde estas ventanas. Es un borrador (`stepSession.surface`): se guarda con la estrategia, y al cancelar vuelven el firme anterior y la propuesta.
+- Para cambiar solo de motor, `retime({engineOnly:true})` reutiliza el horario central. Cualquier otro cambio debe llamar a `retime()` sin opciones: vacía esa memoria.
+
+### Motores medidos con salidas reales
+
+Error medio del tiempo en marcha al recalcular salidas de un solo ciclista con la v146, el viento previsto de cada día y sus vatios medios. Las tres cifras son con vatios por pendiente, reparto de Z2 y reparto de Tempo.
+
+| Motor | Carretera (33 salidas, 2.347 km) | MTB (41 salidas, 1.016 km) |
+|---|---|---|
+| Central | 5,3 · 4,2 · 3,8 % | 7,5 · 6,2 · 6,0 % |
+| GPT-6.3 Astra | 5,1 · 4,0 · 3,6 % | igual que el Central |
+| Road 2.0 | 2,9 · 2,3 · 2,0 % | — |
+| Motor MTB | — | 5,0 · 4,8 · 4,9 % |
+| Opus 5.6 | 3,4 · 2,7 · 2,3 % | 4,6 · 5,2 · 5,4 % |
+
+- `MEASURED` lleva la media redondeada a medio punto. Si cambia un motor, vuelve a medir antes de tocar esas cifras o los pros y contras de `TRAITS`.
+- En MTB la diferencia entre Motor MTB y Opus 5.6 no es concluyente. Repartirlos con el 20 % de sendero baja el error a cerca del 4,5 % en los tres casos, una mejora pequeña obtenida con las mismas salidas.
+- Límites: un ciclista, vatios conocidos (en un plan previo se suma el error de estimar el ritmo) y algunas salidas de carretera ya usadas para ajustar Opus 5.6 y Road 2.0. De gravel no hay ninguna. El Conservador no se mide porque no busca acertar la hora.
+
+## v148 · Nutrición con la pantalla del Rutómetro
+
+- Tocar Nutrición en el Planner abre `nutri.js`: aviso principal, mapa, cifras y perfil siempre a la vista, y debajo tres pestañas (Tomas, Ajustes, Llevar). Reutiliza el puente del Rutómetro (`BOOK`, `bookChange`, `bookLeave`) y `book-map.js`.
+- Sus controles llevan los mismos `data-act`, `data-fuel`… que las páginas anteriores: los atienden los manejadores de `app.js`, sin duplicar reglas. Solo lo propio de la pantalla está en `NUTRI_OPS`.
+- **Deshacer** compara la huella del plan al repintar (`nutriTrack`), así que cubre cualquier control. La previsión y las fuentes que llegan solas no cuentan.
+- **Motor y ciclista:** cada valor lleva «Motor» o «Tú» y, si es tuyo, la propuesta con «Usar». Cambiar el ritmo no toca los g/h fijados: solo cambian la propuesta y el mensaje.
+- Las cantidades salen del horario conservador; las horas son las de paso, iguales que en Rutómetro.
+- La **vista anterior** sigue en Opciones. Dentro de ella, sus pestañas llevan a sus páginas (`plannerLink`).
+- El inventario ya no dice «Sin cubrir 0 g · todo cuadra» cuando faltan unos gramos: muestra cuántos.
+- `css/nutri.css` se carga con En ruta y Rutómetro: cualquier regla con `.rm-*` debe ir bajo `#race-mobile[data-nutri]`.
+- Prueba: `tests/nutricion.browser.mjs`.
+
 ## v147 · Nutrición propia del motor MTB
 
 - Solo con el **motor MTB** elegido. Los demás motores no cambian, tampoco con bici de MTB.
@@ -953,7 +992,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v136 · Por qué elegir cada motor
 
 - En **Elegir motor**, cada opción añade «En esta ruta:» con los datos que ese motor aprovecha (`engine-reasons.js`): sendero y rampas (MTB), carretera, puertos y compañía (Road 2.0), reparto del firme y viento (Opus 5.6), asfalto con viento lateral (GPT-6.3 Astra) y margen añadido (Conservador).
-- Los motivos salen del estudio ya calculado. No recomiendan un motor ni cambian horarios. Si falta un dato, lo dicen. La recomendación llega en la v148.
+- Los motivos salen del estudio ya calculado. No recomiendan un motor ni cambian horarios. Si falta un dato, lo dicen. La recomendación llega en la v149.
 - **Avisos de comida** (antes «Objetivo y avisos») solo pide la modalidad: Por kilojulios (por defecto en rutas nuevas sin preferencia guardada), Adaptativa, Por tiempo o Según el terreno. `autoCadence` calcula los intervalos y `syncWork` los rehace con cada cambio de horario (`strategy.auto`). Editarlos en el Planner los fija. Cantidades, bidones y tomas por kilómetro se ajustan en el Planner.
 - Salida, Ciclista y bici y Previsión comparten una fila compacta para que motor, potencia y datos queden más arriba. La previsión muestra temperatura y viento; el resto, al tocarla.
 - `crossM` en el estudio de precisión suma el asfalto donde el viento lateral retrasa al menos un 0,5 %.
@@ -969,7 +1008,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Ruta ya no tiene tarjetas sueltas de Motor MTB, Road 2.0 u Opus 5.6. **Precisión y escenarios** lista todos los motores disponibles con la bici elegida (`engine-fold.js`): cerrada, cada fila da duración, diferencia con el Central, llegada y el porqué en esta ruta; abierta, lo que suma o resta tiempo, senderos, muros, firme o márgenes.
 - En carretera salen a la vez Road 2.0 y Opus 5.6. Un solo botón cambia de motor. Debajo quedan el plan A, la horquilla y la calidad de los datos.
 - No cambia ningún cálculo ni el motor guardado.
-- Desde la v148 la lista está en la configuración de la estrategia y Ruta enseña solo el motor del plan.
+- Desde la v149 la lista está en la configuración de la estrategia y Ruta enseña solo el motor del plan.
 
 ## Pruebas en grupos
 
@@ -1036,30 +1075,3 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - A los 3 días anteriores se suman las horas del día de la salida ya terminadas al salir. La hora en curso y las siguientes no cuentan. Al cambiar la hora de salida se recalcula sin otra consulta.
 - Los umbrales no cambian (5 y 20 mm) y la llegada tampoco: sigue siendo un aviso. «Incluye previsión» sale también si parte de la lluvia de ese día aún no había caído al consultarla.
 - Las horas llegan en la zona de la ruta y se guardan en ms con `utc_offset_seconds`. Los datos de más de 3 horas se vuelven a pedir aunque la ruta siga abierta.
-
-## v148 · Comparador de motores y confianza en la configuración
-
-- **Actualiza tu estrategia** tiene dos ventanas que antes estaban en Ruta: **Elegir motor** (era «Precisión y escenarios») y **Confianza**. Se abren en la propia pantalla (`.ss-fold`), empiezan cerradas, se calculan al abrirlas y nada se guarda hasta pulsar «Crear estrategia» o «Actualizar estrategia».
-- **Elegir motor** (`engine-compare.js`) recomienda un motor con su motivo y compara cada uno con el que usa el plan: si la diferencia importa, pros y contras, cifras y dónde cambia el tiempo (pendiente, firme y paradas). El círculo elige y la fila abre el detalle. La app nunca cambia de motor por su cuenta.
-- **Criterio:** Road 2.0 en carretera y Opus 5.6 en gravel. En MTB, Opus 5.6 si el 20 % o más del tiempo en marcha va por sendero o fuera de los caminos del mapa; con menos, o si falta el firme de media ruta, Motor MTB. El reparto se mide con el Central para que no dependa del motor elegido.
-- Las salidas del ciclista mandan sobre ese criterio con 5 o más de esa clase de bici y un punto de ventaja sobre el recomendado.
-- **Confianza** (`confidence-panel.js`) dice qué datos hay, qué aporta cada uno y qué falta para subir de nivel. El nivel lo sigue decidiendo `estimationConfidence`. Ruta, la vista rápida y la configuración comparten la misma lectura.
-- **Ruta → Motor y precisión** enseña el motor del plan (en automático, Central y Conservador), el plan A, la horquilla y la calidad de los datos. La elección rápida de la portada se conserva, señala el recomendado y enlaza con la comparación.
-- El firme que llega con un plan ya guardado se puede comparar y aplicar también desde estas ventanas. Es un borrador (`stepSession.surface`): se guarda con la estrategia, y al cancelar vuelven el firme anterior y la propuesta.
-- Para cambiar solo de motor, `retime({engineOnly:true})` reutiliza el horario central. Cualquier otro cambio debe llamar a `retime()` sin opciones: vacía esa memoria.
-
-### Motores medidos con salidas reales
-
-Error medio del tiempo en marcha al recalcular salidas de un solo ciclista con la v146, el viento previsto de cada día y sus vatios medios. Las tres cifras son con vatios por pendiente, reparto de Z2 y reparto de Tempo.
-
-| Motor | Carretera (33 salidas, 2.347 km) | MTB (41 salidas, 1.016 km) |
-|---|---|---|
-| Central | 5,3 · 4,2 · 3,8 % | 7,5 · 6,2 · 6,0 % |
-| GPT-6.3 Astra | 5,1 · 4,0 · 3,6 % | igual que el Central |
-| Road 2.0 | 2,9 · 2,3 · 2,0 % | — |
-| Motor MTB | — | 5,0 · 4,8 · 4,9 % |
-| Opus 5.6 | 3,4 · 2,7 · 2,3 % | 4,6 · 5,2 · 5,4 % |
-
-- `MEASURED` lleva la media redondeada a medio punto. Si cambia un motor, vuelve a medir antes de tocar esas cifras o los pros y contras de `TRAITS`.
-- En MTB la diferencia entre Motor MTB y Opus 5.6 no es concluyente. Repartirlos con el 20 % de sendero baja el error a cerca del 4,5 % en los tres casos, una mejora pequeña obtenida con las mismas salidas.
-- Límites: un ciclista, vatios conocidos (en un plan previo se suma el error de estimar el ritmo) y algunas salidas de carretera ya usadas para ajustar Opus 5.6 y Road 2.0. De gravel no hay ninguna. El Conservador no se mide porque no busca acertar la hora.

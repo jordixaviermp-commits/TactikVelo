@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
+import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -1041,7 +1042,8 @@ try {
     await page.locator('#sec-export #expname').waitFor();
   };
   const openStops=()=>board.locator('.pv-head[data-pv="f-paradas"]').click();
-  const openFood=()=>board.locator('.pv-head[data-pv="sec-avit"]').click();
+  const openFood=async()=>{await board.locator('.pv-head[data-pv="sec-avit"]').click();await openOldNutrition(page)};
+  const leaveFood=async()=>{await back();await closeNutrition(page)};
   // Select service layer and open actual marker popup (no real POIs or external calls).
   await board.locator('[data-pv="mapcard"]').click();
   await page.locator('#mapcard[open]').waitFor();
@@ -1095,7 +1097,7 @@ try {
   assert.equal(await avit.locator('[data-official-only]').count(),0);
   assert.ok(await avit.locator('[data-pv="f-reparto"]').isVisible());
   assert.ok(await page.locator('#top [data-pv="f-tomas"]').isVisible());
-  await back();
+  await leaveFood();
   // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
   await openStops();
   const stops=avit.locator(':scope > [data-sec="f-paradas"]');
@@ -1123,7 +1125,7 @@ try {
   await openFood();
   assert.equal(await avit.locator('.off-leg').count(),3);
   assert.equal(await avit.locator('[data-official-only]').count(),0);
-  await back();
+  await leaveFood();
   await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
   const legs=top.locator('.rb-official');
   await legs.locator('summary').click();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
+import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
 const root=resolve(import.meta.dirname,'..'),base='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 function forecast(q){
@@ -49,8 +50,10 @@ try{
     };
     // Las tomas, una por una, en la hoja del Planner.
     await board.locator('[data-pv="f-tomas"]').first().click();
+    await openOldNutrition(page,'f-tomas');
     const list=await page.evaluate(()=>document.querySelector('#top').parentElement.innerText);
     await page.locator('#top [data-pv="back"]').click();
+    await closeNutrition(page);
     await page.locator('.pv-book-launch').click();
     assert.equal(await text(book.locator('.rm-eta')),planner.arrival,engine+': llegada');
     const rows=await book.locator('.rm-point').evaluateAll(els=>els.map(el=>[el.className,el.querySelector('.rm-number').textContent,el.lastChild.textContent]));

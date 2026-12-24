@@ -1433,7 +1433,7 @@ test('Al FIT solo llegan las fuentes marcadas en el Planner, una vez cada una',a
   assert.equal(await water(),0);
 });
 
-test('v148 · elegir motor en la configuración da el mismo horario que calcularlo desde cero',()=>{
+test('v149 · elegir motor en la configuración da el mismo horario que calcularlo desde cero',()=>{
   const {S,api}=dashboard('completa');
   // Con bidones y rellenos automáticos el motor también cambia las paradas.
   S.feeding=true;
@@ -1459,7 +1459,7 @@ test('v148 · elegir motor en la configuración da el mismo horario que calcular
   assert.equal(S.exp.engine,'mtb');
 });
 
-test('v148 · un cambio de ritmo no reutiliza el horario anterior al previsualizar motores',()=>{
+test('v149 · un cambio de ritmo no reutiliza el horario anterior al previsualizar motores',()=>{
   const {S,api}=dashboard('completa');
   S.feeding=true;S.stage='strategy';S.pace.refillMin=5;
   api.retime();
@@ -1473,7 +1473,7 @@ test('v148 · un cambio de ritmo no reutiliza el horario anterior al previsualiz
   assert.ok(Math.abs(S.tl.total-after)<1);
 });
 
-test('v148 · «Elegir motor» recomienda y compara sin cambiar nada del plan',()=>{
+test('v149 · «Elegir motor» recomienda y compara sin cambiar nada del plan',()=>{
   for(const [profile,terrain,best,count] of [['mtb','mtb','mtb',5],['gravel','gravel','motion',4],['road_endurance','road','road',5]]){
     const {S,api}=dashboard('sencilla');
     Object.assign(S.pace,{profile,terrain});
@@ -1498,7 +1498,7 @@ test('v148 · «Elegir motor» recomienda y compara sin cambiar nada del plan',(
   }
 });
 
-test('v148 · la confianza de la configuración es la misma que la de Ruta e indica cómo subirla',()=>{
+test('v149 · la confianza de la configuración es la misma que la de Ruta e indica cómo subirla',()=>{
   const {S,api,render}=dashboard('sencilla');
   S.stage='strategy';S.open['step-confidence']=true;
   const {detail,body}=api.stepConfidence(api.planDiagnostics());
