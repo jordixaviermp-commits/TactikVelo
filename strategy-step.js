@@ -63,21 +63,21 @@ function routeCard(m) {
     <div class="ss-route-title"><h3 class="tv-title">${escapeText(m.name)}</h3>
       ${m.format ? `<span>${icon('check', 15)}${escapeText(m.format)}</span>` : ''}
     </div>
-    <dl class="ss-metrics">${metric('Distancia', m.km, 'km')}${metric('Desnivel', m.ascent, 'm+')}${metric('Puertos', m.climbs)}</dl>
+    <dl class="ss-metrics">${metric('Distancia', m.km, 'km')}${metric('Desnivel', m.ascent, 'm+')}${metric('Puertos', m.climbs, Number(m.climbs) === 1 ? 'puerto' : 'puertos')}</dl>
     ${profileChart(m.profile, m.km)}
   </section>`;
 }
 
 const modes = [
-  ['sencilla', 'Sencilla', 'Ruta, ritmo, potencia y previsión meteorológica.'],
-  ['rapida', 'Rápida', 'Ruta, ritmo y previsión con nutrición básica y bidones.'],
-  ['completa', 'Completa', 'Ruta, ritmo, tiempo, nutrición, agua, paradas y servicios.']
+  ['sencilla', 'Sencilla', 'Ruta y ritmo'],
+  ['rapida', 'Rápida', '+ Nutrición'],
+  ['completa', 'Completa', '+ Agua y paradas']
 ];
 
 function choices(label, options, selected, withIcon = false) {
-  return `<div class="ss-choices" role="group" aria-label="${label}">${options.map(([key, title]) =>
+  return `<div class="ss-choices" role="group" aria-label="${label}">${options.map(([key, title, adds]) =>
     `<button type="button" class="tv-action ${key === selected ? 'is-navy' : ''}" data-act="step-${key}"
-      aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${title}</button>`).join('')}</div>`;
+      aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${adds ? `<span>${title}<small>${adds}</small></span>` : title}</button>`).join('')}</div>`;
 }
 
 function rowText(key, label, detail, side, tone) {
@@ -114,7 +114,6 @@ function settings(m, mode) {
   return `<div class="tv-panel ss-mode">
     <h3 class="tv-label">Tipo de estrategia</h3>
     ${choices('Tipo de estrategia', modes, mode[0])}
-    <p class="tv-meta">${mode[2]}</p>
     <div class="ss-method"><h3 class="tv-label">Planificación</h3>
       ${choices('Planificación', [['auto','Automática'], ['manual','Personalizada']], m.manual ? 'manual' : 'auto', true)}
     </div>

@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v150 · Configuración de la estrategia más compacta en móvil
+
+- En móvil, la ficha de la ruta queda en nombre, una línea de cifras y un perfil bajo sin eje. Salida, bici y previsión muestran solo su valor; el nombre de cada dato sigue disponible para lectores de pantalla. En escritorio la ficha no cambia.
+- La descripción de la modalidad deja de ser un párrafo: cada botón dice lo que añade a la anterior («Ruta y ritmo», «+ Nutrición», «+ Agua y paradas»). Nutrición incluye comida y bidones.
+- Solo cambia la presentación. `tests/strategy-step.browser.mjs` comprueba que Elegir motor y Ritmo se ven sin desplazarse a 390 px.
+
 ## v149 · Comparador de motores y confianza en la configuración
 
 - **Actualiza tu estrategia** tiene dos ventanas que antes estaban en Ruta: **Elegir motor** (era «Precisión y escenarios») y **Confianza**. Se abren en la propia pantalla (`.ss-fold`), empiezan cerradas, se calculan al abrirlas y nada se guarda hasta pulsar «Crear estrategia» o «Actualizar estrategia».

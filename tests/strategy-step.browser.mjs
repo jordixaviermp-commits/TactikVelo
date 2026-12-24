@@ -72,6 +72,16 @@ try{
     await act('step-rapida').click();
     assert.ok(await act('step-nutrition').isVisible());
     assert.equal(await act('step-logistics').count(),0);
+    if(width===390){
+      // En móvil manda la configuración: motor y ritmo se ven enteros sin desplazarse.
+      await page.evaluate(()=>scrollTo(0,0));
+      const dock=(await step.locator('.ss-dock').boundingBox()).y;
+      for(const row of [step.locator('[data-sec="step-scenarios"] > summary'),act('step-pace')]){
+        const box=await row.boundingBox();
+        assert.ok(box.y+box.height<=dock,'Fila tapada por la barra: '+JSON.stringify({box,dock}));
+      }
+      assert.ok((await step.locator('.ss-config').boundingBox()).y<300,'El resumen de la ruta deja sitio a la configuración');
+    }
     await act('step-completa').click();
     assert.ok(await act('step-nutrition').isVisible());
     assert.ok(await act('step-logistics').isVisible());

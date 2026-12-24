@@ -25,6 +25,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step dd.tv-value { margin-top:2px; overflow-wrap:anywhere; }
 .strategy-step .ss-metrics .tv-value { font-size:1.65rem; }
 .strategy-step .ss-metrics small { font:550 var(--tv-label)/1 var(--font); letter-spacing:0; white-space:nowrap; }
+.strategy-step .ss-metrics > :last-child small { display:none; } /* la etiqueta ya dice «Puertos» */
 .strategy-step .ss-profile { margin-top:12px; }
 .strategy-step .ss-profile svg { width:100%; height:130px; color:var(--volt); }
 .strategy-step .ss-profile figcaption {
@@ -92,9 +93,12 @@ main:has(> .strategy-step) { max-width:1080px; }
 /* Selectores del modo y de la generación de objetivos. */
 .strategy-step .ss-mode { padding:var(--tv-pad); }
 .strategy-step .ss-mode h3 { margin:0 0 9px; font-size:var(--tv-meta); letter-spacing:.045em; text-transform:uppercase; color:var(--muted); }
-.strategy-step .ss-mode p { margin-top:8px; font-size:var(--tv-label); }
 .strategy-step .ss-choices { display:flex; min-width:0; }
 .strategy-step .ss-choices .tv-action { flex:1; border-radius:0; gap:6px; padding:6px 3px; font-size:var(--tv-label); overflow-wrap:anywhere; }
+/* Cada modalidad dice lo que añade a la anterior: se comparan sin tener que elegirlas. */
+.strategy-step .ss-choices .tv-action > span { min-width:0; line-height:1.2; }
+.strategy-step .ss-choices small { display:block; margin-top:2px; font:500 .75rem/1.2 var(--font); letter-spacing:-.02em; color:var(--muted); }
+.strategy-step .ss-choices .is-navy small { color:var(--line); }
 .strategy-step .ss-choices .tv-action:first-child { border-radius:var(--tv-radius) 0 0 var(--tv-radius); }
 .strategy-step .ss-choices .tv-action:last-child { border-radius:0 var(--tv-radius) var(--tv-radius) 0; }
 .strategy-step .ss-choices .tv-action + .tv-action { margin-left:-1px; }
@@ -128,23 +132,30 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-head .tv-title { font-size:var(--tv-title-fit); }
   .strategy-step .ss-layout { grid-template-columns:minmax(0,1fr); gap:var(--ss-gap); }
   .strategy-step .ss-overview { gap:0; }
-  .strategy-step .ss-route { padding:12px 14px 9px; border-radius:var(--tv-radius) var(--tv-radius) 0 0; }
+  /* La ruta y sus datos ocupan lo mínimo: lo que se viene a hacer aquí es configurar. */
+  .strategy-step :is(.ss-metrics dt, .ss-facts .tv-label) {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  .strategy-step .ss-route { position:relative; padding:9px 12px 7px; border-radius:var(--tv-radius) var(--tv-radius) 0 0; }
   .strategy-step .ss-route-title .tv-title { font-size:1.25rem; }
   .strategy-step .ss-route-title span { font-size:.75rem; }
-  .strategy-step .ss-metrics { margin-top:7px; }
-  .strategy-step .ss-metrics .tv-value { font-size:var(--tv-value); }
+  .strategy-step .ss-metrics { display:flex; flex-wrap:wrap; gap:0 18px; margin-top:2px; }
+  .strategy-step .ss-metrics .tv-value { margin:0; font-size:1.125rem; }
+  .strategy-step .ss-metrics small { font-size:var(--tv-meta); }
+  .strategy-step .ss-metrics > :last-child small { display:inline; }
   .strategy-step .ss-profile { margin-top:4px; }
-  .strategy-step .ss-profile svg { height:52px; }
-  .strategy-step .ss-profile figcaption { margin-top:0; }
+  .strategy-step .ss-profile svg { height:32px; }
+  .strategy-step .ss-profile figcaption { display:none; }
+  .strategy-step .ss-no-profile { margin-top:4px; }
   .strategy-step.tv-ui .tv-row { min-height:var(--tv-hit); gap:8px; padding:8px 11px; }
   .strategy-step .ss-row-text .tv-label { font-size:var(--tv-label); }
   .strategy-step .ss-fold > .precision-body { padding-inline:11px; }
-  .strategy-step .ss-facts { border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
-  .strategy-step.tv-ui .ss-facts .tv-row { padding:6px 8px; }
-  .strategy-step .ss-mode { padding:10px 12px; }
+  .strategy-step .ss-facts { grid-template-columns:minmax(0,.7fr) minmax(0,1.25fr) minmax(0,1.05fr); border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
+  .strategy-step.tv-ui .ss-facts .tv-row { position:relative; align-items:center; padding:4px 8px; }
+  .strategy-step .ss-mode { padding:8px; }
   .strategy-step .ss-mode > h3 { display:none; }
-  .strategy-step .ss-mode p { margin-top:6px; font-size:var(--tv-meta); }
-  .strategy-step .ss-method { margin-top:9px; padding-top:9px; }
+  .strategy-step .ss-choices .tv-action { padding-inline:1px; }
+  .strategy-step .ss-method { margin-top:8px; padding-top:0; border-top:0; }
   .strategy-step .ss-method h3 { font-size:.75rem; }
   .strategy-step .ss-dock { margin-inline:calc(-1 * var(--ss-gutter)); border-width:1px 0 0; border-radius:0; }
   .strategy-step.tv-ui .tv-notice { padding:7px var(--ss-gutter); font-size:var(--tv-meta); }
@@ -163,8 +174,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 @media (max-width:370px) {
   .strategy-step { --ss-gutter:10px; }
   .strategy-step .ss-route { padding-inline:10px; }
-  .strategy-step .ss-metrics .tv-value { font-size:1.1875rem; }
-  .strategy-step .ss-metrics small { font-size:var(--tv-meta); }
+  .strategy-step .ss-metrics { column-gap:12px; }
   .strategy-step .ss-method { display:block; }
   .strategy-step .ss-method h3 { display:none; }
   .strategy-step .ss-footer .tv-value { font-size:1rem; }
