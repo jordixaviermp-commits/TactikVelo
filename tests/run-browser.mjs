@@ -8,12 +8,10 @@ import {resolve} from 'node:path';
 
 // La más larga va primero para que ocupe un grupo casi entero.
 const LONGEST='dashboard.browser.mjs';
-// No forman parte de la comprobación automática.
-const MANUAL=new Set(['altitud-reabrir','analytics-learning','mtb-osm','roadbook-editable','roadbook-planner'].map(n=>n+'.browser.mjs'));
 
 const [group,groups]=(process.argv[2]||'1/1').split('/').map(Number);
 if(!(group>=1&&group<=groups))throw Error('Grupo no válido. Ejemplo: 2/4');
-const rest=(await readdir(import.meta.dirname)).filter(f=>f.endsWith('.browser.mjs')&&!MANUAL.has(f)&&f!==LONGEST).sort();
+const rest=(await readdir(import.meta.dirname)).filter(f=>f.endsWith('.browser.mjs')&&f!==LONGEST).sort();
 const files=groups===1?[LONGEST,...rest]:group===1?[LONGEST]:rest.filter((_,i)=>i%(groups-1)===group-2);
 
 const run=file=>new Promise(done=>{

@@ -949,4 +949,4 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## Pruebas en grupos
 
 - `node tests/run-browser.mjs` pasa todas las pruebas de navegador; con `2/4` pasa un grupo. GitHub lanza los cuatro a la vez, aparte de las de cálculo. Un fallo no detiene a las demás y su motivo queda como aviso de la ejecución.
-- Un archivo `*.browser.mjs` nuevo entra solo. `dashboard.browser.mjs` ya no carga a los demás. Los de la lista `MANUAL` siguen fuera de la comprobación automática, como antes.
+- Un archivo `*.browser.mjs` nuevo entra solo. `dashboard.browser.mjs` ya no carga a los demás.
