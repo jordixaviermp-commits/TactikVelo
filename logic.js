@@ -1803,8 +1803,9 @@ export function airDensity(ele, tempC) {
   const T = (Number.isFinite(tempC) ? tempC : 15 - 0.0065 * h) + 273.15;
   return p / (287.05 * T);
 }
-/** El viento a 10 m (el que da la previsión) es más fuerte que el que nota quien va en bici a 1-2 m del suelo. */
-export const WIND_AT_RIDER = 0.7;
+/** El viento a 10 m (el que da la previsión) es más fuerte que el que nota quien va en bici a 1-2 m del suelo.
+ *  Medido con potenciómetro en 33 salidas de carretera (docs/NOTAS.md, v144). Lo comparten todos los motores. */
+export const WIND_AT_RIDER = 0.45;
 /**
  * Entorno de cada tramo para `timeline` (`envAt`): viento de cara (m/s) y densidad del aire a la hora de paso.
  * `samples` (con `d`) y `response` (una respuesta de Open-Meteo por muestra) son los de `weatherAlong`; `startMs`,

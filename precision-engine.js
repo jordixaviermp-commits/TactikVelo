@@ -1,6 +1,6 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
-import { calibrationWindow, terrainEvidenceWindow } from './logic.js';
+import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER } from './logic.js';
 import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -101,7 +101,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
       if(validWeather&&s.asphalt&&hasEle&&bend[j]===1&&speed>0){
         const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
         const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
-        const head=w.rel.head*.7/3.6,cross=w.rel.cross*.7/3.6;
+        const head=w.rel.head*WIND_AT_RIDER/3.6,cross=w.rel.cross*WIND_AT_RIDER/3.6;
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
         physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
         if(power<=0)passiveMs+=ms;

@@ -2285,7 +2285,7 @@ test('airEnv: lee la previsión en la hora de reloj de cada tramo y solo cuenta 
   assert.equal(env(1000, 0, 90, 300).wind, 0, 'a las 08:00 aún no sopla');
   const cara = env(1000, 5 * 3600000, 90, 300).wind;   // rumbo este, el viento viene del este: de cara
   assert.ok(Math.abs(cara - (30 / 3.6) * R.WIND_AT_RIDER) < 0.05, `${cara}`);
-  assert.ok(env(1000, 5 * 3600000, 270, 300).wind < -5, 'rumbo oeste: de cola');
+  assert.ok(Math.abs(env(1000, 5 * 3600000, 270, 300).wind + (30 / 3.6) * R.WIND_AT_RIDER) < 0.05, 'rumbo oeste: de cola');
   assert.ok(Math.abs(env(1000, 5 * 3600000, 0, 300).wind) < 0.05, 'rumbo norte: lateral, no frena');
   assert.ok(env(1000, 0, 90, 1500).rho < env(1000, 0, 90, 0).rho, 'más alto, menos denso');
   assert.deepEqual(Object.keys(R.airEnv([], resp, T0)(0, 0, 0, 0)).sort(), ['rho', 'wind']);

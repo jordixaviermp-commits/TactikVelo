@@ -4,16 +4,15 @@
 // los demás motores. Distancias en m. El simulador trabaja en segundos y la
 // línea de tiempos sale en ms, con el mismo formato que `timeline`.
 import { gearEffect } from './bike-setup.js';
-import { airDensity, paceWatts, INTENTS } from './logic.js';
+import { airDensity, paceWatts, INTENTS, WIND_AT_RIDER as RIDER_WIND } from './logic.js';
 
 const G=9.81, RAD=Math.PI/180, KX=111320, KY=110540;
 const STEP=10, MAX_CELLS=60000;
 const finite=Number.isFinite;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
-/** El viento de la previsión es el de 10 m de altura. A la altura del ciclista, entre
- *  cultivos y taludes, llega algo menos de la mitad (medido con potenciómetro). */
-export const RIDER_WIND=.45;
+// Los motores comparten el viento a la altura del ciclista (WIND_AT_RIDER, en logic.js).
+export { RIDER_WIND };
 const ETA=.975;       // transmisión
 const KIT=3;          // ropa, casco, zapatillas y bidones: el perfil pide la masa de ciclista y bici
 const VMIN=1.2;       // empujando la bici se sigue avanzando

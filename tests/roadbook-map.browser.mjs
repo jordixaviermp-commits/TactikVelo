@@ -13,11 +13,12 @@ const ways=[way(1,0,.15,{highway:'secondary',surface:'asphalt'}),way(2,.15,.35,{
   way(3,.35,.5,{highway:'path',surface:'ground'})];
 const node=(id,f,tags)=>({type:'node',id,...pts[Math.round(f*(pts.length-1))],tags});
 const nodes=[node(11,.2,{amenity:'drinking_water',name:'Fuente Vieja'}),node(12,.5,{amenity:'drinking_water'}),node(13,.05,{amenity:'drinking_water',name:'Fuente Nueva'}),node(21,.4,{amenity:'bar',name:'Bar del Puente'})];
+// Con este viento ninguna toma tapa el icono de la subida (los iconos que se pisan no se pintan).
 function forecast(q){
   const a=Date.parse(q.get('start_date'))/1000,b=Date.parse(q.get('end_date'))/1000;
   const time=Array.from({length:24*(1+(b-a)/86400)},(_,i)=>a+3600*i),fill=v=>time.map(()=>v);
-  return q.get('latitude').split(',').map(()=>({hourly:{time,temperature_2m:fill(14),apparent_temperature:fill(13),wind_speed_10m:fill(24),
-    wind_direction_10m:fill(290),wind_gusts_10m:fill(38),precipitation_probability:fill(5),precipitation:fill(0),weather_code:fill(1),
+  return q.get('latitude').split(',').map(()=>({hourly:{time,temperature_2m:fill(14),apparent_temperature:fill(13),wind_speed_10m:fill(37),
+    wind_direction_10m:fill(290),wind_gusts_10m:fill(47),precipitation_probability:fill(5),precipitation:fill(0),weather_code:fill(1),
     cloud_cover:fill(20),relative_humidity_2m:fill(50),dew_point_2m:fill(4),uv_index:fill(2),is_day:fill(1)}}));
 }
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});

@@ -118,3 +118,18 @@ test('un factor absoluto por firme no se multiplica de nuevo por la calibración
     activeCalibration:{factor:1.1,terrain:{pista:1.05}}});
   assert.ok(Math.abs(local.refined-base.total)<.001);
 });
+
+test('Todos los motores reducen igual el viento de la previsión',async()=>{
+  const {WIND_AT_RIDER,buildTrack}=await import('../logic.js'),{RIDER_WIND}=await import('../motion-engine.js'),{powerFor}=await import('../lib/track.js');
+  assert.equal(WIND_AT_RIDER,.45);
+  assert.equal(RIDER_WIND,WIND_AT_RIDER);
+  // Astra: el trabajo que calcula en un llano con 36 km/h de cara es el de 36 × 0,45.
+  const flat=buildTrack(Array.from({length:201},(_,i)=>({lat:41+i*50/111195,lon:1,ele:0}))),v=8,rows=flat.points;
+  const dt=rows.slice(1).map((p,i)=>(p.d-rows[i].d)/v*1000),total=dt.reduce((a,b)=>a+b,0);
+  const tl={total,moving:total,t:[0],seg:{dt,w:dt.map(()=>200)}},physics={mass:80,crr:.0045,cda:.32};
+  const weather=[0,flat.distance].map(d=>({d,wind:36,windFrom:0,gust:36,rainProb:0,rel:{head:36,cross:0}}));
+  const study=precisionStudy({points:rows,tl,surfaces:[{d0:0,d1:flat.distance,cls:'carretera'}],weather,hasEle:true,physics});
+  assert.ok(study.physics);
+  const watts=study.physics.work*1e6/study.physics.ms;
+  assert.ok(Math.abs(watts-powerFor(v,0,{...physics,rho:1.225,wind:10*WIND_AT_RIDER})/.97)<1,String(watts));
+});
