@@ -933,3 +933,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Avisos de comida** (antes «Objetivo y avisos») solo pide la modalidad: Por kilojulios (por defecto en rutas nuevas sin preferencia guardada), Adaptativa, Por tiempo o Según el terreno. `autoCadence` calcula los intervalos y `syncWork` los rehace con cada cambio de horario (`strategy.auto`). Editarlos en el Planner los fija. Cantidades, bidones y tomas por kilómetro se ajustan en el Planner.
 - Salida, Ciclista y bici y Previsión comparten una fila compacta para que motor, potencia y datos queden más arriba. La previsión muestra temperatura y viento; el resto, al tocarla.
 - `crossM` en el estudio de precisión suma el asfalto donde el viento lateral retrasa al menos un 0,5 %.
+
+## v137 · La bebida sigue el esfuerzo
+
+- `drink-effort.js` reparte los ml por hora en tramos de unos 15 min según la potencia prevista: más en los duros (hasta +30 %) y menos en los suaves (hasta −25 %). El total no cambia: lo deciden la temperatura y el sudor. Es una estimación prudente, no una medida de sudoración.
+- `drinkPlan` acepta `effort` y lo usan bidones, recargas automáticas, mapa del agua, fallo de fuentes, recordatorios de bebida, tomas y códigos de Garmin. Con previsión completa se combina con el reparto por calor.
+- Consumo constante, como antes, sin potencia prevista, en salidas de menos de 30 min y con «Solo avituallamientos oficiales». Bidones y recargas fijados a mano se conservan; cambia cuándo se vacían.

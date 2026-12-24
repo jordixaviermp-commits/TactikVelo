@@ -1,5 +1,6 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
+import { delayEffort, effortAt, effortDemand } from './drink-effort.js';
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { normalizeHabits } from './rider-profile.js';
@@ -712,9 +713,10 @@ export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); 
  * se vacían uno tras otro y en cada relleno (ms) se llenan todos con `refill` (un alimento de tipo bebida).
  * Devuelve { hcAt(ms) (g de HC bebidos hasta ms), naAt(ms), runOut (ms en que se acaba el líquido o null),
  *   carried (ml que caben), need (ml para toda la salida) }.
+ * `effort` (drink-effort.js): reparte ese consumo por tramos sin cambiar el total.
  */
-export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null } = {}) {
-  const rate = mlh / 3600000; // ml por ms
+export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null, effort = null } = {}) {
+  const mean = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
   let uid = 0;   // cada llenado es un bidón distinto: así se sabe cuánto dura cada uno
   const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { id: ++uid, ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn, src: 'start' }; };   // bkh/bkn: lo que lleva el hueco «al salir»
@@ -723,22 +725,24 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const legs = [];
   let ms = 0, runOut = null, stock = start.map((b) => fresh(b));
   // refrescar los bidones que llevas y coger los de ruta; en el mismo punto, primero se rellena y luego se coge
-  const evs = [...refills.filter((r) => r > 0 && r < total).map((t) => ({ ms: t, k: 0 })), ...picks.map((b) => ({ ms: b.pickMs, k: 1, b }))].sort((x, y) => x.ms - y.ms || x.k - y.k);
+  const evs = [...refills.filter((r) => r > 0 && r < total).map((t) => ({ ms: t, k: 0 })), ...picks.map((b) => ({ ms: b.pickMs, k: 1, b })),
+    ...(effort || []).filter((e) => e.from > 0 && e.from < total).map((e) => ({ ms: e.from, k: 2 }))].sort((x, y) => x.ms - y.ms || x.k - y.k);
   let next = 0;
   while (ms < total) {
     const ev = next < evs.length ? evs[next] : null, left = ev ? ev.ms : total;
+    const rate = mean * (effort ? effortAt(effort, (ms + left) / 2) : 1);
     for (const b of stock) {
       if (ms >= left) break;
       const dur = Math.min(left - ms, b.ml / rate);
       if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, src: b.src, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
     }
     // Una igualdad de volumen puede dejar una fracción de microsegundo por redondeo.
-    if (left - ms > 1e-6 && runOut === null) runOut = ms;
+    if (left - ms > (effort ? 1 : 1e-6) && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
       if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
       if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, src: 'refill', ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
-      else { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
+      else if (ev.k === 1) { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
       next++;
     }
   }
@@ -749,13 +753,13 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
 /** Demanda y déficit previstos por intervalo entre suministros, usando el tiempo de reloj conservador.
  * points: eventos con ms (llegada), d y nombre, incluyendo fuentes, paradas y bidones recogidos.
  */
-export function waterLegRequirements(total, mlh, points, drink, bottleMl) {
+export function waterLegRequirements(total, mlh, points, drink, bottleMl, effort = null) {
   const events = [...points].filter(p=>p.ms>0 && p.ms<total).sort((a,b)=>a.ms-b.ms);
   events.push({ms:total,name:'Meta'});
   const out=[]; let from=0;
   for (const p of events) {
     if (p.ms<=from) continue;
-    const needMl = (p.ms-from)*mlh/3600000;
+    const needMl = effortDemand(effort,mlh,from,p.ms);
     const covered = (drink.legs||[]).reduce((a,l)=>a+(l.ms1>l.ms0 ? l.ml*Math.max(0,Math.min(p.ms,l.ms1)-Math.max(from,l.ms0))/(l.ms1-l.ms0):0),0);
     out.push({...p,from,needMl,bottles:Math.ceil(needMl/Math.max(1,bottleMl)),missingMl:Math.max(0,needMl-covered)});
     from=p.ms;
@@ -2446,13 +2450,13 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
  * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
  * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
  */
-export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0, climateCheck = null } = {}) {
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0, climateCheck = null, effort = null } = {}) {
   const out = [], warnings = [];
   const shifted = ms => ms + out.reduce((n,r)=>n+(r.ms<ms ? refillDelayMs : 0),0);
   const run = () => {
     const duration=total+out.length*refillDelayMs;
     const opts={mlh,bottles:bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})),holders,
-      refills:[...fixed,...out.map(r=>r.ms)].map(shifted),refill};
+      refills:[...fixed,...out.map(r=>r.ms)].map(shifted),refill,effort:delayEffort(effort,out.map(r=>r.ms),refillDelayMs)};
     const plan=drinkPlan(duration,opts);
     const climateCut=climateCheck?.(opts,out.map(r=>r.ms));
     const runOut=Number.isFinite(climateCut)&&(plan.runOut===null||climateCut<plan.runOut)?climateCut:plan.runOut;
