@@ -1,6 +1,6 @@
-// Mapa de Rutómetro: el de la Consulta de En ruta, sin GPS, con tramos de viento y resaltado de subidas y muros.
+// Mapa de Rutómetro: el de la Consulta de En ruta, sin GPS, con capas de viento, firme y pendiente, y resaltado de tramos.
 import {indexAt,pointAt} from './logic.js';
-import {matchFix} from './en-ruta-nav.js';
+import {passesAt} from './book-layers.js';
 import {readPaths} from './en-ruta-paths.js';
 import {km} from './en-ruta-view.js';
 import {icon} from './book-view.js';
@@ -17,7 +17,8 @@ export function makeBookMap(modal,route,points,select,explore,signal){
   const preview=L.circleMarker(coords[0],{radius:14,color:'#0b111e',weight:3,fillOpacity:0,interactive:false});
   const span=L.polyline([],{color:'#0b111e',weight:18,opacity:.3,interactive:false});
   const group=L.layerGroup().addTo(map),visible=new Map();
-  let events=[],d=0,free=false,whole=true,look=null,failed=false,context=null,gusts=null;
+  const places=L.layerGroup().addTo(map);
+  let events=[],d=0,free=false,whole=true,look=null,failed=false,context=null,paint=null,pois=[],shownPois=[],spot=false;
 
   function offline(){
     const online=!local.checked&&navigator.onLine;
@@ -50,7 +51,9 @@ export function makeBookMap(modal,route,points,select,explore,signal){
     line.push(ll(pointAt(points,b)));
     return line;
   };
-  const fit=()=>map.fitBounds(outer.getBounds(),{paddingTopLeft:[26,Math.min(52,box.clientHeight*.25)],paddingBottomRight:[26,26],maxZoom:16,animate:false});
+  // Lo que tapan los controles de arriba y la leyenda de abajo.
+  const edge=()=>[Math.min(find('.rm-guidance').offsetHeight+24,box.clientHeight*.3),modal.classList.contains('rm-bigmap')?Math.min(find('.rm-foot').offsetHeight+38,box.clientHeight*.3):44];
+  const fit=()=>{const [top,bottom]=edge();map.fitBounds(outer.getBounds(),{paddingTopLeft:[26,top],paddingBottomRight:[26,bottom],maxZoom:16,animate:false})};
   function showPins(){
     const wanted=new Set(),boxes=[];
     if(find('[data-rm-points]').checked){
@@ -69,47 +72,68 @@ export function makeBookMap(modal,route,points,select,explore,signal){
       for(const p of events)if(p.d>=d-1&&p!==look)put(p);
     }
     for(const [p,marker] of visible)if(!wanted.has(p)){group.removeLayer(marker);visible.delete(p)}
+    showPois(boxes);
+  }
+  // Fuentes y servicios: con el mapa alejado solo salen los que caben sin pisarse.
+  function showPois(boxes){
+    const bounds=map.getBounds().pad(.1),next=[];
+    for(const v of pois){
+      if(!bounds.contains([v.lat,v.lon]))continue;
+      const xy=map.latLngToLayerPoint([v.lat,v.lon]);
+      if(boxes.some(q=>q.distanceTo(xy)<27))continue;
+      boxes.push(xy);next.push(v);
+    }
+    if(next.length===shownPois.length&&next.every((v,i)=>v===shownPois[i]))return;
+    shownPois=next;places.clearLayers();
+    for(const v of next)L.marker([v.lat,v.lon],{icon:L.divIcon({className:'rm-pin rm-poi rm-'+(v.kind==='water'?'water':'stop'),iconSize:[24,24],html:icon(v.kind==='water'?'water':'stop')}),
+      title:v.name+' · '+km(v.d),alt:v.name,bubblingMouseEvents:false,keyboard:true,autoPanOnFocus:false}).on('click',()=>explore(v.d,[],v)).addTo(places);
   }
   function camera(){
     if(!box.clientHeight)return;
-    if(look?.end>look?.d)map.fitBounds(span.getBounds(),{paddingTopLeft:[24,Math.min(58,box.clientHeight*.3)],paddingBottomRight:[62,Math.min(60,box.clientHeight*.28)],maxZoom:16,animate:false});
+    if(look?.end>look?.d)map.fitBounds(span.getBounds(),{paddingTopLeft:[24,edge()[0]],paddingBottomRight:[62,edge()[1]],maxZoom:16,animate:false});
     else if(look)map.setView(ll(pointAt(points,look.d)),Math.max(15,map.getZoom()),{animate:false});
     else if(whole)fit();
     else if(!free)map.setView(ll(pointAt(points,d)),map.getZoom()>=14?map.getZoom():16,{animate:false});
+    else if(spot)map.panInside(here.getLatLng(),{paddingTopLeft:[40,edge()[0]+20],paddingBottomRight:[64,edge()[1]+20],animate:false});
     showPins();
   }
   function clearLook(){look=null;preview.remove();span.remove()}
-  function update(at){d=at;here.setLatLng(ll(pointAt(points,d)));camera()}
+  function update(at,keep=false){d=at;spot=keep;if(keep){free=true;whole=false}here.setLatLng(ll(pointAt(points,d)));camera()}
   function locate(){free=false;whole=false;clearLook();camera()}
   function inspect(p){
     if(!p){locate();return}
     look=p;free=true;whole=false;
-    if(p.end>p.d){span.setLatLngs(between(p.d,p.end)).addTo(map);track.bringToFront();gusts?.bringToFront();here.bringToFront()}else span.remove();
+    if(p.end>p.d){span.setLatLngs(between(p.d,p.end)).addTo(map);track.bringToFront();paint?.eachLayer(l=>l.bringToFront());here.bringToFront()}else span.remove();
     preview.setLatLng(ll(pointAt(points,p.d))).addTo(map);camera();
   }
-  function showAll(){free=true;whole=true;clearLook();camera()}
+  // Se mide antes de encuadrar: al ampliar, el mapa no se mueve una segunda vez.
+  function showAll(){map.invalidateSize({pan:false,animate:false});free=true;whole=true;clearLook();camera()}
   map.on('dragstart',()=>{free=true;whole=false;clearLook()});
   map.on('moveend',showPins);
   map.on('click',e=>{
-    const hit=matchFix(points,{lat:e.latlng.lat,lon:e.latlng.lng},{hintD:d});
-    if(hit&&!hit.ambiguous)explore(hit.nearestD??hit.d);
+    const line=points.map(p=>{const q=map.latLngToLayerPoint(ll(p));return {x:q.x,y:q.y,d:p.d}});
+    const passes=passesAt(line,e.layerPoint);
+    if(passes.length)explore(passes[0],passes);
   });
   const resize=new ResizeObserver(()=>{if(!signal.aborted){map.invalidateSize({pan:true,animate:false});camera()}});
   resize.observe(box);
   signal.addEventListener('abort',()=>{resize.disconnect();map.off('moveend',showPins);map.remove()},{once:true});
-  // Tramos con viento de cara sobre el recorrido, en el rojo de viento de la app.
-  function setWind(stretches){
-    gusts?.remove();gusts=null;
-    if(!stretches?.length)return;
-    const color=getComputedStyle(modal).getPropertyValue('--w-cara').trim();
-    gusts=L.polyline(stretches.map(s=>between(s.from,s.to)),{color,weight:5,interactive:false}).addTo(map);
+  // La capa elegida colorea todo el recorrido. Sin datos queda la línea de la ruta.
+  // Donde se pasa dos veces queda encima lo primero de `order`: el viento de cara o la rampa más dura.
+  function setLayer(cells,order=[]){
+    paint?.remove();paint=null;
+    if(!cells?.length)return;
+    const style=getComputedStyle(modal),real=c=>c.startsWith('var(')?style.getPropertyValue(c.slice(4,-1)).trim():c;
+    paint=L.featureGroup([...new Set([...cells].sort((a,b)=>order.indexOf(b.key)-order.indexOf(a.key)).map(c=>c.color))].map(color=>L.polyline(cells.filter(c=>c.color===color).map(c=>between(c.from,c.to)),
+      {color:real(color),weight:5,lineCap:'butt',interactive:false}))).addTo(map);
     here.bringToFront();
   }
+  function setPois(list){pois=list;shownPois=[];places.clearLayers();showPins()}
   function setEvents(list){
     events=list;look=null;
     for(const marker of visible.values())group.removeLayer(marker);
     visible.clear();
   }
   fit();
-  return {update,locate,inspect,setWind,setEvents,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
+  return {update,locate,inspect,setLayer,setPois,setEvents,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
 }

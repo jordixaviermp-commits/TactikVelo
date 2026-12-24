@@ -34,7 +34,7 @@ try{
     const edit=key=>book.locator('[data-rm-edit="'+key+'"]'),opened=book.locator('.rm-point[aria-expanded="true"]');
     const status=book.locator('.rm-status'),undo=book.locator('[data-rm-undo]'),arrival=book.locator('.rm-eta');
     const undoLast=async()=>{await book.locator('[data-rm-options]').click();await undo.click();await book.locator('.rm-settings').waitFor({state:'hidden'})};
-    await status.filter({hasText:/Peor viento: km/}).waitFor();
+    await status.filter({hasText:/Peor viento: km/}).waitFor({state:'attached'});
     assert.match(await book.locator('.rm-head span').last().innerText(),/hora/i);
     assert.ok(await book.locator('.rm-point.rm-wind').count()>0);
     assert.ok(await undo.isDisabled());
@@ -49,6 +49,8 @@ try{
       const big=await mapbox.boundingBox(),screen=page.viewportSize();
       assert.ok(big.width>=screen.width-2&&big.y+big.height>=screen.height-2&&big.y<70,'el mapa ocupa la pantalla '+JSON.stringify([big,screen]));
       assert.ok(await book.locator('.rm-sheet').isHidden());
+      // El mapa se vuelve a encuadrar en los dos fotogramas siguientes.
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       await book.locator('.rm-pin').first().click({force:true});
       await book.locator('.rm-peek').click();await book.locator('.rm-peek').waitFor({state:'hidden'});
       await close();
