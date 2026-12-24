@@ -9,10 +9,11 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Los recordatorios de bebida llegan siempre a la pantalla. Sin la casilla de v56 salen en la columna **Agua**, junto con las recargas; con ella, como bebida ¼ o ½.
 - Las modalidades por kJ, tiempo y adaptativa siguen repartiendo las tomas en el Planner. En el Garmin quedan en su km previsto, sin ajustarse al esfuerzo real.
 - Las preparaciones guardadas antes no cambian solas: piden actualizar el trayecto y volver a copiar los códigos.
+- Al FIT y al GPX solo llegan las fuentes marcadas en el Planner, un aviso por cada una. Se retira la opción «Todas las fuentes del track», también en las rutas que la tenían activada.
 - Al recoger un bidón a 300 m o menos de una fuente en la que no se rellena, FIT y GPX llevan solo «Coger bidón».
 - De serie, el FIT y el GPX llevan todo lo del Planner, también las subidas. Las rutas guardadas antes de v141 las activan al abrirse.
 - **Trayecto FIT** permite, en un desplegable cerrado que solo se abre solo al llegar al límite, elegir los avisos donde se descarga: comida y recargas, bebida, fuentes donde rellenas, puntos y giros, subidas y muros. Las subidas se pueden limitar por categoría. Muestra el total y la media de minutos entre avisos; al llegar a 200 sale un recordatorio para quitar los que sobren.
-- El FIT lleva 200 avisos como máximo (antes 250), el [límite habitual de los Edge según Garmin](https://support.garmin.com/en-US/?faq=aisqGZTLwH5LvbExSdO6L6). Si no caben, se quitan por este orden: fuentes sin parada, muros, subidas, bebida y resto del plan. Los giros son los últimos. Antes se perdían los del final de la ruta.
+- El FIT lleva 200 avisos como máximo (antes 250), el [límite habitual de los Edge según Garmin](https://support.garmin.com/en-US/?faq=aisqGZTLwH5LvbExSdO6L6). Si no caben, se quitan por este orden: muros, subidas, bebida y resto del plan. Los giros son los últimos. Antes se perdían los del final de la ruta.
 - El campo Connect IQ no cambia.
 
 ## v132 · Compartir sin selector de motor

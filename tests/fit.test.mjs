@@ -168,12 +168,12 @@ test('MTB · proyecta un cruce entre vértices y distingue el regreso por el mis
 
 test('Si no caben todos los avisos se quitan primero los menos importantes, no los del final',()=>{
   const total=pts.at(-1).d, many=(n,rank,name,from)=>Array.from({length:n},(_,i)=>({d:from+i,rank,name,ty:'generic'}));
-  const wps=[...many(80,CP_RANK.fuente,'Fuente',0),...many(30,CP_RANK.muro,'Muro',200),...many(30,CP_RANK.subida,'Subida',300),
+  const wps=[...many(80,CP_RANK.muro,'Muro',0),...many(30,CP_RANK.subida,'Subida',300),
     ...many(60,CP_RANK.bebida,'Beber',1000),...many(60,CP_RANK.plan,'Gel',4000),junction(total-1,'IZQ')];
   const {cps,omitted,turns}=plannerCoursePoints(wps,total,'ABC'),count=n=>cps.filter(c=>c.name===n).length;
   assert.equal(cps.length,MAX_COURSE_POINTS);
   assert.equal(omitted,wps.length-MAX_COURSE_POINTS);
-  assert.deepEqual(['Gel','Beber','Subida','Muro','Fuente'].map(count),[60,60,30,30,19]);
+  assert.deepEqual(['Gel','Beber','Subida','Muro'].map(count),[60,60,30,49]);
   assert.equal(turns.length,1);
   assert.ok(cps.every((c,i)=>!i||c.d>=cps[i-1].d));
 });

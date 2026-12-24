@@ -276,7 +276,7 @@ const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path 
 const SIMP_OPTS = [3000, 2000, 1000];
 // Las opciones de archivo pertenecen a la ruta. Los planes antiguos carecen de exp.
 function exportSettings(saved) {
-  const exp = { wps:true, climbs:true, tomas:false, bebida:true, times:false, fuentes:true, fuentesAll:false, walls:true, cardgpx:false };
+  const exp = { wps:true, climbs:true, tomas:false, bebida:true, times:false, fuentes:true, walls:true, cardgpx:false };
   for (const key of Object.keys(exp)) if (typeof saved?.[key] === 'boolean') exp[key] = saved[key];
   // Antes de v141 las subidas venían desmarcadas de serie: ese «no» no lo eligió nadie. `bebida` solo existe desde v141.
   if (typeof saved?.bebida !== 'boolean') exp.climbs = true;
@@ -7775,7 +7775,6 @@ function renderRest0() {
       <label class="check"><input type="checkbox" data-exp="bebida" ${S.exp.bebida!==false ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Recordatorios de bebida, junto con el avituallamiento</label>
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
-      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll && !officialOnly() ? 'checked' : ''} ${fountains().length && !officialOnly() ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
     </div>
@@ -7860,12 +7859,13 @@ const exportClimbs = (max = S.exp.climbCat ?? 5) => S.climbs.filter((c) => { con
 function exportData(schedule=null, timeline=S.tl) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
-  const P = S.track.points, wps = [], allUsedF = usedFountains();
-  // Una fuente que solo coincide con la recogida de un bidón ya tiene el aviso «Coger bidón»: uno por sitio.
-  const atPick = ({ f }) => { const near = (r) => Math.abs(r.d - f.d) <= 300; return picksNow().some(near) && !refillsNow().some(near); };
-  const usedF = S.exp.tomas && S.feeding ? allUsedF.filter((u) => !atPick(u)) : allUsedF;
+  const P = S.track.points, wps = [], refills = refillsNow();
+  // Solo las fuentes en las que rellenas. Coger un bidón junto a una fuente no la marca.
+  const marked = usedFountains().filter(({ f }) => refills.some((r) => Math.abs(r.d - f.d) <= 300));
+  // Si además está añadida a la ruta, ya avisa como punto tuyo.
+  const usedF = marked.filter(({ f }) => !(S.exp.wps && savedPoi('water', f.id)));
   const pt = (d) => R.pointAt(P, d);
-  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
+  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: w.water && waterPointInfo(w.d).confirmed ? 'water' : 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
   if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
     const d = Math.max(0, w.d - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
     wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, rank: CP_RANK.muro, ty: 'danger' });
@@ -7883,13 +7883,13 @@ function exportData(schedule=null, timeline=S.tl) {
     }
     for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', supply:true, name: 'Coger bidón', desc: hm(exportAt(x.d)), sym: 'Drinking Water' }); }
     // un relleno en una fuente ya sale como esa fuente (más abajo): un solo aviso por sitio
-    const usedD = S.exp.fuentes ? usedF.map((u) => u.f.d) : [];
-    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
-    for (const r of stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    const usedD = marked.map((u) => u.f.d);
+    for (const r of refills) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    // las paradas con agua ya avisan como punto tuyo
+    for (const r of S.exp.wps ? [] : stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
   }
-  // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
+  // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras)
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(allUsedF.filter((u) => S.exp.fuentes || !usedF.includes(u)).map((u) => u.f.id)); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, rank: CP_RANK.fuente, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
   for(const w of wps){if(w.supply && !waterPointInfo(w.d).confirmed){const unavailable=waterPointInfo(w.d).unavailable;w.ty='generic';w.sym='Waypoint';w.name=unavailable?'Agua no disp.':'Agua verificar';w.desc=unavailable?'No disponible':'Punto no verificado';}delete w.supply;}
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
@@ -8511,12 +8511,11 @@ function fitAlertsHtml(open=false) {
     <details class="race-install tv-ui" ${open||full?'open':''}><summary><b>Avisos incluidos · ${total}</b>${ic('chevronright')}</summary><div class="race-guide-body">
     ${row('tomas','Comida y recargas',S.feeding?feeding().length:0)}
     ${row('bebida','Recordatorios de bebida',drinks.length,S.exp.tomas)}
-    ${row('fuentes','Fuentes donde rellenas',usedF.length)}
+    ${row('fuentes','Fuentes marcadas para rellenar',usedF.length)}
     ${row('wps','Tus puntos y giros',S.wps.length)}
     ${row('walls','Muros',walls)}
     <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs&&S.climbs.length?'checked':''} ${S.climbs.length?'':'disabled'}> Inicio de subidas (${exportClimbs().length})</label>
     ${S.exp.climbs&&cats.length>1?`<label>Qué subidas avisar<select data-exp-cat>${cats.map(([v,label])=>`<option value="${v}" ${v===max?'selected':''}>${label} (${exportClimbs(v).length})</option>`).join('')}</select></label>`:''}
-    ${S.exp.fuentesAll?row('fuentesAll','Todas las demás fuentes',fountains().length,!officialOnly()):''}
     <p class="hint" role="status"><b>${total} de ${MAX_COURSE_POINTS} avisos</b>${every?` · uno cada ${every} min de media`:''}. Los giros que añada Garmin también cuentan para el límite.</p></div></details></div>`;
 }
 function refreshFitAlerts(selector) {

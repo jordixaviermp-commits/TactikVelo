@@ -32,7 +32,7 @@ export function fitName(s, max = 15) {
 /** Garmin indica 200 puntos de curso como límite habitual en Edge; sus propios giros también cuentan. */
 export const MAX_COURSE_POINTS = 200;
 /** Orden en que se conservan los avisos si no caben todos: el número más alto se quita antes. */
-export const CP_RANK = { giro:0, plan:1, bebida:2, subida:3, muro:4, fuente:5 };
+export const CP_RANK = { giro:0, plan:1, bebida:2, subida:3, muro:4 };
 
 // El mismo orden y límite para el FIT, sus tiempos de paso y el simulador.
 function selectCoursePoints(cps, total, maxCps = MAX_COURSE_POINTS) {

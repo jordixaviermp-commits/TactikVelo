@@ -1286,16 +1286,14 @@ test('El FIT avisa una sola vez al recoger un bidón junto a una fuente',async()
   const {api,S,F}=briefingFixture();
   S.fountains={elements:[{type:'node',id:123,lat:41.045,lon:0,tags:{amenity:'drinking_water',name:'Fuente prueba'}}],at:Date.now()};
   const d=S.track.points[100].d;
-  Object.assign(S.exp,{wps:false,climbs:false,walls:false,tomas:true,fuentes:true,fuentesAll:false});
+  Object.assign(S.exp,{wps:false,climbs:false,walls:false,tomas:true,fuentes:true});
   F.bottles=[{ml:500,hc:0,na:0},{ml:600,hc:0,na:0,pick:{d}}];
   F.drinkMode='manual';F.refills=[];
   const water=async()=>(await fitPoints(api.exportFIT())).filter(n=>/bid|Fuente|Agua/.test(n));
   assert.equal((await water()).length,1);
-  S.exp.fuentesAll=true;
-  assert.equal((await water()).length,1,'la fuente no reaparece con «Todas las fuentes»');
-  // Sin el aviso del bidón, la fuente conserva el suyo.
-  S.exp.fuentesAll=false;S.exp.tomas=false;
-  assert.equal((await water()).length,1);
+  // Sin el aviso del bidón, la fuente sigue sin estar marcada y no sale.
+  S.exp.tomas=false;
+  assert.equal((await water()).length,0);
   // Rellenar y recoger en el mismo sitio son dos acciones distintas.
   S.exp.tomas=true;F.refills=[{d}];
   assert.equal((await water()).length,2);
@@ -1329,7 +1327,7 @@ test('El FIT vinculado lleva los mismos avisos que el normal con comida por kJ y
 
 test('El recordatorio de avisos solo sale al llegar a 200 y se pueden quitar los puertos pequeños',async()=>{
   const {api,S}=dashboard();
-  Object.assign(S.exp,{wps:true,climbs:true,walls:false,tomas:false,fuentes:false,fuentesAll:false});
+  Object.assign(S.exp,{wps:true,climbs:true,walls:false,tomas:false,fuentes:false});
   // Un puerto de cada categoría y uno sin ella; 5 % constante.
   const climbs=[1000,2500,4000,8000,14000,20000].map((length,i)=>({start:i*100,end:i*100+50,length,avg:.05,gain:length*.05,score:length*5}));
   S.climbs=climbs;
@@ -1360,4 +1358,30 @@ test('El recordatorio de avisos solo sale al llegar a 200 y se pueden quitar los
   assert.equal(api.exportSettings({climbs:false,bebida:true}).climbs,false);
   assert.equal(api.exportSettings({climbCat:3}).climbCat,3);
   assert.equal(api.exportSettings({climbCat:'x'}).climbCat,5);
+});
+
+test('Al FIT solo llegan las fuentes marcadas en el Planner, una vez cada una',async()=>{
+  const {api,S,F}=briefingFixture();
+  Object.assign(S.exp,{climbs:false,walls:false,tomas:true});
+  const at=[20,60,100,140,180];
+  S.fountains={elements:at.map((i,k)=>({type:'node',id:k+1,lat:41+i*.00045,lon:0,tags:{amenity:'drinking_water',name:'Fuente '+k}})),at:Date.now()};
+  const water=async()=>(await fitPoints(api.exportFIT())).filter(n=>/Fuente|Agua|agua/.test(n)).length;
+  assert.equal(await water(),0);
+  // La antigua opción «Todas las fuentes» de una ruta guardada ya no añade las que no se marcaron.
+  S.exp=Object.assign(api.exportSettings({fuentesAll:true}),{climbs:false,walls:false,tomas:true});
+  assert.equal(await water(),0);
+  F.refills=at.slice(0,4).map(i=>({d:S.track.points[i].d}));
+  assert.equal(await water(),4);
+  // Añadirla a la ruta, con o sin relleno previsto, también es un solo aviso.
+  F.refills=[];F.tomas=null;
+  for(const refill of [false,true]){
+    api.savePoi('water','2',5,refill);
+    assert.equal(await water(),1,'relleno '+refill);
+  }
+  api.savePoi('water','2',0,false);
+  F.refills=[{d:S.track.points[60].d}];
+  assert.equal(await water(),1);
+  // Al desmarcar las fuentes no reaparecen como «Rellenar agua».
+  S.exp.wps=false;S.exp.fuentes=false;
+  assert.equal(await water(),0);
 });
