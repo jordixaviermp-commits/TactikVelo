@@ -1350,6 +1350,14 @@ test('El recordatorio de avisos solo sale al llegar a 200 y se pueden quitar los
     assert.equal((await fitPoints(api.exportFIT())).length,3+kept.length);
   }
   assert.ok(new Set(cats).size>=4,cats.join());
+  points(1);
+  assert.doesNotMatch(api.fitAlertsHtml(),/<details[^>]* open/,'plegado si no se llega al límite');
+  points(210);
+  assert.match(api.fitAlertsHtml(),/<details[^>]* open/);
+  // De serie va todo; el «no» heredado de versiones anteriores no cuenta, el elegido desde v141 sí.
+  assert.equal(api.exportSettings().climbs,true);
+  assert.equal(api.exportSettings({climbs:false}).climbs,true);
+  assert.equal(api.exportSettings({climbs:false,bebida:true}).climbs,false);
   assert.equal(api.exportSettings({climbCat:3}).climbCat,3);
   assert.equal(api.exportSettings({climbCat:'x'}).climbCat,5);
 });

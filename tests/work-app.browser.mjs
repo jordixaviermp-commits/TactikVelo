@@ -230,6 +230,10 @@ try {
     await openFit();
     const alerts=ui.locator('[data-fit-alerts]'),total=async()=>Number((await alerts.locator('[role=status]').innerText()).match(/^(\d+) de 200 avisos/)[1]);
     await alerts.waitFor();
+    assert.equal(await alerts.locator('details').evaluate(el=>el.open),false,'Plegado de serie');
+    await shot('fit-plegado');
+    await alerts.locator('summary').click();
+    assert.equal(await alerts.locator('input:not(:disabled):not(:checked)').count(),0,'Todo lo del Planner viene marcado');
     await noOverflow(ui);
     const before=await total(),food=alerts.locator('[data-exp=tomas]');
     assert.equal(await ui.locator('.race-update').isVisible(),false);

@@ -276,8 +276,10 @@ const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path 
 const SIMP_OPTS = [3000, 2000, 1000];
 // Las opciones de archivo pertenecen a la ruta. Los planes antiguos carecen de exp.
 function exportSettings(saved) {
-  const exp = { wps:true, climbs:false, tomas:false, bebida:true, times:false, fuentes:true, fuentesAll:false, walls:true, cardgpx:false };
+  const exp = { wps:true, climbs:true, tomas:false, bebida:true, times:false, fuentes:true, fuentesAll:false, walls:true, cardgpx:false };
   for (const key of Object.keys(exp)) if (typeof saved?.[key] === 'boolean') exp[key] = saved[key];
+  // Antes de v141 las subidas venían desmarcadas de serie: ese «no» no lo eligió nadie. `bebida` solo existe desde v141.
+  if (typeof saved?.bebida !== 'boolean') exp.climbs = true;
   exp.simp = SIMP_OPTS.includes(saved?.simp) ? saved.simp : 0;
   exp.climbCat = [1,2,3,4].includes(saved?.climbCat) ? saved.climbCat : 5;
   exp.name = typeof saved?.name === 'string' ? saved.name.slice(0,40) : '';
@@ -8494,7 +8496,7 @@ function navigationGuide(fit) {
     </div></details>`;
 }
 /** Qué avisos lleva el FIT, elegidos en el mismo sitio donde se descarga. El recordatorio solo sale al llegar al límite. */
-function fitAlertsHtml() {
+function fitAlertsHtml(open=false) {
   let wps;
   try { wps=exportData().wps; } catch { return ''; }
   const {cps,omitted}=plannerCoursePoints(wps,S.track.distance), total=cps.length+omitted;
@@ -8504,8 +8506,9 @@ function fitAlertsHtml() {
   // Solo las categorías que cambian algo en esta ruta.
   const cats=[[5,'Todas las subidas'],[4,'De 4ª o más'],[3,'De 3ª o más'],[2,'De 2ª o más'],[1,'Solo 1ª y HC']]
     .filter(([v],k,all)=>v===5||v===max||exportClimbs(v).length!==exportClimbs(all[k-1][0]).length);
-  return `<fieldset class="fit-alerts" data-fit-alerts><legend>Avisos del trayecto</legend>
-    ${total>=MAX_COURSE_POINTS?`<p class="warn" role="alert" data-fit-limit><b>Has llegado al límite de ${MAX_COURSE_POINTS} avisos.</b> ${omitted?`Queda${omitted===1?'':'n'} fuera ${omitted}, empezando por los menos importantes. `:''}Quita aquí los que no necesites, como los muros o los puertos pequeños.</p>`:''}
+  const full=total>=MAX_COURSE_POINTS;
+  return `<div class="fit-alerts" data-fit-alerts>${full?`<p class="warn" role="alert" data-fit-limit><b>Has llegado al límite de ${MAX_COURSE_POINTS} avisos.</b> ${omitted?`Queda${omitted===1?'':'n'} fuera ${omitted}, empezando por los menos importantes. `:''}Quita aquí los que no necesites, como los muros o los puertos pequeños.</p>`:''}
+    <details class="race-install tv-ui" ${open||full?'open':''}><summary><b>Avisos incluidos · ${total}</b>${ic('chevronright')}</summary><div class="race-guide-body">
     ${row('tomas','Comida y recargas',S.feeding?feeding().length:0)}
     ${row('bebida','Recordatorios de bebida',drinks.length,S.exp.tomas)}
     ${row('fuentes','Fuentes donde rellenas',usedF.length)}
@@ -8514,10 +8517,11 @@ function fitAlertsHtml() {
     <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs&&S.climbs.length?'checked':''} ${S.climbs.length?'':'disabled'}> Inicio de subidas (${exportClimbs().length})</label>
     ${S.exp.climbs&&cats.length>1?`<label>Qué subidas avisar<select data-exp-cat>${cats.map(([v,label])=>`<option value="${v}" ${v===max?'selected':''}>${label} (${exportClimbs(v).length})</option>`).join('')}</select></label>`:''}
     ${S.exp.fuentesAll?row('fuentesAll','Todas las demás fuentes',fountains().length,!officialOnly()):''}
-    <p class="hint" role="status"><b>${total} de ${MAX_COURSE_POINTS} avisos</b>${every?` · uno cada ${every} min de media`:''}. Los giros que añada Garmin también cuentan para el límite.</p></fieldset>`;
+    <p class="hint" role="status"><b>${total} de ${MAX_COURSE_POINTS} avisos</b>${every?` · uno cada ${every} min de media`:''}. Los giros que añada Garmin también cuentan para el límite.</p></div></details></div>`;
 }
 function refreshFitAlerts(selector) {
-  dialog.querySelector('[data-fit-alerts]').outerHTML=fitAlertsHtml();
+  const box=dialog.querySelector('[data-fit-alerts]');
+  box.outerHTML=fitAlertsHtml(box.querySelector('details').open);
   dialog.querySelector('[data-fit-alerts] '+selector)?.focus();
   refreshRaceStatus();
 }
