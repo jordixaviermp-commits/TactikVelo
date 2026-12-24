@@ -60,7 +60,6 @@ try{
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await share.locator('[data-act=fit-menu]').click();
     assert.ok(await dialog.locator('[data-fit-vp]').isChecked());
-    assert.ok((await dialog.locator('.race-code-tools').innerText()).includes('Motor GPT-6.3 Astra · '+motorTime.replace(/^0/,'')));
     await dialog.locator('[data-act=llevar]').click();
     await share.locator('[data-act=race-open]').click();
     assert.equal(await dialog.locator('[data-race-mode]').count(),0); // Race Display tampoco elige motor

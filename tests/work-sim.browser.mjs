@@ -58,14 +58,15 @@ try {
       await el('effort').selectOption(name);
       await ready();
     };
-    const open = async options=>{
+    const open = async (options, counter=true)=>{
       await page.evaluate(async opts=>{
         const {showRaceSimulator} = await import('./race-simulator.js');
         const owner=document.querySelector('#dialog');
         if (!owner.open) owner.showModal();
         showRaceSimulator({...opts,owner});
       },options);
-      await el('food').waitFor({timeout:5000});
+      await sim.locator('.sim-energy').waitFor({timeout:5000});
+      assert.equal(await el('food').isVisible(),counter);
     };
     const close = async ()=>{
       await el('back').click();
@@ -152,11 +153,10 @@ try {
     assert.equal(await now(),780);
     assert.match(await txt('next'),/tiempo/);
     await close();
-    await open(fixture('kj',false));
+    await open(fixture('kj',false),false);
     await seek(450);
-    assert.match(await txt('food'),/Solo web/);
     assert.doesNotMatch(await label(),/kJ/);
-    assert.match(await label(),/COMIDA EN/);
+    assert.match(await label(),/COMIDA EN [\d.,]+ k?m\b/,'Distancia al punto del plan, sin contador propio');
     await close();
     await open(fixture('time'));
     await seek(700);
@@ -173,10 +173,8 @@ try {
     await close();
     const timeOnly = fixture('time', false);
     timeOnly.route.work = null;
-    await open(timeOnly);
+    await open(timeOnly,false);
     assert.equal(await el('effort').count(),0);
-    await el('alert').click();
-    assert.equal(await now(),780,'La alternativa por tiempo no requiere curva de trabajo');
     await close();
     await open(fixture('kj',true,true));
     assert.match(await sim.locator('[data-sim-drink]').innerText(),/Beber 1\/4/);

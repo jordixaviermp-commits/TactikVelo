@@ -30,7 +30,7 @@ function fixture(){
     buildRacePlan:(points,tl,mode)=>({id:String(++generation),mode,total:tl.total,distance:100,rows:[{},{}],code:'TV1'+generation,maxError:1}),
     exportFIT:(mode,id)=>({file:'route-TV'+id+'.fit',stamp:'stamp'+id,blob:{},cut:0}),currentDisplayData:()=>({terrain:{}}),
     analyticsPlan:()=>null,fitForSharing:()=>null,toast:()=>{},fitStamp:()=>'',storeListing:()=>null,GARMIN_STORE_ID:null,
-    fitVpHtml:()=>'<select data-fit-vp></select>',fitInstructions:()=>'<details class="garmin-steps"></details>',raceDeltaLabel:()=>({value:'0'}),
+    fitAlertsHtml:()=>'',fitVpHtml:()=>'<select data-fit-vp></select>',fitInstructions:()=>'<details class="garmin-steps"></details>',raceDeltaLabel:()=>({value:'0'}),
     prepareStudioTransfer:()=>{},raceInstallGuide:()=>'<section class="garmin-field"></section>',displayStudioHtml:()=>'<section class="display-studio"></section>',
     studioTerrainHtml:()=>'<label>Incluir desnivel y subidas (TD2)</label>',studioCodeHtml:()=>'<button data-act="studio-copy">Copiar TD1</button>',racePreviewHtml:()=>'<div class="race-display"></div>',
     raceClock:x=>String(x),km:x=>String(x),esc:x=>x,ic:()=>''};
@@ -50,7 +50,8 @@ test('Race Display y Trayecto FIT comparten instantánea y conservan el código 
   c.S.tl={total:80};
   c.openFitMenu();
   assert.equal(c.raceSnapshot,first);
-  assert.match(c.dialog.innerHTML,/Descargar FIT · TV1/);
+  assert.equal(c.dialog.innerHTML.match(/Descargar FIT/g).length,1,'una sola descarga');
+  assert.doesNotMatch(c.dialog.innerHTML,/notice-transfer|wk-transfer|Sin revisión registrada|rd-compare/);
   assert.doesNotMatch(c.dialog.innerHTML,/race-copy|studio-copy/);
   c.openRace();
   assert.equal(c.raceSnapshot,first);
@@ -89,7 +90,6 @@ test('Motor GPT-6.3 Astra comparte la preparación guardada y requiere confirmar
   assert.equal(c.FIT_VP,'central');
   c.openFitMenu();
   assert.equal(c.raceSnapshot,first);
-  assert.match(c.dialog.innerHTML,/Referencia Motor GPT-6\.3 Astra · 72/);
   c.S.exp.reference='slow';
   c.openRace();
   assert.equal(c.raceSnapshot,first);

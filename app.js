@@ -33,7 +33,7 @@ import { openRouteBook } from './book.js';
 import { fillCells, longCells } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
-import { buildCourseFit, fitPlanSchedule, CAT_ICON, plannerCoursePoints, confirmedTurn } from './fit.js';
+import { buildCourseFit, fitPlanSchedule, CAT_ICON, CP_RANK, MAX_COURSE_POINTS, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
 import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, normalizeDisplay, displayProfile, displayCues, displayTerrain, displayTerrainAt, encodeTerrainDisplay, encodeDisplay, decodeDisplay, nextDisplayCue } from './display-studio.js';
 import { freezePlan, analyzeRide, calibrationReview, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
@@ -277,9 +277,12 @@ const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path 
 const SIMP_OPTS = [3000, 2000, 1000];
 // Las opciones de archivo pertenecen a la ruta. Los planes antiguos carecen de exp.
 function exportSettings(saved) {
-  const exp = { wps:true, climbs:false, tomas:false, times:false, fuentes:true, fuentesAll:false, walls:true, cardgpx:false };
+  const exp = { wps:true, climbs:true, tomas:false, bebida:true, times:false, fuentes:true, walls:true, cardgpx:false };
   for (const key of Object.keys(exp)) if (typeof saved?.[key] === 'boolean') exp[key] = saved[key];
+  // Antes de v144 las subidas venían desmarcadas de serie: ese «no» no lo eligió nadie. `bebida` solo existe desde v144.
+  if (typeof saved?.bebida !== 'boolean') exp.climbs = true;
   exp.simp = SIMP_OPTS.includes(saved?.simp) ? saved.simp : 0;
+  exp.climbCat = [1,2,3,4].includes(saved?.climbCat) ? saved.climbCat : 5;
   exp.name = typeof saved?.name === 'string' ? saved.name.slice(0,40) : '';
   if (Object.hasOwn(REFERENCES,saved?.reference)) {
     exp.reference = saved.reference;
@@ -1919,7 +1922,7 @@ function showEventFit(){
     <p>Este archivo lleva el recorrido al GPS. Abre el FIT con Garmin Connect y envía el trayecto al Edge.</p>
     ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
     ${courseNotice(fit)}
-    ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos. Quedan fuera ${fit.cut}.</p>`:''}
+    ${fit.cut?`<p class="warn">Se incluyen ${fit.n} avisos. Quedan fuera ${fit.cut}, los menos importantes.</p>`:''}
     <button class="btn primary block" data-act="race-fit">Descargar FIT · TV${plan.id}</button>
     ${files?'<button class="btn block" data-act="race-share">Compartir FIT</button>':''}
     ${fitInstructions()}<button class="btn block" data-act="rd-check">Comprobar el Edge</button></div>`);
@@ -1964,7 +1967,6 @@ function compareEvent(mode=plannerRaceMode()){
       }
       box.close();
       if(dialog.querySelector('.race-dlg'))openRace(mode,true);
-      else if(dialog.querySelector('.fit-dlg'))openFitMenu(true,mode);
       else showRaceActions(true,mode);
     };
     box.showModal();
@@ -7802,13 +7804,13 @@ function renderRest0() {
       <p class="hint" id="fitnote">${fitNote()}</p>
       <button class="btn" data-act="gpx">Descargar .gpx</button>
       <label class="check"><input type="checkbox" data-exp="wps" ${S.exp.wps ? 'checked' : ''}> Tus waypoints (${S.wps.length})</label>
-      <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs ? 'checked' : ''}> Inicio de cada subida (${S.climbs.length})</label>
+      <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs ? 'checked' : ''}> Inicio de cada subida (${exportClimbs().length})</label>
       <label class="check"><input type="checkbox" data-exp="walls" ${S.exp.walls && !S.wallsWhy ? 'checked' : ''} ${S.wallsWhy ? 'disabled' : ''}> Avisos de muro: tramos de más del 12 % (${S.walls.length})</label>
       ${S.wallsWhy ? `<p class="hint">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>` : ''}
       <label class="check"><input type="checkbox" data-exp="tomas" ${S.exp.tomas ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Tus avisos de avituallamiento (${tomas.length})</label>
+      <label class="check"><input type="checkbox" data-exp="bebida" ${S.exp.bebida!==false ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Recordatorios de bebida, junto con el avituallamiento</label>
       <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
       ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
-      <label class="check sec2"><input type="checkbox" data-exp="fuentesAll" ${S.exp.fuentesAll && !officialOnly() ? 'checked' : ''} ${fountains().length && !officialOnly() ? '' : 'disabled'}> Todas las fuentes del track (${fountains().length}); el Garmin avisará en cada una</label>
       <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
       ${simpHtml()}
     </div>
@@ -7887,38 +7889,43 @@ function exportWalls() {
   const wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
   return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
+/** Subidas que se avisan: HC y desde 1ª hasta la categoría elegida; 5 incluye las que no tienen categoría. */
+const exportClimbs = (max = S.exp.climbCat ?? 5) => S.climbs.filter((c) => { const cat = catOf(c); return (cat === 'HC' ? 0 : Number(cat) || 5) <= max; });
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
-function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false) {
+function exportData(schedule=null, timeline=S.tl) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
-  const P = S.track.points, wps = [], usedF = usedFountains();
+  const P = S.track.points, wps = [], refills = refillsNow();
+  // Solo las fuentes en las que rellenas. Coger un bidón junto a una fuente no la marca.
+  const marked = usedFountains().filter(({ f }) => refills.some((r) => Math.abs(r.d - f.d) <= 300));
+  // Si además está añadida a la ruta, ya avisa como punto tuyo.
+  const usedF = marked.filter(({ f }) => !(S.exp.wps && savedPoi('water', f.id)));
   const pt = (d) => R.pointAt(P, d);
-  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
+  if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: w.water && waterPointInfo(w.d).confirmed ? 'water' : 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
   if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
     const d = Math.max(0, w.d - 150), p = pt(d); // el aviso salta 150 m antes de que empiece
-    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, ty: 'danger' });
+    wps.push({ lat: p.lat, lon: p.lon, name: R.wallLabel(w), desc: `Muro del ${Math.round(w.avg * 100)} por ciento, ${Math.round(w.length)} m, empieza en el km ${km(w.d)}`, sym: 'Danger Area', d, rank: CP_RANK.muro, ty: 'danger' });
   });
-  if (S.exp.climbs) S.climbs.forEach((c, i) => { const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
+  if (S.exp.climbs) exportClimbs().forEach((c) => { const i = S.climbs.indexOf(c); const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, rank: CP_RANK.subida, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
     (schedule?.tomas ?? feeding()).forEach((f) => {
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
-      if (omitMeals && !onlyDrink) return;
       const desc = `${hm(schedule?.dynamic ? S.start+f.ms : exportAt(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
-    for(const q of omitDrink?[]:drinkRemindersFor(timeline,schedule)){
+    for(const q of S.exp.bebida===false?[]:drinkRemindersFor(timeline,schedule)){
       const p=pt(q.d);
-      wps.push({lat:p.lat,lon:p.lon,d:q.d,ty:'water',name:q.portion===1?'Beber 1/4':'Beber 1/2',desc:q.label+' (previsto)',sym:'Drinking Water'});
+      wps.push({lat:p.lat,lon:p.lon,d:q.d,rank:CP_RANK.bebida,ty:'water',name:q.portion===1?'Beber 1/4':'Beber 1/2',desc:q.label+' (previsto)',sym:'Drinking Water'});
     }
     for (const x of picksNow()) { const p = pt(x.d); wps.push({ lat: p.lat, lon: p.lon, d: x.d, ty: 'water', supply:true, name: 'Coger bidón', desc: hm(exportAt(x.d)), sym: 'Drinking Water' }); }
     // un relleno en una fuente ya sale como esa fuente (más abajo): un solo aviso por sitio
-    const usedD = S.exp.fuentes ? usedF.map((u) => u.f.d) : [];
-    for (const r of refillsNow()) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
-    for (const r of stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    const usedD = marked.map((u) => u.f.d);
+    for (const r of refills) { if (usedD.some((d) => Math.abs(d - r.d) <= 300)) continue; const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
+    // las paradas con agua ya avisan como punto tuyo
+    for (const r of S.exp.wps ? [] : stationRefills()) { const rd = r.d, p = pt(rd); wps.push({ lat: p.lat, lon: p.lon, d: rd, ty: 'water', supply:true, name: 'Rellenar agua', desc: hm(exportAt(r.d)), sym: 'Drinking Water' }); }
   }
-  // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
+  // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras)
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
   for(const w of wps){if(w.supply && !waterPointInfo(w.d).confirmed){const unavailable=waterPointInfo(w.d).unavailable;w.ty='generic';w.sym='Waypoint';w.name=unavailable?'Agua no disp.':'Agua verificar';w.desc=unavailable?'No disponible':'Punto no verificado';}delete w.supply;}
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
@@ -7928,14 +7935,15 @@ function exportGPX() {
   const { name, P, tt, wps, base } = withSharePlan(()=>exportData(S.feeding?foodSchedule(S.tl,workConfig(),basket):null),true);
   return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
-/** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT(mode = fitMode(), raceId = null, work = null) {
+/** El FIT avisa siempre de todo el plan, también el vinculado: debe bastar si Race Display no funciona.
+ * Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
+function exportFIT(mode = fitMode(), raceId = null, partner = true) {
   const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
-  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline,!!(raceId&&workConfig().drinkDisplay));
+  const { name, wps, base } = exportData(meals,timeline);
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
-  const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, derivedMode(mode)?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
+  const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, !partner?'off':derivedMode(mode)?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
   const navigation = raceId ? {
     points: S.track.points.map(({lat,lon,d})=>({lat,lon,d})), turns,
     excluded: S.wps.filter(confirmedTurn).length - turns.length, enabled: S.exp.wps
@@ -8208,17 +8216,18 @@ function currentDisplayData(plan){
   const schedule=S.feeding?foodSchedule(tl):null;
   const predicted=routeWork(tl);
   const curve=config.live?predicted:null;
-  const dynamic=!!(curve && S.exp.tomas && schedule?.dynamic);
   const last=S.climbs.at(-1);
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
-  const work=curve?{...effectiveWorkConfig(config),budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
+  // El campo no lleva un contador propio de comida: enseña los mismos puntos que avisa el FIT.
+  const work=curve?{...effectiveWorkConfig(config),budget,mode:'off',count:0,samples:curve.samples}:null;
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
-    ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
+    // La bebida sale siempre, como en el FIT. Sin la casilla (v56) va en la columna general de agua.
+    ...(S.exp.tomas&&S.exp.bebida!==false?drinkRemindersFor(tl,schedule,config).map(q=>({type:config.drinkDisplay?portionTag(q.portion):'W',d:q.d})):[]),
     ...R.confirmedWaterCues([...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})))
   ]:[];
-  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
   const newView=prefs.layout==='kj'||prefs.autoClimb;
@@ -8400,18 +8409,19 @@ function fitNextStep(file, result = 'download') {
   message.scrollIntoView({block:'nearest'});
 }
 
-async function transferRaceFit(snap, share) {
+async function transferRaceFit(snap, share, fit=snap.fit, files=snap.files) {
+  // Solo preparaciones guardadas antes de v144: su FIT no lleva la comida.
   if (snap.displayData?.work?.count && !snap.transfer?.code)
     return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
-    result = await shareFit(snap.files);
+    result = await shareFit(files);
     if (result === 'cancelled') return;
   } else {
-    saveBlob(snap.fit.file, snap.fit.blob);
+    saveBlob(fit.file, fit.blob);
   }
-  if (raceSnapshot === snap && dialog.open) fitNextStep(snap.fit.file, result);
-  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(snap.fit.file,raceMode(snap.plan),snap.fit.stamp);
+  if (raceSnapshot === snap && dialog.open) fitNextStep(fit.file, result);
+  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(fit.file,raceMode(snap.plan),fit.stamp);
   if (result !== 'unavailable' && snap.analytics) {
     await keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
   }
@@ -8454,12 +8464,13 @@ function prepareRacePair(mode, regenerate=false) {
 }
 function buildRacePair(mode,includeTerrain=displayState.terrain!==false) {
   const tl=requireTimeline(mode);
-  const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
+  const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
   return {routeId:S.id,strategyReview:S.strategyRevision&&strategyRevisionCurrent()?{...S.strategyRevision}:null,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(includeTerrain&&displayData.terrain)};
 }
 function prepareRaceScreen(mode,regenerate=false) {
   raceSnapshot=prepareRacePair(mode,regenerate);
+  delete raceSnapshot.recopy;
   raceSnapshot.useTerrain=Boolean(displayState.terrain!==false&&raceSnapshot.displayData.terrain);
   prepareStudioTransfer();
 }
@@ -8483,9 +8494,9 @@ function workTransferHtml(snap) {
   if (!work && !route?.strategy?.enabled && !route?.strategy?.live && !route?.timingNotice) return '';
   const label=work?.count?`Race Display v53 o posterior · ${work.mode==='kj'?'Por kJ':'Por tiempo'}`:
     work?'Race Display v53 o posterior · Curva de trabajo':'Avisos por distancia en Garmin';
-  const info=work?.count?`${work.count} avisos de comida en el campo. Envía el FIT vinculado, sin esos avisos, y copia ambos códigos.`:
-    work?'El código de pantalla incluye el trabajo previsto. Se conservan los avisos fijos.':
-    route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'Para que el Garmin recalcule los avisos en marcha, activa v53 en Planner → Nutrición.';
+  const info=work?.count?`Preparación anterior a v144: su FIT no lleva los ${work.count} avisos de comida. Actualiza el trayecto y vuelve a copiar los códigos.`:
+    work?'El FIT avisa de todo el plan. La pantalla muestra el trabajo previsto y la distancia a esos mismos puntos.':
+    route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'El FIT avisa de todo el plan. Para ver también los kJ previstos en la pantalla, activa v53 en Planner → Nutrición.';
   const reduced=snap.transfer?.decoded?.work;
   const error=reduced && work ? work.samples.reduce((max,p)=>Math.max(max,Math.abs(workAt(reduced,p.d)-p.kj)),0) : 0;
   const precision=error>2?` Diferencia máxima estimada al simplificar la curva para Garmin · ${Math.ceil(error)} kJ.`:'';
@@ -8506,7 +8517,7 @@ function courseNotice(fit) {
   if(!nav) return '';
   const count=nav.turns.length;
   const note=nav.excluded ? `<p class="warn">${nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir'}. ${nav.enabled ?
-    'Comprueba que cada giro esté dentro de la ruta, en un metro distinto y entre los 250 primeros avisos.' :
+    'Comprueba que cada giro esté dentro de la ruta, en un metro distinto y entre los 200 avisos que admite el FIT.' :
     'Activa «Tus waypoints» en la exportación y actualiza el plan.'}</p>` : '';
   return `<p class="hint race-info"><b>${count===1?'1 giro confirmado':count+' giros confirmados'}</b> en el FIT vinculado. Si editas un cruce, actualiza el plan y vuelve a enviar y activar el FIT, aunque el código TV1 siga igual.</p>${note}`;
 }
@@ -8521,31 +8532,77 @@ function navigationGuide(fit) {
       <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
     </div></details>`;
 }
+/** Qué avisos lleva el FIT, elegidos en el mismo sitio donde se descarga. El recordatorio solo sale al llegar al límite. */
+function fitAlertsHtml(open=false) {
+  let wps;
+  try { wps=exportData().wps; } catch { return ''; }
+  const {cps,omitted}=plannerCoursePoints(wps,S.track.distance), total=cps.length+omitted;
+  const feed=S.feeding&&!officialOnly(), drinks=feed?drinkRemindersFor():[], usedF=usedFountains(), walls=S.wallsWhy?0:exportWalls().length;
+  const row=(key,label,n,available=true)=>`<label class="check"><input type="checkbox" data-exp="${key}" ${S.exp[key]!==false&&S.exp[key]&&available&&n?'checked':''} ${available&&n?'':'disabled'}> ${label} (${n})</label>`;
+  const every=total>1?Math.round(S.tl.total/60000/total):0, max=S.exp.climbCat??5;
+  // Solo las categorías que cambian algo en esta ruta.
+  const cats=[[5,'Todas las subidas'],[4,'De 4ª o más'],[3,'De 3ª o más'],[2,'De 2ª o más'],[1,'Solo 1ª y HC']]
+    .filter(([v],k,all)=>v===5||v===max||exportClimbs(v).length!==exportClimbs(all[k-1][0]).length);
+  const full=total>=MAX_COURSE_POINTS;
+  return `<div class="fit-alerts" data-fit-alerts>${full?`<p class="warn" role="alert" data-fit-limit><b>Has llegado al límite de ${MAX_COURSE_POINTS} avisos.</b> ${omitted?`Queda${omitted===1?'':'n'} fuera ${omitted}, empezando por los menos importantes. `:''}Quita aquí los que no necesites, como los muros o los puertos pequeños.</p>`:''}
+    <details class="race-install tv-ui" ${open||full?'open':''}><summary><b>Avisos incluidos · ${total}</b>${ic('chevronright')}</summary><div class="race-guide-body">
+    ${row('tomas','Comida y recargas',S.feeding?feeding().length:0)}
+    ${row('bebida','Recordatorios de bebida',drinks.length,S.exp.tomas)}
+    ${row('fuentes','Fuentes marcadas para rellenar',usedF.length)}
+    ${row('wps','Tus puntos y giros',S.wps.length)}
+    ${row('walls','Muros',walls)}
+    <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs&&S.climbs.length?'checked':''} ${S.climbs.length?'':'disabled'}> Inicio de subidas (${exportClimbs().length})</label>
+    ${S.exp.climbs&&cats.length>1?`<label>Qué subidas avisar<select data-exp-cat>${cats.map(([v,label])=>`<option value="${v}" ${v===max?'selected':''}>${label} (${exportClimbs(v).length})</option>`).join('')}</select></label>`:''}
+    <p class="hint" role="status"><b>${total} de ${MAX_COURSE_POINTS} avisos</b>${every?` · uno cada ${every} min de media`:''}. Los giros que añada Garmin también cuentan para el límite.</p></div></details></div>`;
+}
+function refreshFitAlerts(selector) {
+  const box=dialog.querySelector('[data-fit-alerts]');
+  box.outerHTML=fitAlertsHtml(box.querySelector('details').open);
+  dialog.querySelector('[data-fit-alerts] '+selector)?.focus();
+  refreshRaceStatus();
+}
+/** Una sola línea con lo pendiente del plan. Se resuelve en el Planner, no al descargar. */
+function fitPendingHtml(snap) {
+  const water=snap.displayData?.waterSummary, state=snap.strategyReview?.state, nav=snap.fit.navigation, items=[];
+  if(water&&(water.state==='deficit'||water.state==='pending'||water.points.some(p=>p.status!=='confirmed')))items.push(['agua','f-bidones']);
+  if(state==='conflict'||state==='review')items.push(['estrategia','!strategy']);
+  if(nav?.enabled&&nav.excluded)items.push([nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir','sec-export']);
+  return items.length?`<button type="button" class="linkbtn fit-pending" data-act="planner-link" data-pv="${items[0][1]}">${ic('warn')} Por revisar en el Planner: ${items.map(x=>x[0]).join(', ')}</button>`:'';
+}
+/** Un solo archivo: el vinculado sirve con y sin Race Display y lleva los mismos avisos. */
 function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
-  const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
-  let linked='';
+  let files=null,pending='';
   try {
     raceSnapshot=prepareRacePair(mode,regenerate);
     if(!raceSnapshot.route)prepareStudioTransfer();
-    const {plan,fit,files}=raceSnapshot;
-    linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
-      <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${referenceLabel(raceMode(plan))} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
-      ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
-      ${courseNotice(fit)}
-      ${fit.cut?`<p class="warn">Se incluyen los primeros ${fit.n} avisos; quedan fuera ${fit.cut}.</p>`:''}
-      <div class="race-update warn" role="status" hidden>Ha cambiado la ruta o algún aviso. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="rd-compare">Actualizar trayecto vinculado</button></div>
-      <button class="btn block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
-      ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}</div>`;
-  } catch(e) { raceSnapshot=null;linked=`<p class="warn">Trayecto vinculado no disponible: ${esc(e.message)}</p>`; }
-  dialog.innerHTML=`<div class="dlg fit-dlg"><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    <b>Trayecto Garmin / Wahoo</b>${fitVpHtml()}
+    files=raceSnapshot.files;pending=fitPendingHtml(raceSnapshot);
+  } catch(e) { raceSnapshot=null;pending=`<p class="hint">Este FIT no se puede vincular a Race Display: ${esc(e.message)}</p>`; }
+  dialog.innerHTML=`<div class="dlg fit-dlg" data-fit-planner><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    ${fitVpHtml()}${fitAlertsHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
-    <button class="btn primary block" data-act="fit">${ic('downloadmenu')} Descargar FIT</button>
-    ${linked}${fitInstructions()}${back}</div>`;
+    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los dos códigos después de descargar.</p>
+    <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
+    ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
+    ${pending}${fitInstructions()}<button class="btn block ghost" data-act="llevar">Volver a compartir</button></div>`;
   if(!dialog.open)dialog.showModal();
   refreshRaceStatus();dialog.scrollTop=0;
   const notice=dialog.querySelector('[data-rd-storage]');
   if(notice&&raceWriteError){notice.hidden=false;notice.textContent=raceWriteError;}
+}
+/** Lo que se descarga es siempre el Planner actual. Si cambió, los códigos anteriores dejan de valer. */
+async function sendPlannerFit(share) {
+  let fit,files;
+  try {
+    refreshRaceStatus();
+    if(dialog.querySelector('.race-update').dataset.stale){
+      raceSnapshot=prepareRacePair(plannerRaceMode(),true);
+      raceSnapshot.recopy=true;
+      prepareStudioTransfer();refreshRaceStatus();
+    }
+    ({fit,files}=raceSnapshot);
+    if(fitMode()==='off'){fit=exportFIT(raceMode(raceSnapshot.plan),raceSnapshot.plan.id,false);files=fitForSharing(fit);}
+  } catch(e) { return toast(`No se ha podido crear el .fit: ${e.message}`,true); }
+  await transferRaceFit(raceSnapshot,share&&files,fit,files);
 }
 function refreshRaceStatus() {
   if (!dialog.open) return;
@@ -8554,12 +8611,16 @@ function refreshRaceStatus() {
   const alert=dialog.querySelector('.race-update');
   if(!alert||!raceSnapshot)return;
   const {plan,timeline}=raceSnapshot, mode=raceMode(plan);
+  let same=false;
   try {
     const current=requireTimeline(mode);
     const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
-    alert.hidden=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
-    if (alert.hidden) raceSnapshot.timeline = current;
-  } catch { alert.hidden = false; }
+    same=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
+    if (same) raceSnapshot.timeline = current;
+  } catch { same = false; }
+  alert.dataset.stale=same?'':'1';
+  // Tras renovar desde Trayecto FIT, el recordatorio de los códigos sigue hasta que se abren.
+  alert.hidden=same&&!(raceSnapshot.recopy&&dialog.querySelector('[data-fit-planner]'));
 }
 function raceReplayGuide(plan, expanded) {
   const times=[10,30,60,120].map(rate=>{
@@ -8808,7 +8869,7 @@ function fitNote() {
   for (const w of cps) by[({food:'comida', water:'agua', danger:'muros', generic:'tuyos', left:'giros', right:'giros', straight:'giros'})[w.type] || 'subidas']++;
   const n = cps.length;
   const det = Object.entries(by).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ');
-  return `Lleva ${n} aviso${n === 1 ? '' : 's'} para Próximos puntos en modelos compatibles: ${det}.${cut ? ` El FIT incluye hasta 250: quedan fuera ${cut}, los últimos.` : ''}`;
+  return `Lleva ${n} aviso${n === 1 ? '' : 's'} para Próximos puntos en modelos compatibles: ${det}.${cut ? ` El FIT incluye hasta ${MAX_COURSE_POINTS}: quedan fuera ${cut}, los menos importantes.` : ''}`;
 }
 /** Fuentes en las que rellenas según el plan: las que caen a ≤300 m de un relleno o de la recogida de un bidón. [{ f, ms }] */
 function usedFountains() {
@@ -9998,7 +10059,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'race-guide-codes' || act === 'race-guide-refresh') openRace(defaultRaceMode(),false,false,null,3);
   else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
-  else if (act === 'fit-menu') await openSharedRace(()=>openFitMenu());
+  else if (act === 'fit-menu') await withSavedRace(()=>openFitMenu());
   else if(act==='studio-step'&&raceSnapshot){const step=+b.dataset.step;if(step===2&&dialog.querySelector('.race-dlg')?.dataset.studioStepCurrent==='1')studioView=primaryStudioView();studioSetStep(step);}
   else if(act==='studio-choose-layout'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,layout:b.dataset.layout});studioView=primaryStudioView();studioRefresh();}
   else if(act==='studio-toggle-climb'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,autoClimb:!displayPrefs.autoClimb});studioRefresh();}
@@ -10010,7 +10071,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await copyRaceField('#studio-code','#studio-code-status','Configuración TD1 / TD2 / TD3');
   else if (act === 'rd-share-codes' && raceSnapshot) await shareRaceCodes();
-  else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
+  else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await (dialog.querySelector('[data-fit-planner]') ? sendPlannerFit(act === 'race-share') : transferRaceFit(raceSnapshot, act === 'race-share'));
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-back' || act === 'llevar') {
     if(libraryShare?.previous)return restoreLibraryShare();
@@ -10313,7 +10374,7 @@ document.addEventListener('click', async (e) => {
       saveBlob(file, blob);
       markFitExport(file,mode,stamp);
       if (dialog.open && dialog.contains(b)) fitNextStep(file);
-      toast(cut ? `Curso .fit con ${n} avisos (el FIT incluye hasta 250; quedan fuera ${cut}, los últimos)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
+      toast(cut ? `Curso .fit con ${n} avisos (el FIT incluye hasta ${MAX_COURSE_POINTS}; quedan fuera ${cut}, los menos importantes)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
       if (mode !== 'off') await keepAnalyticsPlan(mode,'fit');
     } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); }
   }
@@ -10545,7 +10606,10 @@ document.addEventListener('change', (e) => {
     const message = dialog.querySelector('.garmin-next');
     if (message) message.hidden = true;
   }
-  else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; saveLast(); const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote(); }
+  else if (t.dataset.exp) { S.exp[t.dataset.exp] = t.checked; saveLast(); const fn = document.getElementById('fitnote'); if (fn) fn.textContent = fitNote();
+    if (t.closest('[data-fit-alerts]')) refreshFitAlerts(`[data-exp="${t.dataset.exp}"]`);
+  }
+  else if (t.hasAttribute('data-exp-cat')) { S.exp.climbCat = +t.value; saveLast(); refreshFitAlerts('[data-exp-cat]'); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }

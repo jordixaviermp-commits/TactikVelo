@@ -26,3 +26,6 @@
 .wk-preview:not(:empty) {display:block;white-space:pre-line;font-size:var(--fs-2);line-height:1.55;border-left:3px solid var(--meteo);padding:6px 8px;background:var(--bg);margin-bottom:8px}
 
 .work-controls .wk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.fit-dlg .fit-alerts {margin:12px 0;min-width:0}
+.fit-dlg .fit-alerts p {margin:6px 0 0}
+.fit-dlg .fit-pending {display:flex;align-items:center;gap:6px;min-height:44px;padding:0;text-align:left;font-size:.8rem}
