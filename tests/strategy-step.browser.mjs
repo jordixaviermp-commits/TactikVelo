@@ -63,7 +63,7 @@ try{
     assert.ok(await step.locator('.ss-profile svg').isVisible());
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
-    assert.match(await act('step-data').textContent(),/\d+\/8/);
+    assert.match(await act('step-data').textContent(),/\b\d\/2\b/);
     assert.equal(await act('step-nutrition').count(),0);
     assert.equal(await act('step-logistics').count(),0);
     assert.equal((await saved())?.strategyRevision??null,null);
@@ -115,7 +115,7 @@ try{
       assert.equal(await box.isChecked(),true);
     };
     await checkRows(4);
-    const firm=dialog.locator('.step-stat').filter({hasText:'Firme · OpenStreetMap'});
+    const firm=dialog.locator('.step-stat').filter({has:page.getByText('Firme · OpenStreetMap',{exact:true})});
     assert.match(await firm.textContent(),unavailable?/Sin datos/:/Buscando/);
     assert.match(await firm.textContent(),/0 % identificado/);
     assert.ok(await dialog.locator('select[name="ground"]').isVisible());
