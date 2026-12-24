@@ -6,9 +6,9 @@ import {km} from './en-ruta-view.js';
 import {icon} from './book-view.js';
 const ll=p=>[p.lat,p.lon];
 
-export function makeBookMap(modal,route,points,select,explore,signal){
+export function makeBookMap(modal,route,points,select,explore,signal,{past=false,snap=1}={}){
   const find=s=>modal.querySelector(s),box=find('.rm-mapbox');
-  const map=L.map(find('.rm-map'),{attributionControl:false,zoomControl:false,zoomAnimation:false,fadeAnimation:false,maxZoom:18});
+  const map=L.map(find('.rm-map'),{attributionControl:false,zoomControl:false,zoomAnimation:false,fadeAnimation:false,maxZoom:18,zoomSnap:snap});
   const local=find('[data-rm-local]'),coords=points.map(ll);
   const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,keepBuffer:1});
   const outer=L.polyline(coords,{color:'#0b111e',weight:8,interactive:false}).addTo(map);
@@ -69,7 +69,7 @@ export function makeBookMap(modal,route,points,select,explore,signal){
         marker.on('click',()=>select(p));marker.addTo(group);visible.set(p,marker);
       };
       if(look?.kind)put(look);
-      for(const p of events)if(p.d>=d-1&&p!==look)put(p);
+      for(const p of events)if((past||p.d>=d-1)&&p!==look)put(p);
     }
     for(const [p,marker] of visible)if(!wanted.has(p)){group.removeLayer(marker);visible.delete(p)}
     showPois(boxes);

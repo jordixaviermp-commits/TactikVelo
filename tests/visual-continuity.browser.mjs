@@ -2,6 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
+import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
 
 // Recorre la aplicación real, no el prototipo. Ruta ficticia, sin red ni GPS.
 const root=resolve(import.meta.dirname,'..');
@@ -70,11 +71,12 @@ try{
         await book.waitFor();
         await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
       }
+      if(dest==='sec-avit')await openOldNutrition(page);
       await checkTitle(page.locator('.pv-pagehead h2'),dest);
       visited.add(dest);
       const tabs=await page.locator('#top .pv-local [data-pv]:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
       for(const tab of tabs){if(visited.has(tab))continue;await page.locator('#top .pv-local [data-pv="'+tab+'"]').click();await checkTitle(page.locator('.pv-pagehead h2'),tab);visited.add(tab);}
-      await back();
+      if(dest==='sec-avit'){await page.locator('#top [data-pv="back"]').click();await closeNutrition(page)}else await back();
     }
     await page.locator('#change').click();
     await checkTitle(dialog.locator('.dlg > h3'),'Compartir');

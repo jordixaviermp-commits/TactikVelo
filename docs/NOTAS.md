@@ -2,6 +2,18 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v148 · Nutrición con la pantalla del Rutómetro
+
+- Tocar Nutrición en el Planner abre `nutri.js`: aviso principal, mapa, cifras y perfil siempre a la vista, y debajo tres pestañas (Tomas, Ajustes, Llevar). Reutiliza el puente del Rutómetro (`BOOK`, `bookChange`, `bookLeave`) y `book-map.js`.
+- Sus controles llevan los mismos `data-act`, `data-fuel`… que las páginas anteriores: los atienden los manejadores de `app.js`, sin duplicar reglas. Solo lo propio de la pantalla está en `NUTRI_OPS`.
+- **Deshacer** compara la huella del plan al repintar (`nutriTrack`), así que cubre cualquier control. La previsión y las fuentes que llegan solas no cuentan.
+- **Motor y ciclista:** cada valor lleva «Motor» o «Tú» y, si es tuyo, la propuesta con «Usar». Cambiar el ritmo no toca los g/h fijados: solo cambian la propuesta y el mensaje.
+- Las cantidades salen del horario conservador; las horas son las de paso, iguales que en Rutómetro.
+- La **vista anterior** sigue en Opciones. Dentro de ella, sus pestañas llevan a sus páginas (`plannerLink`).
+- El inventario ya no dice «Sin cubrir 0 g · todo cuadra» cuando faltan unos gramos: muestra cuántos.
+- `css/nutri.css` se carga con En ruta y Rutómetro: cualquier regla con `.rm-*` debe ir bajo `#race-mobile[data-nutri]`.
+- Prueba: `tests/nutricion.browser.mjs`.
+
 ## v147 · Nutrición propia del motor MTB
 
 - Solo con el **motor MTB** elegido. Los demás motores no cambian, tampoco con bici de MTB.
