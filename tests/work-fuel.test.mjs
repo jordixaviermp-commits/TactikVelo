@@ -190,3 +190,18 @@ test('Sin potencia prevista, la modalidad por kJ se reparte por tiempo', () => {
   const next = autoCadence({points, tl, tomas:meals(3), config:{...config, auto:true}});
   assert.equal(scheduleFuel({points, tl, tomas:meals(3), config:next}).mode, 'time');
 });
+
+test('Con todo el desnivel al principio, las tomas por kJ se adelantan respecto al reparto por tiempo', () => {
+  // Una hora exigente al principio y dos suaves después.
+  const {points, tl} = route([260,260,110,110,110,110], 30);
+  const [kj, time] = ['kj','time'].map(mode => {
+    const next = autoCadence({points, tl, tomas:meals(5), config:{...config, mode, auto:true}});
+    return scheduleFuel({points, tl, tomas:meals(5), config:next});
+  });
+  const early = p => p.tomas.filter(t => t.activeSec <= 3600).length;
+  assert.ok(kj.dynamic && time.dynamic);
+  assert.ok(early(kj) > early(time), early(kj) + ' / ' + early(time));
+  kj.tomas.forEach((t, i) => assert.ok(t.activeSec <= time.tomas[i].activeSec));
+  // Nunca dos tomas a menos de 10 minutos.
+  kj.tomas.forEach((t, i) => assert.ok(t.activeSec - (kj.tomas[i-1]?.activeSec || 0) >= 600));
+});

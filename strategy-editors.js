@@ -28,9 +28,9 @@ function read(data,key) {
 }
 
 const mealNotes = {
-  off:'El motor coloca las tomas según el terreno y tu ritmo.',
+  off:'Repartidas por horas, buscando los tramos cómodos para comer.',
   time:'A intervalos regulares, contando solo el tiempo en marcha.',
-  kj:'Según el trabajo: cuanto más aprietas, antes llega la toma.',
+  kj:'Recomendado. Comes según lo que gastas: si subes al principio, las tomas se adelantan.',
   adaptive:'Por kilojulios, con un límite de tiempo entre tomas.'
 };
 /** Tomas u horario que ha decidido el ciclista. No se tocan sin elegir otra modalidad. */

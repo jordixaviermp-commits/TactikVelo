@@ -22,7 +22,7 @@ import { precisionStudy, precisionColors, precisionCalibration, precisionTimelin
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig, autoCadence } from './work-fuel.js';
 import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
-import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
+import { strategyFor, firstChoice, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategyReview } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
 import { climbNote, climbDetail, windNote, wallNote, minutes } from './book-edit.js';
@@ -6784,7 +6784,7 @@ function workKey() { return 'tv-work-profile-'+S.pace.terrain; }
 function applyWorkPreference() {
   const saved=store.get(workKey(),null);
   if (saved) fuel().strategy=workPreference(saved);
-  else if (S.fuel) delete S.fuel.strategy;
+  else fuel().strategy=firstChoice();
 }
 function workSettings({fromTactic=false}={}) {
   const id=S.id, original=workConfig();
@@ -6951,7 +6951,9 @@ function foodSchedule(tl=null,settings=workConfig(),tomas=withPlan(feedingPlan))
   const config={...settings,manual:!!F.tomas,fixed:S.feedMode==='manual',hourOn:!!F.hourOn};
   if (tomas.some(t=>!t.items.some(it=>it.food?.kind!=='bebida'))) config.fixed=true;
   const timeline=tl||mealTimeline();
-  const result=scheduleFuel({points:S.track.points,tl:timeline,tomas,config,terrain:S.pace.terrain});
+  // Con solo la modalidad elegida, cada horario reparte las tomas con su propio intervalo.
+  const shared={points:S.track.points,tl:timeline,tomas,terrain:S.pace.terrain};
+  const result=scheduleFuel({...shared,config:autoCadence({...shared,config})});
   return result.dynamic?result:{...result,tomas:result.tomas.map(f=>({...f,ms:R.timeAt(S.track.points,timeline.t,f.d)}))};
 }
 function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig()) {

@@ -930,6 +930,6 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 - En **Elegir motor**, cada opción añade «En esta ruta:» con los datos que ese motor aprovecha (`engine-reasons.js`): sendero y rampas (MTB), carretera, puertos y compañía (Road 2.0), reparto del firme y viento (Opus 5.6), asfalto con viento lateral (GPT-6.3 Astra) y margen añadido (Conservador).
 - Los motivos salen del estudio ya calculado. No recomiendan un motor ni cambian horarios. Si falta un dato, lo dicen.
-- **Avisos de comida** (antes «Objetivo y avisos») solo pide la modalidad: Automático, Por tiempo, Por kilojulios o Adaptativa. `autoCadence` calcula los intervalos y `syncWork` los rehace con cada cambio de horario (`strategy.auto`). Editarlos en el Planner los fija. Cantidades, bidones y tomas por kilómetro se ajustan en el Planner.
+- **Avisos de comida** (antes «Objetivo y avisos») solo pide la modalidad: Por kilojulios (por defecto en rutas nuevas sin preferencia guardada), Adaptativa, Por tiempo o Según el terreno. `autoCadence` calcula los intervalos y `syncWork` los rehace con cada cambio de horario (`strategy.auto`). Editarlos en el Planner los fija. Cantidades, bidones y tomas por kilómetro se ajustan en el Planner.
 - Salida, Ciclista y bici y Previsión comparten una fila compacta para que motor, potencia y datos queden más arriba. La previsión muestra temperatura y viento; el resto, al tocarla.
 - `crossM` en el estudio de precisión suma el asfalto donde el viento lateral retrasa al menos un 0,5 %.

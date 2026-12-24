@@ -2,7 +2,9 @@ import { workRanges as ranges } from './logic.js';
 // Preferencias del ciclista. El objetivo total y la reserva pertenecen a la ruta.
 export const defaults = Object.freeze({enabled:false,mode:'kj',firstKj:240,everyKj:300,
   firstMin:25,everyMin:30,backupMin:35,budget:0,reserve:0,live:false});
-export const mealModes = Object.freeze({off:'Automático',time:'Por tiempo',kj:'Por kilojulios',adaptive:'Adaptativa'});
+export const mealModes = Object.freeze({kj:'Por kilojulios',adaptive:'Adaptativa',time:'Por tiempo',off:'Según el terreno'});
+// Una ruta nueva reparte la comida según el gasto: con el desnivel al principio, las tomas también se adelantan.
+export const firstChoice = () => ({...defaults,enabled:true,mode:'kj',auto:true});
 // `auto`: solo se ha elegido la modalidad y el motor calcula los intervalos.
 export function strategyFor(value) {
   const result = {...defaults};
