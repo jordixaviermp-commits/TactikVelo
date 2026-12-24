@@ -219,7 +219,7 @@ test('Las consultas desactivadas ocultan tanto la caché como los errores anteri
   assert.equal(d.surf.coverage,0);
   assert.equal(d.weather,'Desactivado');
   assert.doesNotMatch(statusHtml(d,'data'),/Error anterior|Previsión guardada|Puntos localizados|12 km\/h/);
-  assert.equal(d.total,d.rows.filter(q=>q.status!=='unused').length-4);
+  assert.equal(d.total,d.rows.filter(q=>q.status!=='unused').length-5);
 });
 
 test('Las fuentes nuevas dicen si se han descargado y si las usa el motor elegido',()=>{

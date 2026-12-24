@@ -17,10 +17,12 @@ function forecast(params){
   const days=Array.from({length:1+(last-first)/86400},(_,i)=>first+86400*i);
   const time=days.flatMap(day=>Array.from({length:24},(_,i)=>day+3600*i));
   const series=n=>time.map(()=>n);
+  // La ruta está en la zona de AROME: el viento que se ve debe ser el suyo, no el de la previsión general.
+  const arome=params.get('models')==='meteofrance_arome_france';
   return params.get('latitude').split(',').map((_,i,points)=>({
     hourly:{
       time,temperature_2m:series(10+2*i/Math.max(1,points.length-1)),apparent_temperature:series(1),
-      wind_speed_10m:series(30),wind_direction_10m:series(90),wind_gusts_10m:series(56),
+      wind_speed_10m:series(arome?30:12),wind_direction_10m:series(arome?90:200),wind_gusts_10m:series(arome?56:20),
       precipitation_probability:series(0),precipitation:series(0),weather_code:series(0),
       cloud_cover:series(0),relative_humidity_2m:series(60),dew_point_2m:series(4),
       uv_index:series(2),is_day:series(1)

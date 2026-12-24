@@ -1,5 +1,6 @@
 // Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
 import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats} from './logic.js';
+import {aromeShare} from './wind-arome.js';
 import {cadenceText, mealModes, strategyFor} from './work-settings.js';
 import {mtbTrailKey} from './mtb-history.js';
 const terrain = {carretera:'Asfalto', pista:'Pista', sendero:'Sendero'};
@@ -67,6 +68,14 @@ function gustRow(S,prefs,engine){
   if(S.wxLoading||g.state==='loading')return ['Consulta en curso','loading'];
   return [(g.state==='far'?'Sin previsiones para esa fecha.':g.state==='error'?'Open-Meteo no ha respondido.':'Pendiente de una previsión actualizada.')+' El margen usa el error habitual.','missing'];
 }
+/** Viento de AROME: solo hace falta donde la previsión general no lo lleva ya. */
+function aromeRow(S,prefs,forecast){
+  if(!prefs.weather)return ['No se consulta la previsión.','off'];
+  if(S.wxLoading)return ['Consulta en curso','loading'];
+  const share=aromeShare(S.wx,forecast);
+  return share?['Viento de AROME en '+(share<1?'el '+pct(share)+' de la ruta. El resto usa la previsión general.':'toda la ruta'),'ok']
+    :['Se usa el viento de la previsión general.','unused'];
+}
 function weatherLine(rows,scenario){
   const {air,feels,wind,gust}=weatherStats(rows);
   if([air,feels,wind,gust].every(value=>value==='—'))return '';
@@ -103,6 +112,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const missingTemp=forecast.some(w=>!Number.isFinite(w.temp)||!Number.isFinite(w.feels));
   const meteo=state(prefs.weather,S.wxLoading,!!weather,c.weatherCoverage<1||missingTemp||stale||!!S.wxErr);
   add(labels.weather,[stale?'Previsión guardada':'',weather||(prefs.weather&&S.wxErr)||'Sin ajuste por viento'].filter(Boolean).join(' · '),meteo,'weather');
+  add('Viento AROME · Open-Meteo',...aromeRow(S,prefs,forecast));
   add('Duda del viento · Open-Meteo',...gustRow(S,prefs,engine));
   const F=S.fuel,official=F?.officialOnly===true;
   const incomplete=!official&&F?.tomas&&(!F.tomas.length||F.tomas.some(t=>!t.items?.some(i=>i.n>0)));

@@ -8,6 +8,7 @@ import { parallelMotion, motionPanel, companySelector, withCompany } from './mot
 import { ignElevation } from './terrain-ign.js';
 import { surfaceTiles } from './surface-tiles.js';
 import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
+import {fetchArome, withArome} from './wind-arome.js';
 import { matchGround, motionSnapshot, windDoubt, isRoad } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
@@ -51,7 +52,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v144';
+const APP_VERSION = 'v145';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -599,10 +600,13 @@ async function fetchWeather() {
   if (old && (!S.wx || S.wxKey !== key)) { S.wx = old.json; S.wxKey = key; S.wxStale = old.at; retime(); }
   S.wxLoading = true; S.wxErr = ''; update();
   try {
-    const res = await fetch(`${R.forecastUrl(S.samples, from, to)}&daily=sunrise,sunset`, { signal });
-    const json = await res.json();
+    const samples = S.samples, arome = fetchArome(samples, from, to, { signal });
+    const res = await fetch(`${R.forecastUrl(samples, from, to)}&daily=sunrise,sunset`, { signal });
+    let json = await res.json();
     if (signal.aborted || !S.track) return;
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
+    json = withArome(json, await arome, samples);
+    if (signal.aborted || !S.track) return;
     if (key !== wxKeyNow()) { S.wxLoading = false; return fetchWeather(); } // llegó tarde: ya se pidió otro día, sentido o tramo
     S.wx = json; S.wxKey = key; S.wxStale = null;
     store.set(K_PREV, { id: S.id, key, at: Date.now(), json });
