@@ -1256,3 +1256,47 @@ test('v121 · reabrir una ruta recién creada no pide actualizar la estrategia',
     assert.match(render(),/data-act="llevar"/,bike.profile);
   }
 });
+
+// Nombres de los puntos de curso (mensaje 32) de un FIT generado por la app.
+async function fitPoints(file){
+  const view=new DataView(await file.blob.arrayBuffer()),definitions=[],names=[];
+  let pos=view.getUint8(0);
+  const end=pos+view.getUint32(4,true);
+  while(pos<end){
+    const header=view.getUint8(pos++),id=header&15;
+    if(header&0x40){
+      const global=view.getUint16(pos+2,true),fields=view.getUint8(pos+4);
+      pos+=5;
+      let size=0,name=null;
+      for(let i=0;i<fields;i++,pos+=3){
+        if(global===32&&view.getUint8(pos)===6)name=size;
+        size+=view.getUint8(pos+1);
+      }
+      definitions[id]={size,name};
+    }else{
+      const {size,name}=definitions[id];
+      if(name!==null)names.push(String.fromCharCode(...new Uint8Array(view.buffer,pos+name,16)).replace(/\0.*$/s,''));
+      pos+=size;
+    }
+  }
+  return names;
+}
+
+test('El FIT avisa una sola vez al recoger un bidón junto a una fuente',async()=>{
+  const {api,S,F}=briefingFixture();
+  S.fountains={elements:[{type:'node',id:123,lat:41.045,lon:0,tags:{amenity:'drinking_water',name:'Fuente prueba'}}],at:Date.now()};
+  const d=S.track.points[100].d;
+  Object.assign(S.exp,{wps:false,climbs:false,walls:false,tomas:true,fuentes:true,fuentesAll:false});
+  F.bottles=[{ml:500,hc:0,na:0},{ml:600,hc:0,na:0,pick:{d}}];
+  F.drinkMode='manual';F.refills=[];
+  const water=async()=>(await fitPoints(api.exportFIT())).filter(n=>/bid|Fuente|Agua/.test(n));
+  assert.equal((await water()).length,1);
+  S.exp.fuentesAll=true;
+  assert.equal((await water()).length,1,'la fuente no reaparece con «Todas las fuentes»');
+  // Sin el aviso del bidón, la fuente conserva el suyo.
+  S.exp.fuentesAll=false;S.exp.tomas=false;
+  assert.equal((await water()).length,1);
+  // Rellenar y recoger en el mismo sitio son dos acciones distintas.
+  S.exp.tomas=true;F.refills=[{d}];
+  assert.equal((await water()).length,2);
+});

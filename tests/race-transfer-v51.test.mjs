@@ -12,7 +12,8 @@ const code=[
   block('function referenceTimeline(mode)','function precisionRouteKey()'),
   block('function requestedRaceMode(plan)','function compareEvent('),
   block('const studioViews=','function studioFieldsHtml'),
-  block('function defaultRaceMode()','async function copyRacePlan()')
+  block('function defaultRaceMode()','async function copyRacePlan()'),
+  block('async function transferRaceFit(','\n}\n')+'\n}'
 ].join('\n');
 function fixture(){
   let generation=0;
@@ -129,4 +130,23 @@ test('TD2 por defecto, TD1 explícito conserva compatibilidad y ruta sin altimet
   c.openRace('central',true); assert.equal(c.raceSnapshot.useTerrain,false);
   assert.equal(c.displayState.terrain,true);
   c.currentDisplayData=()=>({terrain:{}}); c.openRace('central',true); assert.equal(c.raceSnapshot.useTerrain,true);
+});
+
+test('La descarga normal advierte si repetiría avisos del campo y el FIT vinculado exige su código',async()=>{
+  const c=fixture(),messages=[],saved=[];
+  c.toast=m=>messages.push(m);c.saveBlob=file=>saved.push(file);
+  const menu=data=>{c.currentDisplayData=()=>data;c.openFitMenu(true);return c.dialog.innerHTML};
+  assert.doesNotMatch(menu({cues:[{type:'F',d:10},{type:'W',d:20}]}),/data-fit-duplicate/);
+  assert.match(menu({work:{count:3},cues:[]}),/avisos de comida que Race Display/);
+  assert.match(menu({work:{count:3},cues:[{type:'Q',d:10}]}),/avisos de comida y bebida que/);
+  assert.match(menu({cues:[{type:'H',d:10}]}),/avisos de bebida que/);
+  // Solo bebida en el campo y sin código: el FIT tampoco la lleva, así que no se entrega.
+  c.raceSnapshot.transfer={error:'demasiado largo'};
+  await c.transferRaceFit(c.raceSnapshot,false);
+  assert.equal(saved.length,0);
+  assert.match(messages[0],/Falta el código dinámico/);
+  c.raceSnapshot.transfer={code:'TD1'};
+  c.fitNextStep=()=>{};c.S.raceView=true;
+  await c.transferRaceFit(c.raceSnapshot,false);
+  assert.equal(saved.length,1);
 });

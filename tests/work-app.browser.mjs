@@ -223,6 +223,17 @@ try {
       await box.locator('.tv-work:not([open]) > summary').click();
       await shot('planner',box.locator('.tv-work'));
     }
+    // La descarga normal avisa solo si el campo ya gestiona esas tomas.
+    const fitWarning=async()=>{
+      await page.evaluate(()=>{const b=document.createElement('button');b.dataset.act='fit-menu';document.body.append(b);b.click();b.remove();});
+      await ui.locator('.fit-dlg').waitFor();
+      await noOverflow(ui);
+      const text=await ui.locator('[data-fit-duplicate]').allInnerTexts();
+      await shot('fit-'+(text.length?'dinamico':'fijo'));
+      await act('close',ui);
+      return text.join();
+    };
+    assert.match(await fitWarning(),/avisos de comida que Race Display ya gestiona/);
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
       if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();
@@ -257,6 +268,7 @@ try {
     assert.equal(coursePointTypes(conventional.fit).filter(x=>x===COURSE_POINT.food).length,saved.meals.length);
     assert.deepEqual(coursePointTypes(conventional.fit).filter(x=>x!==COURSE_POINT.food),coursePointTypes(saved.fit));
     await act('close',ui);
+    assert.equal(await fitWarning(),'');
     await page.reload();
     await act('hub-race',page.locator('.welcome'));
     await ui.locator('.race-actions').waitFor();

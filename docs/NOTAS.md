@@ -2,6 +2,15 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v141 · Un solo aviso entre el FIT y Race Display
+
+- Reparto de avisos: con el campo por kJ o por tiempo, la comida la gestiona el campo; con «Incluir fracciones», también la bebida. El **FIT vinculado** (`-TVxxx.fit`) omite esos puntos. El **FIT normal** los conserva siempre porque sirve sin el campo.
+- **Trayecto FIT** advierte junto a la descarga normal cuando usarla con Race Display repetiría la comida o la bebida.
+- El FIT vinculado no se descarga ni se comparte sin su código de pantalla si se le ha quitado comida o bebida. Antes solo se comprobaba la comida.
+- Al recoger un bidón a 300 m o menos de una fuente en la que no se rellena, FIT y GPX llevan solo «Coger bidón».
+- Los giros siguen en el FIT: el campo los lee del próximo punto de Garmin. En «Del plan», la comida también sigue en el FIT; el campo muestra la distancia sin sonido.
+- El campo Connect IQ no cambia.
+
 ## v132 · Compartir sin selector de motor
 
 - **Llevar y compartir** (desde Mis rutas y desde el Planner) ya no ofrece «Horario para compartir». Se comparte lo configurado en el Planner, que es el único sitio donde se elige el motor.

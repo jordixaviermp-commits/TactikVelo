@@ -50,7 +50,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v140';
+const APP_VERSION = 'v141';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -7854,7 +7854,10 @@ function exportWalls() {
 function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
-  const P = S.track.points, wps = [], usedF = usedFountains();
+  const P = S.track.points, wps = [], allUsedF = usedFountains();
+  // Una fuente que solo coincide con la recogida de un bidón ya tiene el aviso «Coger bidón»: uno por sitio.
+  const atPick = ({ f }) => { const near = (r) => Math.abs(r.d - f.d) <= 300; return picksNow().some(near) && !refillsNow().some(near); };
+  const usedF = S.exp.tomas && S.feeding ? allUsedF.filter((u) => !atPick(u)) : allUsedF;
   const pt = (d) => R.pointAt(P, d);
   if (S.exp.wps) S.wps.forEach((w) => { const p = pt(w.d); wps.push({ lat: p.lat, lon: p.lon, d: w.d, ty: 'generic', type: w.type, turn: confirmedTurn(w), name: w.name, desc: `${wpType(w.type)[2]} · km ${wpKm(w)}${turnSuffix(w)}`, sym: wpType(w.type)[3] }); });
   if (S.exp.walls && !S.wallsWhy) exportWalls().forEach((w) => {
@@ -7881,7 +7884,7 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=fal
   }
   // fuentes: solo en las que rellenas (el Garmin pita donde de verdad paras) y, si lo pides, todas las demás
   if (S.exp.fuentes) usedF.forEach(({ f, ms }) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `Rellenar${ms != null ? ` ${hm(exportAt(f.d))}` : ''} - km ${km(f.d)}`, sym: 'Drinking Water' }));
-  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(S.exp.fuentes ? usedF.map((u) => u.f.id) : []); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
+  if (S.exp.fuentesAll && !officialOnly()) { const used = new Set(allUsedF.filter((u) => S.exp.fuentes || !usedF.includes(u)).map((u) => u.f.id)); fountains().filter((f) => !used.has(f.id)).forEach((f) => wps.push({ lat: f.lat, lon: f.lon, d: f.d, ty: 'water', supply:true, name: (f.name || f.kind).slice(0, 15), desc: `${f.kind} · km ${km(f.d)}`, sym: 'Drinking Water' })); }
   for(const w of wps){if(w.supply && !waterPointInfo(w.d).confirmed){const unavailable=waterPointInfo(w.d).unavailable;w.ty='generic';w.sym='Waypoint';w.name=unavailable?'Agua no disp.':'Agua verificar';w.desc=unavailable?'No disponible':'Punto no verificado';}delete w.supply;}
   const idx = exportIdx();
   return { name, P: idx ? idx.map((i) => P[i]) : P, tt: idx ? idx.map((i) => timeline.t[i]) : timeline.t, wps, base: name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta' };
@@ -8364,7 +8367,9 @@ function fitNextStep(file, result = 'download') {
 }
 
 async function transferRaceFit(snap, share) {
-  if (snap.displayData?.work?.count && !snap.transfer?.code)
+  const {meals,drinks}=fieldAlerts(snap);
+  // Sin código de pantalla, los avisos que se han quitado del FIT no saldrían en ningún sitio.
+  if ((meals || drinks) && !snap.transfer?.code)
     return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
@@ -8484,6 +8489,17 @@ function navigationGuide(fit) {
       <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
     </div></details>`;
 }
+/** Avisos que gestiona el campo Race Display y que por eso no van en el FIT vinculado. */
+function fieldAlerts(snap) {
+  const data=snap?.displayData;
+  return {meals:data?.work?.count||0,drinks:(data?.cues||[]).filter(q=>q.type==='Q'||q.type==='H').length};
+}
+function duplicateFitHtml(snap) {
+  const {meals,drinks}=fieldAlerts(snap);
+  if(!meals&&!drinks)return '';
+  const what=[meals?'comida':'',drinks?'bebida':''].filter(Boolean).join(' y ');
+  return `<p class="warn" data-fit-duplicate>Este archivo incluye avisos de ${what} que Race Display ya gestiona. Si llevas el campo, descarga el trayecto TV${esc(snap.plan.id)} para no recibirlos dos veces.</p>`;
+}
 function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
   const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
   let linked='';
@@ -8504,7 +8520,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     <b>Trayecto Garmin / Wahoo</b>${fitVpHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
     <button class="btn primary block" data-act="fit">${ic('downloadmenu')} Descargar FIT</button>
-    ${linked}${fitInstructions()}${back}</div>`;
+    ${duplicateFitHtml(raceSnapshot)}${linked}${fitInstructions()}${back}</div>`;
   if(!dialog.open)dialog.showModal();
   refreshRaceStatus();dialog.scrollTop=0;
   const notice=dialog.querySelector('[data-rd-storage]');
