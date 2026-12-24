@@ -12,7 +12,7 @@ import * as rider from '../rider-profile.js';
 import * as bikeSetup from '../bike-setup.js';
 import * as strategy from '../strategy-engine.js';
 import * as Wizard from '../strategy-config.js';
-import {hydrationReminders} from '../hydration-reminders.js';
+import {hydrationReminders,portionTag,portionName} from '../hydration-reminders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,7 +39,7 @@ function dashboard(view='completa') {
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -1299,4 +1299,25 @@ test('El FIT avisa una sola vez al recoger un bidón junto a una fuente',async()
   // Rellenar y recoger en el mismo sitio son dos acciones distintas.
   S.exp.tomas=true;F.refills=[{d}];
   assert.equal((await water()).length,2);
+});
+
+test('El FIT vinculado lleva los mismos avisos que el normal con comida por kJ y bebida en el campo',async()=>{
+  const {api,S,F}=briefingFixture();
+  Object.assign(S.exp,{wps:true,climbs:false,walls:false,tomas:true,fuentes:true,times:true});
+  F.tomas=null;F.habits=null;
+  for(const mode of ['off','time','kj','adaptive']){
+    F.strategy={enabled:mode!=='off',mode:mode==='off'?'kj':mode,firstKj:50,everyKj:50,firstMin:10,everyMin:10,backupMin:20,budget:0,reserve:0,live:true,drinkPortion:1,drinkDisplay:true};
+    const pair=api.prepareRacePair('central',true),linked=await fitPoints(pair.fit);
+    assert.deepEqual(linked,await fitPoints(api.exportFIT('central')),mode);
+    assert.ok(linked.some(n=>/^Beber/.test(n)),mode);
+    const cues=pair.displayData.cues;
+    assert.equal(linked.filter(n=>/^Beber/.test(n)).length,cues.filter(c=>c.type==='Q').length,mode);
+    assert.ok(cues.some(c=>c.type==='F'),mode);
+    assert.equal(pair.displayData.work?.count||0,0,mode);
+    // Un campo anterior a v56 recibe las mismas posiciones como agua.
+    F.strategy.drinkDisplay=false;
+    const old=api.prepareRacePair('central',true).displayData.cues;
+    assert.deepEqual(old.map(c=>c.d),cues.map(c=>c.d),mode);
+    assert.ok(old.every(c=>c.type==='F'||c.type==='W'),mode);
+  }
 });

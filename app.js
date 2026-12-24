@@ -7851,7 +7851,7 @@ function exportWalls() {
   return [...wr.rows, ...wr.inner.values()].sort((x, y) => x.d - y.d);
 }
 /** Los avisos del .gpx y del .fit: cada uno con su coordenada, su km (`d`) y su icono de Garmin (`ty`). */
-function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=false) {
+function exportData(schedule=null, timeline=S.tl) {
   const exportAt=d=>S.start+R.timeAt(S.track.points,timeline.t,d);
   const name = S.exp.name.trim() || S.name.slice(0, 15).trim() || 'Ruta';
   const P = S.track.points, wps = [], allUsedF = usedFountains();
@@ -7868,11 +7868,10 @@ function exportData(schedule=null, omitMeals=false, timeline=S.tl, omitDrink=fal
   if (S.exp.tomas && S.feeding) {
     (schedule?.tomas ?? feeding()).forEach((f) => {
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
-      if (omitMeals && !onlyDrink) return;
       const desc = `${hm(schedule?.dynamic ? S.start+f.ms : exportAt(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, d: f.d, ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
     });
-    for(const q of omitDrink?[]:drinkRemindersFor(timeline,schedule)){
+    for(const q of drinkRemindersFor(timeline,schedule)){
       const p=pt(q.d);
       wps.push({lat:p.lat,lon:p.lon,d:q.d,ty:'water',name:q.portion===1?'Beber 1/4':'Beber 1/2',desc:q.label+' (previsto)',sym:'Drinking Water'});
     }
@@ -7894,11 +7893,12 @@ function exportGPX() {
   const { name, P, tt, wps, base } = withSharePlan(()=>exportData(S.feeding?foodSchedule(S.tl,workConfig(),basket):null),true);
   return { text: R.toGPX(name, P, wps, S.exp.times ? { startMs: S.start, t: tt } : {}), file: `${base}.gpx` };
 }
-/** Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT(mode = fitMode(), raceId = null, work = null) {
+/** El FIT avisa siempre de todo el plan, también el vinculado: debe bastar si Race Display no funciona.
+ * Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
+function exportFIT(mode = fitMode(), raceId = null) {
   const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
-  const { name, wps, base } = exportData(meals, !!(raceId && work?.count),timeline,!!(raceId&&workConfig().drinkDisplay));
+  const { name, wps, base } = exportData(meals,timeline);
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
   const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, derivedMode(mode)?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
@@ -8174,17 +8174,18 @@ function currentDisplayData(plan){
   const schedule=S.feeding?foodSchedule(tl):null;
   const predicted=routeWork(tl);
   const curve=config.live?predicted:null;
-  const dynamic=!!(curve && S.exp.tomas && schedule?.dynamic);
   const last=S.climbs.at(-1);
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
-  const work=curve?{...effectiveWorkConfig(config),budget,mode:dynamic?schedule.mode:'off',count:dynamic?schedule.count:0,samples:curve.samples}:null;
+  // El campo no lleva un contador propio de comida: enseña los mismos puntos que avisa el FIT.
+  const work=curve?{...effectiveWorkConfig(config),budget,mode:'off',count:0,samples:curve.samples}:null;
   const cues=S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
-    ...(S.exp.tomas&&config.drinkDisplay?drinkRemindersFor(tl,schedule,config).map(q=>({type:portionTag(q.portion),d:q.d})):[]),
+    // La bebida sale siempre, como en el FIT. Sin la casilla (v56) va en la columna general de agua.
+    ...(S.exp.tomas?drinkRemindersFor(tl,schedule,config).map(q=>({type:config.drinkDisplay?portionTag(q.portion):'W',d:q.d})):[]),
     ...R.confirmedWaterCues([...usedWaterNow(),...picksNow()].map(q=>({...q,...waterPointInfo(q.d)})))
   ]:[];
-  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(dynamic?cues.filter(q=>q.type!=='F'):cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
+  return {waterSummary:raceWaterSummary(),profile:displayProfile(S.track.points,S.track.hasEle),cues:displayCues(cues,plan.distance),...(work?{work}:predicted?{viewWork:{...config,mode:'off',count:0,budget:0,samples:predicted.samples}}:{}),climbRanges:(S.climbs||[]).map(c=>({start:c.start,end:c.end})),terrain:displayTerrain(S.track.points,S.track.hasEle,S.climbs||[])};
 }
 function studioTransfer({plan,displayData,useTerrain},prefs=displayPrefs) {
   const newView=prefs.layout==='kj'||prefs.autoClimb;
@@ -8367,9 +8368,8 @@ function fitNextStep(file, result = 'download') {
 }
 
 async function transferRaceFit(snap, share) {
-  const {meals,drinks}=fieldAlerts(snap);
-  // Sin código de pantalla, los avisos que se han quitado del FIT no saldrían en ningún sitio.
-  if ((meals || drinks) && !snap.transfer?.code)
+  // Solo preparaciones guardadas antes de v141: su FIT no lleva la comida.
+  if (snap.displayData?.work?.count && !snap.transfer?.code)
     return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
@@ -8422,7 +8422,7 @@ function prepareRacePair(mode, regenerate=false) {
 }
 function buildRacePair(mode,includeTerrain=displayState.terrain!==false) {
   const tl=requireTimeline(mode);
-  const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id,displayData.work);
+  const plan=raceForMode(mode,tl),displayData=currentDisplayData(plan),fit=exportFIT(mode,plan.id);
   let analytics=null;try{analytics=analyticsPlan(mode,'race',plan.id);}catch(e){toast('No se pudo preparar la referencia de Analytics.',true);}
   return {routeId:S.id,strategyReview:S.strategyRevision&&strategyRevisionCurrent()?{...S.strategyRevision}:null,plan,fit,timeline:tl,analytics,files:fitForSharing(fit),displayData,useTerrain:Boolean(includeTerrain&&displayData.terrain)};
 }
@@ -8451,9 +8451,9 @@ function workTransferHtml(snap) {
   if (!work && !route?.strategy?.enabled && !route?.strategy?.live && !route?.timingNotice) return '';
   const label=work?.count?`Race Display v53 o posterior · ${work.mode==='kj'?'Por kJ':'Por tiempo'}`:
     work?'Race Display v53 o posterior · Curva de trabajo':'Avisos por distancia en Garmin';
-  const info=work?.count?`${work.count} avisos de comida en el campo. Envía el FIT vinculado, sin esos avisos, y copia ambos códigos.`:
-    work?'El código de pantalla incluye el trabajo previsto. Se conservan los avisos fijos.':
-    route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'Para que el Garmin recalcule los avisos en marcha, activa v53 en Planner → Nutrición.';
+  const info=work?.count?`Preparación anterior a v141: su FIT no lleva los ${work.count} avisos de comida. Actualiza el trayecto y vuelve a copiar los códigos.`:
+    work?'El FIT avisa de todo el plan. La pantalla muestra el trabajo previsto y la distancia a esos mismos puntos.':
+    route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'El FIT avisa de todo el plan. Para ver también los kJ previstos en la pantalla, activa v53 en Planner → Nutrición.';
   const reduced=snap.transfer?.decoded?.work;
   const error=reduced && work ? work.samples.reduce((max,p)=>Math.max(max,Math.abs(workAt(reduced,p.d)-p.kj)),0) : 0;
   const precision=error>2?` Diferencia máxima estimada al simplificar la curva para Garmin · ${Math.ceil(error)} kJ.`:'';
@@ -8489,17 +8489,6 @@ function navigationGuide(fit) {
       <p>Si el mapa no admite el campo, alterna entre las dos páginas. Sin tomas ni giros próximos se amplía el perfil. El giro aparece a 200 m o menos solo si el Edge comunica el nombre y la distancia del próximo punto. Sigue el mapa de Garmin si falta el aviso.</p>
     </div></details>`;
 }
-/** Avisos que gestiona el campo Race Display y que por eso no van en el FIT vinculado. */
-function fieldAlerts(snap) {
-  const data=snap?.displayData;
-  return {meals:data?.work?.count||0,drinks:(data?.cues||[]).filter(q=>q.type==='Q'||q.type==='H').length};
-}
-function duplicateFitHtml(snap) {
-  const {meals,drinks}=fieldAlerts(snap);
-  if(!meals&&!drinks)return '';
-  const what=[meals?'comida':'',drinks?'bebida':''].filter(Boolean).join(' y ');
-  return `<p class="warn" data-fit-duplicate>Este archivo incluye avisos de ${what} que Race Display ya gestiona. Si llevas el campo, descarga el trayecto TV${esc(snap.plan.id)} para no recibirlos dos veces.</p>`;
-}
 function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
   const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
   let linked='';
@@ -8520,7 +8509,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     <b>Trayecto Garmin / Wahoo</b>${fitVpHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
     <button class="btn primary block" data-act="fit">${ic('downloadmenu')} Descargar FIT</button>
-    ${duplicateFitHtml(raceSnapshot)}${linked}${fitInstructions()}${back}</div>`;
+    ${linked}${fitInstructions()}${back}</div>`;
   if(!dialog.open)dialog.showModal();
   refreshRaceStatus();dialog.scrollTop=0;
   const notice=dialog.querySelector('[data-rd-storage]');

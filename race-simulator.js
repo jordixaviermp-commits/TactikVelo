@@ -42,7 +42,7 @@ function workPanel(route) {
     <label class="sim-keyframe" hidden><span>Potencia fija (W)</span>
       <input data-sim-watts type="number" inputmode="numeric" min="0" max="1000" value="200" step="1">
     </label>
-    <p data-sim-effort-note></p>` : '<p>Sin potencia prevista. Los avisos siguen los minutos en marcha.</p>';
+    <p data-sim-effort-note></p>` : '<p>Sin potencia prevista. Los avisos salen en su km del plan.</p>';
   return `<section class="sim-energy" aria-label="Trabajo y tomas simuladas">
     ${effortControls}
     <div class="sim-fuel" hidden>
@@ -100,7 +100,7 @@ function shell(hasRoute, route) {
           ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo reproduce los avisos desde la salida. Puedes saltar a cada aviso para comprobarlo. No se requiere confirmación ni se registra una ingesta.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
           <p>«Mi pantalla» reproduce tu configuración y subida automática. Los botones Race Original, Race kJ y Subida permiten comparar los diseños en el mismo instante sin modificar el Garmin. Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
-          <p>Los sensores son simulados. Los avisos dinámicos dependen del trabajo o del tiempo en marcha. Los puntos fijos salen del plan. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
+          <p>Los sensores son simulados. Los puntos de comida y bebida son los mismos que avisa el FIT. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
           <label>Señal en carrera<select data-sim-signal>
             <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
@@ -396,7 +396,7 @@ function mountEnergy(get, route) {
     const {alerts, nextAlert:next, second, finished} = state;
     const {mode, count} = field.fuel, index = alerts.length;
     const event = alerts.at(-1), now = event && state.moving - event.moving < 3 * Number(at('speed').value);
-    at('food').textContent = (route.strategy?.selectedMode==='adaptive'?'Adaptativa':mode==='time' ? 'Por tiempo' : 'Por kJ')+(field.deviceFuel ? ' · Edge' : ' · Solo web');
+    at('food').textContent = (route.strategy?.selectedMode==='adaptive'?'Adaptativa':mode==='time' ? 'Por tiempo' : 'Por kJ')+' · Edge';
     at('count').textContent = index+'/'+count+' avisos emitidos';
     let message;
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
@@ -431,8 +431,7 @@ function mountEnergy(get, route) {
       if (route.work) summary(state);
       get('.sim-fuel').hidden = !field.fuel;
       if (!field.fuel) return;
-      at('source').textContent = (field.deviceFuel ? 'El código incluye avisos dinámicos.' :
-        'Prueba en la web. Tu código no incluye avisos dinámicos.')+' No requiere pulsaciones. Los avisos no acreditan ingestas.';
+      at('source').textContent = 'El código incluye avisos dinámicos. No requiere pulsaciones. Los avisos no acreditan ingestas.';
       food(field, state);
     }
   };

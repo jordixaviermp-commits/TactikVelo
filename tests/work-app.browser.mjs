@@ -193,13 +193,15 @@ try {
     const display=await screen();
     const saved=await stored();
     assert.equal(display.code,saved.code);
-    assert.equal(display.work.count,saved.meals.length);
+    assert.equal(display.work.count,0,'El campo no lleva un contador propio');
     assert.ok(saved.meals.length>0);
-    assert.equal(display.work.mode,'kj');
+    assert.equal(display.work.mode,'off');
     assert.equal(display.work.budget,1500);
     assert.equal(display.work.samples.at(-1).kj,Math.round(saved.total));
-    assert.ok(display.cues.every(c=>c.type!=='F'));
-    assert.ok(!coursePointTypes(saved.fit).includes(COURSE_POINT.food));
+    // El FIT avisa de todas las tomas y la pantalla muestra esas mismas posiciones.
+    const foodPoints=fit=>coursePointTypes(fit).filter(x=>x===COURSE_POINT.food).length;
+    assert.equal(foodPoints(saved.fit),saved.meals.length);
+    assert.deepEqual(display.cues.filter(c=>c.type==='F').map(c=>c.d),saved.meals.map(m=>Math.round(m.d)));
     await ui.locator('.rd-step[data-step="2"]').click();
     await ui.locator('.rd-step[data-step="3"]').click();
     await shot('prepare');
@@ -215,7 +217,7 @@ try {
     }
     await shot('simulator');
     await shot('sim-detail',sim.locator('.sim-energy'));
-    assert.match(await sim.locator('[data-sim-food]').textContent(),/kJ/);
+    assert.equal(await sim.locator('.sim-fuel').isVisible(),false);
     await sim.locator('[data-sim-back]').click();
     await act('close',ui);
     if (process.env.WORK_IMAGES) {
@@ -223,17 +225,6 @@ try {
       await box.locator('.tv-work:not([open]) > summary').click();
       await shot('planner',box.locator('.tv-work'));
     }
-    // La descarga normal avisa solo si el campo ya gestiona esas tomas.
-    const fitWarning=async()=>{
-      await page.evaluate(()=>{const b=document.createElement('button');b.dataset.act='fit-menu';document.body.append(b);b.click();b.remove();});
-      await ui.locator('.fit-dlg').waitFor();
-      await noOverflow(ui);
-      const text=await ui.locator('[data-fit-duplicate]').allInnerTexts();
-      await shot('fit-'+(text.length?'dinamico':'fijo'));
-      await act('close',ui);
-      return text.join();
-    };
-    assert.match(await fitWarning(),/avisos de comida que Race Display ya gestiona/);
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
       if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();
@@ -255,20 +246,21 @@ try {
       return next;
     };
     const byTime=await revise(true);
-    assert.equal(byTime.work.mode,'time');
+    assert.equal(byTime.work.mode,'off');
     assert.equal(byTime.work.firstMin,21);
     assert.equal(byTime.work.everyMin,24);
-    assert.equal(byTime.work.count,saved.meals.length);
+    assert.equal(byTime.cues.filter(c=>c.type==='F').length,saved.meals.length);
+    assert.equal(foodPoints((await stored()).fit),saved.meals.length);
     assert.equal((await stored()).mode,'time');
     await act('close',ui);
     const classic=await revise(false);
     assert.equal(classic.work,undefined);
     assert.equal(classic.cues.filter(c=>c.type==='F').length,saved.meals.length);
     const conventional=await stored();
-    assert.equal(coursePointTypes(conventional.fit).filter(x=>x===COURSE_POINT.food).length,saved.meals.length);
-    assert.deepEqual(coursePointTypes(conventional.fit).filter(x=>x!==COURSE_POINT.food),coursePointTypes(saved.fit));
+    assert.equal(foodPoints(conventional.fit),saved.meals.length);
+    const others=fit=>coursePointTypes(fit).filter(x=>x!==COURSE_POINT.food);
+    assert.deepEqual(others(conventional.fit),others(saved.fit));
     await act('close',ui);
-    assert.equal(await fitWarning(),'');
     await page.reload();
     await act('hub-race',page.locator('.welcome'));
     await ui.locator('.race-actions').waitFor();

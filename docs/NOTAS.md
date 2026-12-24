@@ -4,11 +4,12 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 ## v141 · Un solo aviso entre el FIT y Race Display
 
-- Reparto de avisos: con el campo por kJ o por tiempo, la comida la gestiona el campo; con «Incluir fracciones», también la bebida. El **FIT vinculado** (`-TVxxx.fit`) omite esos puntos. El **FIT normal** los conserva siempre porque sirve sin el campo.
-- **Trayecto FIT** advierte junto a la descarga normal cuando usarla con Race Display repetiría la comida o la bebida.
-- El FIT vinculado no se descarga ni se comparte sin su código de pantalla si se le ha quitado comida o bebida. Antes solo se comprobaba la comida.
+- El **FIT** es quien avisa y lleva todo el plan: comida, bebida, agua y giros, también el vinculado (`-TVxxx.fit`). Navega y avisa igual si Race Display no funciona.
+- **Race Display** es un complemento: muestra la distancia a esos mismos puntos. Ya no recibe un contador propio de comida por kJ o por tiempo, que podía avisar en otro km. Sustituye el reparto de v63 y v78. La curva de kJ previstos se conserva.
+- Los recordatorios de bebida llegan siempre a la pantalla. Sin la casilla de v56 salen en la columna **Agua**, junto con las recargas; con ella, como bebida ¼ o ½.
+- Las modalidades por kJ, tiempo y adaptativa siguen repartiendo las tomas en el Planner. En el Garmin quedan en su km previsto, sin ajustarse al esfuerzo real.
+- Las preparaciones guardadas antes no cambian solas: piden actualizar el trayecto y volver a copiar los códigos.
 - Al recoger un bidón a 300 m o menos de una fuente en la que no se rellena, FIT y GPX llevan solo «Coger bidón».
-- Los giros siguen en el FIT: el campo los lee del próximo punto de Garmin. En «Del plan», la comida también sigue en el FIT; el campo muestra la distancia sin sonido.
 - El campo Connect IQ no cambia.
 
 ## v132 · Compartir sin selector de motor
