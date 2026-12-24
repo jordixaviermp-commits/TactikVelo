@@ -1192,7 +1192,7 @@ test('v121 · los hidratos de una ruta nueva siguen la intensidad hasta que el c
   assert.equal(open({id:'nueva',pace:{...pace,intent:'tempo'},gph:55,gphAuto:true}),75);
 });
 
-test('v146 · con el motor MTB los hidratos cuentan la duración y el terreno; con otro motor no',()=>{
+test('v147 · con el motor MTB los hidratos cuentan la duración y el terreno; con otro motor no',()=>{
   const {api,S}=dashboard();
   const pts=Array.from({length:1200},(_,i)=>[41+i*.00045,0,300+(i%80<40?i%40:40-i%40)*5]);
   api.loadRouteInputs('MTB',pts,null);api.build();
@@ -1207,7 +1207,7 @@ test('v146 · con el motor MTB los hidratos cuentan la duración y el terreno; c
   assert.equal(S.gph,60,'el objetivo elegido a mano se respeta');
 });
 
-test('v146 · el firme que llega después cambia los hidratos del motor MTB sin pedir actualizar la estrategia',async()=>{
+test('v147 · el firme que llega después cambia los hidratos del motor MTB sin pedir actualizar la estrategia',async()=>{
   const {api,S,render}=dashboard();
   const pts=Array.from({length:1200},(_,i)=>[41+i*.00045,0,300+(i%80<40?i%40:40-i%40)*5]);
   api.loadRouteInputs('MTB',pts,null);

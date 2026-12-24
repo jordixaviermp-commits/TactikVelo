@@ -14,7 +14,7 @@ function fixture(){
   const signals=[];
   const env={R,S,dialog,ROUTE_CTL:new AbortController(),AbortController,AbortSignal,Date,
     startOfDay:ms=>new Date(ms).setHours(0,0,0,0),surfKey:()=>1,sunTimes:()=>null,
-    int:Math.round,hm:t=>new Date(t).toISOString().slice(11,16),esc:String,
+    int:Math.round,nf1:new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}),hm:t=>new Date(t).toISOString().slice(11,16),esc:String,
     fetch:(url,{signal})=>new Promise((_,reject)=>{
       signals.push(signal);signal.addEventListener('abort',()=>reject(Error('Cancelada')),{once:true});
     })};
@@ -42,6 +42,16 @@ test('Las horas sin datos no se interpolan como ceros',()=>{
   const chart=api.dayChart(start,h,null);
   assert.doesNotMatch(chart,/NaN|Infinity|undefined/);
   assert.match(chart,/<path d="M[^L"]+M/);
+});
+
+test('El aviso de barro enseña la lluvia del día y la recalcula al cambiar la hora',()=>{
+  const {api,S,start}=fixture(),day=new Date(start),ymd=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
+  S.mud={key:S.id+'|'+ymd,at:start+864e5,mm:3,forecast:false,hours:[[start-3600000,4],[start+3600000,20]]};
+  assert.match(api.mudChip(),/BARRO MEDIO<\/b> 7 mm en 3 días y hasta la salida · 4 mm el mismo día</);
+  S.start=start+7200000;
+  assert.match(api.mudChip(),/BARRO ALTO<\/b> 27 mm.*24 mm el mismo día/);
+  S.mud.hours=null;
+  assert.match(api.mudChip(),/BARRO BAJO<\/b> 3 mm en 3 días</);
 });
 
 test('La desactivación anula las consultas de semana y barro y no ofrece datos guardados',async()=>{
