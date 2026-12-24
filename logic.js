@@ -2963,11 +2963,12 @@ export function planVerdict({ central = [], slow = [], precision = null, mtb = n
  * para no mover sus índices horarios. `days` = días hasta la salida + 1.
  */
 export function mudUrl(lat, lon, days = 1) {
-  return `https://api.open-meteo.com/v1/forecast?latitude=${(+lat).toFixed(3)}&longitude=${(+lon).toFixed(3)}&daily=precipitation_sum&past_days=3&forecast_days=${Math.max(1, Math.min(7, Math.round(days)))}&timezone=auto`;
+  return `https://api.open-meteo.com/v1/forecast?latitude=${(+lat).toFixed(3)}&longitude=${(+lon).toFixed(3)}&daily=precipitation_sum&hourly=precipitation&past_days=3&forecast_days=${Math.max(1, Math.min(7, Math.round(days)))}&timezone=auto`;
 }
 /**
  * Lluvia (mm) de los 3 días anteriores al de la salida (`day`, «AAAA-MM-DD»), de la respuesta de `mudUrl`. Si alguno de esos días
  * aún no ha pasado (`today`), es previsión y sale `forecast: true`. null si el día no está en la respuesta o faltan datos.
+ * `hours`: lluvia de cada hora del día de la salida, [fin de la hora en ms, mm], o null si no viene. La suma `mudTotal`.
  */
 export function parseMud(json, { day = null, today = null } = {}) {
   const t = json?.daily?.time, v = json?.daily?.precipitation_sum;
@@ -2976,9 +2977,25 @@ export function parseMud(json, { day = null, today = null } = {}) {
   if (i < 2) return null;
   const idx = [i - 3, i - 2, i - 1].filter((k) => k >= 0 && Number.isFinite(v[k]));
   if (idx.length < 2) return null;
-  return { mm: Math.round(idx.reduce((s, k) => s + v[k], 0) * 10) / 10, forecast: !!today && idx.some((k) => t[k] >= today) };
+  return { mm: Math.round(idx.reduce((s, k) => s + v[k], 0) * 10) / 10, forecast: !!today && idx.some((k) => t[k] >= today), hours: mudHours(json, t[i]) };
 }
-/** Riesgo de barro a partir de la lluvia de 3 días: < 5 mm bajo, 5 a 20 medio, > 20 alto. Es lluvia caída, no el estado del suelo. */
+/** Las horas vienen en la hora local de la ruta: se pasan a ms para que no dependa de la zona del teléfono. */
+function mudHours(json, day) {
+  const t = json.hourly?.time, v = json.hourly?.precipitation, offset = json.utc_offset_seconds;
+  if (!Array.isArray(t) || !Array.isArray(v) || !Number.isFinite(offset)) return null;
+  const hours = t.flatMap((x, k) => (String(x).startsWith(day) && Number.isFinite(v[k]) ? [[Date.parse(x + 'Z') - offset * 1000, v[k]]] : []));
+  return hours.length ? hours : null;
+}
+/**
+ * Lluvia hasta la hora de salida `start`: los 3 días anteriores más las horas ya cumplidas de ese día (`same`).
+ * `same` es null si no se conocen esas horas. `forecast`: parte de la suma aún no había caído al consultarla (`at`).
+ */
+export function mudTotal(mud, start) {
+  const before = mud.hours?.filter(([end]) => end <= start), one = (x) => Math.round(x * 10) / 10;
+  const same = before ? one(before.reduce((s, [, mm]) => s + mm, 0)) : null;
+  return { mm: one(mud.mm + (same || 0)), same, forecast: !!mud.forecast || !!before?.some(([end]) => end > mud.at) };
+}
+/** Riesgo de barro a partir de la lluvia de los 3 días anteriores y del día de la salida: < 5 mm bajo, 5 a 20 medio, > 20 alto. Es lluvia caída, no el estado del suelo. */
 export function mudRisk(mm) {
   if (!Number.isFinite(mm)) return null;
   return { level: mm < 5 ? 'bajo' : mm <= 20 ? 'medio' : 'alto', mm };

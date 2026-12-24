@@ -214,7 +214,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - **Sin previsión no hay veredicto**: `rideVerdict` devuelve `null` y la tarjeta no sale (no se puede decir «GO» sin datos). Con previsión guardada, la línea lo dice («previsión guardada del …»).
 - Los avisos `safetyAlerts` y `riskRules` usan los mismos umbrales (50 aviso, 75 peligro), para que la tarjeta y los avisos no se contradigan.
 - La tarjeta (`verdictHtml`) sale bajo los datos de la ruta de la sección 1 y arriba de la vista rápida.
-- **Barro** (solo gravel y MTB, `S.pace.terrain`): lluvia de los 3 días anteriores al **día de la salida**, en el centro de la ruta (`mudUrl`/`parseMud`/`mudRisk`: < 5 mm bajo, 5–20 medio, > 20 alto). Solo se calcula si la salida está entre hoy y 6 días vista; con días futuros incluye la previsión y lo pone («incluye previsión»). Es una petición aparte de la previsión horaria (`past_days` desplazaría los índices horarios) y se guarda en `tv-barro` con clave `id|día`, con 10 s de espera máxima y reintento al volver la conexión.
+- **Barro** (solo gravel y MTB, `S.pace.terrain`): lluvia de los 3 días anteriores y, desde la v146, del **día de la salida** hasta la hora de salir (`mudTotal`), en el centro de la ruta (`mudUrl`/`parseMud`/`mudRisk`: < 5 mm bajo, 5–20 medio, > 20 alto). Solo se calcula si la salida está entre hoy y 6 días vista; con días futuros incluye la previsión y lo pone («incluye previsión»). Es una petición aparte de la previsión horaria (`past_days` desplazaría los índices horarios) y se guarda en `tv-barro` con clave `id|día`, con 10 s de espera máxima y reintento al volver la conexión.
 - «Disciplina»: el selector Carretera/Gravel/MTB ya existía (`S.pace.terrain`, `TERRAIN` en lib/track.js: velocidad, rodadura y aerodinámica). El aviso de rachas laterales en la cima habla de ruedas de perfil alto (> 45 mm) solo en carretera; en gravel y MTB el barro sustituye a ese aviso.
 
 ## Hoja de ruta por horas, y limpieza al exportar
@@ -1020,3 +1020,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - 38 salidas de MTB de un ciclista en el Segrià y las Garrigues, comparando el mismo tramo de 100 m y sentido entre días, con vatios y viento de AROME. Tras 8 mm o más en tres días, la rodadura sube 7 diezmilésimas en pista y sendero, con un intervalo del 90 % de −6 a +20: cerca de un 1 % del tiempo en llano y sin diferencia clara con cero.
 - La lluvia de tres días que usa el aviso casi no predice nada (correlación 0,12). Hay indicios de más efecto con lluvia fuerte en las últimas 24 horas (2 salidas) y con el suelo muy húmedo (8 salidas): faltan datos para fijar un valor.
 - Por eso el barro sigue siendo un aviso y no cambia la llegada. No añadas una penalización sin más salidas en mojado. Sesgo probable: con mucho barro no se sale o se eligen caminos que drenan.
+
+## v146 · El aviso de barro cuenta la lluvia del mismo día
+
+- A los 3 días anteriores se suman las horas del día de la salida ya terminadas al salir. La hora en curso y las siguientes no cuentan. Al cambiar la hora de salida se recalcula sin otra consulta.
+- Los umbrales no cambian (5 y 20 mm) y la llegada tampoco: sigue siendo un aviso. «Incluye previsión» sale también si parte de la lluvia de ese día aún no había caído al consultarla.
+- Las horas llegan en la zona de la ruta y se guardan en ms con `utc_offset_seconds`. Los datos de más de 3 horas se vuelven a pedir aunque la ruta siga abierta.

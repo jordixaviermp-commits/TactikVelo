@@ -1735,12 +1735,27 @@ test('veredicto de la salida: GO, PRECAUCIÓN y NO-GO con sus razones', () => {
   assert.equal(mix.reasons[0].level, 'bad'); assert.ok(mix.line.split(' · ').length <= 4);
 });
 
+test('barro: suma la lluvia del mismo día solo hasta la hora de salir', () => {
+  assert.match(R.mudUrl(41.9, 0.2), /hourly=precipitation&/);
+  const day = '2026-05-04', at = Date.UTC(2026, 4, 4, 5), hour = (h) => Date.UTC(2026, 4, 4, h - 2);
+  const time = ['2026-05-03T23:00', ...Array.from({ length: 24 }, (_, h) => `${day}T${String(h).padStart(2, '0')}:00`)];
+  const json = { utc_offset_seconds: 7200, daily: { time: ['2026-05-01', '2026-05-02', '2026-05-03', day], precipitation_sum: [1, 1, 1, 99] },
+    hourly: { time, precipitation: time.map((t) => (t.endsWith('03T23:00') ? 50 : t.endsWith('T06:00') ? 4 : t.endsWith('T09:00') ? 6 : t.endsWith('T18:00') ? 30 : 0)) } };
+  const mud = { at, ...R.parseMud(json, { day, today: day }) };
+  assert.equal(mud.hours.length, 24, 'la noche anterior ya está en la suma de su día');
+  assert.deepEqual(R.mudTotal(mud, hour(5)), { mm: 3, same: 0, forecast: false });
+  assert.deepEqual(R.mudTotal(mud, hour(7)), { mm: 7, same: 4, forecast: false }, 'lo ya caído de madrugada');
+  assert.deepEqual(R.mudTotal(mud, hour(8.9)), { mm: 7, same: 4, forecast: true }, 'la hora en curso no cuenta');
+  assert.deepEqual(R.mudTotal(mud, hour(10)), { mm: 13, same: 10, forecast: true }, 'cambia al retrasar la salida, sin otra consulta');
+  assert.deepEqual(R.mudTotal({ mm: 3, forecast: false, hours: null, at }, hour(10)), { mm: 3, same: null, forecast: false });
+});
+
 test('barro: lluvia de los 3 días anteriores al de la salida y su riesgo', () => {
   assert.match(R.mudUrl(41.9, 0.2), /past_days=3.*forecast_days=1/);
   assert.match(R.mudUrl(41.9, 0.2, 4), /forecast_days=4/); assert.match(R.mudUrl(41.9, 0.2, 40), /forecast_days=7/, 'tope de 7 días');
   const j = { daily: { time: ['2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05', '2026-05-06'], precipitation_sum: [2, 8.5, 6, 0.4, 12, 3] } };
-  assert.deepEqual(R.parseMud(j, { day: '2026-05-04', today: '2026-05-04' }), { mm: 16.5, forecast: false }, 'salida hoy: los 3 días pasados');
-  assert.deepEqual(R.parseMud(j, { day: '2026-05-06', today: '2026-05-04' }), { mm: 18.4, forecast: true }, 'salida en 2 días: mezcla lo caído y lo previsto, y lo dice');
+  assert.deepEqual(R.parseMud(j, { day: '2026-05-04', today: '2026-05-04' }), { mm: 16.5, forecast: false, hours: null }, 'salida hoy: los 3 días pasados');
+  assert.deepEqual(R.parseMud(j, { day: '2026-05-06', today: '2026-05-04' }), { mm: 18.4, forecast: true, hours: null }, 'salida en 2 días: mezcla lo caído y lo previsto, y lo dice');
   assert.equal(R.parseMud(j, { day: '2026-05-30', today: '2026-05-04' }), null, 'un día que no está en la respuesta no se inventa');
   assert.equal(R.parseMud({ daily: { time: ['2026-05-01'], precipitation_sum: [2] } }, { day: '2026-05-01' }), null);
   assert.equal(R.parseMud(null), null);

@@ -52,7 +52,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v145';
+const APP_VERSION = 'v146';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -4066,12 +4066,12 @@ function verdictData() {
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const mudAhead = () => Math.round((startOfDay(S.start) - startOfDay(Date.now())) / 86400000);   // días hasta la salida
 const mudKey = () => `${S.id}|${ymd(S.start)}`;
-/** Riesgo de barro (solo gravel y MTB): lluvia de los 3 días anteriores al de la salida, en el centro de la ruta (solo hasta 7 días vista). */
+/** Riesgo de barro (solo gravel y MTB): lluvia de los 3 días anteriores y del día de la salida hasta la hora de salir, en el centro de la ruta (solo hasta 7 días vista). */
 function mudChip() {
   const ahead = mudAhead();
   if (S.sources?.weather===false || S.pace.terrain === 'road' || ahead < 0 || ahead > 6) return '';
-  const m = S.mud && S.mud.key === mudKey() ? R.mudRisk(S.mud.mm) : null;
-  if (m) return `<span class="vchip mud-${m.level}" title="Lluvia de los 3 días anteriores a la salida, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${S.mud.forecast ? ' (incluye previsión)' : ''}</span>`;
+  const rain = S.mud && S.mud.key === mudKey() ? R.mudTotal(S.mud, S.start) : null, m = rain && R.mudRisk(rain.mm);
+  if (m) return `<span class="vchip mud-${m.level}" title="Lluvia caída antes de salir, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${rain.same === null ? '' : ` y hasta la salida${rain.same > 0 ? ` · ${nf1.format(rain.same)} mm el mismo día` : ''}`}${rain.forecast ? ' (incluye previsión)' : ''}</span>`;
   return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
 }
 function compactVerdictHtml(v, { quick = false } = {}) {
@@ -4109,7 +4109,7 @@ async function loadMud(key, ahead) {
     if(S.sources?.weather===false){S.mudLoading=false;return;}
     const r = res.ok ? R.parseMud(json, { day, today }) : null;
     if (!r) throw new Error('sin datos');
-    S.mud = { key, ...r }; store.set('tv-barro', { key, at: Date.now(), mm: r.mm, forecast: r.forecast });
+    S.mud = { key, at: Date.now(), ...r }; store.set('tv-barro', S.mud);
   } catch { if (signal.aborted) return; S.mudErr = key; }
   S.mudLoading = false; update();
 }
@@ -4117,9 +4117,10 @@ async function loadMud(key, ahead) {
 function ensureMud() {
   if (S.sources?.weather===false || S.pace.terrain === 'road' || !S.track) return;
   const key = mudKey(), ahead = mudAhead();
-  if (ahead < 0 || ahead > 6 || (S.mud && S.mud.key === key)) return;
+  const fresh = (m) => m?.key === key && Date.now() - m.at < 3 * 3600000;
+  if (ahead < 0 || ahead > 6 || fresh(S.mud)) return;
   const sv = store.get('tv-barro', null);
-  if (sv && sv.key === key && Date.now() - sv.at < 3 * 3600000) { S.mud = { key, mm: sv.mm, forecast: !!sv.forecast }; return; }
+  if (fresh(sv) && sv.hours !== undefined) { S.mud = sv; return; } // sin `hours`: guardada antes de la v146
   if (S.mudLoading || S.mudErr === key) return;
   loadMud(key, ahead);
 }
