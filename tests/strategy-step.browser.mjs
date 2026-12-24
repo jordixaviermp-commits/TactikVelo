@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {confirmStrategy} from './strategy-flow.mjs';
+import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const base='http://localhost/TactikVelo/';
@@ -123,10 +123,14 @@ try{
     await act('step-weather').click();
     await checkRows(1);
     await close();
-    await act('step-scenarios').click();
-    assert.deepEqual(await dialog.locator('[name="scenario"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
-      ['central','slow','precision','road','motion']);
-    await close();
+    const engines=await openWindow(page,'scenarios');
+    assert.deepEqual(await engines.locator('[name="engine"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
+      ['','central','slow','precision','road','motion']);
+    const trust=await openWindow(page,'confidence');
+    assert.equal(await trust.locator('.confidence-list > li').count(),5);
+    assert.match(await trust.locator('[data-confidence=surface]').innerText(),unavailable?/Sin datos/:/Buscando/);
+    assert.ok(await step.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ventanas abiertas a '+width);
+    for(const box of [engines,trust])await box.locator(':scope > summary').click();
 
     if(unavailable){
       // La creación manual respeta las potencias y la planificación por kJ

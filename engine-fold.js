@@ -1,16 +1,20 @@
-// Fila desplegable de un motor en Ruta → Precisión y escenarios. Todos comparten formato:
+// Fila desplegable de un motor, en «Actualiza tu estrategia» y en Ruta → Motor y precisión. Todos comparten formato:
 // cerrada basta para comparar (duración, diferencia, llegada y motivo); abierta explica el tiempo.
 import { clock, delta } from './analytics.js';
 
 const n=x=>Math.round(x).toLocaleString('es-ES');
 const same=diff=>Math.round(diff/1000)===0;
+/** Minutos entre dos duraciones, tal como se ven: la diferencia entre las dos horas de llegada mostradas. */
+export const minuteGap=(from,to)=>Math.round(to/60000)-Math.round(from/60000);
 
-/** `total` y `base`: duración del motor y del Central, en ms. */
-export function engineFold({sec,name,tag='',total,base,arrival,extra='',why='',open=false,body}) {
-  const diff=total-base,minutes=Math.round(Math.abs(diff)/60000);
-  const change=sec==='central-study'?'referencia':same(diff)?'igual':minutes?(diff>0?'+':'−')+minutes+' min':'casi igual';
+/** `total` y `base`: duración del motor y del que sirve de referencia (el Central si no se indica otro), en ms.
+ *  `reference`: texto que sustituye a la diferencia en el motor de referencia.
+ *  `tag`: papel en el plan (Elegido, Automático). `mark`: otra etiqueta, como Recomendado. */
+export function engineFold({sec,name,tag='',mark='',total,base,reference=sec==='central-study'?'referencia':'',arrival,extra='',why='',open=false,body}) {
+  const minutes=minuteGap(base,total);
+  const change=reference||(same(total-base)?'igual':minutes?(minutes>0?'+':'−')+Math.abs(minutes)+' min':'casi igual');
   return `<details class="planner-detail engine-fold${tag?' is-active':''}" data-sec="${sec}" ${open?'open':''}>
-    <summary><b>${name}${tag?` <em>${tag}</em>`:''}</b><small class="planner-note">${clock(total)} · ${change} · llega ${arrival(total)}${extra.replaceAll(' ','&nbsp;')}</small><span>Detalles</span>${why?`<small class="engine-why">${why}</small>`:''}</summary>
+    <summary><b>${name}${tag?` <em>${tag}</em>`:''}${mark?` <em>${mark}</em>`:''}</b><small class="planner-note">${clock(total)} · ${change} · llega ${arrival(total)}${extra.replaceAll(' ','&nbsp;')}</small><span>Detalles</span>${why?`<small class="engine-why">${why}</small>`:''}</summary>
     <div class="precision-body">${body}</div></details>`;
 }
 

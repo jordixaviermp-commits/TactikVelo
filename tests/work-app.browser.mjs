@@ -101,10 +101,10 @@ try {
         tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
     }));
     assert.ok(await cards.nth(0).evaluate(el=>el.matches('.confidence')),'La confianza precede al detalle del cálculo');
-    assert.ok(await cards.nth(1).evaluate(el=>el.matches('.precision-panel')),'Los motores se comparan en una sola tarjeta');
+    assert.ok(await cards.nth(1).evaluate(el=>el.matches('.precision-panel')),'El motor del plan se explica en una sola tarjeta');
     assert.ok(await cards.nth(2).evaluate(el=>el.matches('.tv-work')));
     assert.match(rows[2].note,/kJ\/km de media/);
-    assert.match(rows[1].note,/^\d+ motores · .* h$/);
+    assert.match(rows[1].note,/^Automático · .* h$/);
     for (const row of rows) {
       assert.ok(row.note.trim());
       assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));

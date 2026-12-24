@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -24,16 +24,13 @@ try{
     await advanced.locator('summary').first().click();
     await advanced.locator('[data-profile=mtb]').click();
     await page.locator('[data-act=go]').click();
-    const scenarios=page.locator('[data-act=step-scenarios]:visible');
-    await scenarios.first().click();
+    const engines=await openWindow(page,'scenarios');
     const dialog=page.locator('#dialog[open]');
-    assert.match(await dialog.locator('.step-scenario:has([value=mtb])').innerText(),/MTB/i);
-    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(el=>el.map(x=>x.value)),['central','slow','precision','mtb','motion']);
+    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','central','slow','precision','mtb','motion']);
     const radio=key=>dialog.locator('[name=scenario][value='+key+']');
     const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
     const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);
-    await radio('mtb').check();
-    await apply.click();
+    await engines.locator('[name=engine][value=mtb]').check();
     const created=await confirmStrategy(page,{mode});
     assert.equal(created.exp.engine,'mtb');
     const motor=page.locator('#top .pv-engine');
@@ -60,10 +57,13 @@ try{
     await dialog.locator('[name=automatic]').click();
     assert.equal(await chosen(),undefined);
     assert.match(await motor.innerText(),/Automático/i);
+    // En Ruta solo está el motor del plan. Los demás se comparan en la configuración.
     await page.locator('.pv-route-title [data-pv=ruta]').click();
-    const panel=page.locator('[data-sec=mtb-study]');
-    const summary=panel.locator(':scope > summary');
     await page.locator('.precision-panel > summary').click();
+    assert.equal(await page.locator('.precision-panel [data-sec=mtb-study]').count(),0);
+    await page.locator('.precision-panel [data-act=step-compare]').click();
+    const panel=page.locator('.strategy-step [data-sec=mtb-study]');
+    const summary=panel.locator(':scope > summary');
     await summary.waitFor();
     assert.match(await summary.innerText(),/15 %/);
     const before=await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).strategyRevision.stamp);

@@ -81,7 +81,8 @@ function doubtText(doubt) {
   return `<small>Duda del viento: ${size}, según ${doubt.count?doubt.count+' previsiones':'los días que faltan'}.</small>`;
 }
 
-export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,searching=false,doubt=null}={}) {
+// `row`: en el comparador, la duración y la referencia de la fila, y en `lead` la comparación que sustituye a la tabla.
+export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,searching=false,doubt=null,row={}}={}) {
   if(!study)return '';
   const name=NAMES[study.engine]||NAMES.motion;
   const {base,timeline,baseLoad,load,learning}=study,margin=arrivalMargin(study,doubt);
@@ -92,8 +93,8 @@ export function motionPanel(study,{tag='',why='',arrival,open,detailed=true,sear
     ...(cost.company===null?[]:[study.company.label+': '+minutes(cost.company)])];
   const ground=motionGround(study),known=ground.filter(g=>g.metres>=100).slice(0,6);
   const changes=learningText(learning),notice=learningNotice(learning);
-  return engineFold({sec:study.engine==='road'?'road-study':'motion-study',name,tag,why,open,arrival,total:timeline.total,base:base.total,extra:' ±'+n(margin/60000)+' min',body:`
-      ${engineTable({name,total:timeline.total,base:base.total,arrival,load,baseLoad})}
+  return engineFold({sec:study.engine==='road'?'road-study':'motion-study',name,tag,why,open,arrival,total:timeline.total,base:base.total,extra:' ±'+n(margin/60000)+' min',...row,body:`
+      ${row.lead??engineTable({name,total:timeline.total,base:base.total,arrival,load,baseLoad})}
       <div class="precision-choice" data-motion-effects><b>Qué suma o resta tiempo</b>
         ${effects.map(x=>`<small>${x}</small>`).join('')}
         <b>Llegada entre ${arrival(timeline.total-margin)} y ${arrival(timeline.total+margin)}</b>

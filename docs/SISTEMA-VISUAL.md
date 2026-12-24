@@ -69,7 +69,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 |---|---|
 | `.tv-title`, `.tv-section` | Jerarquía de encabezados. Usa títulos semánticos en orden. |
 | `.tv-label`, `.tv-meta`, `.tv-value` | Identifica el dato, explica el contexto y destaca su valor. |
-| `.tv-panel`, `.tv-row` | Agrupa elementos relacionados. Si la fila abre un detalle, toda la fila es un botón o enlace. |
+| `.tv-panel`, `.tv-row` | Agrupa elementos relacionados. Si la fila abre un detalle, toda la fila es un botón, un enlace o el `summary` de un `details`. |
 | `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
 | `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. Una consulta en curso se muestra como información, una consulta fallida como aviso y un conflicto comprobado como crítico. La campana identifica el origen y permite consultar la sección correspondiente. |
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
@@ -93,7 +93,10 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 - El nombre de la ruta, la distancia, el desnivel y los puertos acompañan al perfil. Si faltan cotas, se indica que el perfil no está disponible. Debajo se agrupan salida, ciclista, bicicleta y previsión.
 - Los dos selectores independientes muestran la modalidad y el control del ritmo. Solo una opción de cada grupo tiene `aria-pressed="true"`. Los vatios en llano, subida y bajada se ven también en Sencilla.
 - Automática / Personalizada es independiente de Sencilla / Rápida / Completa. Solo Personalizada muestra el grupo compartido de casillas: FTP y ritmo, bidones y alimentos habituales (los dos últimos en Rápida y Completa). Los datos persistentes se editan en el desplegable de Mi perfil. La pantalla previa muestra resúmenes y elecciones, no formularios de productos.
-- Las filas de datos, escenarios y confianza abren el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
+- La fila de datos abre el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
+- **Elegir motor** y **Confianza** se abren en la propia página (`details.ss-fold` con un `summary.tv-row`). Cerradas son una fila más: el valor actual a la derecha y, debajo, el motor recomendado o lo que falta para subir la confianza.
+- En **Elegir motor**, el círculo de cada fila elige y el resto de la fila abre la comparación. Cada zona mide al menos 44 px. «Elegido» y «Recomendado» son etiquetas de texto. Los botones «Usar…» son secundarios: el único lima es el de la barra inferior.
+- La lista de confianza (`.confidence-list`) sirve también en Ruta y en la vista rápida: nombre y estado en la primera línea, después el dato que hay y lo que aporta.
 - La barra inferior reúne el aviso, la duración, la llegada y una acción principal. En pantallas de poca altura la barra se desplaza con el contenido. El botón de regreso permite volver a Nueva ruta o cancelar la edición.
 - En la portada del Planner, el control de ajustes junto a la acción principal reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
 

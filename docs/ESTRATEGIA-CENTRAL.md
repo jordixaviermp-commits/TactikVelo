@@ -32,7 +32,7 @@ El toque en Crear/Actualizar estrategia confirma el cálculo y guardado con la h
 
 ### Cobertura de los datos
 
-La lista de **Datos y buscadores** solo muestra fuentes externas y depende de la modalidad elegida. Lo que configura el ciclista (salida, peso, FTP, vatios, nutrición, paradas) se ve en la propia pestaña. El contador incluye las filas disponibles sobre el total de filas activas. La confianza se calcula aparte con la calidad del firme, la altitud, la previsión, la confirmación del ritmo y las salidas comparables.
+La lista de **Datos y buscadores** solo muestra fuentes externas y depende de la modalidad elegida. Lo que configura el ciclista (salida, peso, FTP, vatios, nutrición, paradas) se ve en la propia pestaña. El contador incluye las filas disponibles sobre el total de filas activas. La confianza se calcula aparte con la calidad del firme, la altitud, la previsión, la confirmación del ritmo y las salidas comparables. La ventana **Confianza** indica qué aporta cada dato y qué falta para subir de nivel.
 
 | Estado | Consecuencia |
 |---|---|
@@ -47,6 +47,7 @@ El porcentaje de firme corresponde a la distancia identificada por OpenStreetMap
 
 ### Referencia y actualización
 
+- **Elegir motor** recomienda uno según la bici, el terreno y las salidas incluidas, y compara los demás con el que usa el plan. La recomendación no cambia el motor. El criterio y los errores medidos están en las [notas de la v148](NOTAS.md).
 - **Central** aplica el ritmo elegido. **Conservador** añade margen. **Motor GPT-6.3 Astra** revisa los tramos y el viento lateral en asfalto. **Motor Opus 5.6** sirve para carretera, gravel y MTB, y añade inercia, frenadas y estado de las pistas. La referencia elegida se usa en la portada y al compartir. El cálculo de autonomía conserva el margen prudente.
 - Si llega información de firme después de guardar, el Planner compara el horario actual y el nuevo. Solo se aplica el cambio si el ciclista acepta la actualización. Mantener el horario actual conserva el plan. La actualización respeta los vatios manuales.
 - Si se definen tomas por kilómetro, los puntos deben ser crecientes y estar dentro del recorrido. Los alimentos existentes se conservan en orden. Las tomas añadidas se completan en el Planner. Volver al reparto automático desde un horario personalizado requiere confirmar su sustitución.

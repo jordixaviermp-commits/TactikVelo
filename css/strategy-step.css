@@ -43,7 +43,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step .ss-row-text .tv-meta { grid-column:1 / -1; }
 .strategy-step .ss-row-text .tv-label { font-size:.9375rem; letter-spacing:-.012em; }
 .strategy-step .ss-side { display:flex; gap:4px; align-items:center; font-size:var(--tv-meta); text-align:end; }
-.strategy-step [data-act="step-scenarios"] .ss-side { font-size:var(--tv-label); font-weight:700; color:var(--navy); }
+.strategy-step [data-sec="step-scenarios"] > summary .ss-side { font-size:var(--tv-label); font-weight:700; color:var(--navy); }
 .strategy-step .ss-ok { color:var(--tv-ok); }
 .strategy-step .ss-warn { color:var(--tv-warn); }
 /* Salida, bici y previsión en una fila: ceden el sitio al motor, la potencia y los datos. */
@@ -54,6 +54,40 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step .ss-facts .ss-row-text { display:block; }
 .strategy-step .ss-facts .ss-row-text > span { display:block; }
 .strategy-step .ss-facts .ss-row-text .tv-label { font-size:var(--tv-label); }
+
+/* Motor y confianza se abren en la propia página. Cerradas son una fila más de la lista. */
+.strategy-step .ss-fold > summary { list-style:none; }
+.strategy-step .ss-fold > summary::-webkit-details-marker { display:none; }
+.strategy-step .ss-fold[open] > summary > svg:last-child { transform:rotate(90deg); }
+.strategy-step.tv-ui :is(.ss-fold + *, * + .ss-fold) { border-top:1px solid var(--line); }
+.strategy-step .ss-fold > .precision-body { gap:var(--tv-gap); padding:var(--tv-step) 16px var(--tv-pad); }
+.strategy-step .ss-fold .tv-action { width:100%; }
+.strategy-step .ss-fold :is(summary, input, select) { scroll-margin-block:calc(var(--head-h, 56px) + 10px) 156px; }
+.strategy-step .ss-fold .hint { font-size:var(--tv-meta); }
+
+/* Comparador: el círculo elige el motor y el resto de la fila abre su detalle. */
+.strategy-step .precision-choice { margin:0; gap:calc(2 * var(--tv-step)); font-size:var(--tv-label); }
+.strategy-step .engine-advice { border-color:var(--navy); }
+.strategy-step .engine-choices { display:grid; min-width:0; gap:calc(2 * var(--tv-step)); }
+.strategy-step .engine-choice { position:relative; min-width:0; }
+.strategy-step .engine-choice:not(.is-auto) > label { position:absolute; inset:0 auto auto 0; display:grid; place-items:center; width:var(--tv-hit); height:var(--tv-hit); cursor:pointer; }
+.strategy-step .engine-choice input { width:20px; height:20px; min-height:0; margin:0; padding:0; accent-color:var(--navy); cursor:pointer; }
+.strategy-step .engine-choice.is-auto {
+  display:grid; grid-template-columns:calc(var(--tv-hit) - 1px) minmax(0,1fr); align-items:center; justify-items:start; min-height:var(--tv-hit);
+  padding:var(--tv-step) .65rem var(--tv-step) 0; border:1px solid var(--line); border-radius:var(--tv-radius); font-size:var(--tv-label); cursor:pointer;
+}
+.strategy-step .engine-choice.is-auto input { justify-self:center; }
+.strategy-step .engine-choice.is-auto:has(:checked) { border-color:var(--navy); }
+.strategy-step .engine-choice.is-auto b { color:var(--navy); }
+.strategy-step .engine-choice.is-auto small { display:block; color:var(--muted); font:500 var(--tv-meta)/1.35 var(--font); }
+.strategy-step .planner-detail > summary { min-height:var(--tv-hit); }
+.strategy-step .engine-fold > summary { padding-inline-start:calc(var(--tv-hit) - .65rem); }
+.strategy-step .engine-fold > .precision-body { gap:var(--tv-gap); padding-block:var(--tv-gap); }
+.strategy-step .engine-choice > div { display:grid; gap:var(--tv-step); padding:calc(2 * var(--tv-step)) .65rem var(--tv-step); }
+.strategy-step .precision-body > .planner-detail { margin:0; }
+.strategy-step .precision-table thead th + th { text-align:right; }
+.strategy-step .engine-verdict { font:650 var(--tv-label)/1.4 var(--font); }
+.strategy-step .engine-parts [scope="colgroup"] { width:auto; color:var(--muted); font-weight:600; }
 
 /* Selectores del modo y de la generación de objetivos. */
 .strategy-step .ss-mode { padding:var(--tv-pad); }
@@ -104,6 +138,7 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-profile figcaption { margin-top:0; }
   .strategy-step.tv-ui .tv-row { min-height:var(--tv-hit); gap:8px; padding:8px 11px; }
   .strategy-step .ss-row-text .tv-label { font-size:var(--tv-label); }
+  .strategy-step .ss-fold > .precision-body { padding-inline:11px; }
   .strategy-step .ss-facts { border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
   .strategy-step.tv-ui .ss-facts .tv-row { padding:6px 8px; }
   .strategy-step .ss-mode { padding:10px 12px; }
@@ -143,15 +178,15 @@ main:has(> .strategy-step) { max-width:1080px; }
 /* El botón central sigue actualizando en un toque. Ajustes y ayuda tienen acciones propias. */
 .dash-tactic .tv-ui.tv-strategy-bar {grid-template-columns:minmax(0,1fr) repeat(2,var(--tv-hit));}
 .dash-tactic [data-act="step-review-data"] {margin:var(--tv-step) 0 0;}
-.step-dialog .step-body, .step-dialog .step-label {display:grid;min-width:0;gap:var(--tv-step);}
+.step-dialog .step-body, :is(.step-dialog,.strategy-step) .step-label {display:grid;min-width:0;gap:var(--tv-step);}
 .step-dialog .step-body {gap:var(--tv-gap);}
 .step-dialog .tv-action {width:100%;margin-top:var(--tv-gap);}
 .step-dialog h3 {display:flex;align-items:center;justify-content:space-between;gap:var(--tv-gap);}
 .step-dialog h3 .linkbtn {min-width:var(--tv-hit);min-height:var(--tv-hit);}
 .step-dialog .step-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:var(--tv-gap);}
-.step-dialog .step-label {font:650 var(--tv-label)/1.35 var(--font);}
-.step-dialog .step-label :is(input, select) {display:block;width:100%;min-width:0;max-width:100%;min-height:var(--tv-hit);padding:8px;font-size:var(--tv-body);}
-.step-dialog .step-note, .step-dialog small {font:500 var(--tv-meta)/1.45 var(--font);color:var(--muted);margin:0;overflow-wrap:anywhere;}
+:is(.step-dialog,.strategy-step) .step-label {font:650 var(--tv-label)/1.35 var(--font);}
+:is(.step-dialog,.strategy-step) .step-label :is(input, select) {display:block;width:100%;min-width:0;max-width:100%;min-height:var(--tv-hit);padding:8px;font-size:var(--tv-body);}
+:is(.step-dialog,.strategy-step) .step-note, .step-dialog small {font:500 var(--tv-meta)/1.45 var(--font);color:var(--muted);margin:0;overflow-wrap:anywhere;}
 .step-dialog .step-list {list-style:none;padding:0;margin:0;}
 .step-dialog .step-stat {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--tv-hit);border-bottom:1px solid var(--line);padding:9px 0;font-size:var(--tv-label);}
 .step-dialog .step-stat span {overflow-wrap:anywhere;min-width:0;}

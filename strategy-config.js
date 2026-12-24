@@ -92,7 +92,8 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
   const stale=prefs.weather&&!!S.wxStale;
   const forecast=prefs.weather?S.along||[]:[];
-  const c=estimationConfidence({coverage:!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0,hasEle:S.track.hasEle,
+  const coverage=!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0;
+  const c=estimationConfidence({coverage,hasEle:S.track.hasEle,
     noise:S.track.quality?.noise||0,meteo:forecast,stale,calibrated,confirmed});
   const engine=S.exp?.engine||S.exp?.reference||'central';
   // Solo fuentes externas. Lo que configura el ciclista ya se ve en la misma pantalla.
@@ -143,7 +144,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   else if(incomplete&&S.view!=='sencilla')notice='Hay tomas sin alimentos asignados.';
   else if(ready===total){notice='Datos disponibles para calcular.';noticeTone='ok';}
   else notice='Hay datos por completar. Puedes continuar.';
-  return {rows,ready,total,prefs,surf,confidence:c.level,reasons:c.reasons,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
+  return {rows,ready,total,prefs,surf,confidence:c.level,coverage,weatherCoverage:c.weatherCoverage,stale,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
     start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
     nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,meals,logistics,notice,noticeTone};
 }
@@ -154,12 +155,6 @@ export function profileOf(track){
 const rowHtml=q=>`<li class="step-stat is-${q.status}"><span><b>${esc(q.name)}</b><small>${esc(q.detail)}</small></span><strong>${q.status==='ok'?'✓ ':''}${states[q.status]}</strong></li>`;
 export function statusHtml(d,kind){
   const {surf,rows,prefs}=d;
-  if(kind==='confidence'){
-    return `<p class="step-note">Confianza <b>${d.confidence}</b>. ${esc(d.reasons.join(' · ')||'Los datos y la calibración son suficientes')}.</p>
-      <p class="step-note">Indica la calidad de los datos. No garantiza una hora de llegada.</p>
-      <button type="button" class="tv-action" data-act="step-scenarios">Comparar tiempos y kJ</button>
-      <button type="button" class="tv-action" data-act="step-data">Revisar datos y buscadores</button>`;
-  }
   const weather=kind==='weather';
   const visible=weather?rows.filter(q=>q.key==='weather'):rows;
   const group=visible.filter(q=>q.key);
@@ -181,11 +176,12 @@ const scenarioNotes={
   road:'Asfalto, puertos, viento y rodar en grupo.',
   motion:'Inercia, firme detallado y viento de cada hora.'
 };
-export function scenariosHtml(models,selected){
+/** Elección rápida desde la portada del plan. `advice`: motor recomendado, que se señala sin elegirlo. */
+export function scenariosHtml(models,selected,advice=null){
   const options=models.map(m=>{
     return `<label class="step-scenario">
       <input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
-      <b>${esc(m.name)}</b>
+      <b>${esc(m.name)}${advice?.key===m.key?' <em>Recomendado</em>':''}</b>
       <span class="step-duration">${m.ready?esc(m.duration):'—'}</span>
       ${m.ready?`<span class="step-estimates">
         <span>Llegada ${esc(m.arrival)}</span>
@@ -195,7 +191,8 @@ export function scenariosHtml(models,selected){
       <small>${esc(scenarioNotes[m.key])}${m.why?`<span class="step-why"><b>En esta ruta:</b> ${esc(m.why).replace(/(\d) (?=%|km\b|min\b)/g,'$1&nbsp;')}</span>`:''}</small>`:'<small>Horario no disponible</small>'}
     </label>`;
   }).join('');
-  return `<p class="step-note">
+  return `${advice?`<p class="step-note step-advice"><b>Recomendado: ${esc(models.find(m=>m.key===advice.key)?.name)}.</b> ${esc(advice.why)}
+      <button type="button" class="linkbtn" data-act="step-compare">Comparar en detalle</button></p>`:''}<p class="step-note">
       ${selected?'':'<span class="step-default">En automático, se reserva margen para el agua y las tomas. Elige un motor para unificar el plan.</span>'}
       <span class="step-applied">El motor calcula el horario para la ruta y Garmin. También ajusta las tomas y los bidones si los usas. Respeta tus ajustes manuales.</span>
     </p>

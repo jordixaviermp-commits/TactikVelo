@@ -10,6 +10,14 @@ export async function chooseEngine(page,key){
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),key);
 }
 
+// En «Actualiza tu estrategia», los motores y la confianza son ventanas de la propia pantalla.
+export async function openWindow(page,key){
+  const box=page.locator('[data-sec="step-'+key+'"]');
+  if(!await box.evaluate(el=>el.open))await box.locator(':scope > summary').click();
+  await box.locator(key==='scenarios'?'.engine-choices':'.confidence-list').waitFor();
+  return box;
+}
+
 // Usa los mismos controles que el ciclista. Los recorridos que prueban un
 // plan antiguo sin estrategia vuelven a ese estado mediante Deshacer.
 export async function confirmStrategy(page, {mode='sencilla', undo=false}={}) {

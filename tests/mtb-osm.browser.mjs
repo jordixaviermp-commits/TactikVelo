@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {confirmStrategy} from './strategy-flow.mjs';
+import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
 const unit=180/Math.PI/6371008.8;
@@ -42,9 +42,7 @@ try{
     await advanced.locator('[data-profile=mtb]').click();
     await action('go').click();
     await page.waitForFunction(()=>Object.values(JSON.parse(localStorage['tv-superficie']||'{}'))[0]?.quality?.length===2);
-    await action('step-scenarios').click();
-    await dialog.locator('[name=scenario][value=mtb]').check();
-    await dialog.locator('.step-dialog button.is-primary[type=submit]').click();
+    await (await openWindow(page,'scenarios')).locator('[name=engine][value=mtb]').check();
     await confirmStrategy(page,{mode:'completa'});
     await openPanel();
     const text=await osm.innerText();

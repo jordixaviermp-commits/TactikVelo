@@ -53,7 +53,6 @@ test('Datos de los modelos reales de ritmo, perfil, previsión y confianza',()=>
   assert.equal(profile.at(-1),s.track.points.at(-1).es);
   assert.match(d.nutrition,/2 bidones · 1,2 L/);
   assert.doesNotMatch(statusHtml(d,'data'),/Salida|FTP| W\b|bidones/,'la casilla no repite lo que se configura en la pestaña');
-  assert.doesNotMatch(statusHtml(d,'confidence'),/suficientes\.\./);
   assert.equal(inspect(s,s.raw,2).confidence,'media');
   s.track.hasEle=false;
   assert.deepEqual(profileOf(s.track),[]);
@@ -185,13 +184,23 @@ test('Los tres escenarios distinguen selección y disponibilidad en el selector'
 
 test('Elegir motor queda junto al ritmo en las tres vistas, con la elección actual de la ruta',()=>{
   for(const view of ['sencilla','rapida','completa']){
-    const html=strategyStepHtml({view,scenario:'Conservador',mtbAvailable:true});
-    const motor=html.indexOf('data-act="step-scenarios"');
+    const html=strategyStepHtml({view,scenario:'Conservador',engines:{detail:'Recomendado: Motor MTB'}});
+    const motor=html.indexOf('data-sec="step-scenarios"');
     const pace=html.indexOf('data-act="step-pace"');
     assert.ok(motor>0 && motor<pace);
-    assert.match(html.slice(motor,pace),/Elegir motor[\s\S]+Conservador[\s\S]+MTB/);
+    assert.match(html.slice(motor,pace),/Elegir motor[\s\S]+Conservador[\s\S]+Recomendado: Motor MTB/);
   }
-  assert.doesNotMatch(strategyStepHtml({view:'sencilla',scenario:'Automático'}),/MTB/);
+});
+
+test('Motores y confianza son ventanas de la propia pantalla: cerradas son una fila y abiertas enseñan su detalle',()=>{
+  const html=strategyStepHtml({view:'sencilla',scenario:'Automático',confidence:'media',engines:{detail:'Recomendado: Motor MTB'},
+    trust:{detail:'Para subir a alta: <incluye>',open:true,body:'<p>detalle</p>'}});
+  const [motors,trust]=[...html.matchAll(/<details class="ss-fold" data-sec="step-(\w+)"( open)?>([\s\S]*?)<\/details>/g)];
+  assert.deepEqual([motors[1],motors[2]],['scenarios',undefined]);
+  assert.match(motors[3],/<div class="precision-body"><\/div>/);
+  assert.deepEqual([trust[1],trust[2]],['confidence',' open']);
+  assert.match(trust[3],/Confianza[\s\S]+Media[\s\S]+Para subir a alta: &lt;incluye&gt;[\s\S]+<p>detalle<\/p>/);
+  assert.doesNotMatch(html,/undefined|data-act="step-(?:scenarios|confidence)"/);
 });
 
 test('El modo automático mantiene las opciones sin marcar y MTB se ofrece solo cuando corresponde',()=>{

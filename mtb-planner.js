@@ -82,7 +82,8 @@ function osmSummary({osm,trail},manual,state){
   if(osm.track>0)parts.push(`Pista blanda o rota: ${km(osm.track)} km, con más rodadura.`);
   return parts.filter(Boolean).join(' ');
 }
-export function mtbPanel(study,{tag='',why='',arrival,open,junctions=[],marked=0,osmState='ready'}){
+// `row`: en el comparador, la duración y la referencia de la fila, y en `lead` la comparación que sustituye a la tabla.
+export function mtbPanel(study,{tag='',why='',arrival,open,junctions=[],marked=0,osmState='ready',row={}}){
   if(!study)return '';
   const {sectors,profile,ramps,base,timeline,baseLoad,load,margin,trail,walls}=study;
   const osmText=study.osm?osmSummary(study,study.trailManual,osmState):'';
@@ -97,8 +98,8 @@ export function mtbPanel(study,{tag='',why='',arrival,open,junctions=[],marked=0
   const stat=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const location=`Km ${km(local.a)}–${km(local.b)} · ${local.label}`;
   const navigation=profile.navMs==null?'Sin margen de navegación fiable':`Navegación ${plus(profile.navMs)} · ${profile.navN} salidas similares`;
-  return engineFold({sec:'mtb-study',name:'Motor MTB',tag,why,open,arrival,total:timeline.total,base:base.total,body:`
-      ${engineTable({name:'MTB',total:timeline.total,base:base.total,arrival,load,baseLoad})}
+  return engineFold({sec:'mtb-study',name:'Motor MTB',tag,why,open,arrival,total:timeline.total,base:base.total,...row,body:`
+      ${row.lead??engineTable({name:'MTB',total:timeline.total,base:base.total,arrival,load,baseLoad})}
       <div class="precision-choice" data-mtb-terrain>
         <b>Senderos · ${study.trailLabel}</b>
         <small>${trail?.metres>0?`${km(trail.metres)} km · ${clock(trail.ms)} de marcha prevista, incluidas subidas y bajadas.`:'Sin senderos identificados en el recorrido.'}</small>

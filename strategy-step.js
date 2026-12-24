@@ -1,5 +1,6 @@
 // Vista intermedia de Nueva ruta. Los valores proceden del mismo cálculo que Planner.
-// El modelo contiene texto ya localizado, no HTML. El perfil se muestrea por distancia.
+// El modelo contiene texto ya localizado, no HTML, salvo el cuerpo de las dos ventanas (`engines` y `trust`).
+// El perfil se muestrea por distancia.
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 
@@ -79,14 +80,24 @@ function choices(label, options, selected, withIcon = false) {
       aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${title}</button>`).join('')}</div>`;
 }
 
-function row(key, label, detail = '', side = '', tone = '') {
-  return `<button type="button" class="tv-row" data-act="step-${key}">
-    ${icon(key)}
+function rowText(key, label, detail, side, tone) {
+  return `${icon(key)}
     <span class="ss-row-text"><span class="tv-label">${label}</span>
       ${side ? `<span class="ss-side ${tone}">${key === 'data' ? icon('check', 16) : ''}${escapeText(side)}</span>` : ''}
       ${detail ? `<span class="tv-meta">${escapeText(detail)}</span>` : ''}
-    </span>${icon('next', 16)}
+    </span>${icon('next', 16)}`;
+}
+function row(key, label, detail = '', side = '', tone = '') {
+  return `<button type="button" class="tv-row" data-act="step-${key}">
+    ${rowText(key, label, detail, side, tone)}
   </button>`;
+}
+/** Ventana que se abre en la propia página. Cerrada es una fila más. `body` ya viene compuesto. */
+function fold(key, label, { detail = '', side = '', tone = '', open = false, body = '' } = {}) {
+  return `<details class="ss-fold" data-sec="step-${key}"${open ? ' open' : ''}>
+    <summary class="tv-row">${rowText(key, label, detail, side, tone)}</summary>
+    <div class="precision-body">${body}</div>
+  </details>`;
 }
 
 function watts(power) {
@@ -99,6 +110,7 @@ function preference(key,label,detail,checked,available=true){
 }
 function settings(m, mode) {
   const confidence = String(m.confidence || '—').toLowerCase();
+  const trust = { side: confidence[0].toUpperCase() + confidence.slice(1), tone: confidence === 'alta' ? 'ss-ok' : 'ss-warn' };
   return `<div class="tv-panel ss-mode">
     <h3 class="tv-label">Tipo de estrategia</h3>
     ${choices('Tipo de estrategia', modes, mode[0])}
@@ -113,12 +125,12 @@ function settings(m, mode) {
     </div>`:''}
   </div>
   <div class="tv-panel">
-    ${row('scenarios', 'Elegir motor', m.mtbAvailable && !/MTB/.test(m.scenario) ? 'Comparar también con MTB' : 'Comparar tiempos y kJ', m.scenario)}
+    ${fold('scenarios', 'Elegir motor', { side: m.scenario, ...m.engines })}
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
     ${mode[0] !== 'sencilla' ? row('nutrition', 'Avisos de comida', m.nutrition, m.meals) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
     ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo · IGN', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
-    ${row('confidence', 'Precisión y confianza', '', confidence[0].toUpperCase() + confidence.slice(1), confidence === 'alta' ? 'ss-ok' : 'ss-warn')}
+    ${fold('confidence', 'Confianza', { ...trust, ...m.trust })}
   </div>`;
 }
 

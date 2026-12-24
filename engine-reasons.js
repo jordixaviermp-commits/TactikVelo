@@ -1,5 +1,5 @@
 // Por qué elegir cada motor en esta ruta. Solo resume lo que ya ha calculado su estudio:
-// no recomienda ninguno ni cambia horarios. Si falta un dato se dice, no se estima.
+// no recomienda ninguno (eso es de engine-compare.js) ni cambia horarios. Si falta un dato se dice, no se estima.
 import { GROUND, COMPANY, motionGround } from './motion-engine.js';
 
 const km=m=>(m/1000).toLocaleString('es-ES',{maximumFractionDigits:m<9950?1:0})+' km';

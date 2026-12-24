@@ -5,6 +5,8 @@ import * as motionPlanner from '../motion-planner.js';
 import * as drinkEffort from '../drink-effort.js';
 import * as engineFolds from '../engine-fold.js';
 import * as engineReasons from '../engine-reasons.js';
+import * as engineCompare from '../engine-compare.js';
+import * as confidencePanel from '../confidence-panel.js';
 import { matchGround, motionSnapshot, isRoad } from '../motion-engine.js';
 import * as mtbRoute from '../mtb-route.js';
 import * as habits from '../nutrition-habits.js';
@@ -38,8 +40,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
-    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
+    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -111,7 +113,10 @@ test('Portada adaptada al modo, potencia visible y edición en una sola vista',(
     assert.match(detail,/id="tp-ruta"/);
     const confidence=detail.match(/<details class="confidence">([\s\S]*?)<\/details>/)[1];
     assert.match(confidence,/<summary><b>Confianza BAJA<\/b><small class="planner-note">Sin previsión completa<\/small><span>Detalles<\/span><\/summary>/);
-    assert.match(confidence,/Firme sin confirmar/);
+    assert.match(confidence,/Para subir a media: completa la previsión y el firme\./);
+    assert.match(confidence,/Sin confirmar en el 100 % del recorrido/);
+    assert.match(confidence,/Ninguna actividad comparable incluida/);
+    assert.match(confidence,/data-act="step-trust">Ver cómo mejorarla</);
     assert.ok(!confidence.includes('verdict-compact'));
     assert.doesNotMatch(html,/vsel-d/);
     assert.match(html,/data-act="view-info"/);
@@ -1426,4 +1431,81 @@ test('Al FIT solo llegan las fuentes marcadas en el Planner, una vez cada una',a
   // Al desmarcar las fuentes no reaparecen como «Rellenar agua».
   S.exp.wps=false;S.exp.fuentes=false;
   assert.equal(await water(),0);
+});
+
+test('v148 · elegir motor en la configuración da el mismo horario que calcularlo desde cero',()=>{
+  const {S,api}=dashboard('completa');
+  // Con bidones y rellenos automáticos el motor también cambia las paradas.
+  S.feeding=true;
+  S.stage='strategy';
+  Object.assign(S.pace,{profile:'mtb',terrain:'mtb',refillMin:5});
+  api.setUpdate(()=>{});
+  api.retime();
+  const shape=()=>JSON.stringify([S.tl.total,S.tl.moving,S.tl.t.dw,S.tlCentral.total,S.tlSlow.total,S.gph,S.load,S.stopsKey]);
+  for(const key of ['motion','mtb','slow','precision','','central','mtb']){
+    api.pickEngine(key);
+    assert.equal(S.exp.engine,key||undefined);
+    const quick=shape();
+    api.retime();
+    assert.equal(shape(),quick,key||'automático');
+  }
+  api.pickEngine('mtb',{...S.pace,mtbTrail:'technical'});
+  const hard=shape();
+  api.retime();
+  assert.equal(shape(),hard);
+  assert.equal(S.pace.mtbTrail,'technical');
+  // Un motor que no vale para la bici no se aplica.
+  api.pickEngine('road');
+  assert.equal(S.exp.engine,'mtb');
+});
+
+test('v148 · un cambio de ritmo no reutiliza el horario anterior al previsualizar motores',()=>{
+  const {S,api}=dashboard('completa');
+  S.feeding=true;S.stage='strategy';S.pace.refillMin=5;
+  api.retime();
+  const before=api.engineTimeline('slow').total;
+  S.pace.ftp=Math.round(S.pace.ftp*1.3);
+  api.retime();
+  const after=api.engineTimeline('slow').total;
+  assert.ok(after<before*.95);
+  api.setUpdate(()=>{});
+  api.pickEngine('slow');
+  assert.ok(Math.abs(S.tl.total-after)<1);
+});
+
+test('v148 · «Elegir motor» recomienda y compara sin cambiar nada del plan',()=>{
+  for(const [profile,terrain,best,count] of [['mtb','mtb','mtb',5],['gravel','gravel','motion',4],['road_endurance','road','road',5]]){
+    const {S,api}=dashboard('sencilla');
+    Object.assign(S.pace,{profile,terrain});
+    S.stage='strategy';
+    api.retime();
+    const plan=JSON.stringify(S),tl=S.tl;
+    const closed=api.stepEngines();
+    assert.equal(closed.body,undefined,'cerrada no calcula los motores');
+    assert.match(closed.detail,/^Recomendado: Motor /);
+    assert.equal(api.adviceNow().key,best);
+    S.open['step-scenarios']=true;
+    const html=api.stepEngines().body;
+    delete S.open['step-scenarios'];
+    assert.equal(JSON.stringify(S),plan);
+    assert.equal(S.tl,tl);
+    assert.equal(html.match(/name="engine"/g).length,count+1);
+    assert.match(html,/name="engine" value="" aria-label="Automático" checked/);
+    assert.equal(html.match(/ checked/g).length,1);
+    assert.equal(html.match(/<em>Recomendado<\/em>/g).length,1);
+    assert.equal(html.match(/class="engine-verdict"/g).length,count);
+    assert.doesNotMatch(html,/undefined|NaN|is-primary/);
+  }
+});
+
+test('v148 · la confianza de la configuración es la misma que la de Ruta e indica cómo subirla',()=>{
+  const {S,api,render}=dashboard('sencilla');
+  S.stage='strategy';S.open['step-confidence']=true;
+  const {detail,body}=api.stepConfidence(api.planDiagnostics());
+  assert.equal(detail,'Para subir a media: completa la previsión y el firme.');
+  for(const [act,text] of [['analytics-open','Incluir actividades en Analytics'],['pace-ok','Mis datos son correctos'],['step-data','Revisar datos y buscadores']])
+    assert.ok(body.includes(`data-act="${act}">${text}<`),text);
+  assert.ok(render('ruta').includes(detail));
+  Object.assign(S.pace.ok,{ftp:true,rider:true,bike:true,profile:true});
+  assert.doesNotMatch(api.stepConfidence(api.planDiagnostics()).body,/pace-ok/);
 });
