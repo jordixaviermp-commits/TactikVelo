@@ -600,8 +600,8 @@ async function fetchWeather() {
   if (old && (!S.wx || S.wxKey !== key)) { S.wx = old.json; S.wxKey = key; S.wxStale = old.at; retime(); }
   S.wxLoading = true; S.wxErr = ''; update();
   try {
-    const samples = S.samples, arome = fetchArome(samples, from, to, { signal });
-    const res = await fetch(`${R.forecastUrl(samples, from, to)}&daily=sunrise,sunset`, { signal });
+    const samples = S.samples, general = fetch(`${R.forecastUrl(samples, from, to)}&daily=sunrise,sunset`, { signal });
+    const arome = fetchArome(samples, from, to, { signal }), res = await general;
     let json = await res.json();
     if (signal.aborted || !S.track) return;
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
