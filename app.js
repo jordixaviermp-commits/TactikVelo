@@ -30,6 +30,7 @@ import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategy
 import { openRaceMobile } from './race-mobile.js';
 import { climbNote, climbDetail, windNote, wallNote, minutes } from './book-edit.js';
 import { openRouteBook } from './book.js';
+import { fillCells, longCells } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, CP_RANK, MAX_COURSE_POINTS, plannerCoursePoints, confirmedTurn } from './fit.js';
@@ -50,7 +51,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v141';
+const APP_VERSION = 'v144';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -278,7 +279,7 @@ const SIMP_OPTS = [3000, 2000, 1000];
 function exportSettings(saved) {
   const exp = { wps:true, climbs:true, tomas:false, bebida:true, times:false, fuentes:true, walls:true, cardgpx:false };
   for (const key of Object.keys(exp)) if (typeof saved?.[key] === 'boolean') exp[key] = saved[key];
-  // Antes de v141 las subidas venían desmarcadas de serie: ese «no» no lo eligió nadie. `bebida` solo existe desde v141.
+  // Antes de v144 las subidas venían desmarcadas de serie: ese «no» no lo eligió nadie. `bebida` solo existe desde v144.
   if (typeof saved?.bebida !== 'boolean') exp.climbs = true;
   exp.simp = SIMP_OPTS.includes(saved?.simp) ? saved.simp : 0;
   exp.climbCat = [1,2,3,4].includes(saved?.climbCat) ? saved.climbCat : 5;
@@ -475,7 +476,7 @@ function withSharePlan(fn,conservative=false) {
   const along=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,etas,S.wx):S.along;
   return withTimeline(tl,etas,along,fn);
 }
-/** El reloj que enseña el Planner: el motor elegido, la referencia elegida o, en Automático, el central. Es el de Mi roadbook. */
+/** El reloj que enseña el Planner: el motor elegido, la referencia elegida o, en Automático, el central. Es el de Rutómetro. */
 const plannerTimeline = () => referenceTimeline(plannerMode())||S.tl;
 const withPlanner = fn => S.exp?.engine?fn():withSharePlan(fn);
 const planTimeline = () => (S.exp?.engine?S.tl:S.tlSlow||S.tl);
@@ -2279,7 +2280,7 @@ function openLibraryMobile(id,reference){
     openRaceMobile({route:data,preparePaths:prepareMobilePaths});
   } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
 }
-// ---------- Mi roadbook: la Consulta de En ruta con el plan editable ----------
+// ---------- Rutómetro: la Consulta de En ruta con el plan editable ----------
 let BOOK=null;   // { id, view, undo, library, before }
 /** Lo que la pantalla necesita además de la ruta: subidas, viento y qué se puede cambiar. Todo sale del Planner, con su mismo reloj. */
 function bookData(tomas){
@@ -2313,13 +2314,35 @@ function bookData(tomas){
     stretches:data.why?[]:data.stretches.map((s,i)=>({...s,ms:ride(s.from,s.to),note:windNote({...s,ms:ride(s.from,s.to),label:RB_LEVEL[s.level]}),
       detail:[hm(at(s.from))+' – '+hm(at(s.to)),s.gust===null?'':'Rachas de '+int(s.gust)+' km/h',i===data.worst&&data.stretches.length>1?'Donde más te perjudica':'',spent(s.from)].filter(Boolean).join(' · ')})),
     summary:data.why||(data.headM>0?(worst?'Peor viento: km '+km(worst.from)+'–'+km(worst.to):'Viento de cara en tramos sueltos'):data.unknownM>1?'Sin viento de cara donde hay previsión':'Sin viento de cara')};
+  // Capas del mapa: los mismos datos y colores que «Colorear por» en el mapa del Planner.
+  const total=S.track.distance,seg=S.tl.seg,NAMES={cara:'De cara',lateral:'Lateral',poco:'Poco viento',favor:'A favor',sin:'Sin datos'};
+  const windCells=data.why?[]:wind.cells.map(c=>({from:c.from,to:c.to,key:c.kind,name:NAMES[c.kind],label:c.label,color:c.kind==='sin'?'var(--line-strong)':'var(--w-'+c.kind+')'}));
+  const none={key:'',label:SURF[''],color:surfColor('')};
+  // El firme recién buscado se ve aquí aunque el horario espere a que el ciclista lo acepte.
+  const fresh=S.pendingSurface&&(!S.sources?.ground||S.sources.ground==='auto')?rawSurfaceSegments(S.pendingSurface.candidate):null,segs=fresh||surfSegs();
+  const partial=!S.pendingSurface&&!!S.surf?.segs.some(g=>g.miss); // confirmar el plan corta la búsqueda en curso
+  const ground=segs.length?fillCells(segs.map(g=>({from:g.d0,to:g.d1,key:g.cls,label:SURF[g.cls],color:surfColor(g.cls)})),total,none):[];
+  const layers={wind:{cells:windCells,order:Object.keys(NAMES),note:data.why||''},
+    surface:{cells:ground,order:['carretera','pista','sendero',''],load:(!segs.length||partial)&&!S.sLoading&&S.sources?.surface!==false,pending:!!fresh,
+      note:S.sources?.surface===false?'El firme está desactivado en esta ruta.':S.sLoading?(segs.length?'Buscando el resto…':'Buscando el firme…'):partial?S.sErr||'Falta firme por buscar.':segs.length?'':'Firme sin buscar.',
+      rows:longCells(ground).filter(c=>c.key).map(c=>{const ms=ride(c.from,c.to);
+        return {...c,note:km(c.to-c.from)+' km · '+minutes(ms),detail:[hm(at(c.from))+' – '+hm(at(c.to)),spent(c.from)].filter(Boolean).join(' · ')};})}};
+  const poi=(kind,list)=>list.filter(v=>!savedPoi(kind,v.id)&&v.d>0&&v.d<total).map(v=>({kind,id:v.id,d:v.d,lat:v.lat,lon:v.lon,
+    name:v.name||(kind==='water'?v.kind:R.SERVICE_KINDS[v.kind])||'Punto de agua',type:(kind==='water'?v.kind:R.SERVICE_KINDS[v.kind])||'',
+    where:v.off<30?'Junto al recorrido':'A '+int(v.off)+' m · Desvío no incluido',
+    state:kind==='service'?v.hours||'Horario sin confirmar':v.check?.status==='dry'?'Marcada sin agua':waterPointInfo(v.d).confirmed?'Disponibilidad registrada':'Sin comprobar',
+    refill:poiWaterAllowed(kind,v),stop:kind==='water'?0:(S.pace.stopMin||10)}));
+  const pois={water:{list:poi('water',fountains()),load:!S.fountains&&!S.fLoading&&S.sources?.water!==false,
+      note:S.fLoading?'Buscando fuentes…':S.sources?.water===false?'Las fuentes están desactivadas en esta ruta.':S.fErr||(S.fountains?'Sin más fuentes cerca del recorrido.':'Fuentes sin buscar.')},
+    service:{list:poi('service',services()),load:!S.services&&!S.svLoading,
+      note:S.svLoading?'Buscando servicios…':S.svErr||(S.services?'Sin más servicios cerca del recorrido.':'Servicios sin buscar.')}};
   const headMs=data.cells.reduce((t,c)=>c.kind==='cara'?t+ride(c.from,c.to):t,0);
   const windTile=data.why?{value:'—',text:'Sin previsión'}:{value:minutes(headMs),text:km(data.headM)+' km'+(data.unknownM>1?' · parcial':'')};
   const meals=tomas.map((t,i)=>({i,time:hm(at(t.d)),items:t.items.map(it=>({id:it.id,name:it.food?.name||'Toma',hc:it.food?.hc||0,n:it.n,
     editable:!!it.food&&it.food.kind!=='bebida'&&it.id!==R.AVIT_FOOD.id&&t.station===undefined}))}));
   const foods=routePantry().filter(f=>f.kind!=='bebida').map(f=>({id:f.id,name:f.name,hc:f.hc}));
   const stops=S.wps.filter(w=>w.stop>0).map(w=>({d:w.d,min:w.stop,options:[...new Set([...STOP_MIN,w.stop])].sort((a,b)=>a-b)}));
-  return {climbs,walls,noWalls,wind,tiles:{wall:wallTile,wind:windTile},meals,foods,stops,setup:bookSetup(),official:officialOnly(),canFeed:S.feeding};
+  return {climbs,walls,noWalls,wind,layers,pois,stopMin:STOP_MIN,wattsAt:d=>R.climbWatts(P,seg,{start:Math.max(0,d-100),end:Math.min(total,d+100)}),tiles:{wall:wallTile,wind:windTile},meals,foods,stops,setup:bookSetup(),official:officialOnly(),canFeed:S.feeding};
 }
 /** Potencia propia de una subida: la que cubre al menos la mitad de ella (los límites cambian un poco si cambia la altitud). */
 const ownPower=c=>{
@@ -2327,7 +2350,7 @@ const ownPower=c=>{
   return (S.pace.climbs||[]).find(p=>!!p.rev===!!S.reversed&&Math.min(p.d1,b)-Math.max(p.d0,a)>=(b-a)/2)||null;
 };
 const PACE_LIMITS={ftp:[80,600],pFlat:[60,500],pClimb:[60,600],pDown:[20,400],rider:[30,150],bike:[5,30]};
-// Los mismos cambios de Ritmo, desde su página o desde Mi roadbook.
+// Los mismos cambios de Ritmo, desde su página o desde Rutómetro.
 function paceIntent(to){
   if(!R.INTENTS[to]||to===S.pace.intent)return false;
   if(to==='custom'){const w=watts();Object.assign(S.pace,{pFlat:w.flat,pClimb:w.climb,pDown:w.down});} // «Personalizado» parte de lo que ya se ve
@@ -2383,6 +2406,11 @@ const bookSnapshot=()=>planCopy({pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding
 /** Un cambio hecho en la pantalla se aplica al plan: se recalcula, se guarda y se repinta con lo nuevo. */
 function bookChange(c){
   if(!BOOK||BOOK.id!==S.id||!S.track)return;
+  if(c.type==='load'){
+    // Una capa sin datos los pide como en el Planner; al llegar, la pantalla se repinta sola.
+    if(c.what==='surface')void fetchSurface();else if(c.what==='water')void fetchFountains();else void fetchServices();
+    return bookRefresh();
+  }
   const before=bookSnapshot(),arrival=plannerTimeline().total;
   let open=null;
   if(c.type==='undo'){
@@ -2411,7 +2439,17 @@ function bookChange(c){
     open={kind:'start',d:0};
   }else if(c.type==='stop'){
     const w=S.wps.find(w=>Math.abs(w.d-c.d)<1&&w.stop>0);if(!w)return;
-    w.stop=c.min;open={kind:'stop',d:c.d};
+    // Una parada creada en el rutómetro existe solo por su tiempo: sin él, se quita.
+    if(!c.min&&w.type==='otro'&&!w.poi&&!w.water&&w.name==='Parada')S.wps.splice(S.wps.indexOf(w),1);
+    else{w.stop=c.min;open={kind:c.kind||'stop',d:c.d};}
+  }else if(c.type==='stop-add'){
+    S.wps.push({d:c.d,type:'otro',name:'Parada',stop:c.min,water:false,food:'no'});
+    S.wps.sort((a,b)=>a.d-b.d);open={kind:'stop',d:c.d};
+  }else if(c.type==='poi'){
+    BOOK.busy=true;
+    let ok=false;try{ok=savePoi(c.kind,c.id,c.min,c.refill);}finally{BOOK.busy=false;}
+    if(!ok)return bookRefresh();
+    open={kind:c.kind==='water'?'water':'stop',d:savedPoi(c.kind,c.id).d};
   }else if(c.type==='add'&&!S.feeding){
     S.feeding=true;S.exp.tomas=true;
   }else{
@@ -2448,17 +2486,16 @@ function bookChange(c){
 function bookRefresh(extra={}){
   if(!BOOK?.view||BOOK.busy||BOOK.id!==S.id||!S.track||!S.tl)return;
   try{BOOK.view.refresh(bookRoute(),{...extra,undo:BOOK.undo.length>0});}
-  catch(e){toast('No se pudo actualizar el roadbook. '+e.message,true);}
+  catch(e){toast('No se pudo actualizar el rutómetro. '+e.message,true);}
 }
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
 function bookLeave(id,from,library){
   RB.library=library;
-  if(id==='ride')return openPlannerMobile(null);
   if(id==='roadbook')return goTo(id);
   const mine=BOOK_BACK={id:S.id,library,from};
-  if(id==='!engine')stepPanel('scenarios');else plannerLink(id);
+  if(id==='!engine')stepPanel('scenarios');else if(id==='!surface')reviewSurface();else plannerLink(id);
   if(!dialog.open)return;
   // Un diálogo puede abrir otro: se vuelve cuando ya no queda ninguno.
   const done=()=>setTimeout(()=>{
@@ -2489,9 +2526,9 @@ function openBook(library=false,open=null){
       }});
     if(!BOOK?.view){BOOK=null;goTo('roadbook');}
     else if(open)bookRefresh({open});
-  }catch(e){BOOK=null;toast('No se pudo abrir el roadbook. '+e.message,true);}
+  }catch(e){BOOK=null;toast('No se pudo abrir el rutómetro. '+e.message,true);}
 }
-/** De Mis rutas a Mi roadbook, sin pasar por la portada del Planner. */
+/** De Mis rutas a Rutómetro, sin pasar por la portada del Planner. */
 function openLibraryBook(id){
   const route=libraryRoutes().find(r=>r.id===id),settings=recentPlan(id);
   if(!route||settings?.stage!=='plan')return;
@@ -2566,7 +2603,7 @@ function libraryListHtml(){
     <button class="recent-info recent-open" data-act="open-rec" data-id="${esc(r.id)}" aria-label="Abrir ${esc(r.name)} en Planner">${libraryTrace(r)}<span class="library-route-name"><b>${esc(r.name)}</b><small class="muted num">${new Date(r.at).toLocaleDateString('es-ES')}${Number.isFinite(recentPlan(r.id)?.workKj)?' · '+int(recentPlan(r.id).workKj)+' kJ':''}</small><small class="library-route-state" data-lib-route="${esc(r.id)}">${recentPlan(r.id)?.stage==='plan'?'Plan guardado':'Solo ruta'}</small></span></button>
     <button class="btn library-share-btn" data-act="lib-share" data-id="${esc(r.id)}" aria-label="Compartir ${esc(r.name)}" title="Llevar y compartir">${ic('share')}</button>
     <button class="iconbtn library-more" data-act="lib-options" aria-expanded="false" aria-label="Opciones de ${esc(r.name)}">⋮</button>
-    <div class="library-menu" data-id="${esc(r.id)}" role="group" aria-label="Opciones de ${esc(r.name)}" hidden>${(recentPlan(r.id)?.stage==='plan'?[['lib-book','Mi roadbook'],['lib-enruta','En ruta']]:[]).concat([['lib-plan','Abrir en Planner'],['lib-rename','Renombrar'],['lib-delete','Eliminar ruta']]).map(([act,label])=>`<button type="button" data-act="${act}" data-id="${esc(r.id)}">${label}</button>`).join('')}</div></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
+    <div class="library-menu" data-id="${esc(r.id)}" role="group" aria-label="Opciones de ${esc(r.name)}" hidden>${(recentPlan(r.id)?.stage==='plan'?[['lib-book','Rutómetro'],['lib-enruta','En ruta']]:[]).concat([['lib-plan','Abrir en Planner'],['lib-rename','Renombrar'],['lib-delete','Eliminar ruta']]).map(([act,label])=>`<button type="button" data-act="${act}" data-id="${esc(r.id)}">${label}</button>`).join('')}</div></li>`).join('')}</ul>` : '<p class="muted">'+(plans.length?'No hay rutas que coincidan.':'Aún no has planificado ninguna ruta en este dispositivo.')+'</p>');
 }
 function libraryTrace(r){
   const raw=r.pts||[],n=Math.min(100,raw.length);
@@ -3528,7 +3565,7 @@ function ritmoHtml(setup=false) {
   const advanced=setup?additional:pvSecondary('pv-pace-advanced',p.drift.on?'Fatiga activa, paradas y calibración':'Fatiga, paradas y calibración',additional);
   const effort=`${setup?'':`<label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>`}
     <p class="intent-line num" id="intent-line">Llano ${w.flat} W · subida ${w.climb} W · bajada ${w.down} W<span data-info-anchor="ritmo-modo"></span></p>
-    ${(p.climbs||[]).length?`<div class="row"><p class="hint">${p.climbs.length===1?'1 subida tiene':p.climbs.length+' subidas tienen'} su propia potencia. Se cambia en Mi roadbook.</p><button type="button" class="btn small" data-act="climbs-reset">Quitar</button></div>`:''}
+    ${(p.climbs||[]).length?`<div class="row"><p class="hint">${p.climbs.length===1?'1 subida tiene':p.climbs.length+' subidas tienen'} su propia potencia. Se cambia en Rutómetro.</p><button type="button" class="btn small" data-act="climbs-reset">Quitar</button></div>`:''}
     ${custom ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}`;
   return `${setup?paceQualityHtml():effort}
     <p class="lbl">Tu potencia y tu peso</p>
@@ -4590,15 +4627,15 @@ function pvSuggestion(flow){
   return plannerButton(step.to,'<b>'+label+'</b><span>'+esc(step.tip)+'</span>'+pvArrow,'pv-next is-'+step.state);
 }
 function pvFinish(flow){
-  const title=pvNumber(flow.stages.length+1)+'<b>Mi roadbook</b>'+pvBadge(flow.final);
+  const title=pvNumber(flow.stages.length+1)+'<b>Rutómetro</b>'+pvBadge(flow.final);
   const result=plannerButton('roadbook',title+'<span class="pv-open">Abrir '+pvArrow+'</span>','pv-book-launch');
   return '<div class="pv-finish">'+result+'</div>';
 }
 
-// ---------- Mi roadbook: todo el plan en una sola pantalla de consulta ----------
+// ---------- Rutómetro: todo el plan en una sola pantalla de consulta ----------
 // Posición elegida en el perfil y puntos de la última hoja dibujada. Solo de la pantalla: no se guarda.
 const RB={id:null,d:0,cells:[],marks:[],library:false};
-// Tipo, icono y nombre de cada fila: los mismos en la vista rápida y en Mi roadbook.
+// Tipo, icono y nombre de cada fila: los mismos en la vista rápida y en Rutómetro.
 const HOJA_LAB = { eat: 'Comer', water: 'Agua', danger: 'Muro', climb: 'Subida', wind: 'Viento de cara', start: 'Punto', other: 'Punto' };
 const hojaTone = (r) => (r.kind === 'out' || r.margin < 0 ? 'danger' : r.kind === 'wind' ? 'wind' : r.kind === 'drink' ? 'water' : r.kind === 'control' ? 'start' : R.qvTone(r));
 const hojaIcon = (r) => (r.kind === 'wind' ? 'wind' : r.kind === 'out' ? 'warn' : r.kind === 'finish' || r.kind === 'control' ? 'flag' : r.kind === 'start' ? 'pin' : r.kind.startsWith('climb') ? 'peak' : r.kind === 'wall' ? 'warn' : r.kind === 'pick' ? 'bottle' : hojaTone(r) === 'eat' ? 'fork' : hojaTone(r) === 'water' ? 'drop' : 'pin');
@@ -4721,7 +4758,7 @@ function pvRoadbook(mode,offset) {
     }
     const nav=(key,label)=>'<button type="button" class="pv-btn" data-act="rb-view" data-rb="'+key+'" aria-pressed="'+(mode===key)+'">'+label+'</button>';
     const pageButton=(target,label,disable)=>'<button type="button" class="pv-btn" data-act="rb-view" data-rb="'+mode+'" data-offset="'+target+'"'+(disable?' disabled':'')+'>'+label+'</button>';
-    const pages=count<=size?'':'<nav class="rb-pages" aria-label="Páginas del roadbook">'+pageButton(first-size,'‹ Anterior',first===0)+'<span>'+(first+1)+'–'+last+' de '+count+'</span>'+pageButton(last,'Siguiente ›',last===count)+'</nav>';
+    const pages=count<=size?'':'<nav class="rb-pages" aria-label="Páginas del rutómetro">'+pageButton(first-size,'‹ Anterior',first===0)+'<span>'+(first+1)+'–'+last+' de '+count+'</span>'+pageButton(last,'Siguiente ›',last===count)+'</nav>';
     const small=t=>t?'<small>'+t+'</small>':'';
     const text=r=>{
       if(r.kind==='control')return {ttl:esc(r.goal?'Objetivo de llegada':r.name||'Control'),
@@ -4755,7 +4792,7 @@ function pvRoadbook(mode,offset) {
     return '<section class="rb-book" aria-label="Hoja de ruta completa" data-rb-mode="'+mode+'" data-rb-offset="'+first+'">'+
       '<div class="rb-card"><div class="rb-name"><b>'+esc(S.name)+'</b><span>'+km(distance)+' km</span></div>'+
       '<div class="rb-clock pv-priority"><span>Salida<b>'+hm(S.start)+'</b></span>'+'<span>Motor<b>'+engineName()+'</b></span><span>Llegada<b>'+central+'</b></span>'+'</div>'+
-      '<nav class="rb-tools" aria-label="Usar el roadbook">'+plannerButton('!llevar','Garmin y compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+pvArrow+'</button></nav></div>'+
+      '<nav class="rb-tools" aria-label="Usar el rutómetro">'+plannerButton('!llevar','Garmin y compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+pvArrow+'</button></nav></div>'+
       '<div class="pv-board">'+route+rbWindHtml(wind,flow.stages[1])+supplyHtml+'</div>'+
       (official?'<details class="rb-card rb-official"><summary>Consumo por tramos oficiales</summary>'+officialLegsHtml()+'</details>':!S.feeding?plannerButton('sec-avit','Configurar nutrición para incluir tomas '+pvArrow,'rb-card rb-enable'):'')+
       '<div class="rb-card rb-sheet"><h3>Paso a paso</h3>'+
@@ -4880,7 +4917,7 @@ const plannerIndex = [
   ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
   ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones y fuentes','Capacidad, autonomía, sudoración, sales y mapa de agua']]],
   ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['!pantry-edit','Despensa','Productos y cantidades'],['f-despensa','Existencias','Unidades disponibles y selección'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales','Hidratos y cafeína'],['f-lista','Inventario de salida','Qué llevar']]],
-  ['Roadbook y salida', [['roadbook','Mi roadbook','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, FIT y chuleta'],['sec-export','Al ciclocomputador','Avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['f-pasa','Grupeta','Compartir una ficha'],['f-enlace','Enlace del plan','Compartir la ruta'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
+  ['Rutómetro y salida', [['roadbook','Rutómetro','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, FIT y chuleta'],['sec-export','Al ciclocomputador','Avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['f-pasa','Grupeta','Compartir una ficha'],['f-enlace','Enlace del plan','Compartir la ruta'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
 ];
 function plannerGuide() {
   const links=plannerIndex.map(([title,items])=>'<section><h4>'+title+'</h4>'+items.map(([dest,name,note])=>plannerButton(dest,'<span><b>'+name+'</b><small>'+note+'</small></span>'+pvArrow,'pv-dest')).join('')+'</section>').join('');
@@ -4996,7 +5033,7 @@ function pvDetailSummary(page,forecast){
 
 function pvHeading(id) {
   const jump=plannerButton, group=pvGroup(id);
-  const title={roadbook:'Mi roadbook',ruta:'Ruta',pace:'Bicicleta y ritmo',tiempo:'Tiempo',agua:'Avituallamientos',comida:'Nutrición',briefing:'Brífing',mapa:'Recorrido',export:'Exportar y compartir','sec-compare':'Después de la salida'}[group];
+  const title={roadbook:'Rutómetro',ruta:'Ruta',pace:'Bicicleta y ritmo',tiempo:'Tiempo',agua:'Avituallamientos',comida:'Nutrición',briefing:'Brífing',mapa:'Recorrido',export:'Exportar y compartir','sec-compare':'Después de la salida'}[group];
   const items={
     mapa:[['mapcard','Mapa'],['profbox','Perfil'],['climbs','Subidas']],
     tiempo:[['tiempo','Previsión'],['wx-chart','Gráficas'],['wx-table','Por km'],['wx-kit','Ropa']],
@@ -5005,7 +5042,7 @@ function pvHeading(id) {
     export:[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]
   }[group];
   const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
-  return '<div class="pv-pagehead">'+jump('back',pvArrow+(bookBack()?' Mi roadbook':' Planner'),'pv-back',bookBack()?'Volver a Mi roadbook':'Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
+  return '<div class="pv-pagehead">'+jump('back',pvArrow+(bookBack()?' Rutómetro':' Planner'),'pv-back',bookBack()?'Volver al rutómetro':'Volver al Planner')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
 }
 function pvSchedule(end,tl=S.tl){
   const a=pvArrival(end);
@@ -5348,7 +5385,7 @@ const px = (d) => PAD.l + frac(d) * (PW - PAD.l - PAD.r);
  * propia escala de altitud, el % cada 500 m y sin tiradores ni horas arriba.
  */
 function profileSvg({ d0 = 0, d1 = S.track.distance, zoom = false, W = PW, H = PH, axis = S.profAxis, id = null, handles = !zoom, detail = zoom, full = false, yr = null, scaleOut = null, feeds: feedsIn = null, cells = null, water = [] } = {}) {
-  const bare = !!cells && !S.track.hasEle;   // Mi roadbook sin altitud: no se dibuja un relieve a 0 m
+  const bare = !!cells && !S.track.hasEle;   // Rutómetro sin altitud: no se dibuja un relieve a 0 m
   const t = S.track, P = t.points, total = t.distance, span = d1 - d0 || 1;
   const fine = zoom || detail;   // vista de detalle: ventana pequeña (lupa o perfil a pantalla completa ampliado)
   let mn = Infinity, mx = -Infinity;
@@ -8374,7 +8411,7 @@ function fitNextStep(file, result = 'download') {
 }
 
 async function transferRaceFit(snap, share) {
-  // Solo preparaciones guardadas antes de v141: su FIT no lleva la comida.
+  // Solo preparaciones guardadas antes de v144: su FIT no lleva la comida.
   if (snap.displayData?.work?.count && !snap.transfer?.code)
     return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
@@ -8457,7 +8494,7 @@ function workTransferHtml(snap) {
   if (!work && !route?.strategy?.enabled && !route?.strategy?.live && !route?.timingNotice) return '';
   const label=work?.count?`Race Display v53 o posterior · ${work.mode==='kj'?'Por kJ':'Por tiempo'}`:
     work?'Race Display v53 o posterior · Curva de trabajo':'Avisos por distancia en Garmin';
-  const info=work?.count?`Preparación anterior a v141: su FIT no lleva los ${work.count} avisos de comida. Actualiza el trayecto y vuelve a copiar los códigos.`:
+  const info=work?.count?`Preparación anterior a v144: su FIT no lleva los ${work.count} avisos de comida. Actualiza el trayecto y vuelve a copiar los códigos.`:
     work?'El FIT avisa de todo el plan. La pantalla muestra el trabajo previsto y la distancia a esos mismos puntos.':
     route?.strategy?.live?'Sin curva de potencia. Se conserva el formato anterior.':'El FIT avisa de todo el plan. Para ver también los kJ previstos en la pantalla, activa v53 en Planner → Nutrición.';
   const reduced=snap.transfer?.decoded?.work;

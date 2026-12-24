@@ -1,4 +1,4 @@
-// Mi roadbook: la pantalla Consulta con el plan editable. Todo cambio llega al plan guardado.
+// Rutómetro: la pantalla Consulta con el plan editable. Todo cambio llega al plan guardado.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
@@ -33,10 +33,33 @@ try{
     const book=page.locator('#race-mobile[open]'),plan=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']));
     const edit=key=>book.locator('[data-rm-edit="'+key+'"]'),opened=book.locator('.rm-point[aria-expanded="true"]');
     const status=book.locator('.rm-status'),undo=book.locator('[data-rm-undo]'),arrival=book.locator('.rm-eta');
-    await status.filter({hasText:/Peor viento: km/}).waitFor();
+    const undoLast=async()=>{await book.locator('[data-rm-options]').click();await undo.click();await book.locator('.rm-settings').waitFor({state:'hidden'})};
+    await status.filter({hasText:/Peor viento: km/}).waitFor({state:'attached'});
     assert.match(await book.locator('.rm-head span').last().innerText(),/hora/i);
     assert.ok(await book.locator('.rm-point.rm-wind').count()>0);
     assert.ok(await undo.isDisabled());
+    // Pantalla propia: su título, sin acceso a En ruta, sin Deshacer en la cabecera y sin ubicación.
+    assert.equal(await book.locator('#rm-title').innerText().then(t=>t.toLowerCase()),'rutómetro');
+    assert.equal(await book.locator('.rm-tabs,[data-rm-mode],[data-rm-locate],.rm-top [data-rm-undo]').count(),0);
+    assert.ok(!/en ruta/i.test(await book.innerText()));
+    // Ampliar el mapa lo abre entero; el mismo botón y Escape lo devuelven.
+    const mapbox=book.locator('.rm-mapbox'),small=await mapbox.boundingBox(),fit=book.locator('[data-rm-fit]');
+    for(const close of [()=>fit.click(),()=>page.keyboard.press('Escape')]){
+      await fit.click();
+      const big=await mapbox.boundingBox(),screen=page.viewportSize();
+      assert.ok(big.width>=screen.width-2&&big.y+big.height>=screen.height-2&&big.y<70,'el mapa ocupa la pantalla '+JSON.stringify([big,screen]));
+      assert.ok(await book.locator('.rm-sheet').isHidden());
+      // El mapa se vuelve a encuadrar en los dos fotogramas siguientes.
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      await book.locator('.rm-pin').first().click({force:true});
+      await book.locator('.rm-peek').click();await book.locator('.rm-peek').waitFor({state:'hidden'});
+      await close();
+      assert.deepEqual(await mapbox.boundingBox(),small);
+      assert.ok(await book.locator('.rm-sheet').isVisible());
+    }
+    await book.locator('[data-rm-options]').click();await book.locator('.rm-settings').waitFor();
+    assert.equal(await book.locator('.rm-top button:visible').count(),1);
+    await book.locator('[data-rm-back]').click();await book.locator('.rm-settings').waitFor({state:'hidden'});
     const before=await plan(),was=await arrival.innerText();
 
     // Un puerto a Sweet Spot y otro a unos vatios concretos.
@@ -109,7 +132,7 @@ try{
     assert.ok(await book.locator('.rm-mapbox').evaluate(el=>el.clientHeight>75));
 
     // Lo guardado sobrevive a cerrar, y deshacer vuelve al plan inicial.
-    while(await undo.isEnabled())await undo.click();
+    while(await undo.isEnabled())await undoLast();
     now=await plan();
     assert.equal(now.pace.climbs,undefined);assert.equal(now.fuel.tomas??null,null);
     assert.equal(await arrival.innerText(),was);
@@ -121,15 +144,15 @@ try{
     await edit('set-ftp').fill(String(ftp+20));await edit('set-ftp').press('Tab');
     assert.equal((await plan()).pace.ftp,ftp+20);
     assert.notEqual(await arrival.innerText(),was);
-    await undo.click();assert.equal((await plan()).pace.ftp,ftp);
+    await undoLast();assert.equal((await plan()).pace.ftp,ftp);
     await edit('set-pClimb').fill('210');await edit('set-pClimb').press('Tab');
     let pace=(await plan()).pace;
     assert.deepEqual([pace.intent,pace.pClimb],['custom',210]);
-    await undo.click();pace=(await plan()).pace;
+    await undoLast();pace=(await plan()).pace;
     assert.notEqual(pace.intent,'custom');
     await edit('set-bebida').click();
     const back=page.locator('#top [data-pv="back"]');
-    await back.filter({hasText:'Mi roadbook'}).click();
+    await back.filter({hasText:'Rutómetro'}).click();
     await book.locator('.rm-point.rm-start[aria-expanded="true"]').waitFor();
     await edit('set-motor').click();
     await page.locator('#dialog input[name="scenario"][value="slow"]').check();
@@ -140,7 +163,8 @@ try{
     assert.equal(await arrival.innerText(),was);
     await climbs.first().click();await edit('climb-zone').selectOption('race');
     const total=(await plan()).summary.total;
-    await book.locator('[data-rm-mode="nav"]').click();
+    await book.locator('[data-rm-back]').click();await book.waitFor({state:'detached'});
+    await page.locator('#top [data-act="er-open"]').first().click();
     const ride=page.locator('#race-mobile[open]');
     await ride.locator('[data-rm-gps]').waitFor();
     assert.equal(await ride.locator('[data-rm-edit],[data-rm-undo],.rm-point.rm-climb').count(),0);
@@ -149,7 +173,7 @@ try{
     assert.equal((await plan()).summary.total,total);
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log('Mi roadbook editable a '+width+' px');
+    console.log('Rutómetro editable a '+width+' px');
   }
   // Una ruta con dos muros: uno dentro de una subida y otro suelto. Los vatios se cambian desde el propio muro.
   let ele=200,line='';

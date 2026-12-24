@@ -803,7 +803,7 @@ test('Próximos días: no recomienda una hora que el veredicto diario rechaza',(
 
 
 
-test('Los pasos de cada modo están ordenados y el roadbook se abre sin plan ni red',()=>{
+test('Los pasos de cada modo están ordenados y el rutómetro se abre sin plan ni red',()=>{
   const {S,render,api}=dashboard();
   S.wxErr='Sin cobertura';
   for(const mode of ['sencilla','rapida','completa']){
@@ -818,7 +818,7 @@ test('Los pasos de cada modo están ordenados y el roadbook se abre sin plan ni 
       assert.match(h,/data-step="4"[^<]*<i[^>]*>–<\/i>Sin plan/);
     }
     const rb=render('roadbook');
-    for(const text of ['Mi roadbook','data-kind="start"','data-kind="finish"','Configurar nutrición','Garmin y compartir','Vista rápida','En ruta'])
+    for(const text of ['Rutómetro','data-kind="start"','data-kind="finish"','Configurar nutrición','Garmin y compartir','Vista rápida','En ruta'])
       assert.ok(rb.includes(text),text);
     assert.equal(S.view,mode);
     assert.equal(S.feeding,false);
@@ -1352,7 +1352,7 @@ test('El recordatorio de avisos solo sale al llegar a 200 y se pueden quitar los
   assert.doesNotMatch(api.fitAlertsHtml(),/<details[^>]* open/,'plegado si no se llega al límite');
   points(210);
   assert.match(api.fitAlertsHtml(),/<details[^>]* open/);
-  // De serie va todo; el «no» heredado de versiones anteriores no cuenta, el elegido desde v141 sí.
+  // De serie va todo; el «no» heredado de versiones anteriores no cuenta, el elegido desde v144 sí.
   assert.equal(api.exportSettings().climbs,true);
   assert.equal(api.exportSettings({climbs:false}).climbs,true);
   assert.equal(api.exportSettings({climbs:false,bebida:true}).climbs,false);

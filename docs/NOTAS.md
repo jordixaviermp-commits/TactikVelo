@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v141 · Un solo aviso entre el FIT y Race Display
+## v144 · Un solo aviso entre el FIT y Race Display
 
 - El **FIT** es quien avisa y lleva todo el plan: comida, bebida, agua y giros, también el vinculado (`-TVxxx.fit`). Navega y avisa igual si Race Display no funciona.
 - **Race Display** es un complemento: muestra la distancia a esos mismos puntos. Ya no recibe un contador propio de comida por kJ o por tiempo, que podía avisar en otro km. Sustituye el reparto de v63 y v78. La curva de kJ previstos se conserva.
@@ -11,7 +11,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Las preparaciones guardadas antes no cambian solas: piden actualizar el trayecto y volver a copiar los códigos.
 - Al FIT y al GPX solo llegan las fuentes marcadas en el Planner, un aviso por cada una. Se retira la opción «Todas las fuentes del track», también en las rutas que la tenían activada.
 - Al recoger un bidón a 300 m o menos de una fuente en la que no se rellena, FIT y GPX llevan solo «Coger bidón».
-- De serie, el FIT y el GPX llevan todo lo del Planner, también las subidas. Las rutas guardadas antes de v141 las activan al abrirse.
+- De serie, el FIT y el GPX llevan todo lo del Planner, también las subidas. Las rutas guardadas antes de v144 las activan al abrirse.
 - **Trayecto FIT** permite, en un desplegable cerrado que solo se abre solo al llegar al límite, elegir los avisos donde se descarga: comida y recargas, bebida, fuentes donde rellenas, puntos y giros, subidas y muros. Las subidas se pueden limitar por categoría. Muestra el total y la media de minutos entre avisos; al llegar a 200 sale un recordatorio para quitar los que sobren.
 - El FIT lleva 200 avisos como máximo (antes 250), el [límite habitual de los Edge según Garmin](https://support.garmin.com/en-US/?faq=aisqGZTLwH5LvbExSdO6L6). Si no caben, se quitan por este orden: muros, subidas, bebida y resto del plan. Los giros son los últimos. Antes se perdían los del final de la ruta.
 - El campo Connect IQ no cambia.
@@ -254,7 +254,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Exportación al ciclocomputador
 - Los muros del .gpx/.fit son los mismos que la vista rápida: `exportWalls()` = filas de `R.wallRows` (juntos si están a menos de 1 km, como mucho 8) más el más duro de cada puerto. Antes se exportaba cada tramo suelto y el recuento no cuadraba.
-- La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa del límite (200 desde v141).
+- La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa del límite (200 desde v144).
 - La caché de la simplificación (`exportIdx`) depende también de `S.reversed` y `S.range`: invertir la ruta ya no reutiliza índices del otro sentido.
 - Línea técnica del briefing (`.tline`): `duración // km // +desnivel // disciplina`, y «tramo de N km» si hay un tramo elegido.
 
@@ -978,3 +978,21 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Bidones y fuentes** empieza por «Plan de agua calculado» y sigue con «Tu sudoración: agua y sales»: sudoración habitual, sal en el sudor, ml/h y mg/h de sodio, con lo que lleva el plan. Es el único sitio donde se editan.
 - **Totales** (Nutrición) se queda con hidratos, cafeína y tomas. El aviso de sodio abre Bidones y fuentes.
 - La referencia de sodio ahora también depende de cuánto se suda (`sodiumRange`, cuarto parámetro), con los mismos multiplicadores que el agua (`FL_SWEAT`). Con sudoración media no cambia. El sodio puesto a mano se respeta.
+
+## v141 · Roadbook, pantalla propia
+
+- La cabecera lleva el título **Roadbook**, el nombre de la ruta, las opciones y cerrar. Se retiran las pestañas, el acceso a En ruta y el botón de ubicación, que son de En ruta. **Deshacer el último cambio** está en las opciones.
+- **Ampliar mapa** lo abre a pantalla completa (`rm-bigmap`), igual que la chuleta. El mismo botón o Escape vuelven. Cerrar el punto elegido devuelve la vista de toda la ruta.
+
+## v142 · Rutómetro
+
+- **Mi roadbook** pasa a llamarse **Rutómetro** en toda la interfaz. Solo cambian los textos: las claves internas (`roadbook`, `book*.js`), los planes guardados y los códigos siguen igual. En las notas anteriores se conserva el nombre de entonces.
+
+## v143 · Capas y cambios en el mapa del Rutómetro
+
+- Sobre el mapa ampliado solo hay dos botones: cerrar y **Ajustes del mapa**, un desplegable con las capas, los km de cada tipo, Fuentes y Servicios. No añadas controles sueltos encima del mapa.
+- El mapa colorea el recorrido por **Viento**, **Firme** o **Pendiente** (`book-layers.js`), con los datos y colores del Planner. La leyenda se queda en una línea y la franja del perfil sigue la misma capa. Tocar la capa activa la quita. Donde se pasa dos veces queda encima el viento de cara o la rampa más dura.
+- En el mapa ampliado, tocar el recorrido abre los datos de ese punto (viento, firme, pendiente, vatios previstos) y permite añadir una parada o una toma. Los iconos abren la misma ficha editable que la chuleta. **Fuentes** y **Servicios** se añaden a la ruta con `savePoi`, igual que en el Planner.
+- Confirmar el plan corta la búsqueda de firme en curso. La capa **Firme** pide los trozos que falten. El firme nuevo se ve en el mapa, pero el horario no lo usa hasta aceptarlo en **Comparar**.
+- La chuleta filtra por **Firme**: tramos de 200 m o más. El mapa dibuja también los más cortos.
+- Una parada creada aquí (`type:'otro'`, «Parada») se borra al ponerla en «Sin parar».

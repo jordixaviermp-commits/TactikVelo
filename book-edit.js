@@ -1,4 +1,4 @@
-// Mi roadbook usa la pantalla Consulta de En ruta y añade estos controles en la fila elegida.
+// Rutómetro usa la pantalla Consulta de En ruta y añade estos controles en la fila elegida.
 // Aquí solo se pinta y se recoge el cambio: el cálculo y el guardado son del Planner (`change`).
 /** Duración, nunca con aspecto de hora del día. */
 export const minutes=ms=>{const m=Math.round(ms/60000);if(ms>0&&m<1)return '<1\u00a0min';return m<60?m+'\u00a0min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
@@ -6,7 +6,7 @@ const n0=new Intl.NumberFormat('es-ES',{maximumFractionDigits:0});
 const n1=new Intl.NumberFormat('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
 const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el};
 // Todo se cambia tocando el propio dato: una lista de nombre y valor, sin botones.
-const box=(...rows)=>{const el=make('div','rm-edit');el.append(...rows.filter(Boolean));return el};
+export const box=(...rows)=>{const el=make('div','rm-edit');el.append(...rows.filter(Boolean));return el};
 /** Dato que se escribe. */
 function field(label,key,value,{min,max,step=1,unit},run){
   const row=make('label','rm-set'),wrap=make('span'),input=make('input');
@@ -22,7 +22,7 @@ function field(label,key,value,{min,max,step=1,unit},run){
   return row;
 }
 /** Dato que se elige. */
-function choice(label,key,options,value,run){
+export function choice(label,key,options,value,run){
   const row=make('label','rm-set'),select=make('select');
   select.dataset.rmEdit=key;
   for(const [v,text] of options)select.append(new Option(text,v,false,String(v)===String(value)));
@@ -44,11 +44,26 @@ function clock(label,key,value,run){
   return row;
 }
 /** Dato que se cambia en su página: tocarlo lleva allí y, al volver, se regresa a esta fila. */
-function link(label,key,value,run){
+export function link(label,key,value,run){
   const row=make('button','rm-set');
   row.type='button';row.dataset.rmEdit=key;row.onclick=run;
   row.append(make('span','',label),make('b','',value));
   return row;
+}
+
+/** Dato que solo se consulta. */
+export function info(label,value,color){
+  const row=make('div','rm-set rm-info'),text=make('strong','',value);
+  if(color)text.style.setProperty('--dot',color);
+  row.append(make('span','',label),text);
+  return row;
+}
+/** Fuente o servicio del mapa: sus datos y cómo añadirlo a la ruta. */
+export function poiEditor(v,mins,change){
+  const save=(min,refill)=>change({type:'poi',kind:v.kind,id:v.id,min:Number(min),refill});
+  return box(info(v.type||'Tipo',v.where),info(v.kind==='water'?'Agua':'Horario',v.state),
+    v.refill?choice('Rellenar agua','poi-water',[['','No'],['1','Sí · añadir a la ruta']],'',()=>save(v.stop,true)):null,
+    choice('Parada','poi-stop',[['','Sin añadir'],...mins.filter(Boolean).map(m=>[m,m+' min · añadir a la ruta'])],'',m=>save(m,false)));
 }
 
 /** Texto secundario de una fila: lo que hay que saber sin abrirla. */
@@ -102,10 +117,9 @@ export function editorFor(p,book,change,open){
     const m=book.meals.find(x=>x.i===p.i);
     return m?mealEditor(m,book.foods,change,open):null;
   }
-  if(p.kind==='stop'){
-    const s=book.stops.find(x=>Math.abs(x.d-p.d)<1);
-    return s?box(choice('Tiempo parado','stop',s.options.map(v=>[v,v?v+' min':'Sin parar']),s.min,v=>change({type:'stop',d:s.d,min:Number(v)}))):null;
-  }
-  if(p.kind==='drink'||p.kind==='water')return box(link('Bidones y agua','water','Cambiar',()=>open('f-bidones')));
+  const s=book.stops.find(x=>Math.abs(x.d-p.d)<1);
+  const pause=s&&choice('Tiempo parado','stop',s.options.map(v=>[v,v?v+' min':'Sin parar']),s.min,v=>change({type:'stop',kind:p.kind,d:s.d,min:Number(v)}));
+  if(p.kind==='stop')return pause?box(pause):null;
+  if(p.kind==='drink'||p.kind==='water')return box(p.kind==='water'&&pause,link('Bidones y agua','water','Cambiar',()=>open('f-bidones')));
   return null;
 }

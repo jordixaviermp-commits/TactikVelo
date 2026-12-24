@@ -1,16 +1,59 @@
-/* Mi roadbook usa los estilos de En ruta (race-mobile.css). Aquí solo está lo que añade. */
+/* Rutómetro usa los estilos de En ruta (race-mobile.css). Aquí solo está lo que añade. */
 .rm-wall{--pin:var(--bad);--glyph:var(--surface)}
 .rm-badge.rm-climb,.rm-pin.rm-climb,g.rm-climb{--pin:var(--tick);--glyph:var(--surface)}
 .rm-wind{--pin:var(--w-cara);--glyph:var(--surface)}
-/* Mi roadbook: llegada, muros y viento de cara de un vistazo. */
+/* Rutómetro: llegada, muros y viento de cara de un vistazo. */
 .rm-glance button{display:grid;justify-items:center;gap:3px;min-width:0;min-height:var(--tv-hit);background:none;color:inherit;border:0;border-right:1px solid var(--slate);border-radius:0;padding:0 5px}
 .rm-glance button:last-child{border-right:0}
 .rm-glance small{font:530 var(--tv-meta)/1.2 var(--font);color:var(--line);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rm-glance [aria-pressed=true] strong{color:var(--volt)}
 .rm-glance [aria-pressed=true]{box-shadow:inset 0 -3px var(--volt)}
 #race-mobile .rm-glance .ic{width:15px;height:15px}
-/* Mi roadbook: controles para cambiar el plan dentro de la fila elegida. */
-#race-mobile [data-rm-undo]:disabled{background:transparent;color:var(--line);border-color:var(--slate)}
+/* Rutómetro: controles para cambiar el plan dentro de la fila elegida. */
+#race-mobile[data-book] .rm-top small{color:var(--line);font:600 var(--tv-meta)/1.25 var(--font);letter-spacing:0;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#race-mobile[data-book] .rm-top [data-rm-options]{width:44px;border-color:var(--line-strong);background:transparent;color:inherit}
+#race-mobile[data-book] .rm-top{padding-block:2px}
+#race-mobile[data-book] .rm-top h2{font-size:1.13rem;line-height:1.15}
+#race-mobile[data-book] .rm-settings{top:calc(48px + env(safe-area-inset-top))}
+/* Capas del mapa y leyenda. */
+.rm-surf{--pin:var(--slate);--glyph:var(--surface)}
+/* Un solo botón sobre el mapa ampliado; las opciones van en su desplegable. */
+#race-mobile[data-book] .rm-map-tools{justify-content:flex-start;gap:8px}
+#race-mobile:not(.rm-bigmap) [data-rm-layers]{display:none}
+#race-mobile [data-rm-layers]{position:relative}
+#race-mobile [data-rm-layers][aria-expanded=true]{background:var(--navy);border-color:var(--navy);color:var(--volt)}
+[data-rm-layers].is-new::after{content:'';position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--amber);border:1px solid var(--navy)}
+.rm-layers{position:absolute;z-index:660;top:10px;right:62px;width:min(238px,calc(100% - 72px));max-height:calc(100% - 20px);overflow-y:auto;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--tv-radius)}
+#race-mobile .rm-layers button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:var(--tv-hit);padding:0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--navy);font:650 var(--tv-label)/1.25 var(--font);text-align:left}
+#race-mobile .rm-layers button:last-child{border-bottom:0}
+#race-mobile .rm-layers [aria-pressed]::after{content:'';flex:none;width:16px;height:16px;border:1.5px solid var(--line-strong);border-radius:50%}
+#race-mobile .rm-layers [data-rm-poi]::after{border-radius:3px}
+#race-mobile .rm-layers [aria-pressed=true]::after{background:var(--navy);border-color:var(--navy);box-shadow:inset 0 0 0 3px var(--volt)}
+.rm-layer-info{display:grid;gap:4px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line);font:600 var(--tv-meta)/1.3 var(--font);color:var(--navy)}
+.rm-layer-info span{display:flex;align-items:center}
+.rm-layer-info b{margin-left:auto;font:650 var(--tv-meta)/1.3 var(--mono);letter-spacing:-.04em}
+#race-mobile .rm-layer-info button{padding:0;color:var(--meteo)}
+#race-mobile[data-book] .rm-status[data-state=preview]{display:none}
+.rm-foot{position:absolute;z-index:650;left:10px;bottom:22px;max-width:calc(100% - 20px);display:flex;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:none}
+.rm-foot .rm-peek{position:static;max-width:100%;pointer-events:auto}
+.rm-legend{display:flex;flex-wrap:wrap;gap:1px 9px;padding:2px 6px;background:var(--surface);border-radius:var(--tv-radius);font:600 var(--tv-meta)/1.35 var(--font);color:var(--navy)}
+:is(.rm-legend,.rm-layer-info) i{flex:none;display:inline-block;width:10px;height:10px;margin-right:5px}
+#race-mobile .rm-peek:not([hidden])+.rm-legend{display:none}
+.rm-pin.rm-poi{width:24px;height:24px;border-radius:var(--tv-radius)}
+#race-mobile .rm-pin.rm-poi .ic{width:14px;height:14px}
+/* Mapa ampliado: ocupa toda la pantalla bajo la cabecera. Al tocar un punto, sus datos se abren debajo. */
+#race-mobile.rm-bigmap .rm-grid{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);max-width:none;width:100%;padding:0;gap:0;overflow:hidden}
+#race-mobile.rm-bigmap .rm-view{min-height:0}
+#race-mobile.rm-bigmap :is(.rm-sheet,.rm-view>:not(.rm-mapbox)){display:none}
+#race-mobile.rm-bigmap.rm-picked .rm-sheet,.rm-here{display:block;min-height:0;max-height:46dvh;overflow-y:auto;background:var(--surface);border-top:2px solid var(--navy)}
+#race-mobile.rm-bigmap :is(.rm-sheet-top,.rm-head,.rm-bottom,.rm-point:not([aria-expanded=true])){display:none}
+.rm-here .rm-edit{border-top:0}
+.rm-info strong{font:680 1rem/1.25 var(--font);text-align:right;overflow-wrap:anywhere}
+.rm-info strong[style]::before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--dot)}
+@media(min-width:861px){
+  #race-mobile.rm-bigmap:is(.rm-picked,.rm-spot) .rm-grid{grid-template:minmax(0,1fr)/minmax(0,1fr) 390px}
+  #race-mobile.rm-bigmap.rm-picked .rm-sheet,.rm-here{max-height:none;border-top:0;border-left:2px solid var(--navy)}
+}
 .rm-read em{font-style:normal;color:var(--navy);display:flex;align-items:center;gap:5px;white-space:nowrap}
 .rm-read em::before{content:'';width:9px;height:9px;background:var(--dot)}
 .rm-detail:has(>.rm-edit){padding:0;gap:0}

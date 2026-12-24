@@ -46,7 +46,7 @@ test('Las hojas de la aplicación reutilizan la paleta y las familias del proyec
   }
 });
 
-test('Mi roadbook solo organiza: colores, letra y símbolos son los compartidos', () => {
+test('Rutómetro solo organiza: colores, letra y símbolos son los compartidos', () => {
   const css = readFileSync(new URL('../css/hoja-ruta.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|color-mix/i);
   assert.doesNotMatch(css, /font-size:\s*[\d.]/);

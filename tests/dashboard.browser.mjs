@@ -1149,7 +1149,7 @@ try {
   const newOptions=(await readPlan()).exp;
   assert.equal(newOptions.simp,0);
   assert.equal(newOptions.name,'');
-  assert.equal(newOptions.climbs,false);
+  assert.equal(newOptions.climbs,true);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
   await board.locator('.pv-links [data-pv="f-bidones"]').click();

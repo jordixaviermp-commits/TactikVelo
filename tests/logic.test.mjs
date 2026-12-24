@@ -2381,7 +2381,7 @@ test('climbWatts: media de los vatios del puerto, con la deriva por tiempo en ma
   assert.ok(R.climbWatts(a.points, sinParada.seg, c) < w - 5, 'cansado pedalea menos');
 });
 
-// ---------- Tramos con viento de cara (Mi roadbook) ----------
+// ---------- Tramos con viento de cara (Rutómetro) ----------
 {
   // 10 km al norte, 10 km al sur y 10 km al norte: con viento norte, cara, favor y cara.
   const km=1/111.195, legs=[];

@@ -1,16 +1,17 @@
-// Mi roadbook: copia de la pantalla Consulta de En ruta, con el plan editable y sin GPS.
+// Rutómetro: copia de la pantalla Consulta de En ruta, con el plan editable y sin GPS.
 // En ruta no depende de este archivo: es la pantalla de respaldo durante la marcha y se mantiene aparte.
 import {pointAt} from './lib/track.js';
 import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
 const added={
   wind:'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
-  wall:'M2 20h20V4Z',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3'
+  wall:'M2 20h20V4Z',layers:'m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',surf:'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3'
 };
 export const icon=k=>Object.hasOwn(added,k)?'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="'+added[k]+'"/></svg>':shared(k);
 const pathOf=k=>/ d="([^"]+)"/.exec(icon(k))[1];
 const badge=k=>'<span class="rm-badge rm-'+k+'">'+icon(k)+'</span>';
 const control=(key,label,glyph)=>'<button type="button" class="tv-action" data-rm-'+key+' aria-label="'+label+'" title="'+label+'">'+icon(glyph)+'</button>';
-const links=[['pace','Ritmo de toda la ruta'],['f-bidones','Bidones y agua'],['roadbook','Hoja completa del roadbook'],['!llevar','Garmin y compartir']];
+const layers=[['wind','Viento'],['surface','Firme'],['grade','Pendiente']],places=[['water','Fuentes'],['service','Servicios']];
+const links=[['pace','Ritmo de toda la ruta'],['f-bidones','Bidones y agua'],['roadbook','Hoja completa del rutómetro'],['!llevar','Garmin y compartir']];
 export function makeView(route){
   const el=document.createElement('dialog');
   // El mismo identificador que En ruta: comparten hoja de estilos y nunca están abiertas a la vez.
@@ -18,26 +19,31 @@ export function makeView(route){
   el.innerHTML=`
     <header class="rm-top">
       <img alt="" src="icons/mark.svg" width="32" height="32">
-      <div><small>Mi roadbook</small><h2 class="tv-title" id="rm-title"></h2></div>
-      <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}<span>Deshacer</span></button>
+      <div><h2 class="tv-title" id="rm-title">Rutómetro</h2><small></small></div>
+      ${control('options','Más opciones del rutómetro','options')}
       ${control('back','Volver','close')}
     </header>
-    <div class="rm-tabs" role="group" aria-label="Mi roadbook y En ruta">
-      <button type="button" class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Roadbook</button>
-      <button type="button" class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}En ruta</button>
-      ${control('options','Más opciones del roadbook','options')}
-    </div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Recorrido y perfil">
         <div class="rm-mapbox">
           <div class="rm-map" aria-label="Mapa del recorrido"></div>
-          <div class="rm-guidance"><div class="rm-status" role="status"></div></div>
+          <div class="rm-guidance">
+            <div class="rm-status" role="status"></div>
+          </div>
           <div class="rm-map-tools">
-            ${control('fit','Ver toda la ruta','fit')}
-            ${control('locate','Volver a mi km','locate')}
+            ${control('fit','Ampliar mapa','fit')}
+            ${control('layers','Ajustes del mapa','layers')}
+          </div>
+          <div class="rm-layers" role="group" aria-label="Ajustes del mapa" hidden>
+            ${layers.map(([k,label])=>`<button type="button" data-rm-layer="${k}" aria-pressed="false">${label}</button>`).join('')}
+            <div class="rm-layer-info"></div>
+            ${places.map(([k,label])=>`<button type="button" data-rm-poi="${k}" aria-pressed="false">${label}</button>`).join('')}
           </div>
           <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
-          <button type="button" class="rm-peek" hidden><span></span>${icon('close')}</button>
+          <div class="rm-foot">
+            <button type="button" class="rm-peek" hidden><span></span>${icon('close')}</button>
+            <div class="rm-legend" aria-label="Leyenda del mapa"></div>
+          </div>
         </div>
         <div class="rm-metrics rm-glance">
           <div><span>Llegada</span><strong class="rm-eta"></strong><small></small></div>
@@ -51,7 +57,7 @@ export function makeView(route){
       <section class="rm-sheet" aria-label="Chuleta de ruta">
         <div class="rm-sheet-top">
           <h3 class="tv-section">Chuleta de ruta</h3>
-          <select aria-label="Filtrar puntos del plan"><option value="all">Todos</option><option value="intake">Tomas</option><option value="stop">Paradas</option><option value="climb">Subidas</option><option value="wall">Muros</option><option value="wind">Viento de cara</option></select>
+          <select aria-label="Filtrar puntos del plan"><option value="all">Todos</option><option value="intake">Tomas</option><option value="stop">Paradas</option><option value="climb">Subidas</option><option value="wall">Muros</option><option value="surf">Firme</option><option value="wind">Viento de cara</option></select>
           ${control('expand','Ampliar chuleta','fit')}
         </div>
         <div class="rm-head"><span>Km</span><span>Punto del plan</span><span>Hora</span></div>
@@ -60,17 +66,19 @@ export function makeView(route){
           <button type="button" data-rm-add>${icon('plus')}<span></span></button>
         </div>
       </section>
+      <section class="rm-here" aria-label="Punto elegido en el mapa" hidden></section>
     </div>
-    <section class="rm-settings" aria-label="Opciones del roadbook" hidden>
+    <section class="rm-settings" aria-label="Opciones del rutómetro" hidden>
       <h3 class="tv-section">Plan de la ruta</h3>
+      <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}Deshacer el último cambio</button>
       ${links.map(([k,label])=>`<button type="button" class="tv-action" data-rm-link="${k}">${label}</button>`).join('')}
       <h3 class="tv-section">Mapa</h3>
       <label><input type="checkbox" data-rm-local>Usar solo el mapa local</label>
       <p class="tv-meta">Con el mapa en línea, OpenStreetMap recibe solicitudes de la zona visible.</p>
       <label><input type="checkbox" checked data-rm-points>Puntos del plan en el mapa y el perfil</label>
-      <button type="button" class="tv-action is-navy" data-rm-done>Volver al roadbook</button>
+      <button type="button" class="tv-action is-navy" data-rm-done>Volver al rutómetro</button>
     </section>`;
-  el.querySelector('h2').textContent=route.name||'Mi roadbook';
+  el.querySelector('.rm-top small').textContent=route.name||'';
   return el;
 }
 
@@ -100,13 +108,13 @@ export function drawProfile(box,points,hasEle,events,d,selected,{cells=[],walls=
   }).join('');
   const px=x(d),py=y(hasEle?pointAt(points,d).es:0);
   const hint=Number.isFinite(selected)&&selected>=from&&selected<=end?'<path stroke="var(--navy)" stroke-dasharray="3 3" d="M'+x(selected)+' 2V61"/>':'';
-  // El viento va en su franja, bajo el perfil, con los colores de viento de toda la app.
+  // La capa elegida en el mapa va también en su franja, bajo el perfil.
   let wind='';
   for(let i=0;i<cells.length;){
     let k=i;
-    while(k+1<cells.length&&cells[k+1].kind===cells[i].kind)k++;
+    while(k+1<cells.length&&cells[k+1].key===cells[i].key)k++;
     const a=Math.max(from,cells[i].from),b=Math.min(end,cells[k].to);
-    if(b>a&&cells[i].kind!=='sin')wind+='<rect x="'+x(a).toFixed(1)+'" y="62" width="'+(x(b)-x(a)).toFixed(1)+'" height="4" fill="var(--w-'+cells[i].kind+')"/>';
+    if(b>a&&cells[i].key!=='sin')wind+='<rect x="'+x(a).toFixed(1)+'" y="62" width="'+(x(b)-x(a)).toFixed(1)+'" height="4" fill="'+cells[i].color+'"/>';
     i=k+1;
   }
   // Los muros se marcan sobre el propio perfil, aunque su icono no quepa.
@@ -165,18 +173,18 @@ export function makeSheet(modal,events,onSelect,book){
     if(selected)rows.get(selected).setAttribute('aria-expanded','false');
     selected=p;
     if(p){
-      if(!visible.includes(p)){select.value='all';filter();}
+      if(!visible.includes(p)){select.value=p.kind==='surf'?'surf':'all';filter();}
       follow=false;rows.get(p).setAttribute('aria-expanded','true');
     }else follow=true;
     if(notify)onSelect(p);
     showInfo();align();
   }
-  const matches=p=>select.value==='all'||(['climb','wall','wind'].includes(select.value)?p.kind===select.value:select.value==='intake'?intake(p):['stop','water','finish'].includes(p.kind));
+  const matches=p=>(select.value==='all'&&p.kind!=='surf')||(['climb','wall','wind','surf'].includes(select.value)?p.kind===select.value:select.value==='intake'?intake(p):['stop','water','finish'].includes(p.kind));
   function filter(){
     visible=events.filter(matches);
     list.replaceChildren(...visible.map(p=>rows.get(p)));
     if(!visible.length){
-      const empty=document.createElement('p');empty.className='rm-empty';empty.textContent=select.value==='climb'?'Sin subidas destacadas.':['wall','wind'].includes(select.value)?book.none(select.value):select.value==='stop'?'Sin paradas previstas.':'Sin tomas previstas en esta estrategia.';list.append(empty);
+      const empty=document.createElement('p');empty.className='rm-empty';empty.textContent=select.value==='climb'?'Sin subidas destacadas.':['wall','wind','surf'].includes(select.value)?book.none(select.value):select.value==='stop'?'Sin paradas previstas.':'Sin tomas previstas en esta estrategia.';list.append(empty);
     }
     anchor=null;update(position);
   }
@@ -191,7 +199,7 @@ export function makeSheet(modal,events,onSelect,book){
     position=d;
     const next=visible.find(p=>p.d>=d-1&&p.kind!=='start');
     for(const p of visible){
-      const row=rows.get(p),past=p.d<d-1;
+      const row=rows.get(p),past=(p.end??p.d)<d-1;
       row.classList.toggle('is-past',past);row.classList.toggle('is-next',p===next);
       const value=book.hour(p.d);
       if(row.lastChild.textContent!==value)row.lastChild.textContent=value;
