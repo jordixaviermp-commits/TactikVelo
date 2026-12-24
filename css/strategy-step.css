@@ -174,7 +174,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .step-dialog .step-scenario:has(:focus-visible) {outline:2px solid var(--meteo);outline-offset:2px;}
 .step-dialog .step-scenario input {width:19px;height:19px;min-height:0;padding:0;margin:0;accent-color:var(--navy);}
 .step-dialog .step-scenario b {overflow-wrap:anywhere;}
-.step-dialog .step-scenario b small {white-space:nowrap;}
+.step-dialog .step-why {display:block;margin-top:3px;color:var(--text);}
 .step-dialog .step-duration {font:700 var(--tv-label)/1.25 var(--mono);white-space:nowrap;}
 .step-dialog .step-estimates, .step-dialog .step-scenario > small {grid-column:2/-1;}
 .step-dialog .step-estimates {

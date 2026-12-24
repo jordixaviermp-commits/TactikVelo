@@ -1,6 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
+import { engineReason } from './engine-reasons.js';
 import { parallelMotion, motionPanel, companySelector, withCompany } from './motion-planner.js';
 import { ignElevation } from './terrain-ign.js';
 import { surfaceTiles } from './surface-tiles.js';
@@ -46,7 +47,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v135';
+const APP_VERSION = 'v136';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -3156,6 +3157,14 @@ function stepDiagnostics(){
   if(motion&&S.sources?.weather!==false)askGusts();
   return Wizard.diagnostics({...S,along:rows,weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk);
 }
+/** Datos de esta ruta que explican qué aporta cada motor. */
+function engineWhy(key,pace){
+  const central=(S.tlCentral||S.tl)?.total;
+  if(key==='slow')return S.tlSlow&&central?engineReason(key,{slow:S.tlSlow.total,central}):'';
+  const study=key==='mtb'?mtbFor():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
+  return engineReason(key,{study,loading:!!S.sLoading,hasEle:S.track.hasEle,trail:pace.mtbTrail,company:pace.company,
+    climbs:S.climbs.filter(c=>c.kind==='puerto').length,wind:!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()});
+}
 function stepScenarios(choice=S.pace){
   const models=availableModes().map(key=>{
     let tl=referenceTimeline(key);
@@ -3166,7 +3175,7 @@ function stepScenarios(choice=S.pace){
       const preview=strategyEvaluate(S.start,key,true,pace);
       tl=preview.engine===key?preview.timeline:null;
     }
-    return {key,name:REFERENCES[key],...stepMetrics(tl)};
+    return {key,name:REFERENCES[key],why:engineWhy(key,pace),...stepMetrics(tl)};
   });
   return Wizard.scenariosHtml(models,S.exp.engine||'');
 }

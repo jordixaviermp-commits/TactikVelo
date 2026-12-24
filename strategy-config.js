@@ -175,7 +175,7 @@ export function scenariosHtml(models,selected){
         ${m.work?`<span>${esc(m.work)}</span>`:''}
         ${m.np?`<span>NP ${esc(m.np)}</span>`:''}
       </span>
-      <small>${esc(scenarioNotes[m.key])}</small>`:'<small>Horario no disponible</small>'}
+      <small>${esc(scenarioNotes[m.key])}${m.why?`<span class="step-why"><b>En esta ruta:</b> ${esc(m.why).replace(/(\d) (?=%|km\b|min\b)/g,'$1&nbsp;')}</span>`:''}</small>`:'<small>Horario no disponible</small>'}
     </label>`;
   }).join('');
   return `<p class="step-note">

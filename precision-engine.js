@@ -65,7 +65,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   const slowWork=slow?.seg?.dt?.length===points.length-1?slow.seg.dt.reduce((sum,ms,i)=>sum+(finite(slow.seg.w?.[i])?ms*slow.seg.w[i]/1e6:0),0):null;
   const hasWork=tl.seg.w?.length===points.length-1&&tl.seg.w.every(x=>finite(x)&&x>=0);
   const delta = new Float64Array(points.length-1);
-  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,physicsMs=0,physicsWork=0,passiveMs=0;
+  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,crossM=0,physicsMs=0,physicsWork=0,passiveMs=0;
   let weighted=0;
   for(let a=0;a<total;a+=step){
     const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b),mid=(a+b)/2;
@@ -107,6 +107,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
         if(power<=0)passiveMs+=ms;
         const windDelay=ms*(lateralTimeFactor(speed,head,cross,g,opts)-1);
         windMs+=windDelay;
+        if(windDelay>ms*.005)crossM+=len*frac; // solo donde retrasa al menos un 0,5 %
         delta[j]+=windDelay;
       }
     }
@@ -119,7 +120,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   }
   const refined=tl.total+delta.reduce((sum,ms)=>sum+ms,0);
   const refinedWork=hasWork?delta.reduce((sum,ms,j)=>sum+(tl.seg.dt[j]+ms)*tl.seg.w[j]/1e6,0):null;
-  const study={sectors,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,
+  const study={sectors,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,crossM,
     windMs:sectors.reduce((a,s)=>a+s.windMs,0),physics:physicsMs>0?{ms:physicsMs,work:physicsWork,passive:passiveMs}:null,work:hasWork?baseWork:null,slowWork:hasWork?slowWork:null,calibration};
   adjustments.set(study,{points,tl,delta});
   return study;

@@ -925,3 +925,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 - El Motor 2.0 pasa a llamarse **Motor GPT-6.3 Astra** en toda la app. Solo cambia el nombre: el cálculo (`precision-engine.js`), la clave interna `precision`, los planes guardados y los códigos de Garmin siguen igual. El **Motor Road 2.0** es otro motor y conserva el suyo.
 - Los motores ya no llevan la etiqueta «En prueba» en ninguna pantalla. Los márgenes y los errores medidos se siguen mostrando.
+
+## v136 · Por qué elegir cada motor
+
+- En **Elegir motor**, cada opción añade «En esta ruta:» con los datos que ese motor aprovecha (`engine-reasons.js`): sendero y rampas (MTB), carretera, puertos y compañía (Road 2.0), reparto del firme y viento (Opus 5.6), asfalto con viento lateral (GPT-6.3 Astra) y margen añadido (Conservador).
+- Los motivos salen del estudio ya calculado. No recomiendan un motor ni cambian horarios. Si falta un dato, lo dicen.
+- `crossM` en el estudio de precisión suma el asfalto donde el viento lateral retrasa al menos un 0,5 %.

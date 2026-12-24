@@ -1,0 +1,65 @@
+// Por qué elegir cada motor en esta ruta. Solo resume lo que ya ha calculado su estudio:
+// no recomienda ninguno ni cambia horarios. Si falta un dato se dice, no se estima.
+import { GROUND, COMPANY, motionGround } from './motion-engine.js';
+
+const km=m=>(m/1000).toLocaleString('es-ES',{maximumFractionDigits:m<9950?1:0})+' km';
+const pct=x=>Math.round(x*100)+' %';
+const list=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a.at(-1):a[0]||'';
+const sentence=t=>t?t[0].toUpperCase()+t.slice(1)+'.':'';
+const groups=Object.fromEntries(Object.values(GROUND).map(g=>[g.label,g.group]));
+const names={firme:'carretera',pista:'pista',sendero:'sendero'};
+
+/** Reparto del firme confirmado, sobre toda la ruta. Lo que no tiene vía en el mapa no se da por sendero. */
+function groundShares(study) {
+  const share={firme:0,pista:0,sendero:0};
+  let total=0;
+  for(const {label,metres} of motionGround(study)){
+    total+=metres;
+    if(groups[label]&&label!==GROUND.x.label)share[groups[label]]+=metres;
+  }
+  for(const k in share)share[k]=total?share[k]/total:0;
+  return {...share,known:share.firme+share.pista+share.sendero};
+}
+const missingGround=loading=>loading?'firme aún en búsqueda':'firme sin confirmar';
+
+function mtbReason({study,trail,loading,hasEle}) {
+  const parts=[],metres=study.trail.metres,levels=study.osm?.levels||{};
+  if(metres>=100){
+    const hard=(levels.technical||0)+(levels.veryTechnical||0);
+    parts.push(km(metres)+' de sendero'+(trail&&trail!=='auto'?', con la dificultad que has elegido':hard>=100?', '+km(hard)+' técnicos':''));
+  }else if(loading)parts.push('senderos aún en búsqueda');
+  const steep=Math.max(0,...study.ramps.map(r=>r.grade));
+  if(hasEle&&study.gradeReliable)parts.push(steep?'rampas al '+Math.round(steep)+' %':'sin rampas breves destacadas');
+  else parts.push('rampas sin confirmar por la altitud');
+  if(study.windingM>=100)parts.push(km(study.windingM)+' de curvas enlazadas');
+  return sentence(list(parts));
+}
+function roadReason({study,company,climbs,loading,hasEle}) {
+  const {firme,known}=groundShares(study),parts=known>=.1?[pct(firme)+' de carretera confirmada']:[];
+  if(hasEle)parts.push(climbs?climbs+(climbs===1?' puerto':' puertos'):'sin puertos');
+  const who=company&&company!=='solo'&&COMPANY[company]?.label;
+  return [known>=.1?'':sentence(missingGround(loading)),sentence(list(parts))].filter(Boolean).join(' ')+(who?' '+who+'.':'');
+}
+function motionReason({study,loading}) {
+  const share=groundShares(study),mix=['firme','pista','sendero'].filter(k=>share[k]>=.05).sort((a,b)=>share[b]-share[a]);
+  const ground=share.known>=.1?list(mix.map(k=>pct(share[k])+' '+names[k]))+(share.known<.9?', con '+pct(1-share.known)+' sin confirmar':''):missingGround(loading);
+  const wind=(study.cost??=study.effects()).wind,min=Math.round(Math.abs(wind)/60000);
+  return sentence(ground)+' '+(wind===null?'Sin previsión de viento.':min?`El viento ${wind>0?'suma':'resta'} ${min} min.`:'El viento casi no influye.');
+}
+function precisionReason({study,loading,wind}) {
+  const diff=Math.round(Math.abs(study.refined-study.central)/60000);
+  const change=diff?` ${study.refined>study.central?'Suma':'Resta'} ${diff} min al Central.`:' Queda igual que el Central.';
+  if(!wind)return 'Sin previsión de viento.'+change;
+  if(study.crossM>=100)return 'Viento lateral en '+km(study.crossM)+' de asfalto.'+change;
+  return (study.physics?'Sin viento lateral destacable en asfalto.':loading?'Firme aún en búsqueda.':'Sin tramos largos de asfalto confirmado para medir el viento lateral.')+change;
+}
+function slowReason({slow,central}) {
+  const min=Math.round((slow-central)/60000);
+  return min>0?`Suma ${min} min al Central.`:'';
+}
+const reasons={mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
+
+export function engineReason(key,data) {
+  if(!reasons[key]||key!=='slow'&&!data?.study)return '';
+  return reasons[key](data);
+}
