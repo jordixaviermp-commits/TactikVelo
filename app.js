@@ -2571,6 +2571,7 @@ function bookRefresh(extra={}){
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
+const backName=b=>b.screen==='nutri'&&b.from?.face==='agua'?'Avituallamiento':SCREENS[b.screen]?.name||'Rutómetro';
 /** Pantallas de detalle: su nombre, cómo se abren y las páginas de su vista anterior, desde las que no deben volver a abrirse. */
 const SCREENS={
   nutri:{name:'Nutrición',pages:()=>[...pvFood,...pvWater],open:(from,prev)=>openNutri(from,prev)},
@@ -2631,6 +2632,8 @@ function withFuel(patch,fn){
   try{return fn();}finally{[S,BKEY,BWHY]=keep;}
 }
 const NUTRI_OPS={
+  /** «Ya lo he revisado»: el aviso por un ritmo, unas paradas o una duración nuevos. */
+  reviewed:()=>{pvChecked=pvTiming();},
   'gph-auto':()=>{if(!keepOwn())return false;S.gphAuto=true;syncCarbTarget();fuel().tomas=null;},
   spread:c=>{if(!keepOwn())return false;const F=fuel();F.hourOn=c.value==='hour';if(!F.hourOn)S.feedMode=c.value;F.tomas=null;},
   /** Toda la comida vuelve al motor. */
@@ -2687,7 +2690,9 @@ const NUTRI_OPS={
 /** Todo lo que enseña Nutrición. Las cantidades salen del horario conservador; las horas son las de paso, como en Rutómetro. */
 function nutriData(){
   const tl=plannerTimeline(),P=S.track.points,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),line=stripLine(tl);
-  return {...withPlan(()=>nutriPlan(P,clock)),line};
+  return {...withPlan(()=>nutriPlan(P,clock)),line,review:pvChanged()||'',
+    // La copia de antes de crear la estrategia solo vale mientras no se haya cambiado nada más.
+    revert:undoOk()&&(SMART_UNDO.what!=='strategy'||SMART_UNDO.applied===strategyUndoStamp())};
 }
 const bottleMix=b=>[b.hc?int(b.hc)+' g de hidratos':'Solo agua',b.na?int(b.na)+' mg de sodio':''].filter(Boolean).join(' · ');
 /** Lo común de la gráfica corrediza: la hora de paso de cada km, las subidas con su nombre y los pueblos. */
@@ -4073,7 +4078,7 @@ const paceQ = () => {
 const PQ_FIX = { profile: ['data-profile="gravel"', 'Poner Gravel'], ele: ['data-elesrc="dem"', 'Usar la del terreno'] };
 function paceQualityHtml() {
   const q = paceQ();
-  const fixBtn = (i) => { const f = i.fix.profile ? PQ_FIX.profile : i.fix.ele ? PQ_FIX.ele : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
+  const fixBtn = (i) => { const f = i.fix?.profile ? PQ_FIX.profile : i.fix?.ele ? PQ_FIX.ele : null; return f ? `<button type="button" class="rb" ${f[0]}>${f[1]}</button>` : ''; };
   const confirm = q.items.some((i) => i.fix.ok);
   const todo = q.allOk ? '<p class="pq-ok">Todo confirmado. El tiempo sale de tus datos.</p>'
     : `<p class="lbl">Para afinar el tiempo</p><ul>${q.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>
@@ -4437,13 +4442,14 @@ function profileComparisonRows(){
 /** ¿Está el agua en pantalla? En su página o en la ventana de Avituallamiento. */
 const waterOpen=()=>['f-bidones','f-agua'].includes(plannerPage)||BOOK?.ops===NUTRI_OPS;
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
-  if(!S.feeding||officialOnly()||!waterOpen())return;
+  if(!S.feeding||!waterOpen())return;
   const {data,view}=waterComparison();
+  if(view.official)tab='rates';
   const profiles=tab==='profiles'&&data?.range?profileComparisonRows():[];
   const choice=profiles.find(r=>r.key===key);
   const title='Comparar autonomía';
   const switchTab=(v,name)=>`<button type="button" data-act="water-compare" data-v="${v}" aria-pressed="${v===tab}">${name}</button>`;
-  const tabs=data?.range?`<div class="wm-switch" role="group" aria-label="Comparar por">${switchTab('profiles','Sudoración')}${switchTab('rates','Consumo en ml/h')}</div>`:'';
+  const tabs=data?.range&&!view.official?`<div class="wm-switch" role="group" aria-label="Comparar por">${switchTab('profiles','Sudoración')}${switchTab('rates','Consumo en ml/h')}</div>`:'';
   let content;
   if(!choice)content=waterPanel(data,{...view,compareOnly:true});
   else{
@@ -5573,7 +5579,7 @@ function pvHeading(id) {
     export:[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]
   }[group];
   const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
-  return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(!bookBack()?'Planner':SCREENS[bookBack().screen]?.name||'Rutómetro'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+SCREENS[bookBack().screen].name:'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
+  return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+(id==='roadbook'&&RB.library?'<button type="button" class="pv-btn rb-routes" data-act="recent">'+ic('hist')+'Mis rutas</button>':'')+'</div>'+nav;
 }
 function pvSchedule(end,tl=S.tl){
   const a=pvArrival(end);

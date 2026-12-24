@@ -33,8 +33,13 @@ export function makeSheetFlow(modal,signal){
     el.scrollTo({top,behavior:target===null?'auto':'smooth'});
     paint();
   }
-  /** Con un punto elegido, el perfil también se queda a la vista. */
-  function pin(on){if(modal.classList.contains('nt-pin')!==on){modal.classList.toggle('nt-pin',on);paint()}}
+  /** Con un punto elegido, el perfil también se queda a la vista. Al soltarlo, el detalle sigue arriba si ya lo estaba. */
+  function pin(on){
+    if(modal.classList.contains('nt-pin')===on)return;
+    const up=folded();modal.classList.toggle('nt-pin',on);
+    if(up&&!on&&grid.scrollTop<fold())grid.scrollTop=fold();
+    paint();
+  }
 
   const watch=new ResizeObserver(measure);for(const el of [grid,tiles,plot,read])watch.observe(el);
   signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
@@ -52,6 +57,12 @@ export function makeSheetFlow(modal,signal){
     get place(){return folded()?{past:grid.scrollTop-fold()}:{top:box().scrollTop}},
     /** Tras repintar, la página sigue donde estaba o termina el movimiento que tenía a medias. */
     restore({top,past}){if(target===null)box().scrollTop=top??fold()+past;else move(target,true)},
+    /** Compensa lo que se ha movido algo que estaba a la vista, de `was` a `now`. */
+    hold(was,now){
+      if(target!==null||flows()&&!folded())return;
+      const view=box().getBoundingClientRect();
+      if(was>=view.top+stack()-1&&was<view.bottom)box().scrollTop+=now-was;
+    },
     /** Vuelve al resumen. */
     home(){if(flows())move(0,true)},
     /** Principio del detalle, con todo el alto disponible. */

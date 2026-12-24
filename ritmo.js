@@ -76,7 +76,7 @@ export function paceSections(points,climbs){
 
 function make(api){
   const {change,opened,body,find,total}=api;
-  let layer='power',memo=null,jobs=[],timer=0,wait=0,frame=0,shot=null,drag=null,base=null;
+  let layer='power',memo=null,jobs=[],timer=0,wait=0,due=null,frame=0,shot=null,drag=null,base=null;
   api.signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(wait);cancelAnimationFrame(frame)},{once:true});
   /** Lo que se deduce del plan, una sola vez por plan. */
   const facts=()=>{
@@ -88,7 +88,7 @@ function make(api){
   /** Donde se empieza a notar la fatiga. Si manda el km elegido, sale ese y no el punto del recorrido que le sigue. */
   const tired=()=>{
     const D=api.D,i=D.pace.drift.on&&D.seg.tired?D.seg.tired.indexOf(1):-1,km=D.pace.drift.afterKm*1000;
-    return i<0?null:i>0&&D.points[i-1].d<km&&D.points[i].d>=km?km:D.points[i].d;
+    return i<0?null:D.points[Math.max(0,i-2)].d<km&&D.points[i].d>=km?km:D.points[i].d;
   };
   const secAt=d=>facts().list.find(s=>d>=s.d0&&d<s.d1)||facts().list.at(-1);
   const wattsOf=s=>s.c?s.c.target:api.D.watts[s.kind];
@@ -124,6 +124,11 @@ function make(api){
     shot={c,then};base||=api.D;
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!shot)return;const s=shot;shot=null;const D=api.D.preview(s.c);if(D){api.live(D);s.then?.()}});
   }
+  // El selector de hora avisa con cada cifra: se aplica al parar un momento, al salir del campo o antes de lo siguiente que se toque.
+  const flush=()=>{clearTimeout(wait);const min=due;due=null;if(min!==null)change({type:'start',min})};
+  body.addEventListener('focusout',e=>{if(e.target.dataset.rtStart===undefined)return;clearTimeout(wait);if(due!==null)wait=setTimeout(flush);else if(!e.target.value)wait=setTimeout(api.render)},{signal:api.signal});
+  // Va después de que la ventana sepa que hay un dedo puesto: así no se repinta debajo y el toque no se pierde.
+  body.closest('dialog').addEventListener('pointerdown',e=>{if(due!==null&&!e.target.closest('[data-rt-start]'))flush()},{signal:api.signal});
   const settle=()=>{cancelAnimationFrame(frame);frame=0;shot=null;base=null};
 
   // ---------- gráfica ----------
@@ -210,7 +215,7 @@ function make(api){
     const D=api.D,p=D.pace,{own,todo}=facts(),d=p.drift,t=tired(),L=D.load,cust=custom(),ask=todo.filter(x=>x.ok),lim=D.limits,q=D.quality.tips.find(x=>x.id==='migrated');
     const other=INTENTS[D.base==='z2'?'tempo':'z2'],stops=(key,list)=>pick({'data-stopsel':key},p[key],[...new Set([...list,p[key]])].sort((a,b)=>a-b).map(m=>[m,m+' min']));
     return todo.filter(x=>x.fix&&x.tab==='ritmo').map(fix).join('')
-      +(ask.length?`<div class="nt-who rt-ask"><span><b>${plural(ask.length,'dato por confirmar','datos por confirmar')}</b>${ask.map(x=>esc(x.ok)).join(' · ')}</span><button type="button" data-act="pace-ok">Está bien así</button></div>`:'')
+      +(ask.length?`<div class="nt-who is-ask"><span><b>${plural(ask.length,'dato por confirmar','datos por confirmar')}</b>${ask.map(x=>esc(x.ok)).join(' · ')}</span><button type="button" data-act="pace-ok">Está bien así</button></div>`:'')
       +`<div class="nt-who"><span>${own.length?`<b>${plural(own.length,'decisión tuya','decisiones tuyas')}</b>${esc(own.slice(0,4).join(', '))}${own.length>4?'…':''}. El resto, del motor.`:'<b>Sigues al motor en todo</b>Tú eliges la intensidad; el motor calcula vatios y horas.'}</span>${own.length?'<button type="button" data-nt-op="engine">Volver al motor</button>':''}</div>`
       +group('Intensidad del día','llegada con cada una','intensidad')+`<div role="radiogroup" aria-label="Intensidad del día">${cust?plan('custom',INTENTS.custom,true):''}${PLANS.map(([k,i])=>plan(k,i,!cust&&p.intent===k)).join('')}${cust?'':plan('custom',INTENTS.custom,false)}</div>`
       +soon({type:'intent',value:D.base==='z2'?'tempo':'z2'},r=>{const m=Math.round((r.total-D.total)/60000),kJ=Math.round(r.kJ-(L?.kJ||0));return `Con ${other.short} llegarías ${m?Math.abs(m)+' min '+(m<0?'antes':'después'):'a la misma hora'}, con ${n0(Math.abs(kJ))} kJ ${kJ<0?'menos':'más'}. El motor no elige por ti: calcula qué pasa con cada una.`},(x,at)=>`<p class="nt-why1"${at}>${x}</p>`,'El motor no elige por ti: calcula qué pasa con cada una.')
@@ -358,9 +363,8 @@ function make(api){
       if(s.rtSlide){const w=five(t.valueAsNumber);settle();setWatts(s.rtSlide,w)}
       else if(s.rtW)setWatts(s.rtW,t.valueAsNumber);
       else if(s.rtStart!==undefined){
-        // Al teclear, el navegador avisa con cada cifra: se espera a que acabes.
         clearTimeout(wait);const [h,m]=t.value.split(':').map(Number);
-        wait=setTimeout(()=>{if(Number.isFinite(m))change({type:'start',min:h*60+m});else api.render()},700);
+        if(Number.isFinite(m)){due=h*60+m;wait=setTimeout(flush,700)}else due=null;
       }
       else if(s.rtGear)change({type:'gear',key:s.rtGear,value:t.value});
       else if(s.rtDescent)change({type:'descent',key:s.rtDescent,value:t.value});

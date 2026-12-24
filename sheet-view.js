@@ -78,7 +78,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   }
   const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
-    leave:id=>leave(id),cross,group:id=>body.querySelector(`[data-g="${id}"]`),ele,
+    leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */
@@ -146,6 +146,11 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   }
 
   // ---------- detalle ----------
+  /** Cambia todo menos el control que se está usando: volver a crear el selector de hora de un móvil lo cerraría. */
+  function around(old,next,keep){
+    const a=[...old.children],b=[...next.children];
+    if(a.length===b.length)a.forEach((el,i)=>{if(el!==keep)el.contains(keep)?around(el,b[i],keep):el.replaceWith(b[i])});
+  }
   function drawSheet(){
     const tabs=F.tabs();
     if(!tabs.some(([k,,off])=>k===tab&&!off))tab=tabs.find(([,,off])=>!off)[0];
@@ -153,7 +158,9 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     find('.nt-state').innerHTML=F.state();
     find('.nt-back').innerHTML=undo?`<button type="button" class="nt-tool" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'';
     body.setAttribute('aria-label',tabs.find(([k])=>k===tab)[1].replace(/<em.*?<\/em>|<[^>]+>/g,''));
-    body.innerHTML=F.sheet();
+    const time=document.activeElement;
+    if(time?.type==='time'&&body.contains(time)){const next=document.createElement('div');next.innerHTML=F.sheet();around(body,next,time)}
+    else body.innerHTML=F.sheet();
     F.mounted?.();
     drawBottom();
   }
@@ -165,10 +172,13 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   function render(){
     if(!sel&&!aiming)flow.pin(false);
     const place=flow.place,had=document.activeElement,key=mark(had),part=where(had);
+    // Lo que se acaba de tocar, o la fila elegida, no se mueve de debajo del dedo aunque lo de encima cambie de alto.
+    const used=mark(acting?.closest?.('button,input,select')),still=[()=>used&&body.querySelector(used),()=>sel&&rowOf(sel)].map(get=>({get,y:get()?.getBoundingClientRect?.().top})).filter(a=>a.y!==undefined);
     drawTop();drawStrip();drawRead();drawSheet();
     find('.nt-options').innerHTML=F.options?.()||'';
     drawMap();
     flow.measure();flow.restore(place);
+    const kept=still.find(a=>a.get());if(kept)flow.hold(kept.y,kept.get().getBoundingClientRect().top);
     if(key&&part&&!document.activeElement?.matches(key))modal.querySelector(part+' '+key)?.focus({preventScroll:true});
   }
   const rowOf=id=>body.querySelector(`[data-nt-pick="${CSS.escape(id)}"]`);
@@ -223,14 +233,19 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     // Un dato que llega solo (previsión, fuentes) espera a que se suelte el dedo o se acabe de escribir.
     if(pressing||!acting&&!text&&document.activeElement?.matches?.('.nt-body :is(input:not([type=checkbox]),select)')){waiting={fresh,extra:{open,text,undo:can}};return}
     waiting=null;
-    const before=chosen();
+    const before=chosen(),kin=()=>F.points().filter(p=>p.kind===before?.kind),n=kin().length;
     D=fresh;undo=can||0;copy();
     const list=F.points(),near=(kind,d)=>list.filter(p=>p.kind===kind).sort((a,b)=>Math.abs(a.d-d)-Math.abs(b.d-d))[0];
-    const aim=F.opens?.(open,list)||(wanted?near(wanted.kind,wanted.d):before?list.find(p=>p.id===before.id&&Math.abs(p.d-before.d)<2000)||near(before.kind,before.d):null);
-    const moved=!!F.opens?.(open,list)||!!wanted;
-    wanted=null;sel=aim&&(moved||Math.abs(aim.d-(before?.d??aim.d))<2000)?aim.id:null;
-    if(sel&&moved){tab=F.list;cur=aim.d}
+    // Si no se ha añadido ni quitado nada, lo elegido es lo mismo aunque haya vuelto a su sitio. Si no, lo que quede cerca.
+    const same=before&&kin().length===n&&kin().find(p=>p.id===before.id),moved=!!F.opens?.(open,list)||!!wanted;
+    const aim=F.opens?.(open,list)||(wanted?near(wanted.kind,wanted.d):before?same||near(before.kind,before.d):null);
+    // La línea acompaña al punto elegido, salvo que se esté mirando otro km.
+    const along=!!before&&Math.abs(cur-before.d)<1;
+    wanted=null;sel=aim&&(moved||aim===same||Math.abs(aim.d-before.d)<2000)?aim.id:null;
+    if(sel&&moved)tab=F.list;
+    if(sel&&(moved||along))cur=aim.d;
     render();
+    if(sel&&along&&!moved)strip.show(cur);
     if(sel&&moved){strip.show(cur);const el=rowOf(sel);flow.reveal(el,false,el?.nextElementSibling)}
   }
 
@@ -260,7 +275,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   modal.addEventListener('input',e=>{F.input?.(e.target,e.target.dataset)});
   // Desplegables propios: se recuerdan mientras la pantalla está abierta.
   body.addEventListener('click',e=>{const d=e.target.closest('summary')?.parentElement,k=d?.dataset.ntOpen;if(k)d.open?opened.delete(k):opened.add(k)});
-  for(const type of ['click','change'])modal.addEventListener(type,()=>{acting=true;setTimeout(()=>{acting=false})},true);
+  for(const type of ['click','change'])modal.addEventListener(type,e=>{acting=e.target;setTimeout(()=>{acting=false})},true);
   const resume=()=>setTimeout(()=>{if(waiting&&modal.open){const {fresh,extra}=waiting;refresh(fresh,extra)}});
   modal.addEventListener('pointerdown',()=>{pressing=true},true);
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{pressing=false;resume()},{capture:true,signal});

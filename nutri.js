@@ -4,11 +4,13 @@
 import {numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
 import {editorFor} from './book-edit.js';
+import {workRanges} from './logic.js';
 import {n0,esc,clamp,plural,attrs,badge,row,num,pick,check,act,info,group,edit,tag,decided,remove} from './sheet-rows.js';
 
 /** Aviso principal: lo más urgente de la comida. `go` dice adónde lleva tocarlo. */
 export function nutriVerdict(D){
   if(!D.feeding&&!D.official)return {level:'warn',text:'Nutrición sin configurar',go:''};
+  if(D.review)return {level:'warn',text:D.review+': revisa las tomas',go:'tomas'};
   if(D.official)return {level:'ok',text:n0(D.target)+' g de hidratos en toda la ruta',go:''};
   const low=D.hours.filter(h=>h.low);
   if(D.pct<85)return {level:'warn',text:'Faltan '+n0(D.target-D.hc)+' g de hidratos',go:'food'};
@@ -83,8 +85,8 @@ function make(api){
   }
   function settings(){
     const D=api.D;
-    if(D.official)return group('Consumo',n0(D.target)+' g')+edit(row('Hidratos por hora',num({'data-official-rate':'officialGph'},D.gph,'g/h',0,200)),act('Líquido, capacidad y puestos','Avituallamiento',{'data-nt-cross':'agua:rates'}))+'<p class="rm-empty">Solo cuentan los avituallamientos oficiales. Tus ajustes de comida se conservan y vuelven al desactivar ese modo.</p>';
-    const own=D.own.food,W=D.work,kj=W.mode==='kj'||W.mode==='adaptive',set=(k,v,unit,max)=>num({'data-nt-work':k},v||'',unit,k==='budget'||k==='reserve'?0:1,max),auto=!W.auto&&W.enabled;
+    if(D.official)return group('Consumo',n0(D.target)+' g')+edit(row('Hidratos por hora',num({'data-official-rate':'officialGph'},D.gph,'g/h',0)),act('Líquido, capacidad y puestos','Avituallamiento',{'data-nt-cross':'agua:rates'}))+'<p class="rm-empty">Solo cuentan los avituallamientos oficiales. Tus ajustes de comida se conservan y vuelven al desactivar ese modo.</p>';
+    const own=D.own.food,W=D.work,kj=W.mode==='kj'||W.mode==='adaptive',set=(k,v,unit)=>num({'data-nt-work':k},v||'',unit,...workRanges[k]),auto=!W.auto&&W.enabled;
     return `<div class="nt-who"><span>${own.length?`<b>${plural(own.length,'ajuste tuyo','ajustes tuyos')}</b>${esc(own.slice(0,3).join(', ').replace(/^./,x=>x.toUpperCase()))}${own.length>3?'…':''}. El resto, del motor.`:'<b>Sigues al motor en todo</b>Cambia lo que quieras: siempre verás su propuesta.'}</span>${own.length?'<button type="button" data-nt-op="engine">Volver al motor</button>':''}</div>`
     +group('Hidratos',n0(D.target)+' g en la ruta','carbs')+carbs()+edit(act('¿Vas a ir más rápido?',D.pace,{'data-nt-link':'pace'},'Cambia el ritmo y el motor ajusta su propuesta'))
     +group('Reparto',plural(D.meals.length,'toma','tomas'),'reparto')+edit(
@@ -95,11 +97,11 @@ function make(api){
     +`<details class="nt-adv" data-nt-open="adv" ${opened.has('adv')?'open':''}><summary><span><b>Avanzado</b> ${W.own?tag(true):''}<small>Avisos de comida ${esc(W.text)} · ${W.total?n0(W.total)+' kJ':'sin potencia prevista'}</small></span></summary>`
       +group('Avisos de comida',esc(W.text),'avisos')+edit(
         decided('Modalidad',W.own,pick({'data-nt-work':'mode'},W.enabled?W.mode:'off',MODES),{note:W.enabled?(W.auto?'El motor calcula los intervalos':'Intervalos puestos por ti'):'Conserva las horas del reparto',motor:W.proposal,back:{'data-nt-op':'work-auto'}}),
-        ...(W.enabled?[kj?row('Primera '+tag(auto),set('firstKj',W.firstKj,'kJ',3000)):'',kj?row('Después, cada '+tag(auto),set('everyKj',W.everyKj,'kJ',3000)):'',
-          row((kj?'Primera, por tiempo ':'Primera ')+tag(auto),set('firstMin',W.firstMin,'min',180),kj?'Si falla el potenciómetro':''),row((kj?'Después, por tiempo ':'Después, cada ')+tag(auto),set('everyMin',W.everyMin,'min',180)),
-          kj?row('Tiempo máximo entre avisos '+tag(auto),set('backupMin',W.backupMin,'min',180)):'']:[]))
+        ...(W.enabled?[kj?row('Primera '+tag(auto),set('firstKj',W.firstKj,'kJ')):'',kj?row('Después, cada '+tag(auto),set('everyKj',W.everyKj,'kJ')):'',
+          row((kj?'Primera, por tiempo ':'Primera ')+tag(auto),set('firstMin',W.firstMin,'min'),kj?'Si falla el potenciómetro':''),row((kj?'Después, por tiempo ':'Después, cada ')+tag(auto),set('everyMin',W.everyMin,'min')),
+          kj?row('Tiempo máximo entre avisos '+tag(auto),set('backupMin',W.backupMin,'min')):'']:[]))
         +W.schedules.map(t=>`<p class="nt-why1">${esc(t)}</p>`).join('')+'<p class="nt-why1">En carrera, los avisos avanzan solos: no hay que confirmarlos ni acreditan lo que has comido.</p>'
-      +group('Trabajo',W.total?n0(W.total)+' kJ previstos':'Sin potencia prevista')+edit(row('Objetivo total '+tag(!!W.budget),set('budget',W.budget,'kJ',99999),'Vacío: lo calcula el motor'),W.climb?row('Reserva para la última subida '+tag(!!W.reserve),set('reserve',W.reserve,'kJ',99999),'Vacío: la calcula el motor'):'',
+      +group('Trabajo',W.total?n0(W.total)+' kJ previstos':'Sin potencia prevista')+edit(row('Objetivo total '+tag(!!W.budget),set('budget',W.budget,'kJ'),'Vacío: lo calcula el motor'),W.climb?row('Reserva para la última subida '+tag(!!W.reserve),set('reserve',W.reserve,'kJ'),'Vacío: la calcula el motor'):'',
         row('Llevar los kJ a Race Display',check({'data-nt-work':'live'},W.live),'Requiere v53 o posterior'),act('Recordar para rutas nuevas','Guardar',{'data-nt-op':'work-remember'},'Avisos de comida y bebida, y versión del Garmin'))+'</details>';
   }
 
@@ -149,7 +151,8 @@ function make(api){
     },
     sheet(){
       const D=api.D;
-      return (D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack());
+      return (D.review&&!off()&&api.tab==='tomas'?`<div class="nt-who is-ask"><span><b>${esc(D.review)}</b>Comprueba ${D.official?'los consumos por tramo':'las horas y cantidades de las tomas'} con la nueva duración.</span><button type="button" data-nt-op="reviewed">Ya lo he revisado</button></div>`:'')
+        +(D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack());
     },
     mounted(){
       const slot=body.querySelector('[data-nt-meal]'),p=points().find(p=>p.id===api.sel);
@@ -161,7 +164,8 @@ function make(api){
       const D=api.D;
       return (D.why.food.length?`<h3 class="tv-section">Qué ha decidido el plan</h3><ul class="nt-why">${D.why.food.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'')
         +'<h3 class="tv-section">Plan</h3>'+edit(row('Ver las tomas en el Planner',check({id:'feedmap'},D.feedOnMap),'En su perfil y su mapa'),
-          act('Vista anterior de Nutrición','Abrir',{'data-nt-link':'sec-avit'}),D.feeding?act('Plan de nutrición','Quitar',{'data-act':'feed-off'},'Quita las tomas y el plan de agua'):'');
+          act('Vista anterior de Nutrición','Abrir',{'data-nt-link':'sec-avit'}),
+          D.revert?act('Última estrategia creada','Deshacer',{'data-act':'smart-undo'},'Vuelve al plan que tenías antes de crearla'):'',D.feeding?act('Plan de nutrición','Quitar',{'data-act':'feed-off'},'Quita las tomas y el plan de agua'):'');
     },
     go(to){
       if(to==='food'){api.show('tomas');const low=api.D.hours.find(h=>h.low);if(low)api.reveal(body.querySelector(`[data-nt-hour="${low.h}"]`));return}
@@ -171,7 +175,7 @@ function make(api){
     },
     place:(p,d)=>change({type:'toma',i:p.i,op:'at',d}),
     opens:(open,list)=>open?.kind==='food'?list.find(p=>p.i===open.i):null,
-    ops:{'gph-auto':()=>change({type:'gph-auto'}),engine:()=>change({type:'engine-food'}),'spread-auto':()=>change({type:'spread',value:'smart'}),
+    ops:{reviewed:()=>change({type:'reviewed'}),'gph-auto':()=>change({type:'gph-auto'}),engine:()=>change({type:'engine-food'}),'spread-auto':()=>change({type:'spread',value:'smart'}),
       'work-auto':()=>change({type:'work',key:'auto'}),'work-remember':()=>change({type:'work-remember'}),drop:s=>change({type:'toma',i:+s.i,op:'remove'}),
       start:()=>change({type:'start'}),'start-own':()=>change({type:'start',own:true}),'start-official':()=>native('change',{officialOnly:''},undefined,true)},
     change(t,s){
@@ -180,7 +184,11 @@ function make(api){
       else if(s.ntWork)change({type:'work',key:s.ntWork,value:t.type==='checkbox'?t.checked:t.value});
       else if(s.ntHabit){native('click',{act:'pantry-toggle',id:s.ntHabit});api.render()}
     },
-    click(s){if(s.ntPreset!==undefined&&+s.ntPreset!==api.D.carb.value)change({type:'setup',key:'gph',value:+s.ntPreset})},
+    click(s){
+      // Al volver al plan de antes se enseña cómo queda.
+      if(s.act==='smart-undo')api.options(false);
+      if(s.ntPreset!==undefined&&+s.ntPreset!==api.D.carb.value)change({type:'setup',key:'gph',value:+s.ntPreset});
+    },
     // La escala y el número son el mismo dato: al mover uno se ve en el otro.
     input(t,s){if(s.ntCarbs!==undefined)find('[data-nt-gph]').value=t.value;else if(s.ntGph!==undefined&&t.valueAsNumber>0)find('[data-nt-carbs]').value=clamp(t.valueAsNumber,20,120)}
   };

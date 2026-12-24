@@ -124,6 +124,7 @@
 .nt-who{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font:520 var(--tv-meta)/1.35 var(--font);color:var(--muted)}
 .nt-who span{flex:1}.nt-who b{display:block;font-size:1rem;font-weight:700;color:var(--navy)}
 #race-mobile .nt-who button{flex:none;min-height:44px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:660 var(--tv-meta)/1.2 var(--font)}
+.nt-who.is-ask{background:var(--warn-bg);color:var(--navy)}.nt-who span{min-width:0}
 .nt-guide{padding:14px;border-bottom:1px solid var(--line);background:var(--surface)}
 .nt-duo{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong)}
 .nt-duo>div{padding:8px 12px;font:600 var(--tv-meta)/1.3 var(--font);color:var(--muted)}

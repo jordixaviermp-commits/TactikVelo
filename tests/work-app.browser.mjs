@@ -1,5 +1,6 @@
 import {firstChoice} from '../work-settings.js';
 import {confirmStrategy} from './strategy-flow.mjs';
+import {openOldWater,closeSheet} from './nutri-anterior.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { COURSE_POINT } from '../fit.js';
@@ -163,9 +164,9 @@ try {
     await back();
     assert.match(await page.locator('.pv-head[data-pv="f-paradas"] small').textContent(),/\d+ paradas?/);
     assert.ok(await page.locator('.pv-stat[data-pv="f-paradas"]').getByText('1ª recarga').isVisible());
-    await page.locator('.pv-links [data-pv="f-bidones"]').click();
+    await page.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page);
     assert.ok(Number(await page.locator('#sec-avit [data-fuel="mlh"]').inputValue())>0);
-    await back();
+    await page.locator('#top [data-pv="back"]').click();await closeSheet(page);
     await showRoute();
     assert.match(await workFold.locator(':scope > summary > .planner-note').innerText(),/de margen|Faltan|Sin margen/);
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);

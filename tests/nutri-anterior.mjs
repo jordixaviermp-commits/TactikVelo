@@ -1,16 +1,26 @@
-// La vista anterior de Nutrición sigue disponible desde las opciones de la pantalla nueva.
-export async function openOldNutrition(page,tab='sec-avit'){
-  const screen=page.locator('#race-mobile[data-nutri][open]');
+// Las páginas de siempre siguen en Opciones de cada ventana de detalle, en «Vista anterior».
+const opened=page=>page.locator('#race-mobile[data-sheet][open]');
+/** Desde la ventana abierta pasa a sus páginas de siempre y, si se pide, a una de ellas. `name` es el del botón de volver. */
+async function openOld(page,face,name,links,tab){
+  const screen=page.locator(`#race-mobile[data-${face}][open]`);
   await screen.waitFor();
   await screen.locator('[data-rm-options]').click();
-  await screen.locator('[data-nt-link="sec-avit"]').click();
+  await screen.locator(links.map(id=>`[data-nt-link="${id}"]`).join()).click();
   await screen.waitFor({state:'detached'});
-  await page.locator('#top [data-pv="back"]').filter({hasText:'Nutrición'}).waitFor();
-  if(tab!=='sec-avit')await page.locator(':is(#top,#sec-avit) [data-pv="'+tab+'"]:visible').first().click();
+  const top=page.locator('#top');
+  await top.locator('[data-pv="back"]').filter({hasText:name}).waitFor();
+  const at=page.locator(`:is(#top,#sec-avit) [data-pv="${tab}"]:visible`).first();
+  const here=links.includes(tab)&&(!await at.count()||await at.getAttribute('aria-current')==='page');
+  if(!here)await at.click();
 }
-export async function closeNutrition(page){
-  const screen=page.locator('#race-mobile[data-nutri][open]');
+export const openOldNutrition=(page,tab='sec-avit')=>openOld(page,'nutri','Nutrición',['sec-avit'],tab);
+export const openOldWater=(page,tab='f-bidones')=>openOld(page,'agua','Avituallamiento',['f-bidones','f-paradas'],tab);
+export const openOldPace=page=>openOld(page,'ritmo','Ritmo',['pace'],'pace');
+/** Cierra la ventana de detalle que esté abierta, sea cual sea su cara. */
+export async function closeSheet(page){
+  const screen=opened(page);
   await screen.waitFor();
   await screen.locator('[data-rm-back]').click();
   await screen.waitFor({state:'detached'});
 }
+export const closeNutrition=closeSheet;

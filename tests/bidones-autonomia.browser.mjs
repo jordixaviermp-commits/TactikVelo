@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve, sep} from 'node:path';
 import {chromium} from 'playwright';
-import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,openOldPace,closeSheet} from './nutri-anterior.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -77,7 +77,8 @@ try {
       await back();
     }
     if(weather)await page.waitForFunction(()=>localStorage.getItem('tv-prevision')!==null);
-    const enterWater=()=>board.locator('.pv-links [data-pv="f-bidones"]').click();
+    const enterWater=async()=>{await board.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page)};
+    const leaveWater=async()=>{await page.locator('#top [data-pv="back"]').click();await closeSheet(page)};
     await enterWater();
     const water=page.locator('.wm-page');
     await water.locator('.wm-map.leaflet-container').waitFor();
@@ -147,11 +148,11 @@ try {
     await rate.press('Tab');
     await sweat.selectOption('mediumHigh');
     assert.equal(await rate.inputValue(),'615','El consumo manual se conserva');
-    await back();
+    await leaveWater();
     await enterWater();
     assert.equal(await sweat.inputValue(),'mediumHigh');
     assert.equal(await rate.inputValue(),'615');
-    await back();
+    await leaveWater();
 
     const destinations=['ruta','pace','mapcard','profbox','climbs','tiempo','wx-chart','wx-table','wx-kit',
       'f-paradas','f-serv','f-hidratos','f-despensa','sec-avit','f-hora','f-reparto','f-tomas','f-totales',
@@ -165,7 +166,8 @@ try {
         await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
       }
       const food=['sec-avit','f-hidratos','f-despensa','f-hora','f-reparto','f-tomas','f-totales','f-lista'].includes(key);
-      if(food)await openOldNutrition(page,key);
+      const drink=['f-paradas','f-serv'].includes(key),pace=key==='pace';
+      if(food)await openOldNutrition(page,key);else if(drink)await openOldWater(page,key);else if(pace)await openOldPace(page);
       if(key==='roadbook') {
         // Rutómetro se abre como pantalla propia; la hoja completa está en sus opciones.
         const book=page.locator('#race-mobile[open]');
@@ -175,7 +177,7 @@ try {
       }
       await fits(page.locator('.pv-priority:visible').first(),key);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
-      if(food){await page.locator('#top [data-pv="back"]').click();await closeNutrition(page)}
+      if(food||drink||pace){await page.locator('#top [data-pv="back"]').click();await closeSheet(page)}
       else await back();
     }
     console.log('27 vistas del Planner con resumen y regreso · '+width+' px');

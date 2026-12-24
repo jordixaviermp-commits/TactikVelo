@@ -138,7 +138,7 @@ try{
     assert.equal(await arrival.innerText(),was);
     await book.locator('.rm-sheet select').first().selectOption('all');
     
-    // La configuración: el FTP se escribe ahí mismo; el agua abre su página y se vuelve a la misma fila.
+    // La configuración: el FTP se escribe ahí mismo; el agua abre su ventana y se vuelve a la misma fila.
     await book.locator('.rm-point.rm-start').click();
     const ftp=(await plan()).pace.ftp;
     await edit('set-ftp').fill(String(ftp+20));await edit('set-ftp').press('Tab');
@@ -151,8 +151,8 @@ try{
     await undoLast();pace=(await plan()).pace;
     assert.notEqual(pace.intent,'custom');
     await edit('set-bebida').click();
-    const back=page.locator('#top [data-pv="back"]');
-    await back.filter({hasText:'Rutómetro'}).click();
+    const water=page.locator('#race-mobile[data-agua][open]');await water.waitFor();
+    await water.locator('[data-rm-back]').click();await water.waitFor({state:'detached'});
     await book.locator('.rm-point.rm-start[aria-expanded="true"]').waitFor();
     await edit('set-motor').click();
     await page.locator('#dialog input[name="scenario"][value="slow"]').check();

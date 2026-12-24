@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,closeSheet} from './nutri-anterior.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -211,7 +211,7 @@ try {
     const stopCard=page.locator('#sec-avit > [data-sec="f-paradas"]');
     assert.equal(await top.locator('[data-sec="f-paradas"], #stkm').count(),0);
     assert.equal(await page.locator('#stkm').count(),0);
-    await board.locator('.pv-links [data-pv="f-paradas"]').click();
+    await board.locator('.pv-links [data-pv="f-paradas"]').click();await openOldWater(page,'f-paradas');
     assert.deepEqual(await top.locator('.pv-local button').evaluateAll(els=>els.map(e=>e.dataset.pv)),
       ['f-bidones','f-paradas','f-serv']);
     assert.ok(await stopCard.isVisible(),'Paradas accesibles sin estrategia en Rápida y Completa');
@@ -221,7 +221,7 @@ try {
       const title=el.querySelector('h3').getBoundingClientRect(), tab=el.querySelector('.ver').getBoundingClientRect();
       return title.right<=tab.left+1 && tab.right<=innerWidth && el.scrollWidth<=el.clientWidth+1;
     }));
-    await back();
+    await back();await closeSheet(page);
     if(mode==='sencilla')await top.locator('[data-view="sencilla"]').click();
     const stableInput=await page.locator('#ridefile').elementHandle();
     await page.locator('#menubtn').click();
@@ -405,7 +405,7 @@ try {
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
     assert.equal(await top.locator('[data-view="completa"]').getAttribute('aria-pressed'),'true');
     assert.equal(await page.locator('#tacbtn').count(),0);
-    await board.locator('.pv-links [data-pv="f-bidones"]').click();
+    await board.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page);
     assert.ok(await page.locator('#sec-avit .wm-map.leaflet-container').isVisible());
     const waterSettings=page.locator('#sec-avit .wm-plan');
     assert.equal(await page.locator('#sec-avit .wm-settings-basic').evaluate(el=>el.open),false,'Bidones cerrados al entrar');
@@ -434,7 +434,7 @@ try {
     assert.equal(await waterEditor.locator('[data-fuel="mlh"]').inputValue(),originalRate);
     await waterPanel.getByText('Volver al plan',{exact:true}).click();
     await waterDialog.locator('[data-act="close"]').first().click();
-    await back();
+    await back();await closeSheet(page);
     assert.ok(await page.locator('#change').isVisible());
     assert.ok(await top.locator('.dash-tac-btn').isVisible());
     await page.locator('#change').click();
@@ -1041,9 +1041,9 @@ try {
     await page.locator('#dialog .pv-guide [data-pv="sec-export"]').click();
     await page.locator('#sec-export #expname').waitFor();
   };
-  const openStops=()=>board.locator('.pv-head[data-pv="f-paradas"]').click();
+  const openStops=async()=>{await board.locator('.pv-head[data-pv="f-paradas"]').click();await openOldWater(page,'f-paradas')};
   const openFood=async()=>{await board.locator('.pv-head[data-pv="sec-avit"]').click();await openOldNutrition(page)};
-  const leaveFood=async()=>{await back();await closeNutrition(page)};
+  const leaveFood=async()=>{await back();await closeSheet(page)};
   // Select service layer and open actual marker popup (no real POIs or external calls).
   await board.locator('[data-pv="mapcard"]').click();
   await page.locator('#mapcard[open]').waitFor();
@@ -1121,7 +1121,7 @@ try {
   assert.equal((await readPlan()).fuel.mlh,oldWater);
   assert.equal(await stops.locator('.wa-chosen .wa-rate').getAttribute('data-v'),'575');
   assert.equal(await avit.locator('.off-leg').count(),0);
-  await back();
+  await leaveFood();
   await openFood();
   assert.equal(await avit.locator('.off-leg').count(),3);
   assert.equal(await avit.locator('[data-official-only]').count(),0);
@@ -1153,7 +1153,7 @@ try {
   assert.equal(newOptions.climbs,true);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
-  await board.locator('.pv-links [data-pv="f-bidones"]').click();
+  await board.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page);
   const bottles=avit;
   assert.ok(await bottles.locator('.wm-map.leaflet-container').isVisible());
   await bottles.locator('[data-act="feed-on"]').waitFor();
