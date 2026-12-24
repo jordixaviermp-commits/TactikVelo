@@ -50,7 +50,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v140';
+const APP_VERSION = 'v141';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2452,7 +2452,6 @@ let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
 function bookLeave(id,from,library){
   RB.library=library;
-  if(id==='ride')return openPlannerMobile(null);
   if(id==='roadbook')return goTo(id);
   const mine=BOOK_BACK={id:S.id,library,from};
   if(id==='!engine')stepPanel('scenarios');else plannerLink(id);

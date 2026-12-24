@@ -114,12 +114,12 @@ El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin
 
 ### Mi roadbook · v127
 
-Mi roadbook copia la pestaña Consulta de En ruta: misma cabecera, mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Mi roadbook.**
+Mi roadbook es una pantalla propia, con el título **Roadbook** y el nombre de la ruta debajo. No muestra pestañas, accesos a En ruta, ubicación ni Deshacer en la cabecera. Ampliar abre a pantalla completa el mapa o la chuleta. Copia de la Consulta de En ruta el mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Mi roadbook.**
 
 - **Cifras de un vistazo.** Llegada, Muros y Viento de cara. Una cifra que se puede tocar filtra; activa lleva la cifra y el subrayado en lima.
 - **Puntos nuevos.** Subida en `--tick`, muro en `--bad` y viento de cara en `--w-cara`, siempre con icono y texto. El perfil marca los muros sobre el relieve y el viento en la franja inferior con los colores `--w-*`.
 - **Configuración.** La fila Salida indica motor y ritmo; al abrirla, una lista de nombre y valor con los términos y cifras del Planner.
-- **Edición.** Se toca el propio dato. La fila abierta es una lista de nombre y valor (`rm-set`, 44 px) sin botones: `⌄` se elige, una cifra se escribe y `›` abre su página del Planner, que al volver regresa a la misma fila. Tras un cambio, el aviso del mapa indica la nueva llegada y Deshacer queda disponible en la cabecera.
+- **Edición.** Se toca el propio dato. La fila abierta es una lista de nombre y valor (`rm-set`, 44 px) sin botones: `⌄` se elige, una cifra se escribe y `›` abre su página del Planner, que al volver regresa a la misma fila. Tras un cambio, el aviso del mapa indica la nueva llegada y Deshacer queda disponible en las opciones.
 - **Duraciones.** Se escriben con su unidad («59 min»); `HH:MM` queda reservado a las horas del día.
 
 La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.

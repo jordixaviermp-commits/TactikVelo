@@ -964,3 +964,8 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Bidones y fuentes** empieza por «Plan de agua calculado» y sigue con «Tu sudoración: agua y sales»: sudoración habitual, sal en el sudor, ml/h y mg/h de sodio, con lo que lleva el plan. Es el único sitio donde se editan.
 - **Totales** (Nutrición) se queda con hidratos, cafeína y tomas. El aviso de sodio abre Bidones y fuentes.
 - La referencia de sodio ahora también depende de cuánto se suda (`sodiumRange`, cuarto parámetro), con los mismos multiplicadores que el agua (`FL_SWEAT`). Con sudoración media no cambia. El sodio puesto a mano se respeta.
+
+## v141 · Roadbook, pantalla propia
+
+- La cabecera lleva el título **Roadbook**, el nombre de la ruta, las opciones y cerrar. Se retiran las pestañas, el acceso a En ruta y el botón de ubicación, que son de En ruta. **Deshacer el último cambio** está en las opciones.
+- **Ampliar mapa** lo abre a pantalla completa (`rm-bigmap`), igual que la chuleta. El mismo botón o Escape vuelven. Cerrar el punto elegido devuelve la vista de toda la ruta.

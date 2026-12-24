@@ -50,7 +50,7 @@ export function makeBookMap(modal,route,points,select,explore,signal){
     line.push(ll(pointAt(points,b)));
     return line;
   };
-  const fit=()=>map.fitBounds(outer.getBounds(),{padding:[26,26],maxZoom:16,animate:false});
+  const fit=()=>map.fitBounds(outer.getBounds(),{paddingTopLeft:[26,Math.min(52,box.clientHeight*.25)],paddingBottomRight:[26,26],maxZoom:16,animate:false});
   function showPins(){
     const wanted=new Set(),boxes=[];
     if(find('[data-rm-points]').checked){
@@ -76,7 +76,6 @@ export function makeBookMap(modal,route,points,select,explore,signal){
     else if(look)map.setView(ll(pointAt(points,look.d)),Math.max(15,map.getZoom()),{animate:false});
     else if(whole)fit();
     else if(!free)map.setView(ll(pointAt(points,d)),map.getZoom()>=14?map.getZoom():16,{animate:false});
-    find('[data-rm-locate]').classList.toggle('is-primary',free);
     showPins();
   }
   function clearLook(){look=null;preview.remove();span.remove()}
@@ -89,8 +88,7 @@ export function makeBookMap(modal,route,points,select,explore,signal){
     preview.setLatLng(ll(pointAt(points,p.d))).addTo(map);camera();
   }
   function showAll(){free=true;whole=true;clearLook();camera()}
-  find('[data-rm-fit]').onclick=showAll;
-  map.on('dragstart',()=>{free=true;whole=false;clearLook();find('[data-rm-locate]').classList.add('is-primary')});
+  map.on('dragstart',()=>{free=true;whole=false;clearLook()});
   map.on('moveend',showPins);
   map.on('click',e=>{
     const hit=matchFix(points,{lat:e.latlng.lat,lon:e.latlng.lng},{hintD:d});
