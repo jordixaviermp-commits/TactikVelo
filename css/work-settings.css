@@ -28,3 +28,4 @@
 .work-controls .wk-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .fit-dlg .fit-alerts {margin:12px 0;min-width:0}
 .fit-dlg .fit-alerts p {margin:6px 0 0}
+.fit-dlg .fit-pending {display:flex;align-items:center;gap:6px;min-height:44px;padding:0;text-align:left;font-size:.8rem}

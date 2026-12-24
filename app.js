@@ -1967,7 +1967,6 @@ function compareEvent(mode=plannerRaceMode()){
       }
       box.close();
       if(dialog.querySelector('.race-dlg'))openRace(mode,true);
-      else if(dialog.querySelector('.fit-dlg'))openFitMenu(true,mode);
       else showRaceActions(true,mode);
     };
     box.showModal();
@@ -7938,13 +7937,13 @@ function exportGPX() {
 }
 /** El FIT avisa siempre de todo el plan, también el vinculado: debe bastar si Race Display no funciona.
  * Curso FIT nativo: el track con sus puntos de curso (icono y aviso en «Próximos puntos»). Con las horas de paso activadas, lleva el ritmo previsto. */
-function exportFIT(mode = fitMode(), raceId = null) {
+function exportFIT(mode = fitMode(), raceId = null, partner = true) {
   const timeline=requireTimeline(mode);
   const meals=S.feeding ? foodSchedule(timeline) : null;
   const { name, wps, base } = exportData(meals,timeline);
   // El piloto conserva el trazado completo para que la simplificación geométrica no descarte cambios de ritmo.
   const {cps, turns, omitted} = plannerCoursePoints(wps, S.track.distance, raceId);
-  const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, derivedMode(mode)?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
+  const schedule = fitPlanSchedule(S.track.points, timeline, S.tlSlow, !partner?'off':derivedMode(mode)?'central':mode, raceId ? null : exportIdx(), cps.map(w=>w.d));
   const navigation = raceId ? {
     points: S.track.points.map(({lat,lon,d})=>({lat,lon,d})), turns,
     excluded: S.wps.filter(confirmedTurn).length - turns.length, enabled: S.exp.wps
@@ -8410,19 +8409,19 @@ function fitNextStep(file, result = 'download') {
   message.scrollIntoView({block:'nearest'});
 }
 
-async function transferRaceFit(snap, share) {
+async function transferRaceFit(snap, share, fit=snap.fit, files=snap.files) {
   // Solo preparaciones guardadas antes de v144: su FIT no lleva la comida.
   if (snap.displayData?.work?.count && !snap.transfer?.code)
     return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
-    result = await shareFit(snap.files);
+    result = await shareFit(files);
     if (result === 'cancelled') return;
   } else {
-    saveBlob(snap.fit.file, snap.fit.blob);
+    saveBlob(fit.file, fit.blob);
   }
-  if (raceSnapshot === snap && dialog.open) fitNextStep(snap.fit.file, result);
-  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(snap.fit.file,raceMode(snap.plan),snap.fit.stamp);
+  if (raceSnapshot === snap && dialog.open) fitNextStep(fit.file, result);
+  if(!S.raceView&&result!=='unavailable'&&snap.analytics?.routeId===S.id)markFitExport(fit.file,raceMode(snap.plan),fit.stamp);
   if (result !== 'unavailable' && snap.analytics) {
     await keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
   }
@@ -8517,7 +8516,7 @@ function courseNotice(fit) {
   if(!nav) return '';
   const count=nav.turns.length;
   const note=nav.excluded ? `<p class="warn">${nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir'}. ${nav.enabled ?
-    'Comprueba que cada giro esté dentro de la ruta, en un metro distinto y entre los 250 primeros avisos.' :
+    'Comprueba que cada giro esté dentro de la ruta, en un metro distinto y entre los 200 avisos que admite el FIT.' :
     'Activa «Tus waypoints» en la exportación y actualiza el plan.'}</p>` : '';
   return `<p class="hint race-info"><b>${count===1?'1 giro confirmado':count+' giros confirmados'}</b> en el FIT vinculado. Si editas un cruce, actualiza el plan y vuelve a enviar y activar el FIT, aunque el código TV1 siga igual.</p>${note}`;
 }
@@ -8561,31 +8560,52 @@ function refreshFitAlerts(selector) {
   dialog.querySelector('[data-fit-alerts] '+selector)?.focus();
   refreshRaceStatus();
 }
+/** Una sola línea con lo pendiente del plan. Se resuelve en el Planner, no al descargar. */
+function fitPendingHtml(snap) {
+  const water=snap.displayData?.waterSummary, state=snap.strategyReview?.state, nav=snap.fit.navigation, items=[];
+  if(water&&(water.state==='deficit'||water.state==='pending'||water.points.some(p=>p.status!=='confirmed')))items.push(['agua','f-bidones']);
+  if(state==='conflict'||state==='review')items.push(['estrategia','!strategy']);
+  if(nav?.enabled&&nav.excluded)items.push([nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir','sec-export']);
+  return items.length?`<button type="button" class="linkbtn fit-pending" data-act="planner-link" data-pv="${items[0][1]}">${ic('warn')} Por revisar en el Planner: ${items.map(x=>x[0]).join(', ')}</button>`:'';
+}
+/** Un solo archivo: el vinculado sirve con y sin Race Display y lleva los mismos avisos. */
 function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
-  const back='<button class="btn block ghost" data-act="llevar">Volver a compartir</button>';
-  let linked='';
+  let files=null,pending='';
   try {
     raceSnapshot=prepareRacePair(mode,regenerate);
     if(!raceSnapshot.route)prepareStudioTransfer();
-    const {plan,fit,files}=raceSnapshot;
-    linked=`<div class="race-code-tools"><b>Trayecto vinculado a Race Display · TV${plan.id}</b>
-      <p class="hint race-info">Usa este archivo si llevas Race Display. Referencia ${referenceLabel(raceMode(plan))} · ${raceClock(plan.total)}. Comprueba que coincide con el código del plan.</p>
-      ${raceWaterHtml(raceSnapshot)}${workTransferHtml(raceSnapshot)}
-      ${courseNotice(fit)}
-      ${fit.cut?`<p class="warn">Se incluyen ${fit.n} avisos; quedan fuera ${fit.cut}, los menos importantes.</p>`:''}
-      <div class="race-update warn" role="status" hidden>Ha cambiado la ruta o algún aviso. Se conserva el trayecto vinculado anterior. Si actualizas, vuelve a copiar el código del plan y la configuración de pantalla.<button type="button" class="btn block" data-act="rd-compare">Actualizar trayecto vinculado</button></div>
-      <button class="btn block" data-act="race-fit">${ic('downloadmenu')} Descargar FIT · TV${plan.id}</button>
-      ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}</div>`;
-  } catch(e) { raceSnapshot=null;linked=`<p class="warn">Trayecto vinculado no disponible: ${esc(e.message)}</p>`; }
-  dialog.innerHTML=`<div class="dlg fit-dlg"><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    <b>Trayecto Garmin / Wahoo</b>${fitVpHtml()}${fitAlertsHtml()}
+    files=raceSnapshot.files;pending=fitPendingHtml(raceSnapshot);
+  } catch(e) { raceSnapshot=null;pending=`<p class="hint">Este FIT no se puede vincular a Race Display: ${esc(e.message)}</p>`; }
+  dialog.innerHTML=`<div class="dlg fit-dlg" data-fit-planner><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    ${fitVpHtml()}${fitAlertsHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
-    <button class="btn primary block" data-act="fit">${ic('downloadmenu')} Descargar FIT</button>
-    ${linked}${fitInstructions()}${back}</div>`;
+    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los códigos después de descargar.</p>
+    <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
+    ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
+    ${pending}${fitInstructions()}<button class="btn block ghost" data-act="llevar">Volver a compartir</button></div>`;
   if(!dialog.open)dialog.showModal();
   refreshRaceStatus();dialog.scrollTop=0;
   const notice=dialog.querySelector('[data-rd-storage]');
   if(notice&&raceWriteError){notice.hidden=false;notice.textContent=raceWriteError;}
+}
+/** Lo que se descarga es siempre el Planner actual. Si cambió, los códigos anteriores dejan de valer. */
+async function sendPlannerFit(share) {
+  let fit,files,changed;
+  try {
+    refreshRaceStatus();
+    changed=!dialog.querySelector('.race-update').hidden;
+    if(changed){
+      raceSnapshot=prepareRacePair(plannerRaceMode(),true);
+      prepareStudioTransfer();refreshRaceStatus();
+    }
+    ({fit,files}=raceSnapshot);
+    if(fitMode()==='off'){fit=exportFIT(raceMode(raceSnapshot.plan),raceSnapshot.plan.id,false);files=fitForSharing(fit);}
+  } catch(e) { return toast(`No se ha podido crear el .fit: ${e.message}`,true); }
+  await transferRaceFit(raceSnapshot,share&&files,fit,files);
+  if(changed){
+    const message=dialog.querySelector('.fit-dlg .garmin-next:not([hidden])');
+    if(message)message.textContent+=' Si usas Race Display, vuelve a copiar los dos códigos.';
+  }
 }
 function refreshRaceStatus() {
   if (!dialog.open) return;
@@ -10038,7 +10058,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'race-guide-codes' || act === 'race-guide-refresh') openRace(defaultRaceMode(),false,false,null,3);
   else if (act === 'race-guide-back') { if(rdGuideReturn==='picker')hubChoose('race',true);else showRaceActions(); }
-  else if (act === 'fit-menu') await openSharedRace(()=>openFitMenu());
+  else if (act === 'fit-menu') await withSavedRace(()=>openFitMenu());
   else if(act==='studio-step'&&raceSnapshot){const step=+b.dataset.step;if(step===2&&dialog.querySelector('.race-dlg')?.dataset.studioStepCurrent==='1')studioView=primaryStudioView();studioSetStep(step);}
   else if(act==='studio-choose-layout'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,layout:b.dataset.layout});studioView=primaryStudioView();studioRefresh();}
   else if(act==='studio-toggle-climb'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,autoClimb:!displayPrefs.autoClimb});studioRefresh();}
@@ -10050,7 +10070,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'studio-reset' && raceSnapshot) {displayPrefs=normalizeDisplay(DISPLAY_PRESETS[displaySlot]||DISPLAY_PRESETS.race);displayState.terrain=true;raceSnapshot.useTerrain=Boolean(raceSnapshot.displayData.terrain);studioRefresh();}
   else if (act === 'studio-copy' && raceSnapshot) await copyRaceField('#studio-code','#studio-code-status','Configuración TD1 / TD2 / TD3');
   else if (act === 'rd-share-codes' && raceSnapshot) await shareRaceCodes();
-  else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await transferRaceFit(raceSnapshot, act === 'race-share');
+  else if ((act === 'race-fit' || act === 'race-share') && raceSnapshot) await (dialog.querySelector('[data-fit-planner]') ? sendPlannerFit(act === 'race-share') : transferRaceFit(raceSnapshot, act === 'race-share'));
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-back' || act === 'llevar') {
     if(libraryShare?.previous)return restoreLibraryShare();
