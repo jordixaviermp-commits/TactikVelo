@@ -3,7 +3,7 @@
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
 const CACHE = 'tv-v146';
 const PRECACHE = [
-  'drink-effort.js', 'engine-fold.js', 'engine-reasons.js', 'motion-planner.js', 'motion-engine.js', 'motion-learning.js', 'terrain-ign.js', 'surface-tiles.js', 'wind-ensemble.js',
+  'drink-effort.js', 'engine-fold.js', 'engine-reasons.js', 'motion-planner.js', 'motion-engine.js', 'motion-learning.js', 'terrain-ign.js', 'surface-tiles.js', 'wind-ensemble.js', 'wind-arome.js',
   'mtb-planner.js', 'mtb-engine.js', 'mtb-history.js', 'mtb-route.js', 'mtb-navigation.js',
   'strategy-engine.js', 'css/strategy.css',
   'strategy-step.js', 'strategy-editors.js', 'strategy-config.js', 'css/strategy-step.css',

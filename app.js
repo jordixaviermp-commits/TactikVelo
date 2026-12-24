@@ -8,6 +8,7 @@ import { parallelMotion, motionPanel, companySelector, withCompany } from './mot
 import { ignElevation } from './terrain-ign.js';
 import { surfaceTiles } from './surface-tiles.js';
 import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
+import {fetchArome, withArome} from './wind-arome.js';
 import { matchGround, motionSnapshot, windDoubt, isRoad } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
@@ -608,10 +609,13 @@ async function fetchWeather() {
   if (old && (!S.wx || S.wxKey !== key)) { S.wx = old.json; S.wxKey = key; S.wxStale = old.at; retime(); }
   S.wxLoading = true; S.wxErr = ''; update();
   try {
-    const res = await fetch(`${R.forecastUrl(S.samples, from, to)}&daily=sunrise,sunset`, { signal });
-    const json = await res.json();
+    const samples = S.samples, general = fetch(`${R.forecastUrl(samples, from, to)}&daily=sunrise,sunset`, { signal });
+    const arome = fetchArome(samples, from, to, { signal }), res = await general;
+    let json = await res.json();
     if (signal.aborted || !S.track) return;
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
+    json = withArome(json, await arome, samples);
+    if (signal.aborted || !S.track) return;
     if (key !== wxKeyNow()) { S.wxLoading = false; return fetchWeather(); } // llegó tarde: ya se pidió otro día, sentido o tramo
     S.wx = json; S.wxKey = key; S.wxStale = null;
     store.set(K_PREV, { id: S.id, key, at: Date.now(), json });
@@ -6457,12 +6461,14 @@ function strategyStamp(){
     S.tl?.t,S.tlSlow?.t,S.stopsKey,[S.alongCentral,S.alongSlow].map(rows=>rows?.map(w=>[w.d,w.eta,w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code,w.outsideForecast])),
     S.fountains?.at,sourceChecks(),pantry(),workConfig()]);
 }
+// En automático cuenta el ritmo elegido, no los gramos: con el motor MTB cambian solos al llegar el firme o la previsión.
+const carbChoice=()=>S.gphAuto&&S.pace.intent!=='custom'?R.carbSuggest(S.pace)?.mid??S.gph:S.gph;
 function strategyUndoStamp(){
   const f=S.fuel?{...S.fuel}:null;
   if(f){delete f.waterAck;if(f.bottlesMode==='smart')delete f.bottles;
     // Los intervalos calculados siguen al horario; lo que elige el ciclista es la modalidad.
     if(f.strategy?.auto){const {enabled,mode,auto,live,drinkPortion,drinkDisplay,budget,reserve}=f.strategy;f.strategy={enabled,mode,auto,live,drinkPortion,drinkDisplay,budget,reserve};}}
-  return fingerprint([S.id,S.start,S.reversed,S.range,paceStamp(),S.sources,S.exp?.engine?['engine',S.exp.engine]:S.exp?.reference,S.wps,f,S.gph,S.every,S.feedMode,S.feeding,S.exp.tomas,S.cutoffs,S.arrivalGoal]);
+  return fingerprint([S.id,S.start,S.reversed,S.range,paceStamp(),S.sources,S.exp?.engine?['engine',S.exp.engine]:S.exp?.reference,S.wps,f,carbChoice(),S.every,S.feedMode,S.feeding,S.exp.tomas,S.cutoffs,S.arrivalGoal]);
 }
 function strategyRevisionCurrent(){
   return !!(S.strategyRevision?.stamp&&S.track&&S.strategyRevision.stamp===strategyStamp());

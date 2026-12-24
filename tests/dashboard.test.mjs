@@ -1207,6 +1207,33 @@ test('v146 · con el motor MTB los hidratos cuentan la duración y el terreno; c
   assert.equal(S.gph,60,'el objetivo elegido a mano se respeta');
 });
 
+test('v146 · el firme que llega después cambia los hidratos del motor MTB sin pedir actualizar la estrategia',async()=>{
+  const {api,S,render}=dashboard();
+  const pts=Array.from({length:1200},(_,i)=>[41+i*.00045,0,300+(i%80<40?i%40:40-i%40)*5]);
+  api.loadRouteInputs('MTB',pts,null);
+  S.pace={...S.pace,profile:'mtb',terrain:'mtb',intent:'z2'};S.stage='plan';
+  S.exp.engine=S.exp.reference='mtb';
+  api.build();
+  await api.tacticaStart();
+  assert.equal(S.gph,70);
+  assert.match(render(),/data-act="llevar"/);
+  const plan=JSON.parse(JSON.stringify(api.store.get('tv-ultima')));
+  // OpenStreetMap descubre que buena parte es asfalto: baja el objetivo, pero no es un cambio del ciclista.
+  const half=S.track.distance/2;
+  S.surf={segs:[{d0:0,d1:half,cls:'carretera'},{d0:half,d1:S.track.distance,cls:'pista'}],at:Date.now()};
+  api.retime();
+  assert.equal(S.exp.engine,'mtb');
+  assert.equal(S.gph,65);
+  assert.match(render(),/data-act="llevar"/,'llega el firme');
+  // Al reabrir, el firme tarda en cargar.
+  api.loadRouteInputs('MTB',pts,plan);api.build();
+  assert.equal(S.gphAuto,true);
+  assert.match(render(),/data-act="llevar"/,'reabrir');
+  // Elegir los gramos a mano sí es un cambio.
+  S.gph=80;S.gphAuto=false;api.retime();
+  assert.match(render(),/aria-label="Actualizar estrategia"/);
+});
+
 test('v121 · la tarjeta del día elegido y «Recomendado» proponen la misma hora',()=>{
   const {api,S}=dashboard(),d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+2);
   const day=+d;

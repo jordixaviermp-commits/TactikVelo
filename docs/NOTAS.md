@@ -6,6 +6,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 - Solo con el **motor MTB** elegido. Los demás motores no cambian, tampoco con bici de MTB.
 - **Objetivo:** en 2,5 h o más en marcha, Z2 pasa de 55 a 70 g/h y Tempo de 75 a 85, en proporción a la parte sin asfalto. Sweet Spot y Competición ya estaban en 90 y 95. Un objetivo puesto a mano se respeta y la sugerencia muestra el nuevo. En automático, las rutas guardadas con motor MTB se actualizan al abrirlas; las tomas manuales no.
+- **Actualizar estrategia:** en automático los g/h se ajustan solos cuando llega el firme o cambia la duración. La huella de la estrategia (`carbChoice`) guarda la elección, no los gramos, y la portada no pide actualizar por eso.
 - **Reparto:** si unos bidones cargados dejan más de 60 min sin comer, la comida se reparte pareja por toda la salida con el mismo objetivo. Con pocas unidades el hueco puede seguir pasando de 60 min.
 - **Gasto de manejo:** la sugerencia muestra las kcal que los vatios no miden (0,24 kcal por kg y km sin asfalto). Es informativo: no se convierte en gramos.
 - **Fuente:** Oosthuyse, Muros y Zabala, [Nutrition for Mountain Biking and Cyclocross](https://doi.org/10.1123/ijsnem.2025-0036), proyecto de nutrición de la UCI: 60–90 g/h en maratón MTB. Los +15 y +10 g/h y el límite de 60 min son criterio propio dentro de ese rango.
@@ -1013,4 +1014,18 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Sin comprobar: costa, llanuras muy abiertas y otros ciclistas. En MTB (9 carreras) y en el Pirineo (casi sin viento) los datos no permiten afinarlo.
 - Cambio de tiempo en llano con 10 y 20 km/h de viento: −0,5 % y −1,6 % en una ruta circular; −7 % y −10 % con todo de cara; +7 % y +9 % con todo de cola.
 - La calibración aprendida se conserva, con la misma clave. En rutas circulares el desfase con la física anterior es pequeño y se corrige al entrar salidas nuevas (mediana de las cinco últimas). Una referencia de ida sin vuelta guardada antes de la v144 en un día de viento puede desviar más esa muestra: conviene no incluirla.
-- AROME acierta algo más que la previsión actual en carretera (7,1 % frente a 7,4 %, en 31 salidas) y no mejora en MTB. No se ha añadido.
+- AROME acierta algo más que la previsión actual en carretera (7,1 % frente a 7,4 %, en 31 salidas) y no mejora en MTB. Se añade en la v145.
+
+## v145 · Viento de AROME en más zonas de España
+
+- `wind-arome.js` pide aparte el viento y las rachas de AROME (2,5 km) y los pone sobre la previsión general, hora a hora. Temperatura, lluvia y cielo no cambian. El resultado va a `S.wx`: todos los motores, el mapa y los avisos usan el mismo viento, y se guarda para usarlo sin cobertura.
+- Solo entre las latitudes 38 y 42,1 y al este de la longitud −8, Baleares incluidas. Más al sur y en el oeste de Portugal AROME no trae datos (comprobado en su archivo público). Al norte de 42,10 la previsión normal de Open-Meteo ya lleva AROME; no amplíes la zona sin comprobar qué modelo usa allí Open-Meteo.
+- AROME llega a unos dos días. Más allá se usa la previsión general, con un paso gradual de tres horas. Si la consulta falla o tarda más de 5 s, el plan sigue con la previsión general.
+- Se aplica a todas las bicis para que haya un solo viento por ruta. La mejora está medida en carretera (7,1 % frente a 7,4 % por tramo); en 9 carreras de MTB no mejoró (11,1 % frente a 10,8 %).
+- «Mejor hora» compara los días con la previsión general, sin AROME.
+
+### Barro: medido y sin penalización
+
+- 38 salidas de MTB de un ciclista en el Segrià y las Garrigues, comparando el mismo tramo de 100 m y sentido entre días, con vatios y viento de AROME. Tras 8 mm o más en tres días, la rodadura sube 7 diezmilésimas en pista y sendero, con un intervalo del 90 % de −6 a +20: cerca de un 1 % del tiempo en llano y sin diferencia clara con cero.
+- La lluvia de tres días que usa el aviso casi no predice nada (correlación 0,12). Hay indicios de más efecto con lluvia fuerte en las últimas 24 horas (2 salidas) y con el suelo muy húmedo (8 salidas): faltan datos para fijar un valor.
+- Por eso el barro sigue siendo un aviso y no cambia la llegada. No añadas una penalización sin más salidas en mojado. Sesgo probable: con mucho barro no se sale o se eligen caminos que drenan.
