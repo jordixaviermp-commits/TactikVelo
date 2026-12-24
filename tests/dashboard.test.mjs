@@ -38,7 +38,7 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
     courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
@@ -1320,4 +1320,36 @@ test('El FIT vinculado lleva los mismos avisos que el normal con comida por kJ y
     assert.deepEqual(old.map(c=>c.d),cues.map(c=>c.d),mode);
     assert.ok(old.every(c=>c.type==='F'||c.type==='W'),mode);
   }
+  // Quitar la bebida la quita de los dos sitios y conserva la comida.
+  S.exp.bebida=false;
+  const pair=api.prepareRacePair('central',true),names=await fitPoints(pair.fit);
+  assert.ok(names.length&&!names.some(n=>/^Beber/.test(n)));
+  assert.deepEqual([...new Set(pair.displayData.cues.map(c=>c.type))],['F']);
+});
+
+test('El recordatorio de avisos solo sale al llegar a 200 y se pueden quitar los puertos pequeños',async()=>{
+  const {api,S}=dashboard();
+  Object.assign(S.exp,{wps:true,climbs:true,walls:false,tomas:false,fuentes:false,fuentesAll:false});
+  // Un puerto de cada categoría y uno sin ella; 5 % constante.
+  const climbs=[1000,2500,4000,8000,14000,20000].map((length,i)=>({start:i*100,end:i*100+50,length,avg:.05,gain:length*.05,score:length*5}));
+  S.climbs=climbs;
+  const points=n=>{S.wps=Array.from({length:n},(_,i)=>({d:1000+i*20,type:'otro',name:'P'+i}))};
+  points(199-climbs.length);
+  assert.doesNotMatch(api.fitAlertsHtml(),/data-fit-limit/);
+  assert.match(api.fitAlertsHtml(),/199 de 200 avisos/);
+  points(200-climbs.length);
+  assert.match(api.fitAlertsHtml(),/data-fit-limit/);
+  points(210);
+  assert.match(api.fitAlertsHtml(),/Quedan fuera 16,/);
+  points(3);
+  const cats=climbs.map(c=>String(api.catOf(c)));
+  for(const max of [5,4,3,2,1]){
+    S.exp.climbCat=max;
+    const kept=cats.filter(c=>c==='HC'||(Number(c)||5)<=max);
+    assert.equal(api.exportClimbs().length,kept.length,'categoría '+max+' de '+cats);
+    assert.equal((await fitPoints(api.exportFIT())).length,3+kept.length);
+  }
+  assert.ok(new Set(cats).size>=4,cats.join());
+  assert.equal(api.exportSettings({climbCat:3}).climbCat,3);
+  assert.equal(api.exportSettings({climbCat:'x'}).climbCat,5);
 });

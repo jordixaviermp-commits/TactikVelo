@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCourseFit, fitPlanSchedule, fitCrc, fitName, COURSE_POINT, CAT_ICON, plannerCoursePoints } from '../fit.js';
+import { buildCourseFit, fitPlanSchedule, fitCrc, fitName, COURSE_POINT, CAT_ICON, CP_RANK, MAX_COURSE_POINTS, plannerCoursePoints } from '../fit.js';
 import { parseFIT, timeline, timeAt } from '../lib/track.js';
 import { paceRange, conservativeTimeline, junctionPasses } from '../logic.js';
 
@@ -51,7 +51,7 @@ test('FIT curso: los records llevan posición, altitud y distancia, y el lector 
   assert.ok(Math.abs(back.points[7].lat - pts[7].lat) < 1e-6 && Math.abs(back.points[7].ele - pts[7].es) < 0.2);
 });
 
-test('FIT curso: puntos de curso nativos en su sitio, con icono, nombre de ≤15 caracteres y tope de 250', () => {
+test('FIT curso: puntos de curso nativos en su sitio, con icono, nombre de ≤15 caracteres y tope de 200', () => {
   const cps = [
     { d: 3000, name: 'Gel+Barr 65g con mucho texto', type: 'food' }, { d: 1200, name: 'Fuente Ñandú', type: 'water' },
     { d: 4500, name: 'Muro 14%', type: 'danger' }, { d: 600, name: 'Waypoint', type: 'generic' }, { d: 2400, name: 'Pto Alquézar', type: CAT_ICON[2] },
@@ -67,7 +67,7 @@ test('FIT curso: puntos de curso nativos en su sitio, con icono, nombre de ≤15
   assert.equal(at.f[2], Math.round(p1.lat * 2 ** 31 / 180), 'en la coordenada del track');
   const recAt = decode(u8).filter((x) => x.g === 20)[10]; assert.equal(at.f[1], recAt.f[253], 'con la misma marca de tiempo que el punto del track');
   const many = buildCourseFit({ name: 'R', points: pts, cps: Array.from({ length: 300 }, (_, i) => ({ d: i * 10, name: `p${i}`, type: 'generic' })) });
-  assert.equal(decode(many).filter((x) => x.g === 32).length, 250);
+  assert.equal(decode(many).filter((x) => x.g === 32).length, 200);
 });
 
 test('FIT curso: ritmo previsto (compañero virtual) y capacidades', () => {
@@ -149,13 +149,14 @@ test('MTB · ni los nombres reservados ni un cruce genérico o ambiguo activan f
 });
 
 test('MTB · el simulador excluye giros descartados por distancia y límite FIT', () => {
-  const wps=Array.from({length:249},(_,d)=>({d,ty:'food',name:'Gel'}));
+  const wps=Array.from({length:199},(_,d)=>({d,ty:'food',name:'Gel'}));
   const {cps,turns,omitted}=plannerCoursePoints([junction(500,'DER'),junction(-1,'DER'),
     junction(NaN,'IZQ'),junction(6000,'IZQ'),junction(499,'RECTO'),...wps], pts.at(-1).d, 'ABC');
-  assert.equal(cps.length,250);
+  assert.equal(cps.length,200);
   assert.equal(omitted,4);
-  assert.deepEqual(turns,[{d:499,dir:'RECTO'}]);
-  assert.equal(cps.at(-1).name,'TVABC-RECTO');
+  // Los giros se conservan antes que otros avisos, aunque estén más lejos.
+  assert.deepEqual(turns,[{d:499,dir:'RECTO'},{d:500,dir:'DER'}]);
+  assert.equal(cps.at(-1).name,'TVABC-DER');
 });
 
 test('MTB · proyecta un cruce entre vértices y distingue el regreso por el mismo sitio', () => {
@@ -163,4 +164,16 @@ test('MTB · proyecta un cruce entre vértices y distingue el regreso por el mis
   assert.deepEqual(junctionPasses(track,41,1.0025).sort((a,b)=>a-b), [210,1470]);
   assert.deepEqual(junctionPasses(track,41,1.01),[840]);
   assert.deepEqual(junctionPasses([track[0],...track],41,1.005).sort((a,b)=>a-b),[420,1260]);
+});
+
+test('Si no caben todos los avisos se quitan primero los menos importantes, no los del final',()=>{
+  const total=pts.at(-1).d, many=(n,rank,name,from)=>Array.from({length:n},(_,i)=>({d:from+i,rank,name,ty:'generic'}));
+  const wps=[...many(80,CP_RANK.fuente,'Fuente',0),...many(30,CP_RANK.muro,'Muro',200),...many(30,CP_RANK.subida,'Subida',300),
+    ...many(60,CP_RANK.bebida,'Beber',1000),...many(60,CP_RANK.plan,'Gel',4000),junction(total-1,'IZQ')];
+  const {cps,omitted,turns}=plannerCoursePoints(wps,total,'ABC'),count=n=>cps.filter(c=>c.name===n).length;
+  assert.equal(cps.length,MAX_COURSE_POINTS);
+  assert.equal(omitted,wps.length-MAX_COURSE_POINTS);
+  assert.deepEqual(['Gel','Beber','Subida','Muro','Fuente'].map(count),[60,60,30,30,19]);
+  assert.equal(turns.length,1);
+  assert.ok(cps.every((c,i)=>!i||c.d>=cps[i-1].d));
 });

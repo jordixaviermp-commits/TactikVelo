@@ -225,6 +225,23 @@ try {
       await box.locator('.tv-work:not([open]) > summary').click();
       await shot('planner',box.locator('.tv-work'));
     }
+    // Los avisos se eligen en la misma ventana en la que se descarga el FIT.
+    const openFit=()=>page.evaluate(()=>{const b=document.createElement('button');b.dataset.act='fit-menu';document.body.append(b);b.click();b.remove();});
+    await openFit();
+    const alerts=ui.locator('[data-fit-alerts]'),total=async()=>Number((await alerts.locator('[role=status]').innerText()).match(/^(\d+) de 200 avisos/)[1]);
+    await alerts.waitFor();
+    await noOverflow(ui);
+    const before=await total(),food=alerts.locator('[data-exp=tomas]');
+    assert.equal(await ui.locator('.race-update').isVisible(),false);
+    await shot('fit-avisos');
+    await food.uncheck();
+    assert.ok(await total()<before);
+    assert.ok(await food.evaluate(el=>el===document.activeElement),'Conserva el foco');
+    assert.ok(await ui.locator('.race-update').isVisible(),'El trayecto vinculado pide actualizarse');
+    await food.check();
+    assert.equal(await total(),before);
+    assert.equal(await ui.locator('.race-update').isVisible(),false);
+    await act('close',ui);
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
       if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();

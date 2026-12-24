@@ -10,6 +10,8 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Las modalidades por kJ, tiempo y adaptativa siguen repartiendo las tomas en el Planner. En el Garmin quedan en su km previsto, sin ajustarse al esfuerzo real.
 - Las preparaciones guardadas antes no cambian solas: piden actualizar el trayecto y volver a copiar los códigos.
 - Al recoger un bidón a 300 m o menos de una fuente en la que no se rellena, FIT y GPX llevan solo «Coger bidón».
+- **Trayecto FIT** permite elegir los avisos donde se descarga: comida y recargas, bebida, fuentes donde rellenas, puntos y giros, subidas y muros. Las subidas se pueden limitar por categoría. Muestra el total y la media de minutos entre avisos; al llegar a 200 sale un recordatorio para quitar los que sobren.
+- El FIT lleva 200 avisos como máximo (antes 250), el [límite habitual de los Edge según Garmin](https://support.garmin.com/en-US/?faq=aisqGZTLwH5LvbExSdO6L6). Si no caben, se quitan por este orden: fuentes sin parada, muros, subidas, bebida y resto del plan. Los giros son los últimos. Antes se perdían los del final de la ruta.
 - El campo Connect IQ no cambia.
 
 ## v132 · Compartir sin selector de motor
@@ -250,7 +252,7 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 
 ## Exportación al ciclocomputador
 - Los muros del .gpx/.fit son los mismos que la vista rápida: `exportWalls()` = filas de `R.wallRows` (juntos si están a menos de 1 km, como mucho 8) más el más duro de cada puerto. Antes se exportaba cada tramo suelto y el recuento no cuadraba.
-- La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa de 250.
+- La nota bajo «Descargar .FIT» (`fitNote()`) cuenta lo que lleva el archivo por tipo (comida, agua, subidas, muros, tuyos) con la misma lista que `exportFIT`, y avisa si pasa del límite (200 desde v141).
 - La caché de la simplificación (`exportIdx`) depende también de `S.reversed` y `S.range`: invertir la ruta ya no reutiliza índices del otro sentido.
 - Línea técnica del briefing (`.tline`): `duración // km // +desnivel // disciplina`, y «tramo de N km» si hay un tramo elegido.
 

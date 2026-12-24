@@ -30,7 +30,7 @@ function fixture(){
     buildRacePlan:(points,tl,mode)=>({id:String(++generation),mode,total:tl.total,distance:100,rows:[{},{}],code:'TV1'+generation,maxError:1}),
     exportFIT:(mode,id)=>({file:'route-TV'+id+'.fit',stamp:'stamp'+id,blob:{},cut:0}),currentDisplayData:()=>({terrain:{}}),
     analyticsPlan:()=>null,fitForSharing:()=>null,toast:()=>{},fitStamp:()=>'',storeListing:()=>null,GARMIN_STORE_ID:null,
-    fitVpHtml:()=>'<select data-fit-vp></select>',fitInstructions:()=>'<details class="garmin-steps"></details>',raceDeltaLabel:()=>({value:'0'}),
+    fitAlertsHtml:()=>'',fitVpHtml:()=>'<select data-fit-vp></select>',fitInstructions:()=>'<details class="garmin-steps"></details>',raceDeltaLabel:()=>({value:'0'}),
     prepareStudioTransfer:()=>{},raceInstallGuide:()=>'<section class="garmin-field"></section>',displayStudioHtml:()=>'<section class="display-studio"></section>',
     studioTerrainHtml:()=>'<label>Incluir desnivel y subidas (TD2)</label>',studioCodeHtml:()=>'<button data-act="studio-copy">Copiar TD1</button>',racePreviewHtml:()=>'<div class="race-display"></div>',
     raceClock:x=>String(x),km:x=>String(x),esc:x=>x,ic:()=>''};
