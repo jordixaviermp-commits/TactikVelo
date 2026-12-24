@@ -56,7 +56,7 @@ try{
         return;
       }
       assert.match(await ui.locator('[data-mtb-report]').textContent(),/Simulación posterior/);
-      assert.match(await ui.locator('[data-mtb-report]').textContent(),/Motor 2.0/);
+      assert.match(await ui.locator('[data-mtb-report]').textContent(),/Motor GPT-6.3 Astra/);
       const panel=ui.locator('[data-mtb-report]');
       const trail=panel.getByRole('combobox',{name:'Dificultad de los senderos'});
       assert.equal(await trail.inputValue(),'auto');

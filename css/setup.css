@@ -41,11 +41,11 @@ main:has(.setup-page){max-width:1080px;}
 .setup-page .arrive mark{font:750 1.25rem var(--mono);background:var(--volt);padding:2px 6px;color:var(--navy);}
 .setup-page #arrive .muted{margin:8px 0 0;font-size:.77rem;}
 .setup-ready{border-top:3px solid var(--navy);}
-.setup-home-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;}
 /* Los títulos del perfil y garaje utilizan el rol principal de identidad.css. */
-.setup-garage-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);padding:10px;min-width:0;}
+.setup-garage-item{display:flex;flex-direction:column;align-items:stretch;gap:8px;border:1px solid var(--line);padding:10px;min-width:0;}
 .setup-garage-item>div:first-child{min-width:0;overflow-wrap:anywhere;}
-.setup-garage-actions{display:flex;gap:4px;flex-wrap:wrap;}
+.setup-garage-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.setup-garage-actions .btn{width:100%;min-height:44px;margin:0;justify-content:center;}
 .setup-page .grid2,.setup-dialog .grid2{grid-template-columns:repeat(2,minmax(0,1fr));}
 @media(max-width:740px){.setup-layout{grid-template-columns:1fr;gap:12px;}.setup-stack{display:contents;}.setup-stack:first-child>.setup-card:nth-child(3){order:4;}.setup-stack:nth-child(2)>.setup-card:nth-child(1){order:2;}.setup-stack:nth-child(2)>.setup-card:nth-child(2){order:3;}.setup-ready{order:5;}.setup-head,.setup-body{padding:12px;}.setup-page .setup-title .btn{max-width:48%;}}
-@media(max-width:360px){.setup-garage-item{align-items:flex-start;flex-direction:column;}.setup-garage-actions{width:100%;}.setup-page .pace-3{grid-template-columns:1fr;}}
+@media(max-width:360px){.setup-page .pace-3{grid-template-columns:1fr;}}

@@ -10,11 +10,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test tests/*.test.mjs
+  # Los grupos corren a la vez y ninguno detiene a los demás.
+  navegador:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        grupo: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - run: npm install --no-save --no-package-lock playwright@1.58.2
-      - run: node tests/garmin-preparation.browser.mjs
-      - run: node tests/visual-continuity.browser.mjs
-      - run: node tests/bidones-autonomia.browser.mjs
-      - run: node tests/dashboard.browser.mjs
-      - run: node tests/work-plan.browser.mjs
-      - run: node tests/work-sim.browser.mjs
-      - run: node tests/app-update.browser.mjs
+      - run: node tests/run-browser.mjs ${{ matrix.grupo }}/4

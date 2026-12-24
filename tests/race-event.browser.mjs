@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -79,7 +79,7 @@ try {
     await act('rd-home');
     await close();
     if(width===390){
-      // La selección de modo tampoco puede aceptar una nueva salida implícitamente.
+      // Cambiar el motor en el Planner tampoco puede aceptar una nueva salida implícitamente.
       await act('resume',page.locator('.welcome'));
       await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
       const hour=hub.locator('#start-hour');
@@ -87,15 +87,16 @@ try {
       const otherHour=String((Number(originalHour)+4)%24).padStart(2,'0');
       await hour.fill(otherHour);
       await act('start-apply');
+      await chooseEngine(page,'slow');
       await page.locator('#homebtn').click();
       await open();
       assert.ok((await hub.locator('.rd-meta').innerText()).includes(originalHour+':'));
       await act('rd-compare');
       await page.locator('.rd-diff [data-keep]').click();
       await act('race-open');
-      await hub.locator('[data-race-mode]').selectOption('slow');
+      // Con otro motor, conservar los códigos guardados requiere una elección explícita.
       await page.locator('.rd-diff [data-keep]').click();
-      assert.equal(await hub.locator('[data-race-mode]').inputValue(),'central');
+      assert.equal(await hub.locator('[data-race-mode]').count(),0);
       assert.deepEqual(await codes(),[tv,td]);
       await close();
     }
@@ -113,6 +114,7 @@ try {
     assert.match(await hub.locator('.rd-review').innerText(),/Revisado/);
     assert.deepEqual(await fit(),original);
     await act('race-open');
+    if(width===390)await page.locator('.rd-diff [data-keep]').click(); // el Planner sigue con otro motor
     assert.deepEqual(await codes(),[tv,td]);
     await hub.locator('.rd-step[data-step="2"]').click();
     await hub.locator('.studio-more > summary').click();
@@ -135,7 +137,7 @@ try {
     await act('race-open');
     assert.deepEqual(await codes(),[tv,compatible]);
     if(width===390){
-      await act('rd-compare');
+      // La comparación se abre sola porque el motor ha cambiado.
       await page.locator('.rd-diff [data-accept]').click();
       await act('race-back');
       assert.match(await hub.locator('.rd-review').innerText(),/Pendiente/);
@@ -146,6 +148,7 @@ try {
       await open();
       await hub.locator('[data-rd-storage]').waitFor();
       await act('race-open');
+      await page.locator('.rd-diff [data-keep]').click();
       assert.ok((await codes())[0].startsWith('TV1'));
       await close();
       await act('resume',page.locator('.welcome'));

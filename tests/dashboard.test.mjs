@@ -2,7 +2,10 @@ import {courseStops} from '../race-event.js';
 import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
 import * as motionPlanner from '../motion-planner.js';
-import { matchGround, motionSnapshot } from '../motion-engine.js';
+import * as drinkEffort from '../drink-effort.js';
+import * as engineFolds from '../engine-fold.js';
+import * as engineReasons from '../engine-reasons.js';
+import { matchGround, motionSnapshot, isRoad } from '../motion-engine.js';
 import * as mtbRoute from '../mtb-route.js';
 import * as habits from '../nutrition-habits.js';
 import * as rider from '../rider-profile.js';
@@ -19,7 +22,7 @@ import * as water from '../water-comparison.js';
 import * as precision from '../precision-engine.js';
 import * as work from '../work-plan.js';
 import * as settings from '../work-settings.js';
-import { scheduleFuel, effectiveWorkConfig } from '../work-fuel.js';
+import { scheduleFuel, effectiveWorkConfig, autoCadence } from '../work-fuel.js';
 import {freezePlan,analyzeRide,calibrationCandidate,calibrationReview,fingerprint,delta as analyticsDelta} from '../analytics.js';
 import { normalizeDisplay, DISPLAY_PRESETS, displayProfile, displayCues, displayTerrain } from "../display-studio.js";
 import * as fit from '../fit.js';
@@ -36,8 +39,8 @@ function dashboard(view='completa') {
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair})', {
-    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, matchGround, motionSnapshot, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -715,7 +718,7 @@ async function fitSeconds({blob}) {
   return times.map(t=>t-times[0]);
 }
 
-test('Motor 2.0 comparte los mismos tiempos y parada en FIT, GPX, Race Display y Analytics',async()=>{
+test('Motor GPT-6.3 Astra comparte los mismos tiempos y parada en FIT, GPX, Race Display y Analytics',async()=>{
   const {api,S}=dashboard(), stopIndex=100;
   S.surf={segs:[{d0:0,d1:S.track.distance,cls:'carretera'}]};
   S.wps.push({d:S.track.points[stopIndex].d,type:'oficial',name:'Avituallamiento',stop:3});
@@ -820,6 +823,10 @@ test('Los pasos de cada modo están ordenados y el roadbook se abre sin plan ni 
     assert.equal(S.view,mode);
     assert.equal(S.feeding,false);
     assert.doesNotMatch(rb,/NaN|undefined|data-kind="toma"/);
+    // Sin previsión se dice: nunca se presenta como ausencia de viento.
+    assert.match(rb,/No se puede saber dónde tendrás viento de cara/);
+    assert.doesNotMatch(rb,/Sin viento de cara|data-kind="wind"/);
+    assert.match(rb,/id="rb-pos"/);
   }
 });
 test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revisión de tomas',async()=>{

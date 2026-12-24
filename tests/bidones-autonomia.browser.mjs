@@ -150,6 +150,13 @@ try {
         await page.locator('#menu [data-pv="guide"]').click();
         await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
       }
+      if(key==='roadbook') {
+        // Mi roadbook se abre como pantalla propia; la hoja completa está en sus opciones.
+        const book=page.locator('#race-mobile[open]');
+        await fits(book.locator('.rm-view'),'Mi roadbook');
+        await book.locator('[data-rm-options]').click();
+        await book.locator('[data-rm-link="roadbook"]').click();
+      }
       await fits(page.locator('.pv-priority:visible').first(),key);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
       await back();

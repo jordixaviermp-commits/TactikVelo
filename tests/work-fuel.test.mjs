@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distAtTime, fuelPlan, fuelTotals, FOODS_DEFAULT, timeline } from '../logic.js';
-import { nextFuelAlert, scheduleFuel } from '../work-fuel.js';
+import { autoCadence, nextFuelAlert, scheduleFuel } from '../work-fuel.js';
 
 const config = Object.freeze({enabled:true, mode:'kj', firstKj:240, everyKj:300,
   firstMin:25, everyMin:30, backupMin:35});
@@ -165,4 +165,43 @@ test('simulador comparte el umbral, respeta bloqueos, descarta huecos y termina 
   assert.equal(next({index:2}).reason, 'complete');
   assert.equal(next({index:2}).due, false);
   assert.equal(next({config:{...config,enabled:false}}).reason, 'off');
+});
+
+test('Con solo la modalidad, los intervalos reparten las tomas por toda la ruta', () => {
+  const {points, tl} = route([200,150,300,180,220,160], 30);
+  for (const mode of ['time','kj','adaptive']) {
+    const next = autoCadence({points, tl, tomas:meals(5), config:{...config, mode, auto:true}});
+    const plan = scheduleFuel({points, tl, tomas:meals(5), config:next});
+    assert.equal(plan.dynamic, true, mode);
+    assert.equal(plan.count, 5);
+    const rest = 180 - plan.tomas.at(-1).activeSec / 60;
+    assert.ok(rest > 5 && rest <= 45, mode + ' ' + rest);
+    assert.doesNotMatch(plan.reason, /última toma/, mode);
+  }
+  const time = autoCadence({points, tl, tomas:meals(5), config:{...config, mode:'time', auto:true}});
+  assert.deepEqual([time.firstMin, time.everyMin], [30, 30]);
+  assert.equal(autoCadence({points, tl, tomas:meals(5), config}), config);
+  assert.equal(autoCadence({points, tl, tomas:[], config:{...config, auto:true}}).everyKj, config.everyKj);
+});
+
+test('Sin potencia prevista, la modalidad por kJ se reparte por tiempo', () => {
+  const {points, tl} = route([200,150,300,180], 30);
+  delete tl.seg.w;
+  const next = autoCadence({points, tl, tomas:meals(3), config:{...config, auto:true}});
+  assert.equal(scheduleFuel({points, tl, tomas:meals(3), config:next}).mode, 'time');
+});
+
+test('Con todo el desnivel al principio, las tomas por kJ se adelantan respecto al reparto por tiempo', () => {
+  // Una hora exigente al principio y dos suaves después.
+  const {points, tl} = route([260,260,110,110,110,110], 30);
+  const [kj, time] = ['kj','time'].map(mode => {
+    const next = autoCadence({points, tl, tomas:meals(5), config:{...config, mode, auto:true}});
+    return scheduleFuel({points, tl, tomas:meals(5), config:next});
+  });
+  const early = p => p.tomas.filter(t => t.activeSec <= 3600).length;
+  assert.ok(kj.dynamic && time.dynamic);
+  assert.ok(early(kj) > early(time), early(kj) + ' / ' + early(time));
+  kj.tomas.forEach((t, i) => assert.ok(t.activeSec <= time.tomas[i].activeSec));
+  // Nunca dos tomas a menos de 10 minutos.
+  kj.tomas.forEach((t, i) => assert.ok(t.activeSec - (kj.tomas[i-1]?.activeSec || 0) >= 600));
 });

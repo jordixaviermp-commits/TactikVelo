@@ -128,6 +128,18 @@ export const BIKES=Object.freeze({
   gravel:{cda:.36,crr:.0080,rough:1.25,top:top(.9),side:[2.2,1.1],brake:.85,vary:1.015,thin:.017,margin:.08,fallback:'t',half:20},
   mtb:{cda:.41,crr:.0123,rough:1,top:top(1),side:[1.8,1.2],brake:.7,vary:1.03,thin:.027,margin:.08,fallback:'m',half:15}
 });
+// ---------- Motor Road 2.0 ----------
+// El mismo simulador con el asfalto ajustado aparte: 29 salidas de zonas distintas (llano, Prelitoral, Prepirineo y
+// Pirineo). `steep`: parte del tope de velocidad que se pierde en una bajada del 15 %. Otras 8 salidas quedaron fuera.
+export const ROAD=Object.freeze({crr:.0005,steep:.1});
+/** Con quién se rueda. `drag`: resistencia del aire respecto a ir solo. Medido en dos salidas de equipo y una marcha:
+ *  es una media, incluidos los relevos. `margin`: margen que se suma, porque cada grupo rueda distinto. */
+export const COMPANY=Object.freeze({
+  solo:{label:'Solo',drag:1,margin:0},
+  group:{label:'En grupo',drag:.85,margin:.02},
+  pack:{label:'Pelotón o marcha',drag:.65,margin:.04}
+});
+export const isRoad=pace=>String(pace?.profile).startsWith('road');
 const TRAIL={flow:1.1,technical:.85,veryTechnical:.65};
 
 // ---------- Reparto de la potencia ----------
@@ -243,10 +255,53 @@ function airField(track,samples,response,start) {
   return {rows,at,mix,start:start/1000};
 }
 
+/** Viento de cara (m/s) en la celda i a los `sec` segundos de la salida. NaN si no hay previsión a esa hora. */
+function headwind(air,track,i,sec) {
+  const at=row=>{
+    const x=(air.start+sec-row.t0)/3600;
+    if(!(x>=0&&x<=row.size-1))return NaN;
+    const k=Math.min(row.size-2,Math.floor(x)),z=x-k,s=Math.sin(track.head[i]),c=Math.cos(track.head[i]);
+    return (row.u[k]+(row.u[k+1]-row.u[k])*z)*s+(row.v[k]+(row.v[k+1]-row.v[k])*z)*c;
+  };
+  const a=at(air.rows[air.at[i]]),f=air.mix[i];
+  return f>0?a+(at(air.rows[air.at[i]+1])-a)*f:a;
+}
+// Error típico del viento previsto (m/s). Medido con 60 días de previsiones pasadas en 5 rutas genéricas:
+// crece con la antelación. A pocos días las previsiones del conjunto se parecen demasiado y se quedan cortas,
+// así que su dispersión se suma al error de un día en vez de sustituirlo.
+const WIND_ERROR={day:.9,more:.3,max:3};
+/**
+ * Duda de la llegada por el viento: { ms, count }, con el error que no superan 8 de cada 10 días.
+ * `members`: respuestas de `ensembleMembers` en `points`. Sin ellas se usa el error típico según `lead` (días).
+ */
+export function windDoubt(study,{members=null,points=[],start=0,lead=1}={}) {
+  const {track,raw}=study,{n}=track;
+  if(!study.air)return null;
+  // Lo que añade a cada celda 1 m/s más de cara. Evita repetir la simulación con cada previsión.
+  const more=study.simulate({gust:.5}),less=study.simulate({gust:-.5}),cost=new Float64Array(n);
+  let east=0,north=0;
+  for(let i=0;i<n;i++){
+    cost[i]=(more.T[i+1]-more.T[i])-(less.T[i+1]-less.T[i]);
+    east+=cost[i]*Math.sin(track.head[i])*RIDER_WIND;north+=cost[i]*Math.cos(track.head[i])*RIDER_WIND;
+  }
+  const sense=Math.hypot(east,north),sums=[];
+  for(const m of members||[]){
+    const air=airField(track,points,m,start);
+    if(!air||air.rows.length<points.length)continue;
+    let s=0;
+    for(let i=0;i<n;i+=5){let c=0;for(let k=i;k<Math.min(n,i+5);k++)c+=cost[k];s+=c*headwind(air,track,i,raw.T[i]+(study.stopSum?study.stopSum[i]:0));}
+    if(finite(s))sums.push(s);
+  }
+  const far=clamp(lead,1,16)-1;
+  if(sums.length<10)return {ms:1280*sense*Math.min(WIND_ERROR.max,WIND_ERROR.day+WIND_ERROR.more*far),count:0};
+  const mean=sums.reduce((a,b)=>a+b,0)/sums.length,spread=Math.sqrt(sums.reduce((a,b)=>a+(b-mean)**2,0)/(sums.length-1));
+  return {ms:1280*Math.hypot(sense*WIND_ERROR.day,spread),count:sums.length};
+}
+
 // ---------- Simulador ----------
 const UPRIGHT=5/3.6; // m/s: por debajo cuesta mantener el equilibrio subiendo
 function simulate(track,o) {
-  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,upright}=o;
+  const {n,ds,g,head,ele}=track,{mass,cda,crr,limit,watts,brake,air,calm,factor,drift,stopSum,upright,chosen,hard,shelter}=o;
   const cap=new Float64Array(n+1),T=new Float64Array(n+1),J=new Float64Array(n+1),tired=drift?new Uint8Array(n):null;
   // Velocidad máxima al entrar en cada celda para poder frenar antes de lo que viene.
   cap[n]=limit[n-1];
@@ -268,10 +323,11 @@ function simulate(track,o) {
       }
       if(!calm&&finite(u)&&finite(w)){sin=Math.sin(head[i]);cos=Math.cos(head[i]);wind=u*sin+w*cos;cross=u*cos-w*sin;}
     }
+    if(o.gust)wind+=o.gust;
     if(!(i&15))rho=airDensity(ele[i],warm); // cambia muy despacio
-    const slope=g[i],grip=mass*G/Math.sqrt(1+slope*slope)*(slope+crr[i]),drag=.5*rho*cda;
+    const slope=g[i],grip=mass*G/Math.sqrt(1+slope*slope)*(slope+crr[i]),drag=.5*rho*cda*(shelter?shelter[i]:1);
     let power=watts[i];
-    if(drift){
+    if(drift&&!chosen?.[i]){
       const f=clamp(Math.max(drift.afterMs>0?(t*1000-drift.afterMs)/3600000:0,drift.afterM>0?(i*ds-drift.afterM)/20000:0),0,1);
       if(f>0){power*=1-(1-drift.f)*f;tired[i]=1;}
     }
@@ -296,11 +352,12 @@ function simulate(track,o) {
     }
     // Rampa que no se puede subir con los vatios escritos: se aprieta lo justo para no caerse, hasta `upright` W.
     // Si ni así alcanza, se sube más despacio, como a pie.
-    if(upright>power&&slope>0&&u<UPRIGHT&&u<cap[i+1]){
+    const most=chosen?.[i]?hard:upright; // los vatios de una subida también son vatios escritos
+    if(most>power&&slope>0&&u<UPRIGHT&&u<cap[i+1]){
       const aim=Math.min(UPRIGHT,cap[i+1]),rel=aim+wind,abs=Math.sqrt(rel*rel+cross*cross);
       const need=(inertia*Math.max(0,aim*aim-v*v)/ds+grip+drag*rel*abs)*aim/ETA;
       if(need>power){
-        power=Math.min(need,upright);
+        power=Math.min(need,most);
         u=power===need?aim:Math.max(u,power*ETA/need*aim);
       }
     }
@@ -347,13 +404,14 @@ function groundCells(track,bike,ground,surfaces) {
  * Estudio del recorrido con el Motor Opus 5.6.
  * `stops`: [{ d, ms }] ya decididas por el Planner; se conservan exactas. `surfaces`: tramos del Planner (tres clases).
  * `ground`: tramos con el firme detallado de `matchGround`. `samples` y `response`: los de la previsión.
- * `learning`: { effort, time } de tus salidas. Devuelve `null` si faltan datos para simular.
+ * `learning`: { effort, time } de tus salidas. `road`: usa el ajuste del Motor Road 2.0 si la bici es de carretera. Devuelve `null` si faltan datos para simular.
  */
-export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,samples=[],response=null,start=0,hasEle=true,noise=0,learning=null}={}) {
+export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,samples=[],response=null,start=0,hasEle=true,noise=0,learning=null,road=false}={}) {
   const total=points?.at?.(-1)?.d;
   if(!(points?.length>1)||!(total>0)||!finite(total)||points[0].d!==0||!pace||
      points.some((p,i)=>!finite(p.lat)||!finite(p.lon)||!finite(p.d)||i&&p.d<points[i-1].d))return null;
-  const bike=BIKES[pace.profile]||BIKES.road_endurance;
+  const own=road&&(isRoad(pace)||!BIKES[pace.profile]),frame=BIKES[pace.profile]||BIKES.road_endurance;
+  const bike=own?{...frame,crr:frame.crr+ROAD.crr}:frame,company=own&&COMPANY[pace.company]||COMPANY.solo;
   const track=motionTrack(points,{half:bike.half,hasEle:!!hasEle,noise:finite(noise)?noise:0}),{n,ds}=track;
   const {codes,known,coverage}=groundCells(track,bike,ground,surfaces);
   const trail=pace.profile==='mtb'?TRAIL[pace.mtbTrail]:null;
@@ -365,7 +423,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
     for(let i=0;i<n;i++){
       const q=GROUND[paved?'a':CODES[codes[i]]],g=track.effort[i],tier=q.tier;
       const steep=clamp((-g-.03)/.12,0,1);
-      let max=bike.top[tier]*(1-STEEP[tier]*steep);
+      let max=bike.top[tier]*(1-(own&&!tier?ROAD.steep:STEEP[tier])*steep);
       if(q.group==='sendero')max*=trail??q.pace??1;
       // En llano o subiendo por pista manda la potencia, no la prudencia.
       if(g>=-.01&&q.group!=='sendero')max=Math.max(max,40);
@@ -394,30 +452,37 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   }
   const plan=paceWatts(pace),auto=pace.intent!=='custom'&&Object.hasOwn(INTENTS,pace.intent);
   const hard=1.2*clamp(finite(pace.ftp)?pace.ftp:250,80,600),shape=auto?{limit:hard}:{exact:true};
-  const profile=w=>Float64Array.from(track.effort,g=>powerAtGrade(w,g,shape));
+  // Los vatios fijados en una subida son una decisión: ni se reparten por la rampa ni los cambian la fatiga o lo aprendido.
+  const fixed=(pace.efforts||[]).filter(e=>e.w>0&&e.d1>e.d0);
+  const chosen=fixed.length?Float64Array.from(track.effort,(_,i)=>{const d=(i+.5)*ds;return fixed.find(e=>d>=e.d0&&d<e.d1)?.w||0;}):null;
+  const profile=w=>Float64Array.from(track.effort,(g,i)=>chosen?.[i]||powerAtGrade(w,g,shape));
+  const watts=profile(plan);
   const d=pace.drift?.on?pace.drift:null;
   const between=(x,a,b,z)=>finite(x)?clamp(x,a,b):z;
   const drift=d?{f:1-between(d.pct,1,30,5)/100,afterMs:between(d.afterH,.5,24,4)*3600000,afterM:between(d.afterKm,10,1000,100)*1000}:null;
   const mass=between(pace.rider,30,150,72)+between(pace.bike,5,30,8)+KIT;
   const air=airField(track,samples,response,start);
-  const base={mass,cda:bike.cda*(ride?.cda??1),crr,limit,brake:bike.brake,air,drift,stopSum,upright:auto?0:hard,factor:timeFactor(track,NEUTRAL.time,bike)};
-  const raw=simulate(track,{...base,watts:profile(plan)});
+  // A rueda se ahorra aire. Subiendo fuerte se va despacio y cada uno a su paso: ahí no se cuenta.
+  const shelter=company.drag<1?Float64Array.from(track.effort,g=>1-(1-company.drag)*clamp((.06-g)/.03,0,1)):null;
+  const base={mass,shelter,cda:bike.cda*(ride?.cda??1),crr,limit,brake:bike.brake,air,drift,stopSum,chosen,upright:auto?0:hard,hard,factor:timeFactor(track,NEUTRAL.time,bike)};
+  const raw=simulate(track,{...base,watts});
   let run=raw;
   const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;
   if(learned){
     const {effort,time}=learned;
-    const own={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down};
-    run=simulate(track,{...base,watts:profile(own),factor:timeFactor(track,time,bike)});
+    const mine={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down};
+    run=simulate(track,{...base,watts:profile(mine),factor:timeFactor(track,time,bike)});
   }
   const timeline=stitch(points,track,run,list,{flat:plan.flat,air,coverage,codes});
-  const again=change=>simulate(track,{...base,watts:profile(plan),...change});
+  const again=change=>simulate(track,{...base,watts,...change});
   const spared=change=>(raw.T[n]-again(change).T[n])*1000;
-  return {timeline,track,raw,run,codes,known,coverage,learned,air:!!air,plan,shape,mass,simulate:again,
+  return {timeline,track,raw,run,company,stopSum,codes,known,coverage,learned,air:!!air,plan,watts,shape,mass,simulate:again,
     // Sin confirmar el firme o el viento el margen crece.
-    margin:timeline.moving*(bike.margin+(1-coverage)*.03+(air?0:.015)),
+    margin:timeline.moving*(bike.margin+company.margin+(1-coverage)*.03+(air?0:.015)),
     /** ms que añade cada cosa, repitiendo la simulación sin ella. */
     effects:()=>({wind:air?spared({calm:true}):null,ground:spared({crr:new Float64Array(n).fill(rolling),limit:speeds({paved:true})}),
-      bends:spared({limit:speeds({straight:true})})})};
+      bends:spared({limit:speeds({straight:true})}),
+      company:shelter?spared({shelter:null}):null})};
 }
 /**
  * Previsión del Motor Opus 5.6 que viaja con el plan guardado: tiempo y trabajo por sector, sin ajuste personal
@@ -432,14 +497,14 @@ export function motionSnapshot(study) {
     if(last&&(last.kind===kind||last.to*ds-last.from*ds<least))last.to=i+1;
     else sectors.push({kind,from:i,to:i+1});
   }
-  const more=study.simulate({watts:Float64Array.from(track.effort,g=>1.1*powerAtGrade(study.plan,g,study.shape))});
+  const more=study.simulate({watts:study.watts.map(w=>1.1*w)});
   const time=Object.fromEntries(kinds.map(k=>[k,[0,0]]));
   for(let i=0;i<n;i++){
     const t=time[kindAt(track.effort[i])];
     t[0]+=raw.T[i+1]-raw.T[i];t[1]+=more.T[i+1]-more.T[i];
   }
   const elasticity=Object.fromEntries(kinds.map(k=>[k,time[k][0]>0?clamp(Math.log(time[k][1]/time[k][0])/Math.log(1.1),-1.2,0):0]));
-  return {version:1,elasticity,sectors:sectors.map(({kind,from,to})=>({kind,
+  return {version:1,...(study.engine==='road'?{engine:'road'}:{}),elasticity,sectors:sectors.map(({kind,from,to})=>({kind,
     a:round(from*ds,1000),b:to===n?track.total:round(to*ds,1000),rawMs:round((raw.T[to]-raw.T[from])*1000,10),
     rawJ:Math.round(raw.J[to]-raw.J[from]),predictedMs:round((run.T[to]-run.T[from])*1000,10)}))};
 }

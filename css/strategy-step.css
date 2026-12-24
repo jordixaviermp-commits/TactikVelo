@@ -46,7 +46,14 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step [data-act="step-scenarios"] .ss-side { font-size:var(--tv-label); font-weight:700; color:var(--navy); }
 .strategy-step .ss-ok { color:var(--tv-ok); }
 .strategy-step .ss-warn { color:var(--tv-warn); }
-.strategy-step [data-act="step-weather"] > svg:first-child { color:var(--meteo); }
+/* Salida, bici y previsión en una fila: ceden el sitio al motor, la potencia y los datos. */
+.strategy-step .ss-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.strategy-step.tv-ui .ss-facts .tv-row { align-items:start; min-height:var(--tv-hit); padding:8px 10px; border-top:0; }
+.strategy-step.tv-ui .ss-facts .tv-row + .tv-row { border-left:1px solid var(--line); }
+.strategy-step .ss-facts .tv-row > svg { display:none; }
+.strategy-step .ss-facts .ss-row-text { display:block; }
+.strategy-step .ss-facts .ss-row-text > span { display:block; }
+.strategy-step .ss-facts .ss-row-text .tv-label { font-size:var(--tv-label); }
 
 /* Selectores del modo y de la generación de objetivos. */
 .strategy-step .ss-mode { padding:var(--tv-pad); }
@@ -97,11 +104,8 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-profile figcaption { margin-top:0; }
   .strategy-step.tv-ui .tv-row { min-height:var(--tv-hit); gap:8px; padding:8px 11px; }
   .strategy-step .ss-row-text .tv-label { font-size:var(--tv-label); }
-  .strategy-step .ss-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
-  .strategy-step .ss-facts .tv-row { padding:7px 10px; }
-  .strategy-step .ss-facts .tv-row:nth-child(2) { border-top:0; border-left:1px solid var(--line); }
-  .strategy-step .ss-facts .tv-row:last-child { grid-column:1 / -1; }
-  .strategy-step .ss-facts .tv-row:last-child .ss-row-text { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; }
+  .strategy-step .ss-facts { border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
+  .strategy-step.tv-ui .ss-facts .tv-row { padding:6px 8px; }
   .strategy-step .ss-mode { padding:10px 12px; }
   .strategy-step .ss-mode > h3 { display:none; }
   .strategy-step .ss-mode p { margin-top:6px; font-size:var(--tv-meta); }
@@ -117,7 +121,6 @@ main:has(> .strategy-step) { max-width:1080px; }
 }
 
 @media (max-width:430px) {
-  .strategy-step .ss-facts .tv-row:not(:last-child) > svg:last-child,
   .strategy-step .ss-method svg, .strategy-step .ss-footer .tv-action svg { display:none; }
   .strategy-step .ss-footer .tv-action { font-size:.9375rem; }
   .strategy-step .ss-method { gap:8px; }
@@ -128,7 +131,7 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-metrics .tv-value { font-size:1.1875rem; }
   .strategy-step .ss-metrics small { font-size:var(--tv-meta); }
   .strategy-step .ss-method { display:block; }
-  .strategy-step .ss-method h3, .strategy-step .ss-facts .tv-row:not(:last-child) > svg { display:none; }
+  .strategy-step .ss-method h3 { display:none; }
   .strategy-step .ss-footer .tv-value { font-size:1rem; }
   .strategy-step .ss-footer .tv-action { font-size:var(--tv-label); }
   .strategy-step .ss-side { font-size:.75rem; }
@@ -174,7 +177,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 .step-dialog .step-scenario:has(:focus-visible) {outline:2px solid var(--meteo);outline-offset:2px;}
 .step-dialog .step-scenario input {width:19px;height:19px;min-height:0;padding:0;margin:0;accent-color:var(--navy);}
 .step-dialog .step-scenario b {overflow-wrap:anywhere;}
-.step-dialog .step-scenario b small {white-space:nowrap;}
+.step-dialog .step-why {display:block;margin-top:3px;color:var(--text);}
 .step-dialog .step-duration {font:700 var(--tv-label)/1.25 var(--mono);white-space:nowrap;}
 .step-dialog .step-estimates, .step-dialog .step-scenario > small {grid-column:2/-1;}
 .step-dialog .step-estimates {
@@ -200,6 +203,13 @@ main:has(> .strategy-step) { max-width:1080px; }
   min-width:0; gap:var(--tv-step);
 }
 .step-dialog .habit-gel label:first-child {justify-content:center; margin:0;}
+/* Dos filas por producto: nombre arriba; tipo y gramos debajo. */
+.step-dialog .habit-gel > :nth-child(1) {grid-area:1/1;}
+.step-dialog .habit-gel > :nth-child(2) {grid-area:1/2/2/4;}
+.step-dialog .habit-gel > :nth-child(3) {grid-area:2/2;}
+.step-dialog .habit-gel > :nth-child(4) {grid-area:2/3;}
+.step-dialog .habit-gel > :nth-child(5) {grid-area:1/4;}
+.step-dialog .habit-gel + .habit-gel {border-top:1px solid var(--line); padding-top:calc(2 * var(--tv-step));}
 .step-dialog .habit-gel .tv-action {padding:0; font-size:var(--tv-section);}
 .step-dialog[data-step-panel="habits"] .step-body .tv-action {margin:0;}
 .step-dialog [data-add-gel][hidden], .step-dialog [data-gels]:empty {display:none;}

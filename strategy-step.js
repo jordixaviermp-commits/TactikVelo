@@ -108,16 +108,16 @@ function settings(m, mode) {
     </div>
     ${m.manual?`<div class="tv-check-group ss-preferences" role="group" aria-label="Preferencias que se aplican">
       ${preference('pace','Fijar FTP y ritmo',m.fixedPace?watts(m.power):'',m.fixedPace)}
-      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil',m.fixedBottle,m.bottleAvailable)+
-        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil',m.fixedFood,m.foodAvailable):''}
+      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil → Bidones y comida',m.fixedBottle,m.bottleAvailable)+
+        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil → Bidones y comida',m.fixedFood,m.foodAvailable):''}
     </div>`:''}
   </div>
   <div class="tv-panel">
     ${row('scenarios', 'Elegir motor', m.mtbAvailable && !/MTB/.test(m.scenario) ? 'Comparar también con MTB' : 'Comparar tiempos y kJ', m.scenario)}
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
-    ${mode[0] !== 'sencilla' ? row('nutrition', 'Objetivo y avisos', m.nutrition) : ''}
+    ${mode[0] !== 'sencilla' ? row('nutrition', 'Avisos de comida', m.nutrition, m.meals) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
-    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
+    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo · IGN', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
     ${row('confidence', 'Precisión y confianza', '', confidence[0].toUpperCase() + confidence.slice(1), confidence === 'alta' ? 'ss-ok' : 'ss-warn')}
   </div>`;
 }
@@ -154,7 +154,7 @@ export function strategyStepHtml(model) {
         <div class="tv-panel ss-facts">
           ${row('start', 'Salida', model.start)}
           ${row('rider', 'Ciclista y bici', model.rider)}
-          ${row('weather', 'Previsión', model.weather)}
+          ${row('weather', 'Previsión', model.weatherBrief ?? model.weather)}
         </div>
       </div>
       <div class="ss-config">${settings(model, mode)}</div>

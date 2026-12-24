@@ -63,7 +63,7 @@ try{
     assert.ok(await step.locator('.ss-profile svg').isVisible());
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
-    assert.match(await act('step-data').textContent(),/\d+\/8/);
+    assert.match(await act('step-data').textContent(),/\b\d\/2\b/);
     assert.equal(await act('step-nutrition').count(),0);
     assert.equal(await act('step-logistics').count(),0);
     assert.equal((await saved())?.strategyRevision??null,null);
@@ -115,7 +115,7 @@ try{
       assert.equal(await box.isChecked(),true);
     };
     await checkRows(4);
-    const firm=dialog.locator('.step-stat').filter({hasText:'Firme · OpenStreetMap'});
+    const firm=dialog.locator('.step-stat').filter({has:page.getByText('Firme · OpenStreetMap',{exact:true})});
     assert.match(await firm.textContent(),unavailable?/Sin datos/:/Buscando/);
     assert.match(await firm.textContent(),/0 % identificado/);
     assert.ok(await dialog.locator('select[name="ground"]').isVisible());
@@ -125,7 +125,7 @@ try{
     await close();
     await act('step-scenarios').click();
     assert.deepEqual(await dialog.locator('[name="scenario"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
-      ['central','slow','precision','motion']);
+      ['central','slow','precision','road','motion']);
     await close();
 
     if(unavailable){
@@ -138,14 +138,15 @@ try{
       await submit();
       assert.equal(await act('step-manual').getAttribute('aria-pressed'),'true');
       await act('step-nutrition').click();
-      await dialog.locator('[name="mode"]').selectOption('kj');
-      await dialog.locator('[name="firstKj"]').fill('260');
-      await dialog.locator('[name="everyKj"]').fill('170');
+      assert.equal(await dialog.locator('input:not([type=radio]),select').count(),0);
+      await dialog.locator('[name="mode"][value="kj"]').check();
       await submit();
       const plan=await confirmStrategy(page,{mode:'completa'});
       assert.deepEqual([plan.pace.intent,plan.pace.pFlat,plan.pace.pClimb,plan.pace.pDown],['custom',179,226,78]);
       const cfg=plan.fuel.strategy;
-      assert.deepEqual([cfg.enabled,cfg.mode,cfg.firstKj,cfg.everyKj],[true,'kj',260,170]);
+      assert.deepEqual([cfg.enabled,cfg.mode,cfg.auto],[true,'kj',true]);
+      // Son 20 min de ruta: sin tomas no hay intervalo que calcular (se prueba en work-fuel.test.mjs).
+      assert.ok(cfg.everyKj>0);
       const power=await board.locator('.pv-power').textContent();
       assert.match(power,/179\s*W.*226\s*W.*78\s*W/s);
       await act('step-configure').click();

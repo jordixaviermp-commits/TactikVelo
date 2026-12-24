@@ -47,13 +47,51 @@ try {
       await noOverflow(page.locator('.strategy-step'));
     };
     await page.goto(base);
+    // Sin tocar el perfil, el bidón estándar de 600 ml también se puede fijar.
+    await open();
+    await act('step-rapida').click();
+    await act('step-manual').click();
+    assert.ok(await page.locator('[data-step-preference=food]').isDisabled());
+    await page.locator('[data-step-preference=bottle]').check();
+    const standard=await confirmStrategy(page,{mode:'rapida'});
+    assert.equal(standard.fuel.bottleSize,600);
+    assert.ok(standard.fuel.bottles.length>0&&standard.fuel.bottles.every(b=>b.ml===600));
+    await page.evaluate(()=>localStorage.clear());
+    await page.goto(base);
+    // Más de tres productos, con una barrita, se guardan con su tipo.
+    await page.locator('#accountbtn').click();
+    await act('habits-edit').click();
+    const many=page.locator('#profile-habits-form');
+    for(let i=1;i<=4;i++){
+      await many.locator('[data-add-gel]').click();
+      await many.locator('[name=gelName]').last().fill('Producto '+i);
+      await many.locator('[name=gelHc]').last().fill(String(20+i));
+    }
+    await many.locator('[name=gelKind]').last().selectOption('solido');
+    await many.locator('[name=count]').selectOption('3');
+    await noOverflow(page.locator('#dialog[open]'));
+    await many.locator('[type=submit]').click();
+    await many.waitFor({state:'hidden'});
+    const stored=(await profile()).habits;
+    assert.equal(stored.gels.length,4);
+    assert.equal(stored.gels[3].kind,'solido');
+    await open();
+    await act('step-rapida').click();
+    await act('step-manual').click();
+    await page.locator('[data-step-preference=bottle]').check();
+    const three=await confirmStrategy(page,{mode:'rapida'});
+    assert.equal(three.fuel.holders,3);
+    assert.equal(three.fuel.bottles.filter(b=>!b.pick).length,3);
+    await page.evaluate(()=>localStorage.clear());
+    await page.goto(base);
     // Las preferencias viven en Mi perfil y se guardan independientemente.
-    await act('rider-edit').click();
-    const profileForm=page.locator('#rider-profile-form');
-    await profileForm.locator('#profile-habits summary').click();
+    await page.locator('#accountbtn').click();
+    await act('habits-edit').click();
+    const profileForm=page.locator('#profile-habits-form');
     const pf=name=>profileForm.locator('[name="'+name+'"]');
     await pf('ml').selectOption('750');
     await pf('bottleHc').fill('60');
+    assert.equal(await pf('count').inputValue(),'2','Dos bidones de salida por defecto');
     for(const [name,hc] of products){
       await profileForm.locator('[data-add-gel]').click();
       await pf('gelName').last().fill(name);
@@ -63,6 +101,7 @@ try {
     await profileForm.locator('[type="submit"]').click();
     await profileForm.waitFor({state:'hidden'});
     const saved=await profile();
+    assert.equal(saved.habits.count,2);
     assert.deepEqual(saved.habits.gels.map(g=>[g.name,g.hc]),products);
     await open();
     await page.evaluate(()=>document.fonts.ready);

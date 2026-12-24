@@ -1,5 +1,6 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
+import { delayEffort, effortAt, effortDemand } from './drink-effort.js';
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { normalizeHabits } from './rider-profile.js';
@@ -713,9 +714,10 @@ export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); 
  * se vacían uno tras otro y en cada relleno (ms) se llenan todos con `refill` (un alimento de tipo bebida).
  * Devuelve { hcAt(ms) (g de HC bebidos hasta ms), naAt(ms), runOut (ms en que se acaba el líquido o null),
  *   carried (ml que caben), need (ml para toda la salida) }.
+ * `effort` (drink-effort.js): reparte ese consumo por tramos sin cambiar el total.
  */
-export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null } = {}) {
-  const rate = mlh / 3600000; // ml por ms
+export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null, effort = null } = {}) {
+  const mean = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
   let uid = 0;   // cada llenado es un bidón distinto: así se sabe cuánto dura cada uno
   const fresh = (b) => { const kh = b.ml0 ? b.hc / b.ml0 : 0, kn = b.ml0 ? b.na / b.ml0 : 0; return { id: ++uid, ml: b.ml0, ml0: b.ml0, kh, kn, bkh: kh, bkn: kn, src: 'start' }; };   // bkh/bkn: lo que lleva el hueco «al salir»
@@ -724,22 +726,24 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
   const legs = [];
   let ms = 0, runOut = null, stock = start.map((b) => fresh(b));
   // refrescar los bidones que llevas y coger los de ruta; en el mismo punto, primero se rellena y luego se coge
-  const evs = [...refills.filter((r) => r > 0 && r < total).map((t) => ({ ms: t, k: 0 })), ...picks.map((b) => ({ ms: b.pickMs, k: 1, b }))].sort((x, y) => x.ms - y.ms || x.k - y.k);
+  const evs = [...refills.filter((r) => r > 0 && r < total).map((t) => ({ ms: t, k: 0 })), ...picks.map((b) => ({ ms: b.pickMs, k: 1, b })),
+    ...(effort || []).filter((e) => e.from > 0 && e.from < total).map((e) => ({ ms: e.from, k: 2 }))].sort((x, y) => x.ms - y.ms || x.k - y.k);
   let next = 0;
   while (ms < total) {
     const ev = next < evs.length ? evs[next] : null, left = ev ? ev.ms : total;
+    const rate = mean * (effort ? effortAt(effort, (ms + left) / 2) : 1);
     for (const b of stock) {
       if (ms >= left) break;
       const dur = Math.min(left - ms, b.ml / rate);
       if (dur > 0) { const leg = { ms0: ms, ms1: ms + dur, hc: b.kh * rate, na: b.kn * rate, id: b.id, src: b.src, ml0: b.ml0, ml: dur * rate }; legs.push(leg); b.ml -= dur * rate; b.last = leg; leg.empty = b.ml < 0.5; ms += dur; }
     }
     // Una igualdad de volumen puede dejar una fracción de microsegundo por redondeo.
-    if (left - ms > 1e-6 && runOut === null) runOut = ms;
+    if (left - ms > (effort ? 1 : 1e-6) && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
       if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
       if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, src: 'refill', ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
-      else { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
+      else if (ev.k === 1) { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
       next++;
     }
   }
@@ -750,13 +754,13 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
 /** Demanda y déficit previstos por intervalo entre suministros, usando el tiempo de reloj conservador.
  * points: eventos con ms (llegada), d y nombre, incluyendo fuentes, paradas y bidones recogidos.
  */
-export function waterLegRequirements(total, mlh, points, drink, bottleMl) {
+export function waterLegRequirements(total, mlh, points, drink, bottleMl, effort = null) {
   const events = [...points].filter(p=>p.ms>0 && p.ms<total).sort((a,b)=>a.ms-b.ms);
   events.push({ms:total,name:'Meta'});
   const out=[]; let from=0;
   for (const p of events) {
     if (p.ms<=from) continue;
-    const needMl = (p.ms-from)*mlh/3600000;
+    const needMl = effortDemand(effort,mlh,from,p.ms);
     const covered = (drink.legs||[]).reduce((a,l)=>a+(l.ms1>l.ms0 ? l.ml*Math.max(0,Math.min(p.ms,l.ms1)-Math.max(from,l.ms0))/(l.ms1-l.ms0):0),0);
     out.push({...p,from,needMl,bottles:Math.ceil(needMl/Math.max(1,bottleMl)),missingMl:Math.max(0,needMl-covered)});
     from=p.ms;
@@ -1455,6 +1459,7 @@ export async function decodePlan(code) {
   let total = 0; for (let i = 1; i < pts.length; i++) total += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
   if (total < 200) throw new Error('enlace dañado');
   const sc = typeof head.dist === 'number' && head.dist >= 200 && head.dist < 3e6 ? total / head.dist : 1; // de la distancia de la ruta real a la de la simplificada
+  if (pace.climbs) pace.climbs = pace.climbs.map((c) => ({ ...c, d0: c.d0 * sc, d1: c.d1 * sc }));
   const range = Array.isArray(head.range) && head.range.length === 2 && head.range.every((x) => typeof x === 'number' && Number.isFinite(x)) && head.range[0] >= 0 && head.range[1] > head.range[0] && head.range[1] * sc <= total * 1.05 + 100 ? [head.range[0] * sc, Math.min(head.range[1] * sc, total)] : null;
   const wps = (Array.isArray(head.wps) ? head.wps : []).slice(0, 40).filter((w) => w && typeof w.d === 'number' && Number.isFinite(w.d) && w.d >= 0 && w.d * sc <= total * 1.05 + 100)
     .map((w) => ({ d: Math.min(w.d * sc, total), type: w.poi&&!['water','service'].includes(w.poi.category)?'otro':str(w.type, 12) || 'otro', name: str(w.name, 60) || 'Aviso',
@@ -1708,9 +1713,24 @@ export function paceWatts(pace) {
   if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
+/** Potencia elegida para subidas concretas (`pace.climbs`): `d0`/`d1` en metros de la ruta entera, en el sentido `rev`,
+ *  y una zona (`k`, sigue al FTP) o unos vatios (`w`). Lo que no cuadra se descarta. */
+export function climbPower(list) {
+  return (Array.isArray(list) ? list : []).filter((c) => c && Number.isFinite(c.d0) && Number.isFinite(c.d1) && c.d0 >= 0 && c.d1 > c.d0 &&
+    (Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' || Number.isFinite(c.w))).slice(0, 60)
+    .map((c) => ({ d0: c.d0, d1: c.d1, rev: c.rev === true, ...(Object.hasOwn(INTENTS, c.k ?? '') && c.k !== 'custom' ? { k: c.k } : { w: Math.round(clampN(c.w, 60, 600, 200)) }) }));
+}
+export const zoneWatts = (pace, k) => Math.round(clampN(pace?.ftp, 80, 600, 250) * INTENTS[k].climb);
+/** Ritmo listo para el motor: las subidas elegidas, en metros del track que se calcula (tramo y sentido actuales). */
+export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
+  const own = climbPower(pace?.climbs).filter((c) => c.rev === !!rev && c.d1 > off);
+  if (!own.length) return pace;
+  return { ...pace, efforts: own.map((c) => ({ d0: c.d0 - off, d1: c.d1 - off, w: c.k ? zoneWatts(pace, c.k) : c.w })) };
+}
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
+const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
 /** Física de la bici de un ritmo, con sus neumáticos, postura y forma de bajar. `ride` es `null` si todo es «Normal». */
@@ -1725,7 +1745,7 @@ export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeF
   const p = pace || {}, bp = bikePhysics(p), w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, ...(bp.ride ? { ride: bp.ride } : {}), vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
+    timeFactor, smoothPower: true, ...(p.efforts?.length ? { efforts: p.efforts } : {}), terrain: bp.terrain, cda: bp.cda, crr: bp.crr, ...(bp.ride ? { ride: bp.ride } : {}), vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
     drift: d ? { progressive:true, f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -1877,6 +1897,9 @@ export function migratePace(old) {
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
   Object.assign(base, paceGear(o));
+  if (roadBike({ profile }) && ['group','pack'].includes(o.company)) base.company = o.company;
+  const own = climbPower(o.climbs);
+  if (own.length) base.climbs = own;
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
@@ -2273,6 +2296,47 @@ export function windKm(ds, wx, total) {
   out.penalty = pen / total;
   return out;
 }
+/** Intensidad del viento de cara por su componente frontal media (km/h). */
+export const headLevel = (head) => (head >= 22 ? 'fuerte' : head >= 12 ? 'moderado' : 'suave');
+/**
+ * Tramos con viento de cara, con la dirección real del recorrido cada `step` m. La previsión de cada celda es la de la
+ * muestra más cercana (`rows`: weatherAlong). Une tramos separados por `bridge` m o menos y no lista los de menos de `min` m,
+ * aunque sí los suma en `headM`. Lo que no tiene previsión va a `unknownM`: nunca se da por calma.
+ * `impact` = componente frontal × distancia; `worst` es el índice del tramo donde más se acumula.
+ */
+export function headwindStretches(points, rows, { step = 500, bridge = 1000, min = 1000 } = {}) {
+  const total = points?.at(-1)?.d;
+  const out = { cells: [], stretches: [], headM: 0, unknownM: 0, worst: -1 };
+  if (!(total > 0) || !rows?.length) return { ...out, unknownM: total > 0 ? total : 0 };
+  const n = Math.max(1, Math.round(total / step)), size = total / n;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const from = i * size, to = i === n - 1 ? total : from + size, mid = (from + to) / 2;
+    while (j + 1 < rows.length && Math.abs(rows[j + 1].d - mid) <= Math.abs(rows[j].d - mid)) j++;
+    const w = rows[j], speed = w.outsideForecast ? NaN : w.wind;
+    const known = Number.isFinite(speed) && (speed < 6 || Number.isFinite(w.windFrom));
+    const rel = known ? windRelative(headingAt(points, mid, size / 2), w.windFrom ?? 0, speed) : null;
+    const cell = { from, to, kind: rel ? rel.kind : 'sin', head: rel ? rel.head : null, wind: known ? speed : null, gust: known && Number.isFinite(w.gust) ? w.gust : null };
+    out.cells.push(cell);
+    if (!known) out.unknownM += to - from;
+    else if (rel.kind === 'cara') out.headM += to - from;
+  }
+  const groups = [];
+  for (const c of out.cells) {
+    if (c.kind !== 'cara') continue;
+    const g = groups.at(-1);
+    // Una racha a favor o un hueco de previsión separa siempre dos tramos.
+    if (g && c.from - g.to <= bridge + 1 && !out.cells.some((x) => x.from >= g.to - 1 && x.to <= c.from + 1 && ['favor', 'sin'].includes(x.kind))) { g.to = c.to; g.cells.push(c); }
+    else groups.push({ from: c.from, to: c.to, cells: [c] });
+  }
+  out.stretches = groups.filter((g) => g.to - g.from >= Math.min(min, total / 4) - 1).map(({ from, to, cells }) => {
+    const m = cells.reduce((a, c) => a + c.to - c.from, 0), impact = cells.reduce((a, c) => a + c.head * (c.to - c.from), 0);
+    const gusts = cells.map((c) => c.gust).filter((g) => g !== null);
+    return { from, to, head: impact / m, wind: Math.max(...cells.map((c) => c.wind)), gust: gusts.length ? Math.max(...gusts) : null, impact, level: headLevel(impact / m) };
+  });
+  out.stretches.forEach((s, i) => { if (out.worst < 0 || s.impact > out.stretches[out.worst].impact) out.worst = i; });
+  return out;
+}
 /**
  * Compara salidas candidatas por el viento. `cands`: [{ st, head, favor, penalty, gust, ... }]; `base`: la de referencia (la que tienes puesta).
  * Si hay una candidata con >10 km menos de viento de cara (o >5 km/h menos de media) que `base`, devuelve { st, saveKm, savePenalty }; si no, null.
@@ -2395,13 +2459,13 @@ export function routePos(points, lat, lon, { prevD = null, dtMs = 0, expectD = n
  * Si no hay ningún punto de agua, propone un kilómetro «en un pueblo o bar» y lo avisa.
  * Devuelve { refills: [{ ms, d?, name, kind: 'fuente' | 'km', unsure }], warnings: [{ kind: 'sin-fuente' | 'no-llega', ms }], plan }.
  */
-export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0, climateCheck = null } = {}) {
+export function smartRefills(total, { mlh = 500, bottles = [], holders = null, fixed = [], spots = [], tm = null, refill = null, reserveMin = 15, minGapMin = 25, allowVirtual = true, refillDelayMs = 0, climateCheck = null, effort = null } = {}) {
   const out = [], warnings = [];
   const shifted = ms => ms + out.reduce((n,r)=>n+(r.ms<ms ? refillDelayMs : 0),0);
   const run = () => {
     const duration=total+out.length*refillDelayMs;
     const opts={mlh,bottles:bottles.map(b=>({...b,pickMs:b.pickMs>0?shifted(b.pickMs):b.pickMs})),holders,
-      refills:[...fixed,...out.map(r=>r.ms)].map(shifted),refill};
+      refills:[...fixed,...out.map(r=>r.ms)].map(shifted),refill,effort:delayEffort(effort,out.map(r=>r.ms),refillDelayMs)};
     const plan=drinkPlan(duration,opts);
     const climateCut=climateCheck?.(opts,out.map(r=>r.ms));
     const runOut=Number.isFinite(climateCut)&&(plan.runOut===null||climateCut<plan.runOut)?climateCut:plan.runOut;
@@ -2841,10 +2905,11 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, motion = null, engine, dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, dry = false, stale = false, ...opts }) {
   const scenarios = [['Central',central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (road) scenarios.push([STRATEGY_ENGINES.road,road]);
   if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
   const reports = [], reasons = [], groups = new Map();
@@ -3367,7 +3432,8 @@ export const workRanges = {
 function validEngineSettings({exp,pace}) {
   if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
   if(exp?.reference!=null && typeof exp.reference!=='string')return false;
-  return (exp?.engine!=='mtb' && exp?.reference!=='mtb') || mtbBike(pace);
+  const uses=key=>exp?.engine===key||exp?.reference===key;
+  return (!uses('mtb')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
 }
 
 // La referencia MTB elegida debe corresponder al mismo tiempo de marcha
@@ -3421,7 +3487,7 @@ export function readProjectBackup(text){
   const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&(w.turn==null||(w.type==='cruce'&&['IZQ','DER','RECTO'].includes(w.turn)))&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
   const validStrategy=c=>object(c)&&['kj','time','adaptive'].includes(c.mode)&&
     typeof c.enabled==='boolean'&&typeof c.live==='boolean'&&
-    (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay'])&&
+    (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay','auto'])&&
     Object.entries(workRanges).every(([k,[min,max]])=>Number.isInteger(c[k])&&c[k]>=min&&c[k]<=max);
   const validFuel=f=>object(f)&&(f.habits==null||!!normalizeHabits(f.habits))&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&

@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
 
+// El motor se elige en el Planner: compartir, FIT y Race Display usan siempre ese.
+export async function chooseEngine(page,key){
+  await page.locator('#top [data-act="step-engine"]').first().click();
+  const dialog=page.locator('#dialog[open]');
+  await dialog.locator('[name="scenario"][value="'+key+'"]').check();
+  await dialog.locator('button.is-primary[type="submit"]').click();
+  await page.locator('#dialog').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),key);
+}
+
 // Usa los mismos controles que el ciclista. Los recorridos que prueban un
 // plan antiguo sin estrategia vuelven a ese estado mediante Deshacer.
 export async function confirmStrategy(page, {mode='sencilla', undo=false}={}) {

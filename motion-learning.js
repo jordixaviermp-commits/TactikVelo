@@ -70,7 +70,7 @@ export function motionComparison(plan,intervals,events=[],baseAt) {
     rawW:rawJ/g.rawMs*1000,realW:knownMs>=.9*g.realMs?realJ/knownMs*1000:null,elasticity:elasticity[g.kind]}));
   if(!rows.length)return null;
   const gear=gearKey(pace);
-  const m={version:1,...(gear?{gear}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
+  const m={version:1,...(gear?{gear}:{}),...(snapshot.engine==='road'?{engine:'road'}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
   return validMotionComparison(m)?m:null;
 }
 

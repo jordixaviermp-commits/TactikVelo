@@ -63,6 +63,7 @@ try{
     await page.locator('.pv-route-title [data-pv=ruta]').click();
     const panel=page.locator('[data-sec=mtb-study]');
     const summary=panel.locator(':scope > summary');
+    await page.locator('.precision-panel > summary').click();
     await summary.waitFor();
     assert.match(await summary.innerText(),/15 %/);
     const before=await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).strategyRevision.stamp);

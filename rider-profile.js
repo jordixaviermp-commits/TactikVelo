@@ -18,12 +18,14 @@ const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 
 // Keep zero (plain water) distinct from null (automatic). An untouched
 // profile must compare equal to profiles saved before habits were added.
+export const HABIT_PRODUCTS_MAX=10;
 export function normalizeHabits(value){
   if(!value||typeof value!=='object'||Array.isArray(value))return;
-  const {ml,bottleHc,gels}=value;
+  const {ml,bottleHc,gels,count}=value;
   if(![500,600,750,950].includes(ml)||(bottleHc!==null&&!integer(bottleHc,0,250)))return;
-  if(!Array.isArray(gels)||gels.length>3)return;
-  if(ml===600&&bottleHc===null&&!gels.length)return;
+  if(!Array.isArray(gels)||gels.length>HABIT_PRODUCTS_MAX)return;
+  if(count!==undefined&&!integer(count,1,6))return;
+  if(ml===600&&bottleHc===null&&!gels.length&&count===undefined)return;
   const products=[],seen=new Set();
   for(const gel of gels){
     if(typeof gel?.name!=='string'||/[<>\u0000-\u001f\u007f-\u009f]/.test(gel.name))return;
@@ -32,9 +34,10 @@ export function normalizeHabits(value){
     const key=name.normalize().toLowerCase()+'|'+hc;
     if(seen.has(key))return;
     seen.add(key);
-    products.push({name,hc,na,caf,on});
+    // Solo se anota el tipo de los sólidos: los perfiles de geles siguen igual.
+    products.push({name,hc,na,caf,on,...(gel.kind==='solido'?{kind:'solido'}:{})});
   }
-  return {ml,bottleHc,gels:products};
+  return {ml,bottleHc,gels:products,...(count===undefined?{}:{count})};
 }
 
 export function normalizeGarage(raw){

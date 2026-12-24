@@ -50,7 +50,7 @@ test('plan previo de otro motor: exactamente la misma salida añade MTB sin camb
   assert.deepEqual(readProjectBackup(JSON.stringify(backup)).reports[0].mtb,approved.mtb);
 });
 
-test('Motor 2.0 usa firmes parciales y completos en escala absoluta sin duplicar ni aprender del global parcial',()=>{
+test('Motor GPT-6.3 Astra usa firmes parciales y completos en escala absoluta sin duplicar ni aprender del global parcial',()=>{
   const key=timeCalibrationKey(pace),partial=terrainCalibrationKey(pace);
   const rows=[{key,id:'1',ratio:1.1,terrain:{pista:1.05}},...Array.from({length:4},(_,i)=>({key:partial,id:String(i+2),ratio:1.15,terrain:{pista:1.155}})),
     {key:partial,id:'1',ratio:1.7,terrain:{pista:1.7}}];

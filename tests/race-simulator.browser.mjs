@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
@@ -105,6 +105,7 @@ try {
     await page.locator('[data-act="example"]').click();
     await page.locator('[data-act="go"]').click();
     await confirmStrategy(page);
+    await chooseEngine(page,'slow');
     await page.locator('#homebtn').click();
     await page.locator('[data-act="hub-race"]').click();
     await hub.locator('.rd-extra > summary').click();
@@ -131,13 +132,12 @@ try {
     const duration = Number(await time.getAttribute('max'));
     await close();
     const code = hub.locator('#race-code-text');
-    const central = decodeRacePlan(await code.inputValue());
+    const guide = decodeRacePlan(await code.inputValue());
     assert.equal(await code.inputValue(),beforeGuide);
-    assert.ok(summary.includes('TV' + central.id));
-    assert.equal(duration, central.total);
+    assert.ok(summary.includes('TV' + guide.id));
+    assert.equal(duration, guide.total);
 
     // Reproducir el plan conservador y alternar Día/Noche conserva las preferencias reales.
-    await hub.locator('[data-race-mode]').selectOption('slow');
     await hub.locator('.rd-step[data-step="2"]').click();
     await hub.locator('.studio-more > summary').click();
     await hub.locator('[data-act="studio-view"][data-studio-view="original"]').click();

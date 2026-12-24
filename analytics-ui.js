@@ -321,7 +321,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
       !learning.entries.get(r.id)?.canApprove?'<p class="hint">Faltan datos válidos o ya hay una copia registrada.</p>':
       comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'';
-    return `<h3>Motor MTB · en prueba</h3>
+    return `<h3>Motor MTB</h3>
       <p class="hint">${m.retrospective?'Comparación posterior · no sustituye el plan original. ':''}${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
       ${action}<p class="hint">Solo ajusta la estimación MTB si mejora en pruebas con otras salidas.</p>`;
   }
@@ -356,7 +356,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       <p class="hint">Para el factor global se necesita una comparación prácticamente completa; las demás salidas pueden aportar por firme o al motor MTB. La hora prevista no es un requisito. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
       ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste · <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>.</p>`:''}
       ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor específico <b class="num">${f.toFixed(3).replace('.',',')}</b></p>`).join('')}
-      <details class="an-legacy"><summary>Motor 2.0 · validación cronológica</summary>
+      <details class="an-legacy"><summary>Motor GPT-6.3 Astra · validación cronológica</summary>
       <p class="hint">El factor general usa salidas completas; cada firme utiliza sus muestras completas o parciales anteriores. Se conservan las referencias guardadas.</p>
       ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${label[k]||esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}</details>
       </section></div>${progressPanel(learning,entry.profile,{focus:{plan:entry.plan,report:entry.r}})}`;
@@ -365,7 +365,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     view='report';
     const r=report,p=plan;
     const limited=partial(r);
-    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
+    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','road','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
       <h2>${esc(r.routeName||p.name)}</h2><p>${subtitle}</p><small>${esc(r.notes?.comment||'')}</small></div>
@@ -571,7 +571,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   async function deleteReport(id){
     const state=await readLearning(),entry=state.entries.get(id);if(!entry)return;
     const removes=entry.linked;
-    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y de los motores 2.0 y Opus 5.6.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
+    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y de los motores GPT-6.3 Astra y Opus 5.6.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
     if(!confirm('¿Borrar el informe «'+entry.r.routeName+'»? Se conservarán la ruta y la referencia original.'+detail+(entry.r.mtb?.approved?' Se retirarán sus datos MTB.':'')))return;
     processing=true;
     try{

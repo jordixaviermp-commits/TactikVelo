@@ -2,6 +2,29 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v132 · Compartir sin selector de motor
+
+- **Llevar y compartir** (desde Mis rutas y desde el Planner) ya no ofrece «Horario para compartir». Se comparte lo configurado en el Planner, que es el único sitio donde se elige el motor.
+- **Trayecto FIT** y **Race Display** tampoco eligen motor: usan el horario del Planner. En el FIT queda una casilla para activar o desactivar el Virtual Partner. Una preparación guardada con otro horario se puede conservar o actualizar al del Planner.
+
+## v131 · Bidones y comida, aparte
+
+- Mi perfil tiene tres entradas: **Mis datos** (FTP y peso), **Mi garaje** y **Bidones y comida**.
+- **Bidones y comida** pregunta los bidones de salida (dos por defecto) y admite hasta 10 geles y barritas. Al usar mis bidones salen siempre los indicados, aunque la ruta pida menos. Los productos sustituyen en el reparto solo a las categorías que incluyen.
+- El perfil añade `count` y `kind: 'solido'`; los perfiles anteriores no cambian. Una versión antigua en caché ignora los hábitos con más de tres productos hasta actualizarse.
+- En Mi garaje, Editar y Eliminar tienen el mismo tamaño y posición en todas las bicicletas.
+- En Personalizada, **Usar mis bidones** se puede marcar aunque Mi perfil esté sin tocar: aplica 600 ml con los hidratos en automático y lo indica como «tamaño estándar». El formato del perfil y su sincronización no cambian.
+
+## v130 · Mis rutas en una línea
+
+- Cada ruta ocupa una tarjeta con recorrido, nombre, **Compartir** y **⋮**. El desplegable de ⋮ reúne Mi roadbook y En ruta (si hay plan guardado), Abrir en Planner, Renombrar y Eliminar ruta.
+- Se retiran Favorita, Duplicar y el estado Pendiente / Competición / Realizada, con sus filtros. Quedan «Todas» y «Próximas». Los datos ya guardados no se borran.
+
+## v128 · Mi perfil en la cabecera
+
+- El icono de la cabecera se llama **Mi perfil** y reúne **Mis datos** (FTP, peso, bidones y geles), **Mi garaje** y la sincronización. Inicio ya no tiene los botones sueltos.
+- El icono está disponible sin cuenta y sin servicio de nube: los datos del ciclista son locales.
+
 ## v114 · En ruta desde el móvil
 
 - **Planner → En ruta**, **Mis rutas → En ruta** en las rutas con estrategia y **Race Display → En ruta con el móvil** abren la misma pantalla. Consulta es la vista inicial. Cambiar a Navegación mantiene la posición, la suscripción al GPS y las tomas marcadas en esta sesión. El acceso desde Planner o Mis rutas funciona sin Garmin.
@@ -37,7 +60,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 - El resumen identifica el horario elegido y muestra aire, sensación mínima, viento sostenido máximo y rachas máximas. En Tiempo → Por km se pueden comparar horarios sin cambiar la estrategia.
 - La campana reúne los avisos meteorológicos moderados en una tarjeta por ruta. «Ver tramos y horas» explica los datos que la activan. Un cambio de minuto por sí solo conserva la lectura. Los riesgos críticos siguen destacados individualmente.
-- Los horarios central y conservador, y el Motor 2.0 si se elige, conservan sus propios puntos y horas. Se utiliza la mayor gravedad aplicable. La sensación inferior a 5 °C merece revisión. Una sensación de 1 °C por sí sola no activa el nivel crítico. Bajo cero en subida o en los 6 km siguientes a la cima se mantiene el criterio crítico existente.
+- Los horarios central y conservador, y el Motor GPT-6.3 Astra si se elige, conservan sus propios puntos y horas. Se utiliza la mayor gravedad aplicable. La sensación inferior a 5 °C merece revisión. Una sensación de 1 °C por sí sola no activa el nivel crítico. Bajo cero en subida o en los 6 km siguientes a la cima se mantiene el criterio crítico existente.
 - Las rachas usan el máximo de la hora correspondiente. Sin datos se indica el hueco. Una previsión incompleta o guardada queda pendiente de revisión. Si falta sensación, el aviso por frío identifica la temperatura del aire que utilizó.
 - El cambio se limita a la web. Los códigos, el formato de exportación y Race Display se mantienen.
 
@@ -649,10 +672,10 @@ El trabajo mecánico medido suma los vatios de cada intervalo válido multiplica
 - Ruta reúne los kJ previstos, los avisos, el gráfico y la explicación del cálculo en un recuadro. Precisión y escenarios y Confianza se consultan por separado. El control Detalles cambia de + a − al abrir.
 - Se recupera el orden del apartado 04 de la v49. Ajustes del plan, En la ruta y Resultado son grupos plegables. En la ruta reúne Paradas y avituallamientos, Bidones, Puntos de agua y Servicios. Sin estrategia, Bidones permite activar el plan de forma explícita. Consultar el grupo no lo activa. El modo oficial mantiene únicamente las paradas oficiales.
 - El apartado 04 ofrece un único editor de paradas en Sencilla, Rápida y Completa, incluso antes de crear la estrategia. Cuando hay un resumen de Objetivo y Total, aparece primero. El modo oficial se activa dentro de Paradas y avituallamientos.
-- Los recuadros cerrados muestran un dato del plan junto a «Detalles +». Por ejemplo, se ve el trabajo medio por kilómetro, el tiempo del Motor 2.0 o la causa del nivel de confianza.
-- En Ruta → Precisión y escenarios, «Usar este resultado» selecciona el horario experimental del Motor 2.0 para compartir esa ruta. También se puede elegir en Compartir → Horario para compartir. La opción queda guardada por ruta. «Restaurar ajustes originales» la desactiva. Se mantiene la comparación del plan central con el plan A.
+- Los recuadros cerrados muestran un dato del plan junto a «Detalles +». Por ejemplo, se ve el trabajo medio por kilómetro, el tiempo del Motor GPT-6.3 Astra o la causa del nivel de confianza.
+- En Ruta → Precisión y escenarios, «Usar este resultado» selecciona el horario experimental del Motor GPT-6.3 Astra para compartir esa ruta. También se puede elegir en Compartir → Horario para compartir. La opción queda guardada por ruta. «Restaurar ajustes originales» la desactiva. Se mantiene la comparación del plan central con el plan A.
 - El horario seleccionado conserva las paradas y se aplica al FIT con Virtual Partner, al GPX con horas, a las chuletas, a la ficha y a los resúmenes. El mensaje que acompaña al enlace incluye la estimación del remitente. El enlace sigue llevando los ajustes y recalcula la ruta en el dispositivo de destino.
-- Race Display v55 y su vista previa utilizan los nuevos tiempos de paso. El código TV1C transporta el horario del Motor 2.0 con el formato existente. Analytics identifica la referencia elegida. Si ya hay una preparación distinta, compara ambas versiones y acepta la de Planner para actualizar el FIT vinculado y los códigos. Vuelve a enviarlos al Garmin.
+- Race Display v55 y su vista previa utilizan los nuevos tiempos de paso. El código TV1C transporta el horario del Motor GPT-6.3 Astra con el formato existente. Analytics identifica la referencia elegida. Si ya hay una preparación distinta, compara ambas versiones y acepta la de Planner para actualizar el FIT vinculado y los códigos. Vuelve a enviarlos al Garmin.
 
 ## v70 · Códigos Garmin en Mis rutas
 
@@ -718,7 +741,7 @@ El ritmo y los avisos de comida se eligen por separado. Puedes fijar tus vatios 
 
 En **Datos y buscadores** puedes revisar la cobertura, activar consultas y completar el firme que falta. Si OpenStreetMap aún está buscando, puedes crear la estrategia con la estimación disponible. Cuando llegue el firme, el Planner permite comparar el cambio de duración y decidir si aplicarlo. Los avisos de agua siguen visibles y no impiden guardar un horario calculable.
 
-En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor 2.0 (en prueba) son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
+En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor GPT-6.3 Astra son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
 
 **Race Display.** Los códigos TV1 y TD conservan su formato. Si cambias el horario, la potencia o las tomas de una ruta ya preparada, revisa los códigos de Compartir y vuelve a enviar al Garmin los que hayan cambiado. Este paso web no requiere instalar otra versión del campo.
 
@@ -736,7 +759,7 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 
 ## v113 · Motor MTB en paralelo
 
-- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB · en prueba** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
+- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
 - La simulación conserva las pausas y parte del horario central. Si el GPX tiene altitud y suficientes muestras, busca rampas breves y estima cambios de esfuerzo, frenadas y relanzamientos. Con vatios personalizados respeta los límites del plan. Las curvas y los cruces conectados en el mapa son indicios. La dificultad real del sendero sigue sin verificarse.
 - Los márgenes de terreno son provisionales. Se suma el 4 %, 11 % o 20 % del tiempo en marcha por sector según la confianza alta, media o baja. El margen de navegación requiere tres salidas comparables de longitud similar y al menos dos con desvíos. Ningún margen genera trabajo mecánico.
 - En **Race Display → En ruta** del móvil, la estimación de llegada usa el horario elegido y solo traslada el ritmo observado a terreno similar con suficientes datos. Una posición dudosa interrumpe el ajuste y conserva el último punto fiable. El campo Connect IQ se mantiene sin cambios.
@@ -754,8 +777,8 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 | --- | --- |
 | Central | Sigue el ritmo y los ajustes de la ruta. |
 | Conservador | Incorpora el margen de tiempo al horario y al cálculo de los consumos. |
-| Motor 2.0 | Ajusta tramos y viento lateral cuando hay datos. Sigue en prueba. |
-| Motor MTB | Disponible con bicicleta MTB. Estima rampas breves, frenadas y relanzamientos. Sigue en prueba. |
+| Motor GPT-6.3 Astra | Ajusta tramos y viento lateral cuando hay datos. |
+| Motor MTB | Disponible con bicicleta MTB. Estima rampas breves, frenadas y relanzamientos. |
 
 - **Automático** conserva el funcionamiento anterior. El horario de referencia se mantiene y la logística reserva el margen conservador. La apertura de una ruta anterior no activa un motor nuevo.
 - **Con un motor elegido**, su horario rige el ritmo por tramo, la llegada, controles, trabajo, hoja de ruta, avisos, En ruta y exportaciones. Las tomas y el agua usan esa previsión si están activas. Se conservan las decisiones manuales. Las paradas de relleno se calculan sobre la versión sin esos rellenos y se incorporan una sola vez. Las alertas meteorológicas pueden seguir comparando otros escenarios.
@@ -767,7 +790,7 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 
 - **Resumen** mantiene la distancia común y el reloj de la comparación original. El porcentaje mide la coincidencia del GPS con el trazado. El tipo de firme se comprueba por separado.
 - **Calibrar** permite registrar los firmes fiables de una actividad parcial y retirar la muestra. Por firme se requieren al menos 2 km, 10 minutos previstos y una relación entre tiempo en marcha y base de 0,6 a 1,8. Se descartan paradas, huecos, desvíos y posiciones dudosas. Se exige una referencia compatible, previsión completa, viento de cara de hasta 15 km/h y salida en el margen de 30 minutos, medido al minuto visible en los parciales. El ciclista confirma que rodó en solitario en condiciones comparables.
-- El ajuste por firme utiliza hasta cinco muestras por perfil y firme y se aplica desde la tercera, limitado al 10 % por sentido. Los parciales tienen su propia clave, se descuentan los ajustes generales ya aplicados y se deduplica cada actividad. El ajuste general y la validación cronológica del Motor 2.0 mantienen las salidas completas.
+- El ajuste por firme utiliza hasta cinco muestras por perfil y firme y se aplica desde la tercera, limitado al 10 % por sentido. Los parciales tienen su propia clave, se descuentan los ajustes generales ya aplicados y se deduplica cada actividad. El ajuste general y la validación cronológica del Motor GPT-6.3 Astra mantienen las salidas completas.
 - Si una circular MTB comienza a mitad del recorrido y termina cerca de esa salida, se revisa el final que quedó sin clasificar. Solo se recuperan para los firmes intervalos verificados en el sentido del plan anteriores al punto inicial. Se indica cuánto procede del regreso y se conserva la gráfica original.
 - **Motor MTB** admite sectores completos fiables aunque coincida menos del 80 % del plan. La navegación mantiene su requisito de cobertura del 98 % sin tiempo desconocido. Las referencias anteriores sin estimación MTB permiten una simulación orientativa sobre los mismos metros comunes, independiente de la calibración. Solo se estudian rampas cortas si se conservan las cotas originales y coinciden con la geometría guardada.
 - Vuelve a abrir la salida en Analytics. Si faltan los datos para separar posiciones dudosas, **Calibrar → Elegir actividad original** añade los agregados tras comprobar que el archivo y la referencia coinciden. Se mantienen las notas, el informe y la aprobación individual. El cambio afecta a la web y conserva el campo Garmin.
@@ -786,7 +809,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v117 · Analytics y estado del aprendizaje
 
 - La portada separa informes, salidas distintas, posibles duplicados, incluidas y pendientes de confirmar. Una coincidencia de relojes y distancia solo identifica posibles copias, sin borrar archivos ni cambiar la estrategia original.
-- Elige un perfil para ver muestras y factor general, muestras por firme (incluidos parciales), validación del Motor 2.0 y aprendizaje MTB por clase y navegación. Cada informe explica sus propias contribuciones y motivos de exclusión.
+- Elige un perfil para ver muestras y factor general, muestras por firme (incluidos parciales), validación del Motor GPT-6.3 Astra y aprendizaje MTB por clase y navegación. Cada informe explica sus propias contribuciones y motivos de exclusión.
 - La lista permite editar el nombre visible y las observaciones, abrir la ficha de análisis o Calibrar y borrar con confirmación. Al borrar una muestra vinculada se retira su aportación; se mantienen las ambiguas de versiones antiguas hasta retirarlas expresamente. Los planes permanecen.
 - El resumen prioriza desfase, perfil y mapa, ganancia/pérdida por pendiente y firme, trabajo mecánico medido y observaciones de tomas. Un FIT no verifica las ingestas.
 
@@ -806,7 +829,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 - Las nuevas importaciones MTB generan una comparación posterior de terreno si el plan original no tenía previsión MTB. En un informe antiguo, **Calibrar → Preparar comparación MTB** solicita una vez el archivo grabado original; añade únicamente la comparación, preserva las notas, estrategia y muestras ya confirmadas.
 - La previsión usa el horario base guardado y la geometría del plan, sin ajustar con la propia actividad. Se excluyen sectores incompletos, posiciones dudosas y desvíos; se rescata el regreso circular fiable cuando no se solapa. No se usa para calibrar navegación retrospectiva. Se señala el origen posterior y se conserva la confirmación independiente MTB.
-- Motor 2.0 usa también las muestras parciales de firme ya confirmadas: convierte completas y parciales a cocientes absolutos compatibles, desduplica por salida y descuenta el factor ya aplicado al horario. Se conserva la validación cronológica y el ajuste global solo con salidas completas.
+- Motor GPT-6.3 Astra usa también las muestras parciales de firme ya confirmadas: convierte completas y parciales a cocientes absolutos compatibles, desduplica por salida y descuenta el factor ya aplicado al horario. Se conserva la validación cronológica y el ajuste global solo con salidas completas.
 
 ## v121 · Un solo dato en todas las pantallas
 
@@ -824,7 +847,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 ## v124 · Dificultad de OpenStreetMap en el motor MTB
 
-- La consulta de firme ya recibía `mtb:scale`, `smoothness` y `tracktype`. `R.wayDifficulty` los lee y `matchSurface` los devuelve aparte (`S.surf.quality`, tramos `{d0,d1,q}`). Los tramos de firme no cambian: Central, Conservador, Motor 2.0, Analytics y los códigos de Garmin reciben lo mismo que antes. No hay consultas nuevas.
+- La consulta de firme ya recibía `mtb:scale`, `smoothness` y `tracktype`. `R.wayDifficulty` los lee y `matchSurface` los devuelve aparte (`S.surf.quality`, tramos `{d0,d1,q}`). Los tramos de firme no cambian: Central, Conservador, Motor GPT-6.3 Astra, Analytics y los códigos de Garmin reciben lo mismo que antes. No hay consultas nuevas.
 - **Senderos.** `mtb:scale` 0 es fluido, 1 medio (el modelo de siempre), 2 técnico y 3 o más muy técnico. Sin esa etiqueta se usa `smoothness`. `sac_scale` es de senderismo y no se usa. En **Auto** se aplica por tramo donde hay dato. Una dificultad elegida a mano manda en todos los senderos.
 - **Pistas.** Un piso blando (`grade4`, `very_bad`) o roto (`grade5`, `horrible` o peor) usa una rodadura de 0,012 o 0,016, entre la pista normal (0,009) y el sendero (0,018). Son valores orientativos, pendientes de contrastar con salidas reales. Se aplica también con la dificultad de sendero elegida a mano.
 - La dificultad de sendero solo actúa en bajadas, curvas enlazadas y sendero fluido, como el selector. Una subida técnica no se penaliza.
@@ -837,10 +860,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 ## v125 · Motor Opus 5.6 en prueba
 
-- Motor único para carretera, gravel y MTB (`motion-engine.js`), elegible en **Elegir motor** y comparado con el central en Ruta. No sustituye a Central, Motor 2.0 ni Motor MTB, ni cambia planes guardados.
+- Motor único para carretera, gravel y MTB (`motion-engine.js`), elegible en **Elegir motor** y comparado con el central en Ruta. No sustituye a Central, Motor GPT-6.3 Astra ni Motor MTB, ni cambia planes guardados.
 - Simula celdas de 10 m con inercia y frenada anticipada. Usa el viento y el aire de la hora de paso y el estado de cada pista que ya llega en la consulta de OpenStreetMap (`detail` en `tv-superficie`). No añade servicios externos. El firme guardado antes de esta versión solo tiene tres clases: hay que actualizarlo. En MTB, lo que no está en el mapa se trata como sendero, salvo si pasa de un tercio de lo consultado: entonces el trazado no sigue el mapa y queda sin confirmar.
 - El plan guardado lleva la previsión por sectores. Analytics compara real, Motor Opus 5.6 y central en los mismos metros (**Balance**). Las salidas que incluye el ciclista ajustan por separado los vatios y el tiempo (`motion-learning.js`), y **Calibrar** muestra ese ajuste. Si se añade después el archivo con potencia, la comparación incorpora los vatios.
-- Medido con 33 salidas reales de un solo ciclista. Las 16 de carretera y 9 de MTB sirvieron también para ajustarlo; 8 de MTB de montaña quedaron fuera. A igual potencia media, error medio del total: carretera 1,3 % (Motor 2.0 1,5 %), MTB de ajuste 1,6 % (Motor MTB de la v124 2,2 %) y MTB de montaña 4,5 % (4,8 %). Solo con FTP y objetivo, MTB de ajuste 2,3 % (2,9 %) y montaña 5,3 % (5,9 %): con tan pocas salidas, la ventaja sobre el Motor MTB es pequeña. En carretera el total es algo peor que el del Motor 2.0 (2,8 % frente a 2,3 %). Gravel no tiene medidas: es una interpolación.
+- Medido con 33 salidas reales de un solo ciclista. Las 16 de carretera y 9 de MTB sirvieron también para ajustarlo; 8 de MTB de montaña quedaron fuera. A igual potencia media, error medio del total: carretera 1,3 % (Motor GPT-6.3 Astra 1,5 %), MTB de ajuste 1,6 % (Motor MTB de la v124 2,2 %) y MTB de montaña 4,5 % (4,8 %). Solo con FTP y objetivo, MTB de ajuste 2,3 % (2,9 %) y montaña 5,3 % (5,9 %): con tan pocas salidas, la ventaja sobre el Motor MTB es pequeña. En carretera el total es algo peor que el del Motor GPT-6.3 Astra (2,8 % frente a 2,3 %). Gravel no tiene medidas: es una interpolación.
 - Tiempo de cálculo en un ordenador, mediana de 33 rutas: 8–9 ms. Central y Conservador juntos tardan 38–42 ms, y el Motor MTB de la v122 añadía 21 ms.
 - **Guardar referencia** no guardaba el plan y cambiaba el color del mapa: el selector de color del mapa recogía cualquier `data-mode`. Ahora solo atiende a `#modes`.
 
@@ -851,17 +874,87 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - La altitud del terreno sale del MDT de 25 m del IGN en España (`terrain-ign.js`). Si falta algún cuadro o la ruta sale de España, se usa Open-Meteo para toda la ruta. Los planes que ya usaban la altitud del terreno conservan la suya hasta pulsar **Actualizar altitud del terreno**.
 - Error medio del total con las 33 salidas de comprobación, a igual potencia media y cambiando solo la altitud: carretera 3,0 % con el modelo de 90 m y 1,4 % con el del IGN; MTB del Segrià 1,8 y 1,9 %; montaña 7,1 y 3,8 %. Si el archivo ya trae buena altitud, no hace falta cambiarla.
 
-## v127 · Respaldo del mapa
+## v127 · Mi roadbook: la Consulta de En ruta, editable
+
+- **Dos pantallas separadas.** En ruta (`race-mobile.js`, `en-ruta-*.js`, `css/race-mobile.css`) es la pantalla de respaldo cuando falla el GPS de la bici: no cambia. Mi roadbook es una copia de su pestaña Consulta con archivos propios: `book.js` (control), `book-view.js`, `book-map.js`, `book-edit.js` y `css/book.css`. Puede leer utilidades de En ruta, pero no al revés; lo vigila `tests/potencia-subidas.test.mjs`. No tiene GPS, sonido ni avisos de toma.
+- **Es un resumen del Planner, sin parámetros propios.** Usa su mismo reloj (`plannerTimeline`, `withPlanner`): el motor elegido y, en Automático, el central. No usar `withPlan` ni el horario conservador para sus horas. Las tomas son las de la lista del Planner, en sus mismos km; las subidas, las de su filtro más las que tengan potencia propia. La fila **Salida** muestra lo configurado: motor, ritmo, vatios, FTP, bici, hidratos y bebida. En Automático, la lista de tomas del Planner lleva horas del horario conservador; el roadbook conserva el km y escribe la hora de paso del Planner. Con un motor elegido coinciden km y hora. La hoja completa sigue la misma regla. Lo comprueba `tests/roadbook-planner.browser.mjs`.
+- **De un vistazo.** Llegada, Muros y Viento de cara. Al tocar Muros o Viento de cara se filtran la chuleta, el mapa y el perfil; otro toque lo deshace. El rato de viento y el de cada subida o muro es en marcha, sin paradas. Subidas y muros indican con qué parte del trabajo previsto se llega; no es una medida de la reserva de glucógeno.
+- **Muros.** Son los de `R.findWalls` (12 % en 200 m o 14 % en 100 m). Si la altitud del archivo no sirve (`wallsWhy`) se muestra «—» y el motivo, nunca «0».
+- **Edición.** `bookChange` aplica el cambio a `S`, recalcula con `update()` (que lo guarda) y devuelve el plan nuevo con `refresh`. Deshacer recupera ritmo, tomas y paradas de esa sesión. En una subida solo se ven **Intensidad** (Plan, zonas o A medida) y **Vatios**; no volver a una fila de zonas. Se cambian la potencia de cada subida, el producto, los gramos, las unidades y el momento de cada toma, y los minutos de parada.
+- **Sin botones.** Cada dato se cambia tocándolo (`editorFor`): producto, hidratos, unidades, hora, ritmo, FTP, vatios, pesos y g/h, en la misma fila. Escribir vatios de llano, subida o bajada pasa el ritmo a Personalizado. Motor, salida, bidones y demás abren su página o diálogo con `bookLeave`, y **Mi roadbook** vuelve a la fila de origen (`BOOK_BACK`).
+- **Potencia por subida.** `S.pace.climbs=[{d0,d1,rev,k|w}]`, en metros de la ruta completa y según el sentido. `k` es una zona y sigue al FTP; `w` son vatios fijos. `R.resolveClimbs` la convierte en `pace.efforts` para los motores. Todos la respetan, también el de `motion-engine.js` (v125): ni la fatiga ni lo aprendido la cambian. Los motores reciben siempre `paceNow()`, nunca `S.pace`. No aumenta la fatiga prevista en el resto de la ruta: el modelo no la calcula. Una ruta nueva no hereda estos valores.
+- **Datos que llegan solos.** Una previsión o una altitud que llega mientras se escribe o se toca un control espera a que se termine.
+- **Viento.** `R.headwindStretches` recorre la ruta cada 500 m con su dirección real y la previsión de la muestra más cercana. Une tramos separados por 1 km o menos y omite de la lista los de menos de 1 km, aunque los suma en el total. «Donde más te perjudica» es el mayor producto de componente frontal por distancia. La previsión se consulta en 40 puntos como máximo, así que los límites son aproximados. Sin previsión, o con previsión parcial, se indica: no se da por calma. `headShare` usa el mismo cálculo.
+- **Hoja completa.** La vista larga (`pvRoadbook`) sigue disponible en las opciones de la pantalla.
+- **Mis rutas.** Las rutas con plan guardado muestran **Mi roadbook** y **En ruta** en una fila propia. «Solo ruta» no cambia.
+- **Altitud al reabrir.** `openRoute` pide el relieve después de pintar. Lo cubre `tests/altitud-reabrir.browser.mjs`.
+- El historial de tomas en el Edge está evaluado en [su propio documento](GARMIN-HISTORIAL-TOMAS.md). Esta entrega no cambia Connect IQ, los códigos ni su formato.
+
+## v129 · Respaldo del mapa
 
 - Si ningún servidor de Overpass contesta en 90 s, el firme sale de las teselas vectoriales de OpenStreetMap de VersaTiles (`surface-tiles.js`). El resto de la ruta usa ya el respaldo, sin volver a esperar.
 - El respaldo trae tipo de vía, superficie y `tracktype`. No trae `smoothness`, `mtb:scale` ni los cruces de la navegación MTB. Los tramos quedan en `S.surf.lite` y la app lo indica. «Volver a buscar» pide otra vez los datos completos.
 - Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
 - Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).
 
-## v128 · Neumáticos, postura y forma de bajar
+## v133 · Margen de llegada con la duda del viento
 
-- Cada bici del garaje guarda el tipo de neumático y la postura habitual. Mi perfil guarda cómo se baja en asfalto y en tierra. Todo es opcional. Con «Normal» los motores Central, MTB y Opus 5.6 dan el mismo resultado que en la v127, y el perfil guardado no cambia.
+- El margen del Motor Opus 5.6 suma la duda del viento (`windDoubt`). La hora prevista no cambia.
+- Con la previsión cargada se piden a Open-Meteo unas 40 previsiones posibles en 8 puntos como máximo (`wind-ensemble.js`): ICON hasta 6,5 días y ECMWF hasta 14. Solo si se usa el motor o se abre su panel. No se guardan. Sin ellas se aplica el error típico según los días que faltan.
+- El margen base no se reduce los días claros: mide el error del motor con el viento real, no el de la previsión.
+- Comprobación con 60 días de previsiones pasadas en 5 rutas genéricas: el tiempo falla un 1,2–1,6 % de punto a punto a un día y un 4,2–5,0 % a siete; en circulares, 0,3–0,9 % y 0,8–1,6 %. De uno a tres días las previsiones del conjunto se parecen demasiado, por eso se les añade el error de un día.
+
+## v133 · Motor Road 2.0 en prueba
+
+- Motor nuevo (`road`), solo para bicis de carretera. Usa el simulador del Motor Opus 5.6 con el asfalto ajustado aparte (`ROAD` en `motion-engine.js`): algo más de rodadura y más prudencia en bajadas empinadas. No parte del Central ni lo cambia.
+- Opción «Vas a rodar»: solo, en grupo o en pelotón (`pace.company`). Pertenece a la ruta. Baja la resistencia del aire (`COMPANY`) y amplía el margen. Con una bici que no es de carretera se borra.
+- Ajustado con 29 salidas en solitario de Segrià, Prelitoral, Prepirineo y Pirineo. Error medio del tiempo total en 8 salidas reservadas, con la misma potencia media: Central 3,4 %, Motor GPT-6.3 Astra 3,1 %, Opus 5.6 2,1 %, Road 2.0 1,9 %.
+- El efecto del grupo sale de solo tres salidas (dos de equipo y una marcha), sin otras para comprobarlo.
+- No mejoraron el error, y no se añadieron: rodadura según la temperatura, otra resistencia al subir o bajar y otro factor de viento.
+- Una salida quedó fuera porque su potenciómetro se desvió: subiendo, los vatios medidos no explicaban la velocidad. Otra acaba en pista.
+- El plan guardado con este motor lleva `engine:'road'` en `motion`. El aprendizaje de Analytics es común con el Opus 5.6 y conserva el tope del 10 %.
+
+## v134 · Datos y buscadores, solo con fuentes externas
+
+- La lista deja de repetir lo que se configura en la misma pestaña (recorrido, salida, ciclista, vatios, nutrición, bidones y paradas) y la calibración, que sigue en **Precisión y confianza**. Una toma sin alimentos se avisa en la línea inferior.
+- La lista añade **Altitud del terreno** (IGN u Open-Meteo), **Detalle del firme** y **Duda del viento**. Cada fila dice si el dato se ha descargado y si lo usa el motor elegido. Si no lo usa, pone **No se usa** y no cuenta en el total.
+- El plan guarda de dónde salió la altitud (`demFrom`). En los planes anteriores se muestra «Modelo del terreno» hasta que se actualice.
+- **Aplicar** vuelve a pedir la duda del viento que haya fallado y el detalle del firme que falte al motor elegido.
+
+## v135 · Nuevo nombre del Motor 2.0
+
+- El Motor 2.0 pasa a llamarse **Motor GPT-6.3 Astra** en toda la app. Solo cambia el nombre: el cálculo (`precision-engine.js`), la clave interna `precision`, los planes guardados y los códigos de Garmin siguen igual. El **Motor Road 2.0** es otro motor y conserva el suyo.
+- Los motores ya no llevan la etiqueta «En prueba» en ninguna pantalla. Los márgenes y los errores medidos se siguen mostrando.
+
+## v136 · Por qué elegir cada motor
+
+- En **Elegir motor**, cada opción añade «En esta ruta:» con los datos que ese motor aprovecha (`engine-reasons.js`): sendero y rampas (MTB), carretera, puertos y compañía (Road 2.0), reparto del firme y viento (Opus 5.6), asfalto con viento lateral (GPT-6.3 Astra) y margen añadido (Conservador).
+- Los motivos salen del estudio ya calculado. No recomiendan un motor ni cambian horarios. Si falta un dato, lo dicen.
+- **Avisos de comida** (antes «Objetivo y avisos») solo pide la modalidad: Por kilojulios (por defecto en rutas nuevas sin preferencia guardada), Adaptativa, Por tiempo o Según el terreno. `autoCadence` calcula los intervalos y `syncWork` los rehace con cada cambio de horario (`strategy.auto`). Editarlos en el Planner los fija. Cantidades, bidones y tomas por kilómetro se ajustan en el Planner.
+- Salida, Ciclista y bici y Previsión comparten una fila compacta para que motor, potencia y datos queden más arriba. La previsión muestra temperatura y viento; el resto, al tocarla.
+- `crossM` en el estudio de precisión suma el asfalto donde el viento lateral retrasa al menos un 0,5 %.
+
+## v137 · La bebida sigue el esfuerzo
+
+- `drink-effort.js` reparte los ml por hora en tramos de unos 15 min según la potencia prevista: más en los duros (hasta +30 %) y menos en los suaves (hasta −25 %). El total no cambia: lo deciden la temperatura y el sudor. Es una estimación prudente, no una medida de sudoración.
+- `drinkPlan` acepta `effort` y lo usan bidones, recargas automáticas, mapa del agua, fallo de fuentes, recordatorios de bebida, tomas y códigos de Garmin. Con previsión completa se combina con el reparto por calor.
+- Consumo constante, como antes, sin potencia prevista, en salidas de menos de 30 min y con «Solo avituallamientos oficiales». Bidones y recargas fijados a mano se conservan; cambia cuándo se vacían.
+
+## v138 · Todos los motores en Precisión y escenarios
+
+- Ruta ya no tiene tarjetas sueltas de Motor MTB, Road 2.0 u Opus 5.6. **Precisión y escenarios** lista todos los motores disponibles con la bici elegida (`engine-fold.js`): cerrada, cada fila da duración, diferencia con el Central, llegada y el porqué en esta ruta; abierta, lo que suma o resta tiempo, senderos, muros, firme o márgenes.
+- En carretera salen a la vez Road 2.0 y Opus 5.6. Un solo botón cambia de motor. Debajo quedan el plan A, la horquilla y la calidad de los datos.
+- No cambia ningún cálculo ni el motor guardado.
+
+## Pruebas en grupos
+
+- `node tests/run-browser.mjs` pasa todas las pruebas de navegador; con `2/4` pasa un grupo. GitHub lanza los cuatro a la vez, aparte de las de cálculo. Un fallo no detiene a las demás y su motivo queda como aviso de la ejecución.
+- Un archivo `*.browser.mjs` nuevo entra solo. `dashboard.browser.mjs` ya no carga a los demás.
+
+## v139 · Neumáticos, postura y forma de bajar
+
+- Cada bici del garaje guarda el tipo de neumático y la postura habitual. **Mis datos** guarda cómo se baja en asfalto y en tierra. Todo es opcional. Con «Normal» los motores Central, MTB, Road 2.0 y Opus 5.6 dan el mismo resultado que en la v138, y el perfil guardado no cambia.
 - Los valores y sus fuentes están solo en `bike-setup.js`. El neumático suma rodadura, la postura multiplica el CdA y la forma de bajar multiplica los topes de velocidad con pendiente inferior al −1 %. Los de neumáticos salen de ensayos en tambor y los de postura, de rangos publicados. Los dos escalones de bajada (−12 % y +10 %) son una suposición.
 - La ruta copia los datos al elegir la bici (`pace.tyre`, `pace.position`, `pace.descent`). Las rutas guardadas no cambian. Al cambiar el tipo de bici a mano se quitan los neumáticos y la postura de la anterior.
 - El modelo y la medida del neumático siguen siendo una nota sin efecto en el cálculo. El «Tipo de bicicleta» tampoco cambia el tiempo.
-- La calibración de Central y MTB lleva la configuración en su clave (`gearKey`). El Motor Opus 5.6 aprovecha los vatios de salidas con otra configuración, pero no sus tiempos.
+- La calibración de Central y MTB lleva la configuración en su clave (`gearKey`). Los motores Opus 5.6 y Road 2.0 aprovechan los vatios de salidas con otra configuración, pero no sus tiempos.

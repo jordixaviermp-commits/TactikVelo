@@ -17,6 +17,7 @@ const paceOf=(profile,more={})=>migratePace({intent:'z2',ftp:250,rider:72,bike:1
 const times=pace=>{
   const tl=timeline(track.points,paceTimeline(pace,[],{surfaces}));
   const out={central:tl.moving,sinFirme:timeline(track.points,paceTimeline(pace)).moving,motion:motionStudy({points:track.points,pace,surfaces}).timeline.moving};
+  out.road=motionStudy({points:track.points,pace,surfaces,road:true}).timeline.moving;
   if(pace.profile==='mtb')out.mtb=mtbStudy({points:track.points,tl,pace,surfaces}).timeline.moving;
   return out;
 };

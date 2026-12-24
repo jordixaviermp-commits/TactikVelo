@@ -136,7 +136,7 @@ export function mtbOverview(r,replay,mode){
   const subtitle=replay?replayCaption(replay):delay?'Desvíos · '+clock(delay):m?.distance?km(m.distance)+' km comparables':'Sin tramos comparables';
   const a=m?.baseMs-m?.realMs,b=m?.predictedMs-m?.realMs;
   return `<details class="planner-detail" data-mtb-report>
-    <summary><b>Motor MTB · en prueba</b><small class="planner-note">${subtitle}</small><span>Detalles</span></summary>
+    <summary><b>Motor MTB</b><small class="planner-note">${subtitle}</small><span>Detalles</span></summary>
     <div class="precision-body">
       ${delay?`<p class="hint">Archivo ${clock(r.elapsed)} · En el trazado ${clock(r.moving)} · Paradas ${clock(r.stopped)} · Desvíos estimados ${clock(delay)}${r.unknown?' · Sin clasificar '+clock(r.unknown):''}.</p>
       <p class="hint">${finite(nav.workKj)?'Trabajo '+(nav.workMs<delay?'parcial ':'')+'medido durante los desvíos · '+kilojoules(nav.workKj)+'.':'Desvíos sin potencia medida.'} La gráfica y los parciales comparan solo el trazado.</p>`:''}

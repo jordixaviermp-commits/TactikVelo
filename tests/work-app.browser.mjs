@@ -1,3 +1,4 @@
+import {firstChoice} from '../work-settings.js';
 import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -88,7 +89,7 @@ try {
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     await noOverflow(box);
     const cards=box.locator(':scope > details');
-    assert.equal(await cards.count(),5);
+    assert.equal(await cards.count(),4);
     await page.evaluate(()=>document.fonts.ready);
     const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
       const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
@@ -100,11 +101,10 @@ try {
         tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
     }));
     assert.ok(await cards.nth(0).evaluate(el=>el.matches('.confidence')),'La confianza precede al detalle del cálculo');
-    assert.ok(await cards.nth(1).evaluate(el=>el.dataset.sec==='motion-study'));
-    assert.ok(await cards.nth(3).evaluate(el=>el.matches('.tv-work')));
-    assert.match(rows[3].note,/kJ\/km de media/);
-    assert.match(rows[2].note,/Motor 2\.0 · .*min/);
-    assert.match(rows[1].note,/margen ±\d+ min/);
+    assert.ok(await cards.nth(1).evaluate(el=>el.matches('.precision-panel')),'Los motores se comparan en una sola tarjeta');
+    assert.ok(await cards.nth(2).evaluate(el=>el.matches('.tv-work')));
+    assert.match(rows[2].note,/kJ\/km de media/);
+    assert.match(rows[1].note,/^\d+ motores · .* h$/);
     for (const row of rows) {
       assert.ok(row.note.trim());
       assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));
@@ -273,7 +273,8 @@ try {
         await advanced.locator('[data-profile="'+key+'"]').click();
         return page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).fuel?.strategy);
       };
-      assert.equal(await profile('mtb'),undefined);
+      // MTB no la hereda: recibe la opción por defecto, por kilojulios.
+      assert.deepEqual(await profile('mtb'),firstChoice());
       assert.deepEqual(await profile('road_aero'),pref);
     }
     assert.deepEqual(errors,[]);

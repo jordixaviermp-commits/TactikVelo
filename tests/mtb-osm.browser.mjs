@@ -31,7 +31,8 @@ try{
     const osm=page.locator('[data-mtb-osm]');
     const openPanel=async()=>{
       await page.locator('.pv-route-title [data-pv=ruta]').click();
-      const study=page.locator('[data-sec=mtb-study]');
+      const study=page.locator('[data-sec=mtb-study]'),all=page.locator('.precision-panel');
+      if(!await all.evaluate(e=>e.open))await all.locator(':scope > summary').click();
       if(!await study.evaluate(e=>e.open))await study.locator(':scope > summary').click();
     };
     await page.goto(origin);

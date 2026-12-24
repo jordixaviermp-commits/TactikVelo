@@ -67,6 +67,28 @@ function firstDue(from, end, alertAt) {
   return hi;
 }
 
+/** Intervalos para la modalidad elegida: reparte las tomas ya calculadas por toda la
+ * ruta y deja el último intervalo libre hasta meta. Si no caben por el terreno, los acorta. */
+export function autoCadence({points, tl, tomas = [], config, terrain = 'road'}) {
+  if (!config?.enabled || !config.auto || !tomas.length || !positive(tl?.t?.at(-1)) || tl.t.length !== points?.length) return config;
+  const minutes = activeTimes(tl).at(-1) / 60000 / (tomas.length + 1);
+  const kj = workCurve(points, tl)?.total / (tomas.length + 1);
+  const fit = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.ceil(n)));
+  const at = f => {
+    const every = fit(minutes * f, 10, 180), work = positive(kj) ? fit(kj * f, 1, 3000) : config.everyKj;
+    // Con potencia, el tiempo solo limita los tramos suaves: necesita holgura sobre la media.
+    const slack = positive(kj) ? fit(minutes * f * 1.25, 10, 180) : every;
+    const limit = config.mode === 'adaptive' ? slack : every;
+    return {...config, firstMin:limit, everyMin:limit, firstKj:work, everyKj:work,
+      backupMin:config.mode === 'adaptive' ? slack : fit(minutes * f * 1.5, 10, 180)};
+  };
+  for (const f of [1, .95, .9, .85, .8, .7]) {
+    const next = at(f);
+    if (scheduleFuel({points, tl, tomas, config:next, terrain}).dynamic) return next;
+  }
+  return at(1);
+}
+
 /** Recoloca sólo las tomas automáticas. Si la ruta no admite la secuencia
  * completa, conserva el plan previo tal cual y explica el motivo. */
 export function scheduleFuel({points, tl, tomas = [], config, terrain = 'road'}) {

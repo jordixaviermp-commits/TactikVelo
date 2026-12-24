@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -7,14 +7,6 @@ import { chromium } from 'playwright';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
-await import('./weather-consistency.browser.mjs');
-await import('./strategy-step.browser.mjs');
-await import('./habits.browser.mjs');
-await import('./mtb-planner.browser.mjs');
-await import('./mtb-parallel.browser.mjs');
-await import('./mtb-trail.browser.mjs');
-await import('./analytics-partial.browser.mjs');
-await import('./work-app.browser.mjs');
 
 const root = resolve(import.meta.dirname,'..');
 const MIME = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.gpx':'application/xml','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
@@ -39,12 +31,14 @@ try {
     await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
     await page.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'export const PACING_URL=null, GARMIN_STORE_ID=null;'}));
     await page.goto(origin);
-    await page.locator('[data-act="rider-edit"]').click();
+    await page.locator('#accountbtn').click();
+    await page.locator('#dialog [data-act="rider-edit"]').click();
     await page.locator('#rider-profile-form [name="ftp"]').fill('245');
     await page.locator('#rider-profile-form [name="mass"]').fill('68.5');
     await page.locator('#rider-profile-form [name="descentDirt"]').selectOption('careful');
     await page.locator('#rider-profile-form button[type="submit"]').click();
-    await page.locator('[data-act="garage-open"]').click();
+    await page.locator('#accountbtn').click();
+    await page.locator('#dialog [data-act="garage-open"]').click();
     for(const [name,profile,mass] of [['Road test','road_aero','8.1'],['MTB test','mtb','11.2']]){
       await page.locator('#dialog [data-act="garage-add"]').click();
       await page.locator('#garage-bike-form [name="name"]').fill(name);
@@ -89,7 +83,8 @@ try {
     await page.goto(origin);
     const welcome=page.locator('.welcome');
     await welcome.locator('#welcome-title').waitFor();
-    assert.ok(await page.locator('#accountbtn').isHidden(), 'Sin servicio de nube el acceso de cuenta no ocupa espacio');
+    await page.locator('#accountbtn').waitFor();
+    assert.ok(await page.locator('#accountbtn').isVisible(), 'Sin servicio de nube el icono sigue dando acceso a Mi perfil');
     const family = async locator => locator.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim());
     const heading = welcome.locator('#welcome-title');
     assert.equal(await family(heading),'Saira','Inicio usa la misma familia de títulos del Planner');
@@ -451,8 +446,7 @@ try {
     await share.locator('[data-act="fit-menu"]').click();
     const fitDialog=page.locator('dialog[open] .fit-dlg');
     const vp=fitDialog.locator('[data-fit-vp]');
-    assert.equal(await vp.inputValue(),'central');
-    assert.match(await vp.locator('option[value="slow"]').textContent(),/Plan conservador/);
+    assert.ok(await vp.isChecked());
     const fitDownload=page.waitForEvent('download');
     await fitDialog.locator('[data-act="fit"]').click();
     const fitFile=await fitDownload;
@@ -462,18 +456,12 @@ try {
     const fitBytes=await readFile(await fitFile.path());
     assert.equal(fitBytes.subarray(8,12).toString('ascii'),'.FIT');
     assert.ok(R.parseFIT(fitBytes.buffer.slice(fitBytes.byteOffset,fitBytes.byteOffset+fitBytes.byteLength)).points.length>1);
-    await vp.selectOption('slow');
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'slow');
-    if(await page.locator('#sec-export [data-fit-vp]').count()) assert.equal(await page.locator('#sec-export [data-fit-vp]').inputValue(),'slow');
-    const slowDownload=page.waitForEvent('download');
-    await fitDialog.locator('[data-act="fit"]').click();
-    const slowBytes=await readFile(await (await slowDownload).path());
-    assert.notDeepEqual(slowBytes,fitBytes);
-    await vp.selectOption('off');
+    await vp.uncheck();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'off');
     const offDownload=page.waitForEvent('download');
     await fitDialog.locator('[data-act="fit"]').click();
-    assert.notDeepEqual(await readFile(await (await offDownload).path()),slowBytes);
-    await vp.selectOption('central');
+    assert.notDeepEqual(await readFile(await (await offDownload).path()),fitBytes);
+    await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
     assert.ok(await share.isVisible());
     assert.equal(await share.locator('[data-act="race-open"] b').textContent(),'Preparar Race Display');
@@ -602,11 +590,17 @@ try {
     await race.locator('.studio-more > summary').click();
     await race.locator('.race-preview-panel > summary').click();
     await terrainControl.uncheck();
-    await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
-    await race.locator('[data-race-mode]').selectOption('slow');
+    // El motor elegido en el Planner llega a Race Display y al FIT.
+    await race.locator('[data-act="race-back"]').click();
+    await page.locator('#dialog [data-act="close"]').first().click();
+    await chooseEngine(page,'slow');
+    await page.locator('#change').click();
+    await share.locator('[data-act="race-open"]').click();
+    await page.locator('.rd-diff [data-accept]').click();
     assert.equal(await race.locator('.garmin-next').count(),0);
     const raceSlow=decodeRacePlan(await race.locator('#race-code-text').inputValue());
     assert.equal(raceSlow.mode,'slow');assert.ok(raceSlow.total>plan.total);
+    await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.equal(await race.locator('#race-delay').inputValue(),'48');
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
     const last=raceSlow.rows.at(-1), nearFinish=race.locator('#race-pos');
@@ -615,6 +609,7 @@ try {
     assert.ok((await race.locator('.race-next b').textContent()).includes(clock));
     assert.equal(await race.locator('.race-next small span').textContent(),'1 m');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
+    await race.locator('.rd-step[data-step="2"]').click();
     await race.locator('.rd-step[data-step="3"]').click();
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
@@ -625,17 +620,26 @@ try {
     await race.locator('.race-install-help > summary').click();
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
-    assert.equal(await vp.inputValue(),'slow');
-    await vp.selectOption('off');
+    assert.match(await fitDialog.innerText(),/Conservador/);
+    await vp.uncheck();
     await fitDialog.locator('[data-act="llevar"]').click();
     await share.locator('[data-act="race-open"]').click();
-    await race.locator('[data-race-mode]').selectOption('slow');
-    assert.equal(await race.locator('[data-fit-vp]').count(),0);
+    // Con un motor elegido, los cambios pendientes se confirman al abrir Race Display.
+    await page.locator('.rd-diff [data-accept]').click();
+    assert.equal(await race.locator('[data-fit-vp],[data-race-mode]').count(),0);
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
-    assert.equal(await vp.inputValue(),'off');
-    await vp.selectOption('central');
+    assert.equal(await vp.isChecked(),false);
+    await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
+    await page.locator('#dialog [data-act="close"]').first().click();
+    // Deshacer devuelve la ruta al estado anterior a elegir motor.
+    await page.locator('#top [data-act="tactica-info"]').click();
+    await page.locator('#dialog [data-act="smart-undo"]').click();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),undefined);
+    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
+    await top.getByText('Crear estrategia',{exact:true}).waitFor();
+    await page.locator('#change').click();
     await share.locator('[data-do="tubo"]').click();
     const tube=page.locator('dialog[open] .cardlg');
     await tube.locator('img').waitFor();
@@ -735,13 +739,20 @@ try {
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
     await top.locator('#view [data-view="completa"]').click();
-    await board.locator('[data-pv="roadbook"]').click();
+    await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
     const book=top.locator('#tp-roadbook .rb-book');
     await book.waitFor();
     assert.ok(await book.locator('.rb-tools [data-pv="!llevar"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="start"]').isVisible());
     assert.ok(await book.locator('.rb-list [data-kind="toma"],.rb-list [data-kind="station"]').count()>0);
+    // El control del perfil responde al teclado y conserva el km al cambiar de filtro.
+    const position=book.locator('#rb-pos'), reading=book.locator('#rb-read');
+    await position.press('End');
+    assert.match(await reading.innerText(),/Fin del recorrido|Aquí/);
+    await position.press('Home');for(let i=0;i<40;i++)await position.press('ArrowRight');
+    const place=await reading.innerText();assert.doesNotMatch(place,/Km 0,0/);
     await book.locator('.rb-filters [data-rb="actions"]').click();
+    assert.equal(await reading.innerText(),place);
     assert.equal(await book.locator('[data-kind="climb-start"], [data-kind="wall"]').count(),0);
     await book.locator('.rb-filters [data-rb="km"]').click();
     assert.equal(await book.locator('.rb-list li').count(),48);
@@ -759,9 +770,9 @@ try {
     await top.locator('[data-act="tactica-info"]').click();
     const tacticHelp=page.locator('#dialog .tactic-help');
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
-    await tacticHelp.locator('[data-act="smart-undo"]').click();
-    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
-    await top.getByText('Crear estrategia',{exact:true}).waitFor();
+    // El cambio de motor ya se deshizo: no queda otro paso que deshacer.
+    assert.equal(await tacticHelp.locator('[data-act="smart-undo"]').count(),0);
+    await page.locator('#dialog [data-act="close"]').first().click();
     if(width===390) {
       await board.locator('[data-pv="mapcard"]').click();
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
@@ -846,17 +857,15 @@ try {
       await page.locator('#dialog [data-rate="120"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-codes"]').click();
-      await page.locator('#dialog [data-race-mode]').selectOption('slow');
-      // Al recuperar un horario distinto, aplicar esta versión requiere una elección explícita.
-      if(await page.locator('.rd-diff[open]').isVisible())await page.locator('.rd-diff[open] [data-accept]').click();
-      assert.equal(await page.locator('#dialog [data-race-mode]').inputValue(),'slow');
+      assert.equal(await page.locator('#dialog [data-race-mode]').count(),0);
       await page.locator('#dialog [data-act="race-back"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-back"]').click();
       await page.locator('#dialog [data-act="race-open"]').click();
+      // Los códigos guardados eran de otro motor: usar los del Planner es una elección explícita.
+      await page.locator('.rd-diff [data-accept]').click();
       await page.locator('#dialog .race-preview-panel > summary').click();
       await page.locator('#dialog .race-display').waitFor();
-      await page.locator('#dialog [data-race-mode]').selectOption('slow');
       await page.locator('#dialog [data-act="race-back"]').click();
       assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
       assert.equal(await page.locator('#dialog [data-fit-vp]').count(),0);
@@ -1116,7 +1125,7 @@ try {
   assert.equal(await avit.locator('.off-leg').count(),3);
   assert.equal(await avit.locator('[data-official-only]').count(),0);
   await back();
-  await board.locator('[data-pv="roadbook"]').click();
+  await board.locator('[data-pv="roadbook"]').click();await page.locator('#race-mobile [data-rm-options]').click();await page.locator('#race-mobile [data-rm-link="roadbook"]').click();
   const legs=top.locator('.rb-official');
   await legs.locator('summary').click();
   assert.equal(await legs.locator('.off-leg').count(),3);
@@ -1305,13 +1314,9 @@ try {
   await src.locator('#homebtn').click();
   await src.locator('[data-act="recent"]').click();
   const library=src.locator('#dialog .library-dlg');
-  await library.locator('[data-act="lib-options"]').first().click();
-  await library.locator('[data-act="lib-favorite"]').first().click();
-  await library.locator('#lib-filter').selectOption('favoritas');
-  assert.equal(await library.locator('.recent-list > li').count(),1);
-  await library.locator('#lib-filter').selectOption('todas');
-  if(!await library.locator('[data-act="lib-duplicate"]').first().isVisible())await library.locator('[data-act="lib-options"]').first().click();
-  await library.locator('[data-act="lib-duplicate"]').first().click();
+  await src.evaluate(async()=>{const db=await import('./analytics-store.js');for(const t of ['routes','strategies']){const [r]=await db.all(t);await db.put(t,{...r,id:'copia',...(r.name?{name:r.name+' · copia'}:{})});}});
+  await src.reload();
+  await src.locator('[data-act="recent"]').click();
   await src.waitForFunction(()=>document.querySelectorAll('#dialog .recent-list > li').length===2);
   await library.locator('#lib-search').fill('copia');
   assert.equal(await library.locator('.recent-list > li').count(),1);
@@ -1681,21 +1686,3 @@ try {
   await browser?.close();
   await new Promise(r=>server.close(r));
 }
-
-// El simulador también se verifica en la ejecución de navegador de CI.
-await import('./race-simulator.browser.mjs');
-await import('./garmin-preparation.browser.mjs');
-await import('./race-map.browser.mjs');
-await import('./race-mobile.browser.mjs');
-await import('./en-ruta-mobile.browser.mjs');
-await import('./en-ruta-offline.browser.mjs');
-await import('./race-event.browser.mjs');
-await import('./mtb-simulator.browser.mjs');
-await import('./analytics.browser.mjs');
-await import('./work-plan.browser.mjs');
-await import('./work-sim.browser.mjs');
-await import('./work-analytics.browser.mjs');
-await import('./race-layout.browser.mjs');
-await import('./precision.browser.mjs');
-await import('./library-codes.browser.mjs');
-await import('./identidad.browser.mjs');

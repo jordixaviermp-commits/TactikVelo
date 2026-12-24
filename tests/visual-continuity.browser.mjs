@@ -43,7 +43,10 @@ try{
       await button.click();assert.equal(await dialog.evaluate(el=>el.open),false);
     };
     for(const action of ['rider-edit','garage-open','recent','hub-race']){
-      await page.locator('.welcome [data-act="'+action+'"]').click();
+      if(action==='rider-edit'||action==='garage-open'){
+        await page.locator('#accountbtn').click();
+        await dialog.locator('[data-act="'+action+'"]').click();
+      }else await page.locator('.welcome [data-act="'+action+'"]').click();
       await checkTitle(dialog.locator(':is(.dlg,.setup-dialog) > h3'),action);
       await checkClose();
     }
@@ -62,6 +65,11 @@ try{
     const visited=new Set();
     for(const dest of ['pace','ruta','profbox','tiempo','f-paradas','sec-avit','roadbook','briefing']){
       await board.locator('[data-pv="'+dest+'"]:visible').first().click();
+      if(dest==='roadbook'){
+        const book=page.locator('#race-mobile[open]');
+        await book.waitFor();
+        await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
+      }
       await checkTitle(page.locator('.pv-pagehead h2'),dest);
       visited.add(dest);
       const tabs=await page.locator('#top .pv-local [data-pv]:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));

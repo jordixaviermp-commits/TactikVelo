@@ -1,11 +1,12 @@
 import { fluidRange, waterCoverage, distAtTime, drinkPlan } from './logic.js';
+import { effortAt, effortTime } from './drink-effort.js';
 
 export const WATER_SWEAT = {low:'Baja',mediumLow:'Media-baja',normal:'Media',mediumHigh:'Media-alta',high:'Alta'};
 
 
 const HOUR=3600000;
 // Perfil de demanda logística con el modelo existente. No extrapola una previsión incompleta.
-export function weatherDemandProfile({total,along=[],start,sweat='normal',stale=false}){
+export function weatherDemandProfile({total,along=[],start,sweat='normal',stale=false,effort=null}){
   if(stale||!Number.isFinite(start)||!Number.isFinite(total)||total<=0||total>240*HOUR||!Array.isArray(along)||along.length<2||along.some(w=>w.outsideForecast||!Number.isFinite(w.temp)||!Number.isFinite(w.eta)))return null;
   const samples=along.map(w=>({ms:w.eta-start,temp:w.temp}));
   if(Math.abs(samples[0].ms)>1000||Math.abs(samples.at(-1).ms-total)>1000||samples.some((s,i)=>i>0&&s.ms<=samples[i-1].ms))return null;
@@ -18,11 +19,17 @@ export function weatherDemandProfile({total,along=[],start,sweat='normal',stale=
   };
   // Cada intervalo conserva el modelo térmico existente; integra en horas reales,
   // incluyendo las paradas del horario elegido y el último tramo parcial.
-  const cuts=[...new Set([0,total,...samples.map(s=>s.ms),...Array.from({length:Math.min(240,Math.ceil(total/HOUR)-1)},(_,i)=>(i+1)*HOUR)])].sort((a,b)=>a-b);
+  const heatCuts=[...new Set([0,total,...samples.map(s=>s.ms),...Array.from({length:Math.min(240,Math.ceil(total/HOUR)-1)},(_,i)=>(i+1)*HOUR)])].sort((a,b)=>a-b);
+  const base=heatCuts.slice(1).flatMap((to,i)=>{
+    const from=heatCuts[i],temp=tempAt((from+to)/2),heat=fluidRange(temp,sweat).mid;
+    const inner=[from,...(effort||[]).map(b=>b.from).filter(ms=>ms>from&&ms<to),to];
+    return inner.slice(1).map((end,k)=>({from:inner[k],to:end,temp,heat,f:effortAt(effort,(inner[k]+end)/2)}));
+  });
+  // El esfuerzo solo reparte: el total sigue siendo el que pide la temperatura.
+  const sum=k=>base.reduce((v,b)=>v+(b.to-b.from)*b.heat*(k?b.f:1),0),scale=effort?sum(0)/sum(1):1;
   const legs=[];let ml=0;
-  for(let i=1;i<cuts.length;i++){
-    const from=cuts[i-1],to=cuts[i],temp=tempAt((from+to)/2);
-    const rate=fluidRange(temp,sweat).mid,need=(to-from)*rate/HOUR;
+  for(const {from,to,temp,heat,f} of base){
+    const rate=heat*f*scale,need=(to-from)*rate/HOUR;
     legs.push({from,to,temp,rate,ml,need});ml+=need;
   }
   return {total,legs,need:ml,samples,tempAt};
@@ -70,14 +77,15 @@ function weatherAxis(profile){
 
 // Sin recargas se usa el mismo criterio conservador que para el corte del mapa.
 // Si sobra agua en meta, no extrapolamos el tiempo más allá de la previsión.
-export function initialAutonomyMs(ml,mlh,profile=null){
-  const steady=ml*HOUR/mlh;
+export function initialAutonomyMs(ml,mlh,profile=null,effort=null){
+  const steady=effortTime(effort,mlh,ml);
   if(!profile||ml>profile.need)return steady;
   return Math.min(steady,weatherAxis(profile).unwarp(ml*3600));
 }
 
 function warpOptions(options,warp){
-  return {...options,mlh:1000,bottles:(options.bottles||[]).map(b=>({...b,pickMs:b.pickMs>0?warp(b.pickMs):b.pickMs})),
+  // El perfil ya incluye el esfuerzo: aquí el eje es de volumen.
+  return {...options,effort:null,mlh:1000,bottles:(options.bottles||[]).map(b=>({...b,pickMs:b.pickMs>0?warp(b.pickMs):b.pickMs})),
     refills:(options.refills||[]).map(warp)};
 }
 
@@ -103,7 +111,7 @@ export function climateStockGaps(profile,options){
 
 export function weatherWaterScenario({total,options,refills=[],picks=[],points,times,along=[],start,sweat='normal',stale=false}){
   if(!points?.length||times?.length!==points.length||!Number.isFinite(options?.mlh)||options.mlh<=0)return null;
-  const profile=weatherDemandProfile({total,along,start,sweat,stale});
+  const profile=weatherDemandProfile({total,along,start,sweat,stale,effort:options.effort});
   if(!profile)return null;
   const {samples,tempAt,need:ml}=profile,{warp,unwarp}=weatherAxis(profile);
   const event=r=>({...r,ms:Number.isFinite(r.ms)?warp(r.ms):NaN});
@@ -123,7 +131,7 @@ export function weatherWaterScenario({total,options,refills=[],picks=[],points,t
     (confirmed!==null&&(baseline.confirmedRunOut===null||confirmed.ms<baseline.confirmedRunOut-60000))||
     (planned!==null&&(baseline.runOut===null||planned.ms<baseline.runOut-60000));
   const initial=(options.bottles||[]).filter(b=>!(b.pickMs>0)).reduce((sum,b)=>sum+b.ml0,0);
-  return {rows,initialMs:initialAutonomyMs(initial,options.mlh,profile),need:ml,baselineNeed:options.mlh*total/HOUR,state:v.state,over:v.over,confirmed,planned,worse};
+  return {rows,initialMs:initialAutonomyMs(initial,options.mlh,profile,options.effort),need:ml,baselineNeed:options.mlh*total/HOUR,state:v.state,over:v.over,confirmed,planned,worse};
 }
 
 // El plan automático debe cubrir ambos escenarios; el favorable nunca oculta
@@ -175,7 +183,7 @@ export function waterProfiles(input) {
     const ms=coverage.state==='pending'?coverage.confirmedRunOut:coverage.runOut;
     const cut=ms==null?null:distAtTime(points,times,ms);
     return {key,label,mlh,cut,state:coverage.state,over:coverage.over,
-      initialMs:climate?.initialMs??initial*HOUR/mlh,need:Math.max(mlh*total/HOUR,climate?.need||0)};
+      initialMs:climate?.initialMs??effortTime(options.effort,mlh,initial),need:Math.max(mlh*total/HOUR,climate?.need||0)};
   });
 }
 
@@ -196,12 +204,12 @@ export function waterScenarios({total,options,refills=[],picks=[],points,times,t
     const next=supplies.find(q=>q.confirmed&&q.ms>(confirmed?.ms??total));
     const pending=supplies.filter(q=>!q.confirmed&&q.ms<=(confirmed?.ms??total));
     return {mlh,state:v.state,over:v.over,confirmed,planned,need:mlh*total/3600000,
-      initialMs:start*3600000/mlh, next:next?.d??null, pending:pending.map(q=>q.d)};
+      initialMs:effortTime(options.effort,mlh,start), next:next?.d??null, pending:pending.map(q=>q.d)};
   });
   return {rate,range,rows,total,start,temp,sweat,climate,hasPending:supplies.some(q=>!q.confirmed)};
 }
 
-const engineNames={central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'};
+const engineNames={central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'};
 export function waterPanel(data,{engine,selected,official=false,manual=false,stale=false,automatic=false,climateIntegrated=false,compareOnly=false}={}) {
   if(!data)return '<p class="hint">Faltan datos de la ruta para calcular la autonomía.</p>';
   const timing=Object.hasOwn(engineNames,engine)?'el horario elegido ('+engineNames[engine]+')':'el tiempo conservador';

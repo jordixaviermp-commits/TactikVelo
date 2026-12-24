@@ -3,7 +3,8 @@
 import { rideLoad } from './logic.js';
 import { mtbStudy } from './mtb-engine.js';
 import { mtbProfile, mtbTrailKey } from './mtb-history.js';
-import { fingerprint, clock, delta } from './analytics.js';
+import { fingerprint, clock } from './analytics.js';
+import { engineFold, engineTable } from './engine-fold.js';
 
 const trackIds=new WeakMap();
 const studies=new WeakMap();
@@ -81,12 +82,10 @@ function osmSummary({osm,trail},manual,state){
   if(osm.track>0)parts.push(`Pista blanda o rota: ${km(osm.track)} km, con más rodadura.`);
   return parts.filter(Boolean).join(' ');
 }
-export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,osmState='ready'}){
+export function mtbPanel(study,{tag='',why='',arrival,open,junctions=[],marked=0,osmState='ready'}){
   if(!study)return '';
   const {sectors,profile,ramps,base,timeline,baseLoad,load,margin,trail,walls}=study;
-  const diff=timeline.total-base.total;
   const osmText=study.osm?osmSummary(study,study.trailManual,osmState):'';
-  const peakRamp=ramps.reduce((best,q)=>!best||q.grade>best.grade?q:best,null);
   const local=sectors.reduce((best,q)=>q.uncertaintyMs>best.uncertaintyMs?q:best);
   const applied=Object.keys(study.appliedFactors);
   const sample=profile.n===1?'1 salida comparable':profile.n?profile.n+' salidas comparables':'Sin salidas comparables';
@@ -96,19 +95,10 @@ export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,
     const row=kinds.get(s.kind);row.metres+=s.b-s.a;row.ms+=s.predictedMs;
   }
   const stat=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
-  const terrain=peakRamp?`Rampa al ${n(peakRamp.grade)} % hacia el km ${km(peakRamp.a)}`:
-    study.windingM>=100?`${km(study.windingM)} km de curvas enlazadas`:study.gradeReliable?'Sin rampas breves destacadas':'Pendiente local incierta';
   const location=`Km ${km(local.a)}–${km(local.b)} · ${local.label}`;
   const navigation=profile.navMs==null?'Sin margen de navegación fiable':`Navegación ${plus(profile.navMs)} · ${profile.navN} salidas similares`;
-  return `<details class="planner-detail" data-sec="mtb-study" ${open?'open':''}>
-    <summary><b>Motor MTB · en prueba</b><small class="planner-note">${arrival(timeline.total)} · ${terrain}</small><span>Detalles</span></summary>
-    <div class="precision-body">
-      <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>MTB</th></tr></thead><tbody>
-      ${stat('Duración',clock(base.total),clock(timeline.total))}
-      ${stat('Llegada',arrival(base.total),arrival(timeline.total))}
-      ${stat('Trabajo',n(baseLoad.kJ)+' kJ',n(load.kJ)+' kJ')}
-      ${stat('Potencia NP',n(baseLoad.np)+' W',n(load.np)+' W')}
-      </tbody></table>
+  return engineFold({sec:'mtb-study',name:'Motor MTB',tag,why,open,arrival,total:timeline.total,base:base.total,body:`
+      ${engineTable({name:'MTB',total:timeline.total,base:base.total,arrival,load,baseLoad})}
       <div class="precision-choice" data-mtb-terrain>
         <b>Senderos · ${study.trailLabel}</b>
         <small>${trail?.metres>0?`${km(trail.metres)} km · ${clock(trail.ms)} de marcha prevista, incluidas subidas y bajadas.`:'Sin senderos identificados en el recorrido.'}</small>
@@ -116,8 +106,6 @@ export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,
         ${walls?.metres>0?`<b>Muros · pendiente estimada ≥10 %</b>
         <small>${n(walls.metres)} m · ${clock(walls.ms)} de marcha prevista${Number.isFinite(walls.watts)?' · '+n(walls.watts)+' W de media':''}. Pueden coincidir con los senderos.</small>`:''}
       </div>
-      <p class="hint">${Math.round(diff/1000)===0?'Misma duración':delta(diff)+' frente al central'}. ${active?'Motor activo para esta estrategia.':'Puedes elegir MTB como motor de la estrategia.'}</p>
-      <button type="button" class="btn block" data-act="step-engine">${active?'Ajustar senderos':'Elegir motor de estrategia'}</button>
       <div class="precision-choice"><b>Con margen · ${arrival(timeline.total+margin)}</b>
       <small>Terreno ${plus(study.uncertaintyMs)} · ${navigation}</small>
       <small>Mayor margen local · ${location}</small>
@@ -127,6 +115,5 @@ export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,
       ${[...kinds.values()].map(q=>stat(q.label,km(q.metres),clock(q.ms))).join('')}</tbody></table>
       ${ramps.length?`<ul class="precision-sectors">${[...ramps].sort((a,b)=>b.grade-a.grade).slice(0,5).sort((a,b)=>a.a-b.a).map(q=>`<li>Km ${km(q.a)} · ${n(q.b-q.a)} m al ${n(q.grade)} % aprox.</li>`).join('')}</ul>`:''}
       <p class="hint">${study.gradeReliable?'':'Altitud o muestreo insuficientes para leer todas las rampas. '}Pico estimado ${n(peak(timeline.seg.w))} W. ${study.manual?'Se respetan los vatios manuales.':'Simulación de esfuerzos breves, frenadas y relanzamientos.'}</p>
-      <p class="hint">${sample}. ${applied.length?'Ajuste validado en '+applied.map(k=>kinds.get(k)?.label).filter(Boolean).join(', ')+'.':'Sin ajuste personal validado.'} Guarda la referencia antes de salir para comparar en Analytics.</p></details>
-    </div></details>`;
+      <p class="hint">${sample}. ${applied.length?'Ajuste validado en '+applied.map(k=>kinds.get(k)?.label).filter(Boolean).join(', ')+'.':'Sin ajuste personal validado.'} Guarda la referencia antes de salir para comparar en Analytics.</p></details>`});
 }

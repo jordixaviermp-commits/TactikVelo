@@ -21,10 +21,10 @@ test('Una alerta por fenómeno y se conserva la gravedad mayor aunque cambie el 
     }
   }
 });
-test('Un fenómeno limitado al Motor 2.0 se identifica sin duplicar la previsión central',()=>{
+test('Un fenómeno limitado al Motor GPT-6.3 Astra se identifica sin duplicar la previsión central',()=>{
   const v=plan([point],[point],{precision:[{...point,gust:56}]});
   assert.equal(v.reasons.length,1);
-  assert.match(v.line,/56 km\/h.*Motor 2\.0/);
+  assert.match(v.line,/56 km\/h.*Motor GPT-6\.3 Astra/);
   assert.doesNotMatch(v.reasons[0].hint,/Central|Conservador/);
 });
 test('Los valores sin cobertura no generan alertas ni extremos, el aire no se etiqueta como sensación',()=>{
