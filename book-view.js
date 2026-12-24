@@ -4,7 +4,7 @@ import {pointAt} from './lib/track.js';
 import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
 const added={
   wind:'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
-  wall:'M2 20h20V4Z',layers:'m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',surf:'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',up:'m5 15 7-7 7 7',
+  wall:'M2 20h20V4Z',layers:'m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',surf:'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',
   // Nutrición: bidón y tramo sin agua.
   bottle:'M10 2h4v3h-4zM8 9q0-4 4-4t4 4v13H8zM8 13h8',dry:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM4 3l16 18'
 };
