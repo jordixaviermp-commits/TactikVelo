@@ -913,3 +913,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - No mejoraron el error, y no se añadieron: rodadura según la temperatura, otra resistencia al subir o bajar y otro factor de viento.
 - Una salida quedó fuera porque su potenciómetro se desvió: subiendo, los vatios medidos no explicaban la velocidad. Otra acaba en pista.
 - El plan guardado con este motor lleva `engine:'road'` en `motion`. El aprendizaje de Analytics es común con el Opus 5.6 y conserva el tope del 10 %.
+
+## v134 · Datos y buscadores, solo con fuentes externas
+
+- La lista deja de repetir lo que se configura en la misma pestaña (recorrido, salida, ciclista, vatios, nutrición, bidones y paradas) y la calibración, que sigue en **Precisión y confianza**. Una toma sin alimentos se avisa en la línea inferior.
+- La lista añade **Altitud del terreno** (IGN u Open-Meteo), **Detalle del firme** y **Duda del viento**. Cada fila dice si el dato se ha descargado y si lo usa el motor elegido. Si no lo usa, pone **No se usa** y no cuenta en el total.
+- El plan guarda de dónde salió la altitud (`demFrom`). En los planes anteriores se muestra «Modelo del terreno» hasta que se actualice.
+- **Aplicar** vuelve a pedir la duda del viento que haya fallado y el detalle del firme que falte al motor elegido.

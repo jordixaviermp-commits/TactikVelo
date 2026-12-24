@@ -32,7 +32,7 @@ El toque en Crear/Actualizar estrategia confirma el cálculo y guardado con la h
 
 ### Cobertura de los datos
 
-La lista de **Datos y buscadores** depende de la modalidad elegida. El contador incluye las filas disponibles sobre el total de filas activas. La confianza se calcula aparte con la calidad del firme, la altitud, la previsión, la confirmación del ritmo y las salidas comparables.
+La lista de **Datos y buscadores** solo muestra fuentes externas y depende de la modalidad elegida. Lo que configura el ciclista (salida, peso, FTP, vatios, nutrición, paradas) se ve en la propia pestaña. El contador incluye las filas disponibles sobre el total de filas activas. La confianza se calcula aparte con la calidad del firme, la altitud, la previsión, la confirmación del ritmo y las salidas comparables.
 
 | Estado | Consecuencia |
 |---|---|
@@ -41,6 +41,7 @@ La lista de **Datos y buscadores** depende de la modalidad elegida. El contador 
 | Parcial | Falta cobertura o confirmación. El detalle identifica qué se ha podido utilizar. |
 | Sin datos | La consulta no aporta datos utilizables. El detalle indica el motivo o la estimación empleada. |
 | Desactivado | El ciclista ha excluido la consulta. La fila queda fuera del contador. |
+| No se usa | El motor o los ajustes elegidos no necesitan ese dato. La fila queda fuera del contador y explica por qué. |
 
 El porcentaje de firme corresponde a la distancia identificada por OpenStreetMap. Los tramos solapados solo cuentan una vez. Elegir asfalto, pista o sendero a mano completa los huecos sin modificar los tramos identificados ni aumentar el porcentaje atribuido a OpenStreetMap.
 

@@ -51,8 +51,8 @@ test('Datos de los modelos reales de ritmo, perfil, previsión y confianza',()=>
   assert.equal(profile.length,251);
   assert.equal(profile[0],s.track.points[0].es);
   assert.equal(profile.at(-1),s.track.points.at(-1).es);
-  assert.equal(row(d,'Bidones').detail,'2 bidones · 1,2 L');
-  assert.match(statusHtml(d,'data'),/Salida &lt;grupo&gt;/);
+  assert.match(d.nutrition,/2 bidones · 1,2 L/);
+  assert.doesNotMatch(statusHtml(d,'data'),/Salida|FTP| W\b|bidones/,'la casilla no repite lo que se configura en la pestaña');
   assert.doesNotMatch(statusHtml(d,'confidence'),/suficientes\.\./);
   assert.equal(inspect(s,s.raw,2).confidence,'media');
   s.track.hasEle=false;
@@ -96,8 +96,7 @@ test('Los motores de agua y servicios solo se muestran en Completa',()=>{
   for(const view of ['sencilla','rapida','completa']){
     s.view=view;
     const d=inspect(s),html=statusHtml(d,'data');
-    assert.equal(!!row(d,'Nutrición'),view!=='sencilla');
-    assert.equal(!!row(d,'Paradas previstas'),view==='completa');
+    assert.ok(d.rows.every(q=>/OpenStreetMap|Open-Meteo/.test(q.name)),'solo fuentes externas');
     for(const key of ['water','services'])assert.equal(html.includes('name="'+key+'"'),view==='completa');
     assert.match(html,/name="surface"/);
     const weather=statusHtml(d,'weather');
@@ -107,7 +106,7 @@ test('Los motores de agua y servicios solo se muestran en Completa',()=>{
   s.sources={water:false,services:false};
   const d=inspect(s);
   assert.equal(row(d,'water').status,'off');
-  assert.equal(d.total,d.rows.length-2);
+  assert.equal(d.total,d.rows.filter(q=>q.status!=='unused').length-2);
   assert.equal(d.ready,d.total);
 });
 
@@ -158,10 +157,10 @@ test('Nutrición distingue los avisos por trabajo de las tomas manuales sin cont
   assert.match(inspect(s).nutrition,/240 kJ/);
   s.fuel.tomas=[{items:[{id:'gel',n:1}]},{items:[]}];
   const d=inspect(s);
-  assert.equal(row(d,'Nutrición').status,'partial');
+  assert.match(d.notice,/tomas sin alimentos/);
   assert.match(d.nutrition,/Falta asignar alimentos/);
   s.fuel.tomas[1].items.push({id:'gel',n:1});
-  assert.equal(row(inspect(s),'Nutrición').status,'ok');
+  assert.doesNotMatch(inspect(s).notice,/tomas sin alimentos/);
   assert.doesNotMatch(inspect(s).nutrition,/240 kJ/);
 });
 
@@ -171,9 +170,8 @@ test('El avituallamiento oficial usa objetivos propios y descarta paradas fuera 
   s.wps=[{d:1000,stop:3,type:'otro'},{d:2000,stop:7,type:'oficial'},{d:0,stop:9,type:'oficial'},{d:4000,stop:5,type:'oficial',poi:{}}];
   const d=inspect(s);
   assert.equal(d.logistics,'1 parada · 7 min');
-  assert.match(row(d,'Nutrición').detail,/65 g\/h/);
-  assert.equal(row(d,'Nutrición').status,'ok');
-  assert.equal(row(d,'Bidones').detail,'Capacidad · 0,75 L');
+  assert.match(d.nutrition,/Capacidad · 0,75 L/);
+  assert.doesNotMatch(d.notice,/tomas sin alimentos/);
 });
 
 test('Los tres escenarios distinguen selección y disponibilidad en el selector',()=>{
@@ -220,5 +218,36 @@ test('Las consultas desactivadas ocultan tanto la caché como los errores anteri
   assert.equal(d.surf.coverage,0);
   assert.equal(d.weather,'Desactivado');
   assert.doesNotMatch(statusHtml(d,'data'),/Error anterior|Previsión guardada|Puntos localizados|12 km\/h/);
-  assert.equal(d.total,d.rows.length-4);
+  assert.equal(d.total,d.rows.filter(q=>q.status!=='unused').length-4);
+});
+
+test('Las fuentes nuevas dicen si se han descargado y si las usa el motor elegido',()=>{
+  const s=route(),terrain='Altitud del terreno · IGN y Open-Meteo',detail='Detalle del firme · OpenStreetMap',gusts='Duda del viento · Open-Meteo';
+  const status=()=>{const d=inspect(s);return [terrain,detail,gusts].map(name=>row(d,name).status);};
+  s.eleSrc='file';
+  assert.deepEqual(status(),['unused','unused','unused']);
+  assert.equal(inspect(s).ready,inspect(s).total,'lo que no se usa no cuenta');
+  assert.match(statusHtml(inspect(s),'data'),/No se usa/);
+
+  Object.assign(s,{exp:{engine:'motion'},eleSrc:'dem',dem:[1],demFrom:'ign',
+    surf:{segs:s.raw,detail:[],quality:[]},gusts:{state:'ok',members:Array(40).fill([])}});
+  assert.deepEqual(status(),['ok','ok','ok']);
+  const d=inspect(s);
+  assert.match(row(d,terrain).detail,/IGN/);
+  assert.match(row(d,gusts).detail,/40 previsiones/);
+
+  Object.assign(s,{dem:null,demErr:'Sin conexión.',gusts:{state:'error'},surf:{segs:s.raw}});
+  assert.deepEqual(status(),['missing','missing','missing']);
+  Object.assign(s,{demLoading:true,sLoading:true,gusts:{state:'loading'}});
+  assert.deepEqual(status(),['loading','loading','loading']);
+  Object.assign(s,{sLoading:false,surf:{segs:s.raw,detail:[],lite:[[0,1000]]}});
+  assert.equal(row(inspect(s),detail).status,'partial');
+  assert.match(row(inspect(s),'surface').detail,/mapa de respaldo/);
+  s.sources={surface:false,weather:false};
+  assert.deepEqual(status().slice(1),['off','off']);
+
+  Object.assign(s,{sources:undefined,exp:{engine:'mtb'},surf:{segs:s.raw,quality:[]}});
+  assert.deepEqual(status().slice(1),['ok','unused']);
+  s.pace.mtbTrail='flow';
+  assert.equal(row(inspect(s),detail).status,'unused','la dificultad elegida a mano sustituye a la del mapa');
 });

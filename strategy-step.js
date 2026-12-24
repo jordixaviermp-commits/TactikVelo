@@ -117,7 +117,7 @@ function settings(m, mode) {
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
     ${mode[0] !== 'sencilla' ? row('nutrition', 'Objetivo y avisos', m.nutrition) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
-    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
+    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo · IGN', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
     ${row('confidence', 'Precisión y confianza', '', confidence[0].toUpperCase() + confidence.slice(1), confidence === 'alta' ? 'ss-ok' : 'ss-warn')}
   </div>`;
 }

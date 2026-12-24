@@ -46,7 +46,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v133';
+const APP_VERSION = 'v134';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -125,18 +125,19 @@ function motionFor(engine='motion'){
     surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]});
 }
 // Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
-let GUSTS={key:'',members:null,points:[]};
+let GUSTS={key:'',members:null,points:[],state:''};
 function askGusts(){
   const key=wxKeyNow();
   if(GUSTS.key===key||S.wxLoading||S.wxStale||!S.wx||S.wxKey!==key||navigator.onLine===false)return;
   const points=ensemblePoints(S.samples),url=ensembleUrl(points,startOfDay(S.start),86400000+planTotal());
-  GUSTS={key,members:null,points};
+  GUSTS={key,members:null,points,state:url?'loading':'far'};
   if(!url)return;
   const mine=GUSTS,{signal}=ROUTE_CTL;
   fetch(url,{signal}).then(r=>r.ok?r.json():null).then(json=>{
     mine.members=json&&ensembleMembers(json);
-    if(mine.members&&mine===GUSTS&&!signal.aborted&&key===wxKeyNow())update();
-  }).catch(()=>{}); // sin ellas queda el error típico según los días que faltan
+    mine.state=mine.members?'ok':'error';
+  }).catch(()=>{mine.state='error';}) // sin ellas queda el error típico según los días que faltan
+    .then(()=>{if((mine.members||S.stage==='strategy')&&mine===GUSTS&&!signal.aborted&&key===wxKeyNow())update();});
 }
 function windDoubtFor(study){
   if(!study.air)return null;
@@ -355,7 +356,7 @@ function saveLast() {
   if(S.raceView||S.stage==='strategy')return true;
   if(!S.id)return;
   const timeline=S.track&&S.tl?stepTimeline():null;
-  const plan = { id: S.id, sources:S.sources, routeFormat:S.routeFormat, exp: S.exp, workKj: routeWork(timeline)?.total ?? null, start: S.start, strategyLock:!!S.strategyLock, strategyRevision:S.strategyRevision||null, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
+  const plan = { id: S.id, sources:S.sources, routeFormat:S.routeFormat, exp: S.exp, workKj: routeWork(timeline)?.total ?? null, start: S.start, strategyLock:!!S.strategyLock, strategyRevision:S.strategyRevision||null, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, demFrom:S.demFrom||null, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
     gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, zoomOn: S.zoomOn, zoomW: S.zoomW, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
@@ -923,6 +924,7 @@ async function fetchDem() {
       elevs.push(...j.elevation);
     }
     S.dem = R.applyDem(pts, samples, elevs).map((e) => Math.round(e * 10) / 10);
+    S.demFrom = fine ? 'ign' : 'om';
     saveRecent(S.id, S.name, S.raw, S.dem);
   } catch (e) {
     if (signal.aborted) return;
@@ -2064,9 +2066,10 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
   Object.assign(S, { id, name, raw: pts, sources:Wizard.preferences(settings?.sources), view:'sencilla',
     stepSession:null, pendingSurface:null, surfaceAttempted:false, routeFormat:settings?.routeFormat==='FIT'?'FIT':'GPX', exp: exportSettings(settings?.exp), simpCache: null,
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
-    dem: settings?.dem || null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, svKind: 'todos', svQ: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
+    dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, svKind: 'todos', svQ: '', surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'zoomOn', 'zoomW', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
+    if(S.dem&&['ign','om'].includes(settings.demFrom))S.demFrom=settings.demFrom;
     S.strategyLock=settings.strategyLock===true;
     if(typeof settings.strategyRevision?.stamp==='string' && /^[a-f0-9]{16}$/.test(settings.strategyRevision.stamp)&&Number.isFinite(settings.strategyRevision.at)&&['ready','review','conflict'].includes(settings.strategyRevision.state))S.strategyRevision={...settings.strategyRevision};
     if(S.fuel?.habits){
@@ -3037,8 +3040,15 @@ function render() {
 
 // La configuración vive en un borrador local. Las consultas pertenecen a la ruta,
 // no al formulario. No copiar los puntos del GPX ni el histórico del ciclista.
+function lacksDetail(){
+  const engine=plannerMode(),field=engine==='mtb'?'quality':engine==='motion'||engine==='road'?'detail':'';
+  return !!field&&!!S.surf&&(!Array.isArray(S.surf[field])||!!S.surf.lite?.length);
+}
 function startStepSearches(retry=false){
   if(!S.surfaceAttempted||(retry&&S.sErr))void fetchSurface();
+  // Con «Aplicar» también se vuelve a pedir el detalle que falta al motor elegido.
+  else if(retry&&!S.sLoading&&S.sources?.surface!==false&&lacksDetail())void fetchSurface(true);
+  if(retry&&GUSTS.state==='error'){GUSTS={key:'',members:null,points:[],state:''};askGusts();}
   if(S.view==='completa'){
     if(!S.fountains&&(!S.fErr||retry))void fetchFountains();
     if((!S.services||S.services.partial)&&(!S.svErr||retry))void fetchServices();
@@ -3142,7 +3152,9 @@ function finishStep(save){
 }
 function stepDiagnostics(){
   const {name,rows}=plannerWeather();
-  return Wizard.diagnostics({...S,along:rows,weatherLabel:name},rawSurfaceSegments(),timeCal().n,paceQ().allOk);
+  const engine=plannerMode(),motion=engine==='motion'||engine==='road';
+  if(motion&&S.sources?.weather!==false)askGusts();
+  return Wizard.diagnostics({...S,along:rows,weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk);
 }
 function stepScenarios(choice=S.pace){
   const models=availableModes().map(key=>{
