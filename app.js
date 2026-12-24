@@ -33,7 +33,9 @@ import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategy
 import { openRaceMobile } from './race-mobile.js';
 import { climbNote, climbDetail, windNote, wallNote, minutes } from './book-edit.js';
 import { openRouteBook } from './book.js';
-import { openNutrition } from './nutri.js';
+import { openSheet as openDetail } from './sheet-view.js';
+import { nutriFace } from './nutri.js';
+import { aguaFace } from './agua.js';
 import { fillCells, longCells } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
@@ -2482,9 +2484,9 @@ function bookChange(c){
     let ok=false;try{ok=savePoi(c.kind,c.id,c.min,c.refill);}finally{BOOK.busy=false;}
     if(!ok)return bookRefresh();
     open={kind:c.kind==='water'?'water':'stop',d:savedPoi(c.kind,c.id).d};
-  }else if(NUTRI_OPS[c.type]){
-    // Cambios propios de Nutrición. Devuelve false si el ciclista no quiere rehacer sus tomas.
-    if(NUTRI_OPS[c.type](c)===false)return bookRefresh({text:'Sin cambios'});
+  }else if(BOOK.ops?.[c.type]){
+    // Cambios propios de cada pantalla. Devuelve false si no hay nada que cambiar.
+    if(BOOK.ops[c.type](c)===false)return bookRefresh({text:'Sin cambios'});
   }else if(c.type==='add'&&!S.feeding){
     S.feeding=true;S.exp.tomas=true;
   }else{
@@ -2528,10 +2530,10 @@ function bookRefresh(extra={}){
   if(!BOOK?.view||BOOK.busy||BOOK.id!==S.id||!S.track||!S.tl)return;
   try{
     if(BOOK.data)nutriTrack();
-    BOOK.view.refresh(BOOK.data?BOOK.data():bookRoute(),{...extra,undo:BOOK.undo.length>0});
+    BOOK.view.refresh(BOOK.data?BOOK.data():bookRoute(),{...extra,undo:BOOK.data?BOOK.undo.length:BOOK.undo.length>0});
     if(BOOK.data&&extra.text&&!extra.quiet)toast(extra.text);
   }
-  catch(e){toast('No se pudo actualizar '+(BOOK?.data?'Nutrición. ':'el rutómetro. ')+e.message,true);}
+  catch(e){toast('No se pudo actualizar '+(BOOK?.name||'el rutómetro')+'. '+e.message,true);}
 }
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
@@ -2540,8 +2542,8 @@ function bookLeave(id,from,library,nutri=false){
   RB.library=library;
   if(id==='roadbook')return goTo(id);
   const mine=BOOK_BACK={id:S.id,library,from,nutri};
-  // La vista anterior y «Mi hora tipo» son páginas de Nutrición: no deben volver a abrir esta pantalla.
-  if(nutri&&pvFood.includes(id))return goTo(id);
+  // La vista anterior son páginas de Nutrición y Avituallamiento: no deben volver a abrir esta pantalla.
+  if(nutri&&[...pvFood,...pvWater].includes(id))return goTo(id);
   if(id==='!engine')stepPanel('scenarios');else if(id==='!surface')reviewSurface();else plannerLink(id);
   if(!dialog.open)return;
   // Un diálogo puede abrir otro: se vuelve cuando ya no queda ninguno.
@@ -2576,7 +2578,7 @@ function openBook(library=false,open=null){
   }catch(e){BOOK=null;toast('No se pudo abrir el rutómetro. '+e.message,true);}
 }
 
-// ---------- Nutrición: el resumen con mapa, perfil y tres pestañas (nutri.js) ----------
+// ---------- Nutrición y Avituallamiento: dos caras de la misma ventana (sheet-view.js, nutri.js, agua.js) ----------
 /** Anota para «Deshacer» cualquier cambio del ciclista. La previsión y las fuentes se recalculan solas y no cuentan. */
 function nutriTrack(){
   const stamp=strategyUndoStamp();
@@ -2591,21 +2593,33 @@ function withFuel(patch,fn){
 }
 const NUTRI_OPS={
   'gph-auto':()=>{if(!keepOwn())return false;S.gphAuto=true;syncCarbTarget();fuel().tomas=null;},
-  spread:c=>{if(!keepOwn())return false;S.feedMode=c.value;if(c.value==='smart')fuel().hourOn=false;fuel().tomas=null;},
-  /** Todo lo que decide el motor vuelve al motor. El tamaño y los sitios de los bidones son del material: se quedan. */
-  engine:()=>{
+  spread:c=>{if(!keepOwn())return false;const F=fuel();F.hourOn=c.value==='hour';if(!F.hourOn)S.feedMode=c.value;F.tomas=null;},
+  /** Toda la comida vuelve al motor. */
+  'engine-food':()=>{
     if(!keepOwn())return false;
-    const F=fuel();
     Object.assign(S,{gphAuto:true,feedMode:'smart',every:30});syncCarbTarget();
-    Object.assign(F,{mlh:null,naAuto:true,naTarget:null,bottlesMode:'smart',refillWith:'agua',refillPowder:false,hourOn:false,drinkMode:'smart',refills:[],tomas:null,
-      strategy:strategyFor({...workConfig(),enabled:true,mode:'kj',auto:true,budget:0,reserve:0})});
+    Object.assign(fuel(),{hourOn:false,tomas:null,strategy:strategyFor({...workConfig(),enabled:true,mode:'kj',auto:true,budget:0,reserve:0})});
   },
+  /** Toda el agua vuelve al motor. El tamaño y los sitios de los bidones son del material: se quedan. */
+  'engine-water':()=>{Object.assign(fuel(),{mlh:null,naAuto:true,naTarget:null,bottlesMode:'smart',refillWith:'agua',refillPowder:false,drinkMode:'smart',refills:[]});},
   start:c=>{
     S.feeding=true;S.exp.tomas=true;
     if(!fuel().strategy)applyWorkPreference();
     fuel().tomas=c.own?[]:null;
   },
   station:c=>addStops([c.d]),
+  /** Varios km escritos a la vez, como en la página Paradas. */
+  stations:c=>{
+    const ds=officialOnly()?R.parseOfficialKmList(c.text,S.track.distance):R.parseKmList(c.text,S.track.distance);
+    if(!ds.length){toast('Escribe los km, por ejemplo «42, 85, 131»',true);return false;}
+    return addStops(ds);
+  },
+  refills:c=>{
+    const ds=R.parseKmList(c.text,S.track.distance);
+    if(!ds.length){toast('Escribe los km, por ejemplo «42, 85, 131»',true);return false;}
+    const undo=manualTry();
+    if(!ds.filter(d=>addRefillAt(d)).length){undo();toast('Ahí ya tienes un relleno, una parada o un bidón',true);return false;}
+  },
   pick:c=>{
     const F=fuel(),l=F.bottles.at(-1)||{ml:F.bottleSize||600,hc:0,na:0,auto:true};
     if(F.bottles.length>=6){toast('Como mucho, seis bidones',true);return false;}
@@ -2633,8 +2647,37 @@ const NUTRI_OPS={
 };
 /** Todo lo que enseña Nutrición. Las cantidades salen del horario conservador; las horas son las de paso, como en Rutómetro. */
 function nutriData(){
-  const tl=plannerTimeline(),P=S.track.points,clock=d=>hm(S.start+R.timeAt(P,tl.t,d));
-  return withPlan(()=>nutriPlan(P,clock));
+  const tl=plannerTimeline(),P=S.track.points,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),line=stripLine(tl);
+  return {...withPlan(()=>nutriPlan(P,clock)),line};
+}
+const bottleMix=b=>[b.hc?int(b.hc)+' g de hidratos':'Solo agua',b.na?int(b.na)+' mg de sodio':''].filter(Boolean).join(' · ');
+/** Lo común de la gráfica corrediza: la hora de paso de cada km, las subidas con su nombre y los pueblos. */
+function stripLine(tl){
+  const P=S.track.points;
+  return {T:tl.total,start:S.start,at:d=>R.timeAt(P,tl.t,d),dAt:ms=>R.distAtTime(P,tl.t,ms),
+    climbs:shown().map(c=>({no:climbNo(c),name:climbName(c),d0:c.start,d1:c.end,avg:c.avg,color:catColor(c)})),towns:towns().map(t=>({d:t.d,name:t.name}))};
+}
+/** «Mi hora tipo» con lo que hace falta para editarla. */
+function hourView(tomas,drink,T,target){
+  const h=hourPat(),byId=foodsById(),mins=h.slots.map(s=>s.min),on=it=>byId[it.id]?.on,g=s=>s.items.reduce((n,it)=>n+(on(it)?byId[it.id].hc||0:0)*it.n,0);
+  const gap=mins.length>1?Math.min(...mins.map((m,i)=>(mins[(i+1)%mins.length]-m+60)%60||60)):60,use=h.slots.some(s=>s.items.some(on));
+  return {terrain:h.terrain,hc:h.slots.reduce((n,s)=>n+g(s),0),drink:drink.hcAt(T)/(T/3600000),close:gap<5,manual:!!fuel().tomas,short:use&&!fuel().tomas&&!tomas.length&&target>0,
+    slots:h.slots.map(s=>({min:s.min,hc:g(s),items:s.items.map(it=>({id:it.id,n:it.n,name:byId[it.id]?.name||'Alimento borrado',on:!!on(it)}))})),
+    foods:routePantry().filter(f=>f.kind!=='bebida'&&f.on).map(f=>({id:f.id,name:f.name}))};
+}
+/** Fuentes y servicios guardados cerca de la ruta, con lo que el plan hace en cada uno. */
+function placesView(fills,sts,cut){
+  const day=ms=>new Date(ms).toLocaleDateString('es-ES'),town=d=>towns().filter(t=>Math.abs(t.d-d)<=1000).sort((a,b)=>Math.abs(a.d-d)-Math.abs(b.d-d))[0]?.name||'',by=new Map(fountains().map(f=>[String(f.id),f]));
+  for(const w of S.wps.filter(w=>w.poi?.category==='water')){const f=poiData('water',w.poi.id);if(f)by.set(String(f.id),f);}
+  const water=[...by.values()].filter(f=>Number.isFinite(f.d)&&f.d>=0&&f.d<=S.track.distance).sort((a,b)=>a.d-b.d).map(f=>{
+    const check=R.waterVerification(sourceChecks()[f.id]);
+    return {id:String(f.id),d:f.d,off:f.off||0,lat:f.lat,lon:f.lon,name:f.name||f.kind||'Fuente',status:check.status,when:check.at?day(check.at):'',avoid:avoided(f.d),saved:!!savedPoi('water',f.id),
+      town:esc(town(f.d)),refill:fills.findIndex(r=>Math.abs(r.d-f.d)<=300),station:sts.some(s=>s.water&&Math.abs(s.d-f.d)<50),late:cut!=null&&f.d>=cut};
+  });
+  const seen=new Set(services().map(v=>String(v.id))),own=S.wps.filter(w=>w.poi?.category==='service'&&!seen.has(String(w.poi.id))).map(w=>poiData('service',w.poi.id)).filter(Boolean);
+  const list=[...services(),...own].sort((a,b)=>a.d-b.d).map(v=>({id:String(v.id),d:v.d,off:v.off||0,lat:v.lat,lon:v.lon,name:v.name||'Servicio',kind:v.kind,type:R.SERVICE_KINDS[v.kind]||'Servicio',hours:v.hours||'',saved:!!savedPoi('service',v.id)}));
+  return {sources:{at:S.fountains?day(S.fountains.at):'',loading:!!S.fLoading,error:S.fErr||'',progress:'',list:water},
+    services:{at:S.services?day(S.services.at):'',loading:!!S.svLoading,error:S.svErr||'',progress:S.svProg||'',list,kinds:Object.entries(R.SERVICE_KINDS).map(([k,t])=>[k,t,list.filter(v=>v.kind===k).length]).filter(([,,n])=>n)}};
 }
 function nutriPlan(P,clock){
   const F=fuel(),T=S.tl.total,total=S.track.distance,hrs=T/3600000,official=officialOnly(),feed=S.feeding&&!official,byId=foodsById();
@@ -2663,11 +2706,11 @@ function nutriPlan(P,clock){
   const points=[
     ...tomas.map((f,i)=>{
       const caf=f.items.reduce((n,it)=>n+(it.food?.caf||0)*it.n,0),station=f.station===undefined?'':f.station?.name||sts.find(s=>Math.abs(s.d-f.d)<300)?.name||'la parada';
-      return {id:'food-'+i,kind:'food',i,d:f.d,own:!!F.tomas&&!same(f),station,move:!station,label:f.items.map(it=>(it.n>1?it.n+'× ':'')+(it.food?.name||'Toma')).join(' + ')+' · '+int(f.grams)+' g',
+      return {id:'food-'+i,kind:'food',i,d:f.d,grams:f.grams,own:!!F.tomas&&!same(f),station,move:!station,label:f.items.map(it=>(it.n>1?it.n+'× ':'')+(it.food?.name||'Toma')).join(' + ')+' · '+int(f.grams)+' g',
         note:[/kJ/.test(tomaContext(f.d,f.ms,f).text)?'':spentKj(f.d),tomaContext(f.d,f.ms,f).text,caf?int(caf)+' mg de cafeína':''].filter(Boolean).join(' · ')};
     }),
     ...fills.map((r,i)=>{const w=waterPointInfo(r.d);return {id:'water-'+i,kind:'water',i,d:r.d,move:true,own:!r.smart,label:r.font||waterNameAt(r.d)||'Rellenar bidones',note:(w.unavailable?'Marcada sin agua':w.confirmed?'Agua registrada':'Sin confirmar')+' · con '+refillName()};}),
-    ...picks.map(b=>({id:'bottle-'+b.k,kind:'bottle',i:b.k,d:b.d,move:true,label:'Coger bidón de '+b.ml+' ml',note:[b.name,briefingMix(b)].filter(Boolean).join(' · ')})),
+    ...picks.map(b=>({id:'bottle-'+b.k,kind:'bottle',i:b.k,d:b.d,ml:b.ml,move:true,label:'Coger bidón de '+b.ml+' ml',note:[b.name,bottleMix(b)].filter(Boolean).join(' · ')})),
     ...sts.map(s=>{
       const given=tomas.filter(f=>f.station!==undefined&&Math.abs(f.d-s.d)<300).reduce((n,f)=>n+f.grams,0),poi=!!S.wps[s.i].poi;
       return {id:'stop-'+s.i,kind:'stop',d:s.d,move:!poi,label:s.name||(official?'Avituallamiento oficial':'Parada'),
@@ -2692,17 +2735,21 @@ function nutriPlan(P,clock){
   const na={value:naTargetNow(),proposal:nr&&!nr.skip?nr.mid:null,range:nr&&!nr.skip?[nr.lo,nr.hi]:null,skip:!!nr?.skip,own:!F.naAuto,parts:{drink:tot.naDrink,food:tot.naFood,salts:tot.naSalts}};
   const mix=list=>{const b=list.filter(b=>!b.pick);return b.length?b.length+' × '+b[0].ml+' ml'+(b[0].hc?' con '+int(b[0].hc)+' g':''):'ninguno';};
   const manualBottles=F.bottlesMode==='manual',places=[['start','Al salir'],...sts.map(s=>['st:'+Math.round(s.d),'Lo cojo en '+s.name+' (km '+km(s.d)+')']),['km','Lo cojo en otro km']];
-  const bottles={own:manualBottles,text:mix(F.bottles),proposal:manualBottles&&feed?withFuel({F:{bottlesMode:'smart'}},()=>{syncBottlesPlan();return mix(fuel().bottles);}):'',
+  const startN=F.bottles.filter(b=>!b.pick).length,sizes0=[...new Set(F.bottles.filter(b=>!b.pick).map(b=>b.ml))];
+  const bottles={own:manualBottles,short:!startN?'sin bidones':sizes0.length===1?startN+' × '+sizes0[0]+' ml':startN+' bidones',proposal:manualBottles&&feed?withFuel({F:{bottlesMode:'smart'}},()=>{syncBottlesPlan();return mix(fuel().bottles);}):'',
     size:F.bottleSize||600,sizes:[...new Set([500,600,750,950,F.bottleSize||600])].sort((a,b)=>a-b),holders:F.holders||2,load,mode:drinkMode(),refillCount:supply.filter(e=>!e.ml).length,suggest:drink.over>0&&!official?suggestWaterKm():0,
     refill:F.refillWith,refillOwn:F.refillWith!=='agua',refills:[['agua','Solo agua'],['igual','Lo mismo que al salir'],...routePantry().filter(f=>f.kind==='bebida'&&f.id!=='agua').map(f=>[f.id,f.name])],
     list:F.bottles.map((b,i)=>{const at=b.pick&&sts.find(s=>Math.abs(s.d-b.pick.d)<300);return {i,ml:b.ml,hc:b.hc,na:b.na,auto:b.auto!==false,sizes:[...new Set([500,600,750,950,b.ml])].sort((x,y)=>x-y),places,
-      where:!b.pick?'start':at?'st:'+Math.round(at.d):'km',km:b.pick&&!at?b.pick.d:null,text:b.ml+' ml · '+briefingMix(b)+(b.pick?' · km '+km(b.pick.d)+(b.pick.d>=total?', después de la meta: no cuenta':''):' · al salir')};})};
+      where:!b.pick?'start':at?'st:'+Math.round(at.d):'km',km:b.pick&&!at?b.pick.d:null,start:!b.pick,mix:bottleMix(b),
+      place:!b.pick?'Lo llevas al salir':b.pick.d>=total?'Lo recogerías después de la meta: no cuenta':'Lo recoges en el km '+km(b.pick.d)+(startN>=(F.holders||2)?': en la bici caben '+(F.holders||2):'')};})};
+  const sachet=powderSachets();bottles.sachets=sachet?sachet.n+(sachet.n===1?' sobre':' sobres')+' de '+int(sachet.hc)+' g para '+sachet.refills+(sachet.refills===1?' relleno':' rellenos'):'';
   const c=workConfig(),plan=feed?foodSchedule():null,modeText={kj:'por kJ',time:'por tiempo',adaptive:'adaptativa'}[c.mode],smartWork=c.enabled&&c.auto&&c.mode==='kj';
   const spread={mode:S.feedMode,every:S.every,hour:!!F.hourOn,own:S.feedMode!=='smart'||!!F.hourOn};
-  const workView={...c,auto:!!c.auto,own:!smartWork,text:!c.enabled?(spread.hour?'tu hora tipo':spread.mode==='smart'?'reparto inteligente':'cada '+S.every+' min'):modeText+', '+(c.mode==='time'?'cada '+c.everyMin+' min':'cada '+int(c.everyKj)+' kJ'),
-    portion:c.drinkPortion||0,total:work?.total,climb:!!S.climbs.length,reason:plan&&!plan.dynamic?plan.reason:'',proposal:''};
+  const workView={...c,auto:!!c.auto,own:!smartWork,text:spread.hour?'tu hora tipo':!c.enabled?(spread.mode==='smart'?'reparto inteligente':'cada '+S.every+' min'):modeText+', '+(c.mode==='time'?'cada '+c.everyMin+' min':'cada '+int(c.everyKj)+' kJ'),
+    portion:c.drinkPortion||0,total:work?.total,climb:!!S.climbs.length,schedules:feed&&S.feeding?mealSchedules(c,withPlan(feedingPlan)):[],proposal:''};
   if(feed&&!smartWork){const p=withFuel({F:{tomas:null}},()=>autoWork({...firstChoice()}));workView.proposal='por kJ, cada '+int(p.everyKj)+' kJ';}
-  const own=[carb.own&&'hidratos',fluid.own&&'bebida',na.own&&'sodio',spread.own&&'reparto',bottles.own&&'bidones',bottles.refillOwn&&'contenido de los rellenos',bottles.mode==='manual'&&'rellenos',feed&&workView.own&&'avisos de comida',c.budget>0&&'objetivo de trabajo',c.reserve>0&&'reserva final'].filter(Boolean);
+  const own={food:[carb.own&&'hidratos',spread.own&&'reparto',feed&&workView.own&&'avisos de comida',c.budget>0&&'objetivo de trabajo',c.reserve>0&&'reserva final'].filter(Boolean),
+    water:[fluid.own&&'bebida',na.own&&'sodio',bottles.own&&'bidones',bottles.refillOwn&&'contenido de los rellenos',bottles.mode==='manual'&&'rellenos'].filter(Boolean)};
 
   // Llevar: las mismas líneas, marcas y bolsillos que el Inventario y el Brífing.
   let pack=null;
@@ -2715,28 +2762,37 @@ function nutriPlan(P,clock){
       foods:routePantry().filter(f=>f.kind!=='bebida'&&(f.on||!f.id.startsWith('habit-'))).map(f=>({id:f.id,name:f.name,on:!!f.on,habit:f.id.startsWith('habit-')?true:null,use:count[f.id]||0,stock:+F.stock?.[f.id]||0,
         note:[f.hc?int(f.hc)+' g de hidratos':f.kind==='sales'?int(f.na)+' mg de sodio':f.caf?'':'Sin gramos: no suma',f.caf?int(f.caf)+' mg de cafeína':''].filter(Boolean).join(' · ')}))};
   }
-  const why=[];
+  const why={food:[],water:[]};
   if(feed){
     const dh=drink.hcAt(T)/hrs,all=tot.hc/hrs;
-    why.push('Hidratos: '+(carb.own?'has puesto '+S.gph+' g/h y el motor propone '+sg.mid:'objetivo de '+S.gph+' g/h')+'. El plan da '+int(all)+' g/h: '+int(all-dh)+' de comida y '+int(dh)+' de bebida.');
-    if(tomas.length)why.push('Tomas: '+tomas.length+', del km '+km(tomas[0].d)+' al km '+km(tomas.at(-1).d)+', '+(F.tomas?'editadas por ti':workView.text)+(plan?.tomas.some(f=>f.moved)?'. Algunas se mueven para no caer en una rampa o una bajada':'')+'.');
-    why.push('Agua: '+nf1.format(drink.need/1000)+' l a '+int(mlPerHour())+' ml/h'+(fluid.own?' (los tuyos)':temp!==null?', con '+int(temp)+' °C de media y sudoración '+WATER_SWEAT[fluidSweat()].toLowerCase():', sin previsión de temperatura')+'. Sales con '+mix(F.bottles)+(bottles.refillCount?' y rellenas '+bottles.refillCount+(bottles.refillCount===1?' vez.':' veces.'):', sin rellenos.'));
-    why.push('Sodio: '+int(tot.na)+' mg en total, '+int(tot.na/hrs)+' mg/h.');
-    if(climateAutoMode()&&!waterProfileNow())why.push('Previsión incompleta: el agua y los rellenos son provisionales.');
-    why.push('Las cantidades usan el horario '+(S.exp?.engine?'de '+engineName():'conservador')+', '+durShort(T)+'. Las horas son las de paso previstas.');
+    why.food.push('Hidratos: '+(carb.own?'has puesto '+S.gph+' g/h y el motor propone '+sg.mid:'objetivo de '+S.gph+' g/h')+'. El plan da '+int(all)+' g/h: '+int(all-dh)+' de comida y '+int(dh)+' de bebida.');
+    if(tomas.length)why.food.push('Tomas: '+tomas.length+', del km '+km(tomas[0].d)+' al km '+km(tomas.at(-1).d)+', '+(F.tomas?'editadas por ti':workView.text)+(plan?.tomas.some(f=>f.moved)?'. Algunas se mueven para no caer en una rampa o una bajada':'')+'.');
+    why.water.push('Agua: '+nf1.format(drink.need/1000)+' l a '+int(mlPerHour())+' ml/h'+(fluid.own?' (los tuyos)':temp!==null?', con '+int(temp)+' °C de media y sudoración '+WATER_SWEAT[fluidSweat()].toLowerCase():', sin previsión de temperatura')+'. Sales con '+mix(F.bottles)+(bottles.refillCount?' y rellenas '+bottles.refillCount+(bottles.refillCount===1?' vez.':' veces.'):', sin rellenos.'));
+    why.water.push('Sodio: '+int(tot.na)+' mg en total, '+int(tot.na/hrs)+' mg/h.');
+    if(climateAutoMode()&&!waterProfileNow())why.water.push('Previsión incompleta: el agua y los rellenos son provisionales.');
+    for(const l of [why.food,why.water])l.push('Las cantidades usan el horario '+(S.exp?.engine?'de '+engineName():'conservador')+', '+durShort(T)+'. Las horas son las de paso previstas.');
   }
   const stale=F.tomas?[...new Set(F.tomas.flatMap(t=>t.items).filter(it=>it.id!==R.AVIT_FOOD.id&&it.id!=='gen'&&!byId[String(it.id).split('@')[0]]?.on).map(it=>it.food?.name||'un alimento'))].join(', '):'';
   return {name:S.name,points:P,hasEle:S.track.hasEle,pathKey:S.sources?.surface===false?null:surfKey(),feeding:S.feeding,official,manual:!!F.tomas,clock,gph,target,hc:tot.hc,pct:Math.round(100*tot.hc/(target||1)),foodHc:tomas.reduce((n,f)=>n+f.grams,0),
     caf:tot.caf,cafMax:cafMax(),naH:tot.na/hrs,naTotal:tot.na,hours,points2:points,engine:{n:engine.length,hc:engine.reduce((n,f)=>n+f.grams,0)},
     meals:tomas.map((f,i)=>({i,time:clock(f.d),items:f.items.map(it=>({id:it.id,name:it.food?.name||'Toma',hc:it.food?.hc||0,n:it.n,editable:!!it.food&&it.food.kind!=='bebida'&&it.id!==R.AVIT_FOOD.id&&f.station===undefined}))})),
     foods:routePantry().filter(f=>f.kind!=='bebida').map(f=>({id:f.id,name:f.name,hc:f.hc})),
-    water:{need:drink.need,over:drink.over>0?drink.over:0,state:status.state,text:waterStatusText(status),spans,dry,missing:Math.ceil(missing/10)*10,left,html:feed?waterLegsHtml()+failureHtml():''},
+    water:{need:drink.need,over:drink.over>0?drink.over:0,state:status.state,text:waterStatusText(status),spans,dry,missing:Math.ceil(missing/10)*10,left,html:feed&&fills.length+stationRefills().length?failureHtml():'',
+      ack:F.waterAck===waterAckKey(status),points:[...new Map(status.points.filter(p=>p.key).map(p=>[p.key,p])).values()].map(p=>({d:p.d,confirmed:!!p.confirmed,local:!!p.local})),
+      bottles:on?R.bottleSpans(drink,T).map(s=>({from:dist(s.ms0),to:dist(s.ms1),dry:s.dry,ml:s.dry?0:s.ends==='vacío'?s.ml:Math.max(10,Math.round(s.used/10)*10),time:durShort(s.ms1-s.ms0)})):[],
+      legs:feed?waterLegs(drink,dist):[]},
+    ...placesView(fills,sts,dry[0]?.from),drinkHc:feed?drink.hcAt(T):0,hour:feed?hourView(tomas,drink,T,target):null,
     reminders:feed?drinkRemindersFor(mealTimeline()).map(q=>({d:q.d,label:q.label})):[],
     legs:legs.map((l,i)=>({from:l.fromD,to:l.toD,ml:l.ml,hc:l.hc,over:l.ml>cap,until:l.waterUntilD!==l.toD?l.waterUntilD:null,name:(i?l.fromName:'Salida')+' → '+l.toName})),capacity:cap,
     carb,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,why,stale,feedOnMap:S.feedOnMap,
     pace:(R.INTENTS[S.pace.intent]||R.INTENTS.custom).label,weather:temp!==null?'Según '+nf1.format(temp)+' °C de media y tu sudoración.':S.wxLoading?'Cargando la previsión…':'Sin previsión de temperatura.'};
 }
-/** Añade paradas con relleno en esos km. Las de Nutrición y las escritas en Paradas siguen la misma regla. */
+/** Agua que hace falta hasta cada punto de abastecimiento, con el horario del plan. */
+function waterLegs(drink,dist){
+  const size=fuel().bottles.find(b=>!b.pick)?.ml||fuel().bottleSize||600,profile=climateAutoMode()?waterProfileNow():null,events=[...usedWaterNow(),...picksNow().map(p=>({...p,name:p.name||'Recogida de bidón'}))];
+  return R.waterLegRequirements(S.tl.total,mlPerHour(),events,drink,size,drinkEffort()).map(l=>({from:dist(l.from),to:l.d??dist(l.ms),name:l.name||'Meta',need:l.needMl,bottles:l.bottles,size,missing:l.missingMl,climate:profileIntervalDemand(profile,l.from,l.ms)}));
+}
+/** Añade paradas con relleno en esos km. Las de Avituallamiento y las escritas en Paradas siguen la misma regla. */
 function addStops(ds){
   ds=ds.filter(d=>!S.wps.some(w=>w.type==='oficial'&&(!officialOnly()||!w.poi)&&Math.abs(w.d-d)<(officialOnly()?1:300)));
   if(!ds.length){toast('Ahí ya tienes una parada',true);return false;}
@@ -2746,15 +2802,16 @@ function addStops(ds){
   if(stop>0&&!officialOnly())fuel().tomas=null;
   S.wps.sort((a,b)=>a.d-b.d);
 }
-/** Al tocar Nutrición en el Planner. Si no se puede abrir, queda la vista de siempre. */
+/** Al tocar Nutrición o Avituallamientos en el Planner. Si no se puede abrir, queda la vista de siempre. */
 function openNutri(from=null){
   const back=bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
   const key=document.activeElement?.dataset?.pv;
+  const old=from?.face==='agua'?'f-bidones':'sec-avit';
   try{
-    BOOK={id:S.id,undo:[],data:nutriData};nutriTrack();
-    BOOK.view=openNutrition({data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,true),
+    BOOK={id:S.id,undo:[],data:nutriData,ops:NUTRI_OPS,name:'la pantalla'};nutriTrack();
+    BOOK.view=openDetail({faces:[nutriFace,aguaFace],data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,true),
       onExit:leaving=>{
         BOOK=null;
         if(leaving)return;
@@ -2762,11 +2819,12 @@ function openNutri(from=null){
         if(back&&!back.nutri){BOOK_BACK=back;return bookReturn();}
         if(key)document.querySelector('#top [data-pv="'+key+'"]')?.focus({preventScroll:true});
       }});
-    if(!BOOK?.view){BOOK=null;goTo('sec-avit');}
-  }catch(e){BOOK=null;toast('No se pudo abrir Nutrición. '+e.message,true);goTo('sec-avit');}
+    if(!BOOK?.view){BOOK=null;goTo(old);}
+  }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);goTo(old);}
 }
-/** Pestaña de la pantalla nueva para cada página antigua de Nutrición. */
-const NUTRI_TAB={'sec-avit':'tomas','f-tomas':'tomas','f-totales':'tomas','f-plan':'tomas','f-hidratos':'ajustes','f-reparto':'ajustes','f-hora':'ajustes','f-despensa':'llevar','f-lista':'llevar'};
+/** Sitio de la ventana nueva para cada página antigua de Nutrición y de Avituallamientos. */
+const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar',
+  'f-paradas':'agua','f-bidones':'agua:bidones','f-agua':'agua:fuentes','f-serv':'agua:services'}).map(([id,at])=>[id,{face:at.split(':')[0],go:at.split(':')[1]}]));
 /** De Mis rutas a Rutómetro, sin pasar por la portada del Planner. */
 function openLibraryBook(id){
   const route=libraryRoutes().find(r=>r.id===id),settings=recentPlan(id);
@@ -4243,8 +4301,10 @@ function profileComparisonRows(){
     start:S.start,temp:meanTemp(),integrate:bottlesSmart()||drinkMode()==='smart',
     stale:waterWeatherUnavailable()}));
 }
+/** ¿Está el agua en pantalla? En su página o en la ventana de Avituallamiento. */
+const waterOpen=()=>['f-bidones','f-agua'].includes(plannerPage)||BOOK?.ops===NUTRI_OPS;
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
-  if(!S.feeding||officialOnly()||!['f-bidones','f-agua'].includes(plannerPage))return;
+  if(!S.feeding||officialOnly()||!waterOpen())return;
   const {data,view}=waterComparison();
   const profiles=tab==='profiles'&&data?.range?profileComparisonRows():[];
   const choice=profiles.find(r=>r.key===key);
@@ -4277,7 +4337,7 @@ function compareWater(tab='profiles',key=fluidSweat(),focus=false){
 }
 
 function applyWaterProfile(key){
-  if(!S.feeding||officialOnly()||!['f-bidones','f-agua'].includes(plannerPage))return;
+  if(!S.feeding||officialOnly()||!waterOpen())return;
   if(!profileComparisonRows().some(r=>r.key===key))return compareWater();
   if(!store.set(K_SWEAT_ML,key))return toast('No se pudo guardar la sudoración en este dispositivo.',true);
   fuel().mlh=null;
@@ -5285,7 +5345,7 @@ function plannerLink(id) {
   }
   if(id==='roadbook')return openBook();
   // Dentro de la vista anterior, sus pestañas siguen llevando a sus páginas.
-  if(NUTRI_TAB[id]&&!pvFood.includes(plannerPage)&&S.stage==='plan')return openNutri({tab:NUTRI_TAB[id]});
+  if(NUTRI_AT[id]&&![...pvFood,...pvWater].includes(plannerPage)&&S.stage==='plan')return openNutri(NUTRI_AT[id]);
   if(id==='guide')return plannerGuide();
   if(id==='!notices')return noticeOpen();
   if(id==='!strategy')return strategyOpen();
@@ -7173,6 +7233,17 @@ function applyWorkPreference() {
   if (saved) fuel().strategy=workPreference(saved);
   else fuel().strategy=firstChoice();
 }
+/** Cuántos avisos de comida salen y dónde cae el primero, con el horario Central y con el Conservador. */
+function mealSchedules(config,base) {
+  if (!config.enabled || !base.length) return [];
+  const scenario=(label,tl)=>{
+    const result=foodSchedule(tl,config,base);
+    if(!result.dynamic) return label+' · '+result.reason;
+    const first=result.tomas[0];
+    return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
+  };
+  return [S.exp.engine?scenario(engineName(),S.tl):scenario('Central',S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean);
+}
 function workSettings({fromTactic=false}={}) {
   const id=S.id, original=workConfig();
   const base=S.feeding?withPlan(feedingPlan):[], total=routeWork()?.total;
@@ -7195,15 +7266,7 @@ function workSettings({fromTactic=false}={}) {
     if(fromTactic) { dialog.innerHTML=tacticInfoHtml(); dialog.showModal(); }
   }, config=>{
     const drinks=drinkRemindersFor(mealTimeline(),null,config);
-    const liquid=config.drinkPortion?drinks.length+' recordatorios de bebida previstos.':'';
-    if (!config.enabled || !base.length) return liquid;
-    const scenario=(label,tl)=>{
-      const result=foodSchedule(tl,config,base);
-      if(!result.dynamic) return label+' · '+result.reason;
-      const first=result.tomas[0];
-      return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
-    };
-    return [S.exp.engine?scenario(engineName(),S.tl):scenario('Central',S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):'',liquid].filter(Boolean).join('\n');
+    return [...mealSchedules(config,base),config.drinkPortion?drinks.length+' recordatorios de bebida previstos.':''].filter(Boolean).join('\n');
   });
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
@@ -10615,7 +10678,7 @@ document.addEventListener('click', async (e) => {
     if (F.bottles.length < 6) {
       const l = F.bottles[F.bottles.length - 1] || { ml: 600, hc: 30 }, nb = { ml: l.ml, hc: l.hc, na: l.na ?? R.autoNa(l.hc), auto: l.auto };
       // con los sitios de la bici llenos, el bidón nuevo se coge más adelante (no sale contigo)
-      if (F.bottles.filter((x) => !x.pick).length >= (F.holders || 2)) { nb.pick = { d: suggestWaterKm() }; toast(`Ese bidón lo coges en el km ${km(nb.pick.d)}: en la bici caben ${F.holders || 2}`); }
+      if (F.bottles.filter((x) => !x.pick).length >= (F.holders || 2)) { nb.pick = { d: suggestWaterKm() }; if (!BOOK?.data) toast(`Ese bidón lo coges en el km ${km(nb.pick.d)}: en la bici caben ${F.holders || 2}`); }   // en Avituallamiento lo explica su fila
       F.bottles.push(nb);
     }
     update();

@@ -5,8 +5,10 @@ import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
 const added={
   wind:'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
   wall:'M2 20h20V4Z',layers:'m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',surf:'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',
-  // Nutrición: bidón y tramo sin agua.
-  bottle:'M10 2h4v3h-4zM8 9q0-4 4-4t4 4v13H8zM8 13h8',dry:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM4 3l16 18'
+  // Pantallas de detalle: agua, esfuerzo, gráfica y acciones de fila.
+  bottle:'M10 2h4v3h-4zM8 9q0-4 4-4t4 4v13H8zM8 13h8',salt:'M8 8h8l2 13H6ZM8 8a4 4 0 0 1 8 0M10 5v.1M14 5v.1M12 12v5',bag:'M5 8h14l1 13H4ZM9 8a3 3 0 0 1 6 0',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  wide:'M2 12h20M6 8l-4 4 4 4M18 8l4 4-4 4',zoom:'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12M15 15l6 6M10 7v6M7 10h6',clock:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3',
+  flat:'M2 16h20M5 11h9',down:'M2 5v15h20Z',tired:'M3 8h15v9H3zM21 11v3M6 11v3',bolt:'M13 2 5 14h6l-1 8 9-13h-6Z',speed:'M4 18a9 9 0 1 1 16 0M12 14l4-5',move:'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5',dry:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM4 3l16 18'
 };
 export const icon=k=>Object.hasOwn(added,k)?'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="'+added[k]+'"/></svg>':shared(k);
 const pathOf=k=>/ d="([^"]+)"/.exec(icon(k))[1];

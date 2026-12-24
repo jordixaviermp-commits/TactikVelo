@@ -1,6 +1,6 @@
 // Detalle deslizante. En móvil la pantalla es una sola página: el detalle sube por encima del mapa y del perfil, y las
 // cifras y las pestañas se quedan pegadas arriba. Con dos columnas la lista se desplaza sola y aquí no hay nada que mover.
-// Dónde se activa lo decide css/nutri.css; este archivo solo mide y desplaza.
+// Dónde se activa lo decide css/sheet.css; este archivo solo mide y desplaza.
 export function makeSheetFlow(modal,signal){
   const find=s=>modal.querySelector(s),grid=find('.rm-grid'),map=find('.rm-mapbox'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
     bar=find('.nt-bar'),state=find('.nt-state'),body=find('.nt-body'),bottom=find('.rm-bottom'),button=find('[data-nt-fold]');
