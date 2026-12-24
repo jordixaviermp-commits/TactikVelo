@@ -2,7 +2,22 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v152 · La tierra no frena igual a todas las bicis
+## v152 · Nutrición y Avituallamiento en una ventana, y Bicicleta y ritmo con el mismo diseño
+
+- **Una ventana, dos caras** (`sheet-view.js`): Nutrición (`nutri.js`: Tomas, Ajustes, Llevar) es la comida; Avituallamiento (`agua.js`: Paradas, Bidones, Fuentes) es el agua. Comparten mapa y gráfica, y el botón de arriba pasa de una a otra.
+- **Bicicleta y ritmo** (`ritmo.js`: Ritmo, Tramos, Bici) usa la misma ventana. Los vatios de cada subida se cambian arrastrando su mando en la gráfica. Neumáticos, postura y forma de bajar se editan también con la ruta ya creada.
+- **Reparto:** cada cara solo pinta. Los controles que ya existían llevan sus mismos `data-*` y los atiende `app.js`; lo propio está en `NUTRI_OPS` y `RITMO_OPS`. Una cara nueva exporta `{key,label,glyph,title,list,make}`; mira `ritmo.js` como ejemplo.
+- **Gráfica corrediza** (`strip.js`): relieve por horas con subidas, pendiente y pueblos. Se desliza, se amplía y sus puntos se arrastran.
+- **Lo que se toca no se mueve:** si al cambiar un valor aparece o desaparece una fila encima, `flow.hold` compensa el desplazamiento.
+- **«Mi hora tipo»** se edita dentro, sin pasar por la página antigua. Los bidones se quitan desde su fila, con el contador o desde la gráfica.
+- **Recuperado:** el aviso «Ya lo he revisado» y «Deshacer» la última estrategia no estaban en la ventana desde la v148. El modo de solo avituallamientos oficiales vuelve a tenerlo todo.
+- **Nombre de las subidas:** se escribe en la fila de la subida, en Rutómetro y en Ritmo (`climbRename`). Vacío, vuelve el de OpenStreetMap. Vale en los dos sentidos, en las hojas y en lo que se exporta.
+- **Corregido:** Ritmo fallaba con rutas antiguas guardadas en km/h.
+- Las páginas de siempre siguen en Opciones. `tests/paridad.browser.mjs` las compara con las ventanas en trece situaciones: falla si falta un control, un tope o una opción, si un ajuste sale dos veces o si algo manda al menú antiguo.
+- `css/sheet.css` sustituye a `css/nutri.css`. Toda regla suya con `.rm-*` va bajo `#race-mobile[data-sheet]`.
+- Pruebas: `tests/nutricion`, `avituallamiento`, `ritmo`, `detalle-deslizante` y `paridad` (`.browser.mjs`), con las ayudas de `tests/detalle.mjs`. La descarga `.fit` de `dashboard` y `mtb-planner` necesita `LC_ALL=C.UTF-8`.
+
+### La tierra no frena igual a todas las bicis
 
 - El motor Central, y con él el Conservador y GPT-6.3 Astra, sumaba en pista y sendero la misma rodadura a las cuatro bicis. Solo las distinguía la aerodinámica, así que la de carretera ganaba a la Gravel los mismos minutos en tierra que en asfalto.
 - **Ahora pesa el ancho del neumático** (`GROUND_LOAD` en `lib/track.js`). La rodadura que añade el suelo se multiplica por 1,3 en pista y 2 en sendero con bici de carretera, y por 1,1 y 1,35 con Gravel. MTB es la referencia y no cambia. Tampoco cambia ninguna bici en asfalto.
@@ -11,7 +26,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - **Curvas enlazadas:** el recorte del 15–30 % se aplicaba a Gravel y MTB, pero no a la bici de carretera. Ahora también, solo en la parte de tierra.
 - En la ruta de ejemplo (69,6 km, Z2, FTP 250), Fondo pasa de 180,6 a 188,2 min con todo en pista y Gravel, de 185,2 a 187,5. Con un 38 % de pista, Fondo sigue saliendo 0,9 min más rápida, no 4,3: es lo que gana en el asfalto.
 - **Límites:** la cubierta de 28 mm es una extrapolación (la más estrecha medida en grava es de 34) y no hay salidas propias de carretera ni de Gravel por tierra para comprobarlo. No se ha vuelto a medir la tabla de motores de la v149: sus salidas de carretera apenas tienen tierra.
-- El asfalto no se ha tocado a propósito: en las mismas medidas, las cubiertas de Gravel ruedan ahí a 0,0046 de media, casi lo que ya usa el motor (0,0045).
+- El asfalto no se ha tocado a propósito: en las mismas medidas, la rodadura media va de 0,0037 a 0,0046 hasta 57 mm de ancho (0,0052 con 60–61 mm). El 0,0045 del motor queda dentro.
 - La calibración guardada se conserva con su misma clave. Una salida por pista anterior a la v152 puede corregir un poco de más hasta que entren salidas nuevas.
 - Prueba: `tests/firme-bici.test.mjs`.
 
@@ -23,9 +38,9 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - **Añadir** enseña el perfil. En la salida o en la meta, los tres botones se cambian por «Elige en el perfil dónde añadir».
 - Un dedo sobre el mapa pequeño mueve la página; para recorrer el mapa está «Ampliar mapa». Dos dedos lo siguen ampliando. Un dedo vertical sobre el perfil o sobre una toma también mueve la página, y el cursor no cambia.
 - El aviso «Plan actualizado» solo sale en Nutrición si cambia la hora de llegada: las cifras ya se ven y el aviso tapaba el detalle.
-- Dónde se activa lo decide `css/nutri.css`: hasta 860 px de ancho y con más de 560 px de alto. En horizontal, tableta ancha y escritorio siguen las dos columnas.
+- Dónde se activa lo decide `css/sheet.css` (`css/nutri.css` hasta la v151): hasta 860 px de ancho y con más de 560 px de alto. En horizontal, tableta ancha y escritorio siguen las dos columnas.
 - El contenedor que se desplaza es `.rm-grid` en el móvil y `.nt-body` en dos columnas. No leas `scrollTop` de ninguno de los dos: usa `flow`.
-- Prueba: `tests/nutricion-deslizante.browser.mjs`, con gestos de dedo a 320 × 568, 390 × 664 y 390 × 844.
+- Prueba: `tests/detalle-deslizante.browser.mjs`, con gestos de dedo a 320 × 568, 390 × 664 y 390 × 844.
 
 ## v150 · Configuración de la estrategia más compacta en móvil
 
@@ -69,7 +84,6 @@ Error medio del tiempo en marcha al recalcular salidas de un solo ciclista con l
 - Las cantidades salen del horario conservador; las horas son las de paso, iguales que en Rutómetro.
 - La **vista anterior** sigue en Opciones. Dentro de ella, sus pestañas llevan a sus páginas (`plannerLink`).
 - El inventario ya no dice «Sin cubrir 0 g · todo cuadra» cuando faltan unos gramos: muestra cuántos.
-- `css/nutri.css` se carga con En ruta y Rutómetro: cualquier regla con `.rm-*` debe ir bajo `#race-mobile[data-nutri]`.
 - Prueba: `tests/nutricion.browser.mjs`.
 
 ## v147 · Nutrición propia del motor MTB

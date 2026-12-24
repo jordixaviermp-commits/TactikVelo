@@ -173,7 +173,10 @@ function guide(){
   panel(row('route','Ruta','54,0 km · 3 subidas','route')+row('water','Bidones','Abrir el mapa de puntos de agua','water')),
   panel(title('Consultas activas')+`<fieldset class="tv-check-group" aria-label="Consultas activas"><label><input type="checkbox" checked> Firme · OpenStreetMap</label><label><input type="checkbox" checked> Previsión · Open-Meteo</label><label><input type="checkbox"> Servicios · OpenStreetMap</label></fieldset>`,'pad')+
   panel(title('Estados y avisos')+`<div class="wrap">${badge('Confirmado','is-ok')}${badge('Revisar','is-warn')}${badge('Error','is-error')}${badge('Sin verificar')}</div>`+notice('Agua hasta el km 32','Abrir el ejemplo de Bidones.','is-warn','water')+
-  btn('Continuar estrategia','planner','map','is-primary')+btn('Ver análisis','analytics','chart','is-navy')+btn('Reiniciar la demo','reset','reset'),'pad stack'));
+  btn('Continuar estrategia','planner','map','is-primary')+btn('Ver análisis','analytics','chart','is-navy')+btn('Reiniciar la demo','reset','reset'),'pad stack')+
+  panel(title('Ventana de detalle',`<span class="tv-meta">Nutrición, Avituallamiento y Ritmo</span>`)+`<div class="sheet-tiles"><div><small>Hidratos</small><b>62 <i>g/h</i></b></div><div><small>Agua</small><b>2,1 <i>l</i></b></div><div><small>Llegada</small><b>11:28</b></div></div>
+  <div class="sheet-rows"><div><span>Hidratos por hora <em>Tú</em></span><b>62 g</b></div><div class="is-offer"><span>El motor propone 55 g para Z2</span><b>Usar</b></div><div><span>Bebida por hora <em class="is-engine">Motor</em></span><b>600 ml</b></div></div>
+  <p class="tv-meta">Se toca el propio dato. Lo que decides tú se distingue de lo que propone el motor, y siempre se puede volver.</p>`,'pad small-stack'));
  }
  return heading('Guía visual','TactikVelo · Identidad 1.0',back(previous,'Volver'))+tabs('g',guideTabs,state.guide)+content;
 }

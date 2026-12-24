@@ -58,7 +58,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v151';
+const APP_VERSION = 'v152';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1248,6 +1248,13 @@ const surfColor = (c) => SURF_COL[c];
 const LITE_NOTE = 'Los servidores de OpenStreetMap no contestaban y se ha usado su mapa de respaldo: trae el firme, pero no la dificultad de los senderos.';
 function surfStatus() { const el = document.getElementById('surfstatus'); if (el) el.innerHTML = S.sProg ? `<em>${esc(S.sProg)}</em>` : S.sErr ? `<span class="bad">${esc(S.sErr)}</span> <button class="linkbtn" data-act="surf-reload">Reintentar</button>` : ''; }
 
+/** Tu nombre para una subida; vacío, vuelve el de OpenStreetMap. */
+function climbRename(i, name) {
+  const c = S.climbs[i], P = S.track.points; if (!c) return null;
+  for (const k of Object.keys(S.cnames)) if (R.manualName({ [k]: 1 }, P, c)) delete S.cnames[k];
+  if (name.trim()) S.cnames[R.summitKey(P, c)] = name.trim().slice(0, 40);
+  return c;
+}
 /** Nombre de una subida: el tuyo si lo has puesto, si no el de OpenStreetMap (collado, pico o pueblo), o ''. */
 let NAMES = { key: null, list: [] };
 function climbName(c) {
@@ -2326,7 +2333,7 @@ function climbsView(ride=rideTime,spent=workSpent()){
   const seen=new Set(shown()),plan=watts().climb,zones=ftpShown()?['z2','tempo','sweet','race'].map(k=>({k,label:R.INTENTS[k].short,w:R.zoneWatts(S.pace,k)})):[];
   return S.climbs.filter(c=>seen.has(c)||ownPower(c)).map(c=>{
     const own=ownPower(c),target=own?(own.k?R.zoneWatts(S.pace,own.k):own.w):plan;
-    const item={i:S.climbs.indexOf(c),start:c.start,end:c.end,name:climbName(c)||(c.kind==='puerto'?'Subida ':'Repecho ')+climbNo(c),
+    const item={i:S.climbs.indexOf(c),start:c.start,end:c.end,name:climbName(c)||(c.kind==='puerto'?'Subida ':'Repecho ')+climbNo(c),named:climbName(c),
       length:c.end-c.start,gain:c.gain,grade:100*c.gain/Math.max(1,c.end-c.start),watts:R.climbWatts(S.track.points,S.tl.seg,c),
       ms:ride(c.start,c.end),ftp:ftpShown()?S.pace.ftp:0,own,plan,target,zone:own?.k?R.INTENTS[own.k].short:'',zones};
     return {...item,note:climbNote(item),detail:[climbDetail(item),spent(c.start)].filter(Boolean).join(' · ')};
@@ -2470,7 +2477,7 @@ function bookRoute(){
   });
 }
 const eleNow=()=>S.eleSrc==='dem'&&S.dem?'dem':'file';
-const bookSnapshot=()=>planCopy({start:S.start,eleSrc:eleNow(),bikeChoice:S.bikeChoice||null,base:PACE_BASE,pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,gph:S.gph,gphAuto:S.gphAuto===true,feedMode:S.feedMode,every:S.every,tomas:!!S.exp.tomas});
+const bookSnapshot=()=>planCopy({start:S.start,eleSrc:eleNow(),bikeChoice:S.bikeChoice||null,base:PACE_BASE,pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,gph:S.gph,gphAuto:S.gphAuto===true,feedMode:S.feedMode,every:S.every,cnames:S.cnames,tomas:!!S.exp.tomas});
 /** Un cambio hecho en la pantalla se aplica al plan: se recalcula, se guarda y se repinta con lo nuevo. */
 function bookChange(c){
   if(!BOOK||BOOK.id!==S.id||!S.track)return;
@@ -2484,11 +2491,14 @@ function bookChange(c){
   if(c.type==='undo'){
     const last=BOOK.undo.pop();if(!last)return;
     const ele=last.eleSrc!==eleNow();
-    Object.assign(S,{start:last.start,eleSrc:last.eleSrc,bikeChoice:last.bikeChoice,pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding,gph:last.gph,gphAuto:last.gphAuto,feedMode:last.feedMode,every:last.every});S.exp.tomas=last.tomas;
+    Object.assign(S,{start:last.start,eleSrc:last.eleSrc,bikeChoice:last.bikeChoice,pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding,gph:last.gph,gphAuto:last.gphAuto,feedMode:last.feedMode,every:last.every,cnames:last.cnames});S.exp.tomas=last.tomas;
     PACE_BASE=last.base;if(ele)build();
   }else if(c.type==='climb'){
     const climb=climbOwn(c);if(!climb)return;
     open=c.wall===undefined?{kind:'climb',c:c.i,d:climb.start}:{kind:'wall',c:c.wall,d:S.walls[c.wall].start};
+  }else if(c.type==='climb-name'){
+    const climb=climbRename(c.i,c.name);if(!climb)return;
+    open={kind:'climb',c:c.i,d:climb.start};
   }else if(c.type==='setup'){
     if(c.key==='gph'){
       // Igual que en Hidratos por hora: el objetivo nuevo rehace las tomas.
@@ -2553,7 +2563,7 @@ function bookChange(c){
   BOOK.busy=true;
   try{retime();update();}finally{BOOK.busy=false;}
   const total=plannerTimeline().total,diff=Math.round(total/60000)-Math.round(arrival/60000);
-  const text=(c.type==='undo'?'Cambio deshecho':'Plan actualizado')+' · Llegada '+pvClock(S.start+total)+(diff?' ('+(diff>0?'+':'−')+Math.abs(diff)+' min)':'');
+  const text=(c.type==='undo'?'Cambio deshecho':c.type==='climb-name'?'Nombre guardado':'Plan actualizado')+(c.type==='climb-name'?'':' · Llegada '+pvClock(S.start+total))+(diff?' ('+(diff>0?'+':'−')+Math.abs(diff)+' min)':'');
   // En las pantallas de detalle las cifras cambian a la vista: el aviso, que tapa el detalle, solo sale si cambia la llegada. En
   // Ritmo la llegada es una de esas cifras, así que no sale.
   bookRefresh({open,text,quiet:!!BOOK.quiet||!!BOOK.data&&!diff});
@@ -2621,7 +2631,7 @@ function openBook(library=false,open=null){
 // ---------- Nutrición y Avituallamiento: dos caras de la misma ventana (sheet-view.js, nutri.js, agua.js) ----------
 /** Anota para «Deshacer» cualquier cambio del ciclista. La previsión y las fuentes se recalculan solas y no cuentan. */
 function nutriTrack(){
-  const stamp=strategyUndoStamp()+eleNow()+(S.bikeChoice?.id||'');
+  const stamp=strategyUndoStamp()+eleNow()+(S.bikeChoice?.id||'')+JSON.stringify(S.cnames);
   if(BOOK.stamp&&stamp!==BOOK.stamp&&!BOOK.undone)BOOK.undo.push(BOOK.snap);
   BOOK.undone=false;BOOK.stamp=stamp;BOOK.snap=bookSnapshot();
 }
@@ -10706,9 +10716,7 @@ document.addEventListener('click', async (e) => {
     const c = S.climbs[+b.dataset.i]; if (!c) return;
     const v = prompt('Nombre de esta subida (déjalo vacío para usar el de OpenStreetMap)', climbName(c));
     if (v === null) return;
-    const key = R.summitKey(S.track.points, c);
-    for (const k of Object.keys(S.cnames)) if (R.manualName({ [k]: 1 }, S.track.points, c)) delete S.cnames[k];
-    if (v.trim()) S.cnames[key] = v.trim().slice(0, 40);
+    climbRename(+b.dataset.i, v);
     saveLast(); update();
   }
   else if (act === 'climb-go') { S.climbSel = +b.dataset.i; renderClimbs(); focusAt(+b.dataset.d); document.querySelector('.climbcard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }

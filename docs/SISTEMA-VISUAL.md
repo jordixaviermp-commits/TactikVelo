@@ -129,9 +129,9 @@ Rutómetro es una pantalla propia, con el título **Rutómetro** y el nombre de 
 
 La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.
 
-### Resumen con detalle deslizante · v151
+### Resumen con detalle deslizante · v152
 
-Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usa Nutrición; el movimiento está en `sheet-flow.js`.
+Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usan Nutrición, Avituallamiento y Bicicleta y ritmo. La ventana está en `sheet-view.js`, el movimiento en `sheet-flow.js`, la gráfica en `strip.js`, las filas en `sheet-rows.js` y los estilos en `css/sheet.css`. La demo enseña sus filas en Componentes.
 
 - **Primera vista:** mapa, cifras, perfil y pestañas. El detalle asoma.
 - **Al subir:** el mapa y el perfil quedan por debajo. Las cifras y las pestañas se pegan arriba, en ese orden, y las acciones de añadir abajo. El detalle ocupa unos dos tercios del alto en el móvil más pequeño y tres cuartos en los demás.
@@ -139,6 +139,12 @@ Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar deb
 - **Al editar un punto elegido en el mapa o en el perfil**, el perfil se queda a la vista.
 - **Un solo desplazamiento:** ninguna lista se mueve dentro de otra. El dedo vertical mueve siempre la página, también sobre el mapa pequeño y el perfil.
 - **Con sitio a los lados** (horizontal, tableta ancha y escritorio) hay dos columnas y no se pega nada.
+- **Orden fijo:** aviso principal, mapa, tres cifras, gráfica, lectura de la línea y tres pestañas. El número de una pestaña cuenta lo que falta por mirar en ella.
+- **Dos caras:** si dos temas comparten mapa y gráfica, van en la misma ventana con un selector en la cabecera. Un ajuste vive en una sola cara; la otra lo enlaza.
+- **Gráfica:** subidas, pendiente y pueblos siempre; debajo, una franja propia de cada cara. Lo que se puede mover lleva icono redondo de 44 px y también se edita en su fila.
+- **Motor o Tú:** un valor recomendado lleva la etiqueta «Motor». Si lo cambia el ciclista, «Tú», y debajo queda la propuesta con «Usar».
+- **Esfuerzo:** un solo tono, de claro a marino (`--k-esf-0` a `--k-esf-3`). Más oscuro es más.
+- **Lo que se toca no se mueve:** el control usado sigue bajo el dedo aunque cambie lo que tiene encima.
 
 ## Comprobación antes de entregar
 

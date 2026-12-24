@@ -48,6 +48,11 @@ async function run(width){
   await saved(p=>p.pace.climbs?.length===1);await climb.locator('.nt-tag.is-own').waitFor();assert.equal(await climb.locator('.nt-tag').innerText(),'Tú');
   await undo.click();await saved(p=>!p.pace.climbs?.length);await climb.locator('.nt-tag.is-own').waitFor({state:'detached'});
 
+  // Ponerle nombre a una subida que no lo trae, y deshacerlo.
+  const name=P.locator('.nt-detail [data-rm-edit="climb-name"]');await name.fill('Alto de la prueba');await name.press('Enter');
+  await saved(p=>Object.values(p.cnames).includes('Alto de la prueba'));await climb.filter({hasText:'Alto de la prueba'}).waitFor();await fits('nombre');
+  await undo.click();await saved(p=>!Object.keys(p.cnames).length);await climb.filter({hasText:'Alto de la prueba'}).waitFor({state:'detached'});
+
   // Sin nada por confirmar desaparece el aviso y el número de las pestañas.
   await tab('ritmo');assert.ok(await P.locator('[data-nt-tab] em').count());await P.locator('[data-act="pace-ok"]').click();
   await saved(p=>['ftp','rider','bike','profile'].every(k=>p.pace.ok[k]));await P.locator('[data-act="pace-ok"]').waitFor({state:'detached'});assert.equal(await P.locator('[data-nt-tab] em').count(),0);

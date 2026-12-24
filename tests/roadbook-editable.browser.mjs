@@ -88,6 +88,16 @@ try{
     await edit('climb-w').fill('201');await edit('climb-w').press('Tab');
     assert.equal((await plan()).pace.climbs[1].w,201);
 
+    // Sin nombre descargado, la subida se bautiza en su fila; vacío, vuelve el de siempre.
+    assert.equal(await edit('climb-name').inputValue(),'');
+    await edit('climb-name').fill('Alto de la prueba');await edit('climb-name').press('Enter');
+    await climbs.filter({hasText:'Alto de la prueba'}).waitFor();
+    assert.deepEqual(Object.values((await plan()).cnames),['Alto de la prueba']);
+    assert.equal((await plan()).pace.climbs.length,2,'el nombre no toca los vatios');
+    await edit('climb-name').fill('');await edit('climb-name').press('Enter');
+    await climbs.filter({hasText:'Alto de la prueba'}).waitFor({state:'detached'});
+    assert.deepEqual((await plan()).cnames,{});
+
     // Un gel de otros gramos, otra hora, otra toma.
     const meals=book.locator('.rm-point.rm-food');
     const count=await meals.count();

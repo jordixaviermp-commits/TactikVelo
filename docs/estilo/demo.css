@@ -197,3 +197,14 @@ body:has(#sheet[open]) { overflow: hidden }
   .select-km { gap: 4px }
 }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none } }
+
+/* Ventana de detalle: cifras y filas, como en css/sheet.css */
+.sheet-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--navy);color:var(--surface)}
+.sheet-tiles>div{padding:10px 6px;text-align:center;border-left:1px solid var(--slate)}.sheet-tiles>div:first-child{border:0}
+.sheet-tiles small{display:block;font:var(--tv-meta) var(--font)}.sheet-tiles b{font:720 1.25rem var(--mono)}.sheet-tiles i{font:600 var(--tv-meta) var(--font)}
+.sheet-rows{border:1px solid var(--line)}
+.sheet-rows>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--tv-hit);padding:6px 12px;border-bottom:1px solid var(--line)}.sheet-rows>div:last-child{border:0}
+.sheet-rows span{color:var(--muted)}.sheet-rows b{color:var(--meteo);white-space:nowrap}
+.sheet-rows em{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid var(--navy);border-radius:var(--tv-radius);background:var(--navy);color:var(--surface);font:700 var(--tv-meta) var(--font)}
+.sheet-rows em.is-engine{border-color:var(--line-strong);background:var(--surface);color:var(--muted)}
+.sheet-rows .is-offer{background:var(--bg)}

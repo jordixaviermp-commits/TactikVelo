@@ -21,6 +21,15 @@ function field(label,key,value,{min,max,step=1,unit},run){
   wrap.append(input,make('i','',unit));row.append(make('span','',label),wrap);
   return row;
 }
+/** Nombre propio. */
+function title(label,key,value,hint,run){
+  const row=make('label','rm-set'),input=make('input');
+  Object.assign(input,{type:'text',value,placeholder:hint,maxLength:40,autocomplete:'off',enterKeyHint:'done'});input.dataset.rmEdit=key;
+  input.onchange=()=>{if(input.value.trim()!==value)run(input.value)};
+  input.onkeydown=e=>{if(e.key==='Enter')input.blur()};
+  row.append(make('span','',label),input);
+  return row;
+}
 /** Dato que se elige. */
 export function choice(label,key,options,value,run){
   const row=make('label','rm-set'),select=make('select');
@@ -77,12 +86,14 @@ export function climbDetail(c){
 export const wallNote=w=>['Máx. '+n0.format(w.max)+' %',Number.isFinite(w.watts)?n0.format(w.watts)+'\u00a0W':'',minutes(w.ms)].filter(Boolean).join(' · ');
 export const windNote=s=>minutes(s.ms)+' · '+s.label+' · '+n0.format(s.head)+'\u00a0km/h de frente';
 
-function climbEditor(c,change,title='Intensidad'){
+/** `wall` es el nombre de la subida cuando se abre desde uno de sus muros. */
+function climbEditor(c,change,wall=''){
   const set=power=>change({type:'climb',i:c.i,...power});
   const watts=field('Vatios','climb-w',Math.round(c.own?.w??c.target),{min:60,max:600,unit:'W'},w=>set({w}));
   // La zona sigue al FTP; una cifra escrita a mano queda fija.
-  return box(choice(title,'climb-zone',[['plan','Plan · '+c.plan+' W'],...c.zones.map(z=>[z.k,z.label+' · '+z.w+' W']),['own','A medida']],
-    c.own?c.own.k||'own':'plan',k=>k==='own'?watts.querySelector('input').focus():set(k==='plan'?{}:{k})),watts);
+  return box(choice(wall||'Intensidad','climb-zone',[['plan','Plan · '+c.plan+' W'],...c.zones.map(z=>[z.k,z.label+' · '+z.w+' W']),['own','A medida']],
+    c.own?c.own.k||'own':'plan',k=>k==='own'?watts.querySelector('input').focus():set(k==='plan'?{}:{k})),watts,
+    wall?null:title('Nombre','climb-name',c.named||'','Ponle nombre',name=>change({type:'climb-name',i:c.i,name})));
 }
 function mealEditor(m,foods,change,open){
   const act=(op,data)=>change({type:'toma',i:m.i,op,...data}),several=m.items.length>1;
