@@ -1,4 +1,4 @@
-// Mi roadbook resume el Planner: mismo motor, horario, potencias y tomas, sin parámetros propios.
+// Rutómetro resume el Planner: mismo motor, horario, potencias y tomas, sin parámetros propios.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
@@ -82,7 +82,7 @@ try{
     assert.ok(sheet.includes(planner.arrival)&&!/conservadora/i.test(sheet),engine+': '+sheet);
     await page.locator('#top [data-pv="back"]').click();
     arrivals.add(planner.arrival);
-    console.log('Mi roadbook = Planner · '+planner.motor.replace(/\s+/g,' ')+' · '+planner.arrival+' · subida a Sweet Spot '+faster);
+    console.log('Rutómetro = Planner · '+planner.motor.replace(/\s+/g,' ')+' · '+planner.arrival+' · subida a Sweet Spot '+faster);
   }
   assert.ok(arrivals.size>1,'la prueba compara motores con horarios distintos');
   assert.deepEqual(errors,[]);

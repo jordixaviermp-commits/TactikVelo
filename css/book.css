@@ -1,15 +1,15 @@
-/* Mi roadbook usa los estilos de En ruta (race-mobile.css). Aquí solo está lo que añade. */
+/* Rutómetro usa los estilos de En ruta (race-mobile.css). Aquí solo está lo que añade. */
 .rm-wall{--pin:var(--bad);--glyph:var(--surface)}
 .rm-badge.rm-climb,.rm-pin.rm-climb,g.rm-climb{--pin:var(--tick);--glyph:var(--surface)}
 .rm-wind{--pin:var(--w-cara);--glyph:var(--surface)}
-/* Mi roadbook: llegada, muros y viento de cara de un vistazo. */
+/* Rutómetro: llegada, muros y viento de cara de un vistazo. */
 .rm-glance button{display:grid;justify-items:center;gap:3px;min-width:0;min-height:var(--tv-hit);background:none;color:inherit;border:0;border-right:1px solid var(--slate);border-radius:0;padding:0 5px}
 .rm-glance button:last-child{border-right:0}
 .rm-glance small{font:530 var(--tv-meta)/1.2 var(--font);color:var(--line);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rm-glance [aria-pressed=true] strong{color:var(--volt)}
 .rm-glance [aria-pressed=true]{box-shadow:inset 0 -3px var(--volt)}
 #race-mobile .rm-glance .ic{width:15px;height:15px}
-/* Mi roadbook: controles para cambiar el plan dentro de la fila elegida. */
+/* Rutómetro: controles para cambiar el plan dentro de la fila elegida. */
 #race-mobile[data-book] .rm-top small{color:var(--line);font:600 var(--tv-meta)/1.25 var(--font);letter-spacing:0;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #race-mobile[data-book] .rm-top [data-rm-options]{width:44px;border-color:var(--line-strong);background:transparent;color:inherit}
 #race-mobile[data-book] .rm-top{padding-block:2px}

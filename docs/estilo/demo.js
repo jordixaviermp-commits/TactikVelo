@@ -46,7 +46,7 @@ function home(){
  return `<div class="tv-action-pair" role="group" aria-label="Rutas"><button class="tv-action is-primary" data-go="sample">${I('file',20)}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button class="tv-action" data-go="library">${I('folder',20)}<span>Mis rutas</span></button></div>`+
  columns(panel(`<div class="pad">${heading(routeName,label(),icon('share','Compartir ejemplo','share'))}</div>${mapBox()}${routeStats}<div class="inset">${btn('Continuar estrategia','planner','map','is-navy')}</div>`),
  `${panel(row('edge','Race Display','Preparar Garmin o simular','race'))}
- <div class="desktop">${title('Preparación')}${panel(row('water','Bidones',state.stop?'Relleno en el km 26':'Agua prevista hasta el km 32','water',state.stop?badge('Resuelto','is-ok'):badge('Revisar','is-warn'))+row('list','Mi roadbook','Paradas, avisos y horarios','book'))}</div>
+ <div class="desktop">${title('Preparación')}${panel(row('water','Bidones',state.stop?'Relleno en el km 26':'Agua prevista hasta el km 32','water',state.stop?badge('Resuelto','is-ok'):badge('Revisar','is-warn'))+row('list','Rutómetro','Paradas, avisos y horarios','book'))}</div>
  ${title('Última salida')}${panel(row('chart','Serra del Vent','Domingo pasado · 54,0 km · 3 h 34 min','analytics'))}`,'front');
 }
 function planner(){
@@ -54,7 +54,7 @@ function planner(){
  row('weather','Tiempo','18–24 °C · Viento de cara al volver','weather')+
  row('water','Bidones',state.stop?'Relleno en el km 26':'2 opciones antes del km 32','water',state.stop?badge('Previsto','is-ok'):badge('Revisar','is-warn'))+
  row('food','Comida','Tomas distribuidas en el recorrido','food')+
- row('list','Mi roadbook','Paradas, avisos y horarios','book');
+ row('list','Rutómetro','Paradas, avisos y horarios','book');
  return heading(routeName,label(),`<div class="actions">${icon('edit','Cambiar hora de salida','edit')}${planBell()}</div>`)+
 
  `<div><div class="tv-ui tv-strategy-bar"><button class="tv-action is-navy" data-go="strategy">${I('bolt')}<span>${state.pacing?'Actualizar estrategia':'Crear estrategia'}</span></button><button class="tv-action is-navy tv-strategy-info" data-go="strategy-info" aria-label="Información de la estrategia">i</button></div>${state.pacing?'':`<p class="tv-strategy-status" role="status">${I('reset',16)}<span>Actualizando datos de la ruta…</span></p>`}</div>`+
@@ -90,7 +90,7 @@ function water(){
  columns(panel(`${mapBox(true)}<div class="legend"><span>Ruta</span>${state.stop?'<span class="ok">Parada en el km 26</span>':'<span class="gap">Sin agua prevista</span>'}</div>`),
  `<div class="desktop">${title('Puntos de agua')}</div>`+
  panel([['A','Avituallamiento','Km 26 · En el recorrido',badge(state.stop?'Añadido':'Confirmado','is-ok')],['B','Font del Molí','Km 29 · A 180 m en línea recta',badge('Sin verificar')]].map(([k,t,d,status])=>`<button class="tv-row source" data-go="select-${k}" aria-pressed="${sel===k}"><span class="dot dot${k}">${k}</span><span class="desc">${t}<span class="tv-meta">${d}</span></span>${status}</button>`).join(''))+
- `<p class="note">${sel==='B'?'Falta comprobar el acceso a la fuente. El desvío por camino podría ser mayor. El plan no cuenta con esta fuente.':state.stop?'El relleno ya aparece en tu roadbook y en la simulación.':'El punto A cubre los 22 km restantes.'}</p>`+
+ `<p class="note">${sel==='B'?'Falta comprobar el acceso a la fuente. El desvío por camino podría ser mayor. El plan no cuenta con esta fuente.':state.stop?'El relleno ya aparece en tu rutómetro y en la simulación.':'El punto A cubre los 22 km restantes.'}</p>`+
  (sel==='B'?btn('Ver punto confirmado','select-A','pin','is-navy'):state.stop?btn('Volver al Planner','planner','check','is-primary')+btn('Quitar parada','remove-stop','reset'):btn('Añadir parada en el km 26','add-stop','pin','is-primary')))+'</div>';
 }
 function race(){
@@ -233,8 +233,8 @@ function showDetail(key){
   edit:()=>modal('Hora de salida',`<label class="stack">Sábado<input id="departure" type="time" value="${state.start}" required></label>${btn('Aplicar a la demo','apply','check','is-primary')}`),
   route:()=>modal('Ruta',terrain()+routeStats+profile('plain',90)+`<p>Tres subidas y un avituallamiento en el km 26.</p>${btn('Ver puntos de agua','water','water','is-navy')}`),
   weather:()=>modal('Tiempo',stats([['Salida','18','°C'],['Máxima','24','°C'],['Llegada','22','°C']])+notice('Viento de cara al volver','Desde el km 39 hasta la meta.','')+`<p class="tv-meta">Condiciones de ejemplo. No es una previsión real.</p>`),
-  food:()=>modal('Comida',`<p>Los avisos de ejemplo están junto a los tramos del perfil en el roadbook.</p>${profile('plain',90)}${btn('Ver mi roadbook','book','list','is-navy')}`),
-  book:()=>modal('Mi roadbook',`<ol class="timeline">${[['0','Salida · '+state.start],['13','Fin de la primera subida'],['18','Aviso de comida'],[26,state.stop?'Rellenar bidones':'Avituallamiento sin añadir'],[41,'Aviso de comida'],[54,'Meta · '+clock(210)]].map(([k,t])=>`<li><b>${k} km</b>${t}</li>`).join('')}</ol>${state.stop?btn('Preparar Race Display','race','edge','is-navy'):waterNotice()}`),
+  food:()=>modal('Comida',`<p>Los avisos de ejemplo están junto a los tramos del perfil en el rutómetro.</p>${profile('plain',90)}${btn('Ver mi roadbook','book','list','is-navy')}`),
+  book:()=>modal('Rutómetro',`<ol class="timeline">${[['0','Salida · '+state.start],['13','Fin de la primera subida'],['18','Aviso de comida'],[26,state.stop?'Rellenar bidones':'Avituallamiento sin añadir'],[41,'Aviso de comida'],[54,'Meta · '+clock(210)]].map(([k,t])=>`<li><b>${k} km</b>${t}</li>`).join('')}</ol>${state.stop?btn('Preparar Race Display','race','edge','is-navy'):waterNotice()}`),
   fields:()=>modal('Configuración de pantalla',`<p>Selecciona un formato de ejemplo para la segunda casilla. El código de plan TV1 se mantiene.</p>`+panel(row('mountain','TD2 · Con altimetría','Perfil, desnivel y subidas','format-TD2',state.format==='TD2'?badge('Activo','is-ok'):'')+row('edge','TD1 · Compatible','Campos y avisos','format-TD1',state.format==='TD1'?badge('Activo','is-ok'):''))),
   reset:()=>modal('Reiniciar la demo',`<p>Se restaurará el aviso del km 32 y se borrarán los cambios de esta simulación.</p>${btn('Reiniciar','confirm-reset','reset','is-navy')}${btn('Cancelar','close')}`)
  };
@@ -255,7 +255,7 @@ function act(key){
    state.stop=key==='add-stop';
    state.selected='A';
    draw('water',true);
-   toast.textContent=state.stop?'Parada añadida al roadbook':'Parada eliminada';
+   toast.textContent=state.stop?'Parada añadida al rutómetro':'Parada eliminada';
    return;
  }
  if(key==='confirm-reset'||key==='use-sample'){

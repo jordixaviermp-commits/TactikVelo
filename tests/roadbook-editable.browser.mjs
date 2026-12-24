@@ -1,4 +1,4 @@
-// Mi roadbook: la pantalla Consulta con el plan editable. Todo cambio llega al plan guardado.
+// Rutómetro: la pantalla Consulta con el plan editable. Todo cambio llega al plan guardado.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
@@ -39,7 +39,7 @@ try{
     assert.ok(await book.locator('.rm-point.rm-wind').count()>0);
     assert.ok(await undo.isDisabled());
     // Pantalla propia: su título, sin acceso a En ruta, sin Deshacer en la cabecera y sin ubicación.
-    assert.equal(await book.locator('#rm-title').innerText().then(t=>t.toLowerCase()),'roadbook');
+    assert.equal(await book.locator('#rm-title').innerText().then(t=>t.toLowerCase()),'rutómetro');
     assert.equal(await book.locator('.rm-tabs,[data-rm-mode],[data-rm-locate],.rm-top [data-rm-undo]').count(),0);
     assert.ok(!/en ruta/i.test(await book.innerText()));
     // Ampliar el mapa lo abre entero; el mismo botón y Escape lo devuelven.
@@ -150,7 +150,7 @@ try{
     assert.notEqual(pace.intent,'custom');
     await edit('set-bebida').click();
     const back=page.locator('#top [data-pv="back"]');
-    await back.filter({hasText:'Mi roadbook'}).click();
+    await back.filter({hasText:'Rutómetro'}).click();
     await book.locator('.rm-point.rm-start[aria-expanded="true"]').waitFor();
     await edit('set-motor').click();
     await page.locator('#dialog input[name="scenario"][value="slow"]').check();
@@ -171,7 +171,7 @@ try{
     assert.equal((await plan()).summary.total,total);
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log('Mi roadbook editable a '+width+' px');
+    console.log('Rutómetro editable a '+width+' px');
   }
   // Una ruta con dos muros: uno dentro de una subida y otro suelto. Los vatios se cambian desde el propio muro.
   let ele=200,line='';
