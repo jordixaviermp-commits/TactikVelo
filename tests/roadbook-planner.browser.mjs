@@ -32,7 +32,7 @@ try{
   await page.locator('.pv-weather').waitFor();
   const text=l=>l.first().innerText().then(t=>t.replace(/\s+/g,' ').trim());
   const arrivals=new Set();
-  for(const engine of ['','central','slow','precision','motion']){
+  for(const engine of ['','central','slow','precision','road','motion']){
     if(engine){
       await board.locator('[data-act="step-engine"]').click();
       await page.locator('#dialog input[name="scenario"][value="'+engine+'"]').check();
@@ -68,13 +68,21 @@ try{
     const setup=await book.locator('.rm-edit').evaluate(el=>[...el.querySelectorAll('.rm-set')].map(r=>[...r.querySelectorAll('b,i,input,select')].map(x=>x.matches('select')?x.selectedOptions[0].text:x.value??x.textContent).join(' ')).join(' | '));
     for(const value of [planner.arrival,planner.duration.replace(' h',''),planner.work+' kJ',planner.gph.replace(/\s*g\/h/,'')+' g/h',...planner.watts.map(w=>w.replace(/\s+/g,' ').trim())])
       assert.ok(setup.includes(value),engine+': '+value+' en '+setup);
+    // Cambiar una subida recalcula la llegada con ese mismo motor; volver a «Plan» la deja como estaba.
+    const climb=book.locator('.rm-point.rm-climb').first(),zone=book.locator('[data-rm-edit="climb-zone"]'),eta=book.locator('.rm-eta');
+    await climb.click();await zone.selectOption('sweet');
+    await climb.filter({hasText:'Sweet Spot'}).waitFor();
+    const faster=await text(eta);
+    assert.ok(faster<planner.arrival,engine+': '+faster+' con la subida a Sweet Spot');
+    await zone.selectOption('plan');await climb.filter({hasNotText:'Sweet Spot'}).waitFor();
+    assert.equal(await text(eta),planner.arrival,engine+': vuelve al plan');
     // La hoja completa cuenta lo mismo.
     await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
     const sheet=await text(page.locator('.rb-clock'));
     assert.ok(sheet.includes(planner.arrival)&&!/conservadora/i.test(sheet),engine+': '+sheet);
     await page.locator('#top [data-pv="back"]').click();
     arrivals.add(planner.arrival);
-    console.log('Mi roadbook = Planner · '+planner.motor.replace(/\s+/g,' ')+' · '+planner.arrival);
+    console.log('Mi roadbook = Planner · '+planner.motor.replace(/\s+/g,' ')+' · '+planner.arrival+' · subida a Sweet Spot '+faster);
   }
   assert.ok(arrivals.size>1,'la prueba compara motores con horarios distintos');
   assert.deepEqual(errors,[]);

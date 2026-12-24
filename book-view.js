@@ -18,23 +18,17 @@ export function makeView(route){
   el.innerHTML=`
     <header class="rm-top">
       <img alt="" src="icons/mark.svg" width="32" height="32">
-      <div><small>Mi roadbook</small><h2 class="tv-title" id="rm-title"></h2></div>
-      <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}<span>Deshacer</span></button>
+      <div><h2 class="tv-title" id="rm-title">Roadbook</h2><small></small></div>
+      ${control('options','Más opciones del roadbook','options')}
       ${control('back','Volver','close')}
     </header>
-    <div class="rm-tabs" role="group" aria-label="Mi roadbook y En ruta">
-      <button type="button" class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Roadbook</button>
-      <button type="button" class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}En ruta</button>
-      ${control('options','Más opciones del roadbook','options')}
-    </div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Recorrido y perfil">
         <div class="rm-mapbox">
           <div class="rm-map" aria-label="Mapa del recorrido"></div>
           <div class="rm-guidance"><div class="rm-status" role="status"></div></div>
           <div class="rm-map-tools">
-            ${control('fit','Ver toda la ruta','fit')}
-            ${control('locate','Volver a mi km','locate')}
+            ${control('fit','Ampliar mapa','fit')}
           </div>
           <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
           <button type="button" class="rm-peek" hidden><span></span>${icon('close')}</button>
@@ -63,6 +57,7 @@ export function makeView(route){
     </div>
     <section class="rm-settings" aria-label="Opciones del roadbook" hidden>
       <h3 class="tv-section">Plan de la ruta</h3>
+      <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}Deshacer el último cambio</button>
       ${links.map(([k,label])=>`<button type="button" class="tv-action" data-rm-link="${k}">${label}</button>`).join('')}
       <h3 class="tv-section">Mapa</h3>
       <label><input type="checkbox" data-rm-local>Usar solo el mapa local</label>
@@ -70,7 +65,7 @@ export function makeView(route){
       <label><input type="checkbox" checked data-rm-points>Puntos del plan en el mapa y el perfil</label>
       <button type="button" class="tv-action is-navy" data-rm-done>Volver al roadbook</button>
     </section>`;
-  el.querySelector('h2').textContent=route.name||'Mi roadbook';
+  el.querySelector('.rm-top small').textContent=route.name||'';
   return el;
 }
 

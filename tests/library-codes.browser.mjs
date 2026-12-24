@@ -152,8 +152,8 @@ try {
     await act('lib-options',row(first));await act('lib-book',row(first));
     const book=page.locator('#race-mobile[open]');await book.waitFor();
     assert.equal(await dialog.count(),0);
-    assert.match(await book.locator('#rm-title').textContent(),/Volta als Secans/);
-    assert.match(await book.locator('.rm-top small').innerText(),/mi roadbook/i);
+    assert.match(await book.locator('.rm-top small').textContent(),/Volta als Secans/);
+    assert.match(await book.locator('#rm-title').textContent(),/^Roadbook$/);
     assert.ok(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await book.locator('[data-rm-back]').click();await rows.first().waitFor();
     await act('close');

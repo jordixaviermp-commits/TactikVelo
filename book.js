@@ -33,7 +33,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   const modal=makeView(route),find=s=>modal.querySelector(s),all=s=>modal.querySelectorAll(s);
   const notice=find('.rm-status'),controls=find('.rm-settings'),slider=find('input[type=range]'),profile=find('.rm-elevation');
   const peek=find('.rm-peek'),pointSwitch=find('[data-rm-points]');
-  let d=Number.isFinite(focusD)?clamp(focusD):0,look=null,expanded=false,waiting=null,changed=false,next=null,committed=false;
+  let d=Number.isFinite(focusD)?clamp(focusD):0,look=null,expanded=false,bigMap=false,waiting=null,changed=false,next=null,committed=false;
   const origin=document.activeElement;
   document.body.append(modal);
   modal.showModal();
@@ -77,34 +77,44 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
     b.innerHTML=icon(expanded?'close':'fit');
     draw();sheet.align();
   }
+  // Como la chuleta: el mapa ocupa la pantalla y el mismo botón lo devuelve a su sitio.
+  function setBigMap(value){
+    bigMap=value;modal.classList.toggle('rm-bigmap',bigMap);
+    const b=find('[data-rm-fit]');
+    b.title=bigMap?'Volver al roadbook':'Ampliar mapa';b.setAttribute('aria-label',b.title);
+    b.innerHTML=icon(bigMap?'close':'fit');
+    if(!look)map.fit();
+    if(!bigMap){redrawProfile();sheet.align()}
+  }
   function select(p){
     look=p;peek.hidden=!p;
     if(p)peek.querySelector('span').textContent='Km '+numberKm(p.d)+' · '+p.label;
     map.inspect(p);draw();
   }
-  function locate(){look=null;peek.hidden=true;sheet.reset();map.locate();draw()}
+  function clear(){look=null;peek.hidden=true;sheet.reset()}
+  function closePoint(){clear();map.fit();draw()}
   function explore(meters){
     if(!Number.isFinite(meters))return;
-    d=clamp(meters);locate();message(route.book.wind.summary);
+    d=clamp(meters);clear();map.locate();draw();message(route.book.wind.summary);
   }
   function setSettings(open){
     controls.hidden=!open;find('.rm-grid').inert=open;
     const b=find('[data-rm-options]');
-    b.setAttribute('aria-expanded',String(open));b.classList.toggle('is-navy',open);
-    b.innerHTML=icon(open?'close':'options');
-    if(open)controls.scrollTop=0;
+    // Con las opciones abiertas solo queda una equis en la cabecera, y cierra las opciones.
+    b.setAttribute('aria-expanded',String(open));b.hidden=open;
+    if(open){controls.scrollTop=0;find('[data-rm-back]').focus({preventScroll:true})}
     else if(controls.contains(document.activeElement))b.focus({preventScroll:true});
   }
   for(const b of all('[data-rm-show]'))b.onclick=()=>sheet.show(b.dataset.rmShow);
   find('.rm-sheet select').addEventListener('change',()=>{map.setEvents(shown());map.fit();draw()});
-  find('[data-rm-undo]').onclick=()=>onChange({type:'undo'});
+  find('[data-rm-undo]').onclick=()=>{setSettings(false);onChange({type:'undo'})};
   find('[data-rm-add]').onclick=()=>onChange({type:'add',d:look?.d??d});
   for(const b of all('[data-rm-link]'))b.onclick=()=>leave(b.dataset.rmLink);
-  find('[data-rm-mode=nav]').onclick=()=>leave('ride');
-  find('[data-rm-mode=consult]').onclick=find('[data-rm-done]').onclick=()=>setSettings(false);
-  find('[data-rm-options]').onclick=()=>setSettings(controls.hidden);
+  find('[data-rm-done]').onclick=()=>setSettings(false);
+  find('[data-rm-options]').onclick=()=>setSettings(true);
   find('[data-rm-expand]').onclick=()=>setExpanded(!expanded);
-  peek.onclick=find('[data-rm-locate]').onclick=locate;
+  find('[data-rm-fit]').onclick=()=>setBigMap(!bigMap);
+  peek.onclick=closePoint;
   slider.oninput=()=>explore(slider.valueAsNumber);
   pointSwitch.onchange=draw;
 
@@ -113,12 +123,12 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   try{history.pushState({raceMobile:true},'');committed=true}catch{}
   window.addEventListener('popstate',()=>{committed=false;modal.close()},{signal});
   const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};
-  find('[data-rm-back]').onclick=back;
+  find('[data-rm-back]').onclick=()=>controls.hidden?back():setSettings(false);
   // Primero se cierra esta pantalla (y su entrada del historial) y después se abre el destino.
   function leave(id){const from=look;next=()=>onLink(id,from);back()}
   modal.addEventListener('cancel',e=>{
     e.preventDefault();
-    if(!controls.hidden)setSettings(false);else if(expanded)setExpanded(false);else back();
+    if(!controls.hidden)setSettings(false);else if(bigMap)setBigMap(false);else if(expanded)setExpanded(false);else back();
   });
   modal.addEventListener('close',()=>{
     observer.disconnect();life.abort();modal.remove();
@@ -149,7 +159,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
     sheet.setEvents(events,near);
     map.setEvents(shown());map.setWind(route.book.wind.stretches);
     find('[data-rm-undo]').disabled=!undo;
-    if(near)select(near);else if(look)locate();else draw();
+    if(near)select(near);else if(look)closePoint();else draw();
     if(text){changed=true;message(text,'active')}else if(!changed)message(route.book.wind.summary);
     if(key||row)find(key?'[data-rm-edit="'+key+'"]':'.rm-point[aria-expanded=true]')?.focus({preventScroll:true});
   }

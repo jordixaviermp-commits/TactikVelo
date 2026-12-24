@@ -52,7 +52,7 @@ test('IndexedDB reemplaza por tramo, deduplica, limita y borra solo la clave ele
       await page.route('**/*', r => {
         const path = r.request().url().slice(base.length);
         if (!path) return r.fulfill({body:'<!doctype html>',contentType:'text/html'});
-        if (!['en-ruta-paths.js','logic.js','mtb-history.js','mtb-engine.js','motion-engine.js','motion-learning.js','rider-profile.js','bike-setup.js','lib/track.js'].includes(path)) return r.abort();
+        if (!/^(lib\/)?[\w-]+\.js$/.test(path)) return r.abort();
         return r.fulfill({path:new URL('../'+path,import.meta.url).pathname});
       });
       await page.goto(base);
