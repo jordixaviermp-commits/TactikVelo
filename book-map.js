@@ -106,7 +106,8 @@ export function makeBookMap(modal,route,points,select,explore,signal){
     if(p.end>p.d){span.setLatLngs(between(p.d,p.end)).addTo(map);track.bringToFront();paint?.eachLayer(l=>l.bringToFront());here.bringToFront()}else span.remove();
     preview.setLatLng(ll(pointAt(points,p.d))).addTo(map);camera();
   }
-  function showAll(){free=true;whole=true;clearLook();camera()}
+  // Se mide antes de encuadrar: al ampliar, el mapa no se mueve una segunda vez.
+  function showAll(){map.invalidateSize({pan:false,animate:false});free=true;whole=true;clearLook();camera()}
   map.on('dragstart',()=>{free=true;whole=false;clearLook()});
   map.on('moveend',showPins);
   map.on('click',e=>{
