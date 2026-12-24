@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v150 · Nutrición: el detalle ocupa la pantalla
+## v151 · Nutrición: el detalle ocupa la pantalla
 
 - En el móvil, Tomas, Ajustes y Llevar solo tenían entre 110 y 165 px en un teléfono de 640–664 px de alto. Ahora la pantalla es **una sola página que se desliza** (`sheet-flow.js`): el detalle sube por encima del mapa y del perfil, y las cifras y las pestañas se van pegando arriba. La primera vista no cambia.
 - **Tocar una pestaña o una cifra** abre ese detalle con todo el alto. La flecha junto a las pestañas va y vuelve entre el resumen y el detalle. **Deshacer** pasa a esa misma barra para estar siempre a mano.
@@ -13,6 +13,12 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Dónde se activa lo decide `css/nutri.css`: hasta 860 px de ancho y con más de 560 px de alto. En horizontal, tableta ancha y escritorio siguen las dos columnas.
 - El contenedor que se desplaza es `.rm-grid` en el móvil y `.nt-body` en dos columnas. No leas `scrollTop` de ninguno de los dos: usa `flow`.
 - Prueba: `tests/nutricion-deslizante.browser.mjs`, con gestos de dedo a 320 × 568, 390 × 664 y 390 × 844.
+
+## v150 · Configuración de la estrategia más compacta en móvil
+
+- En móvil, la ficha de la ruta queda en nombre, una línea de cifras y un perfil bajo sin eje. Salida, bici y previsión muestran solo su valor; el nombre de cada dato sigue disponible para lectores de pantalla. En escritorio la ficha no cambia.
+- La descripción de la modalidad deja de ser un párrafo: cada botón dice lo que añade a la anterior («Ruta y ritmo», «+ Nutrición», «+ Agua y paradas»). Nutrición incluye comida y bidones.
+- Solo cambia la presentación. `tests/strategy-step.browser.mjs` comprueba que Elegir motor y Ritmo se ven sin desplazarse a 390 px.
 
 ## v149 · Comparador de motores y confianza en la configuración
 

@@ -91,6 +91,8 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 **Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
 
 - El nombre de la ruta, la distancia, el desnivel y los puertos acompañan al perfil. Si faltan cotas, se indica que el perfil no está disponible. Debajo se agrupan salida, ciclista, bicicleta y previsión.
+- En móvil la prioridad es configurar: la ficha de ruta se reduce a nombre, una línea de cifras y el perfil sin eje, y salida, bici y previsión muestran solo el valor. Sus etiquetas se ocultan a la vista, no a los lectores de pantalla.
+- Cada modalidad lleva debajo lo que añade a la anterior, en una o dos palabras. No se repite en un párrafo aparte.
 - Los dos selectores independientes muestran la modalidad y el control del ritmo. Solo una opción de cada grupo tiene `aria-pressed="true"`. Los vatios en llano, subida y bajada se ven también en Sencilla.
 - Automática / Personalizada es independiente de Sencilla / Rápida / Completa. Solo Personalizada muestra el grupo compartido de casillas: FTP y ritmo, bidones y alimentos habituales (los dos últimos en Rápida y Completa). Los datos persistentes se editan en el desplegable de Mi perfil. La pantalla previa muestra resúmenes y elecciones, no formularios de productos.
 - La fila de datos abre el detalle con toda su superficie. La cobertura se expresa en texto. El detalle distingue las consultas en curso de las que han terminado sin datos.
@@ -127,7 +129,7 @@ Rutómetro es una pantalla propia, con el título **Rutómetro** y el nombre de 
 
 La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.
 
-### Resumen con detalle deslizante · v150
+### Resumen con detalle deslizante · v151
 
 Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usa Nutrición; el movimiento está en `sheet-flow.js`.
 
