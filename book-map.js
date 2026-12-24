@@ -135,5 +135,7 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
     visible.clear();
   }
   fit();
-  return {update,locate,inspect,setLayer,setPois,setEvents,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
+  /** Con la página deslizante, el dedo y la rueda mueven la página y no el mapa. Dos dedos siguen ampliándolo. */
+  function setDrag(on){for(const k of ['dragging','scrollWheelZoom'])on?map[k].enable():map[k].disable()}
+  return {update,locate,inspect,setLayer,setPois,setEvents,setDrag,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
 }

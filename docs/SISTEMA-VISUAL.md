@@ -127,6 +127,17 @@ Rutómetro es una pantalla propia, con el título **Rutómetro** y el nombre de 
 
 La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.
 
+### Resumen con detalle deslizante · v150
+
+Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usa Nutrición; el movimiento está en `sheet-flow.js`.
+
+- **Primera vista:** mapa, cifras, perfil y pestañas. El detalle asoma.
+- **Al subir:** el mapa y el perfil quedan por debajo. Las cifras y las pestañas se pegan arriba, en ese orden, y las acciones de añadir abajo. El detalle ocupa al menos dos tercios del alto.
+- **Atajos:** tocar una pestaña o una cifra lleva al detalle desde el principio. La flecha de la barra de pestañas (46 px) va y vuelve.
+- **Al editar un punto elegido en el mapa o en el perfil**, el perfil se queda a la vista.
+- **Un solo desplazamiento:** ninguna lista se mueve dentro de otra. El dedo vertical mueve siempre la página, también sobre el mapa pequeño y el perfil.
+- **Con sitio a los lados** (horizontal, tableta ancha y escritorio) hay dos columnas y no se pega nada.
+
 ## Comprobación antes de entregar
 
 Desde la raíz, ejecuta las pruebas de identidad y marca, y después la prueba de navegador con Playwright.

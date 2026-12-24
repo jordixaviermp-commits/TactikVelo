@@ -55,7 +55,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v149';
+const APP_VERSION = 'v150';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2521,14 +2521,15 @@ function bookChange(c){
   try{retime();update();}finally{BOOK.busy=false;}
   const total=plannerTimeline().total,diff=Math.round(total/60000)-Math.round(arrival/60000);
   const text=(c.type==='undo'?'Cambio deshecho':'Plan actualizado')+' · Llegada '+pvClock(S.start+total)+(diff?' ('+(diff>0?'+':'−')+Math.abs(diff)+' min)':'');
-  bookRefresh({open,text});
+  // En Nutrición las cifras cambian a la vista: el aviso, que tapa el detalle, solo sale si cambia la llegada.
+  bookRefresh({open,text,quiet:!!BOOK.data&&!diff});
 }
 function bookRefresh(extra={}){
   if(!BOOK?.view||BOOK.busy||BOOK.id!==S.id||!S.track||!S.tl)return;
   try{
     if(BOOK.data)nutriTrack();
     BOOK.view.refresh(BOOK.data?BOOK.data():bookRoute(),{...extra,undo:BOOK.undo.length>0});
-    if(BOOK.data&&extra.text)toast(extra.text);
+    if(BOOK.data&&extra.text&&!extra.quiet)toast(extra.text);
   }
   catch(e){toast('No se pudo actualizar '+(BOOK?.data?'Nutrición. ':'el rutómetro. ')+e.message,true);}
 }

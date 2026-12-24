@@ -2,6 +2,18 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v150 · Nutrición: el detalle ocupa la pantalla
+
+- En el móvil, Tomas, Ajustes y Llevar solo tenían entre 110 y 165 px en un teléfono de 640–664 px de alto. Ahora la pantalla es **una sola página que se desliza** (`sheet-flow.js`): el detalle sube por encima del mapa y del perfil, y las cifras y las pestañas se van pegando arriba. La primera vista no cambia.
+- **Tocar una pestaña o una cifra** abre ese detalle con todo el alto. La flecha junto a las pestañas va y vuelve entre el resumen y el detalle. **Deshacer** pasa a esa misma barra para estar siempre a mano.
+- **Con un punto elegido desde el mapa o el perfil**, el perfil también se queda pegado (`nt-pin`) para arrastrarlo mientras se edita. Si se elige en la lista, no: se conserva el sitio. Por debajo de 600 px de alto no se pega nunca.
+- **Añadir** enseña el perfil. En la salida o en la meta, los tres botones se cambian por «Elige en el perfil dónde añadir».
+- Un dedo sobre el mapa pequeño mueve la página; para recorrer el mapa está «Ampliar mapa». Dos dedos lo siguen ampliando. Un dedo vertical sobre el perfil o sobre una toma también mueve la página, y el cursor no cambia.
+- El aviso «Plan actualizado» solo sale en Nutrición si cambia la hora de llegada: las cifras ya se ven y el aviso tapaba el detalle.
+- Dónde se activa lo decide `css/nutri.css`: hasta 860 px de ancho y con más de 560 px de alto. En horizontal, tableta ancha y escritorio siguen las dos columnas.
+- El contenedor que se desplaza es `.rm-grid` en el móvil y `.nt-body` en dos columnas. No leas `scrollTop` de ninguno de los dos: usa `flow`.
+- Prueba: `tests/nutricion-deslizante.browser.mjs`, con gestos de dedo a 320 × 568, 390 × 664 y 390 × 844.
+
 ## v149 · Comparador de motores y confianza en la configuración
 
 - **Actualiza tu estrategia** tiene dos ventanas que antes estaban en Ruta: **Elegir motor** (era «Precisión y escenarios») y **Confianza**. Se abren en la propia pantalla (`.ss-fold`), empiezan cerradas, se calculan al abrirlas y nada se guarda hasta pulsar «Crear estrategia» o «Actualizar estrategia».

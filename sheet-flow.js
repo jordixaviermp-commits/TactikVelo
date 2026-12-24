@@ -1,0 +1,68 @@
+// Detalle deslizante. En móvil la pantalla es una sola página: el detalle sube por encima del mapa y del perfil, y las
+// cifras y las pestañas se quedan pegadas arriba. Con dos columnas la lista se desplaza sola y aquí no hay nada que mover.
+// Dónde se activa lo decide css/nutri.css; este archivo solo mide y desplaza.
+export function makeSheetFlow(modal,signal){
+  const find=s=>modal.querySelector(s),grid=find('.rm-grid'),map=find('.rm-mapbox'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
+    bar=find('.nt-bar'),state=find('.nt-state'),body=find('.nt-body'),bottom=find('.rm-bottom'),button=find('[data-nt-fold]');
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');
+  let target=null,open=null;
+  const flows=()=>getComputedStyle(grid).overflowY==='auto';
+  const box=()=>flows()?grid:body;
+  const pinned=()=>getComputedStyle(plot).position==='sticky';
+  /** Alto de lo que se queda pegado arriba. */
+  const stack=()=>flows()?tiles.offsetHeight+bar.offsetHeight+(pinned()?plot.offsetHeight+read.offsetHeight:0):0;
+  /** Desplazamiento en el que las pestañas llegan arriba. La línea de estado nunca se pega: sirve de referencia. */
+  const fold=()=>grid.scrollTop+state.getBoundingClientRect().top-grid.getBoundingClientRect().top-stack();
+  const folded=()=>flows()&&grid.scrollTop>=fold()-2;
+
+  function paint(){
+    const now=folded();if(now===open)return;
+    open=now;map.inert=now;
+    button.setAttribute('aria-expanded',String(now));
+    button.title=now?'Ver mapa y perfil':'Ampliar el detalle';button.setAttribute('aria-label',button.title);
+  }
+  function measure(){
+    modal.style.setProperty('--nt-cifras',tiles.offsetHeight+'px');
+    modal.style.setProperty('--nt-perfil',plot.offsetHeight+'px');
+    modal.style.setProperty('--nt-lectura',read.offsetHeight+'px');
+    paint();
+  }
+  function move(top,smooth){
+    const el=box();top=Math.max(0,Math.min(el.scrollHeight-el.clientHeight,top));
+    target=smooth&&flows()&&!calm.matches&&Math.abs(el.scrollTop-top)>1?top:null;
+    el.scrollTo({top,behavior:target===null?'auto':'smooth'});
+    paint();
+  }
+  /** Con un punto elegido, el perfil también se queda a la vista. */
+  function pin(on){if(modal.classList.contains('nt-pin')!==on){modal.classList.toggle('nt-pin',on);paint()}}
+
+  const watch=new ResizeObserver(measure);for(const el of [grid,tiles,plot,read])watch.observe(el);
+  signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
+  grid.addEventListener('scroll',()=>{if(target!==null&&Math.abs(grid.scrollTop-target)<2)target=null;paint()},{passive:true});
+  grid.addEventListener('scrollend',()=>{target=null});
+  // Si el ciclista toca la pantalla, manda su dedo.
+  for(const type of ['pointerdown','wheel','touchstart'])grid.addEventListener(type,()=>{target=null},{passive:true});
+  button.onclick=()=>{if(folded())move(0,true);else{pin(false);move(fold(),true)}};
+
+  return {
+    flows,folded,pin,measure,
+    /** ¿Se ve el perfil ahora mismo? */
+    seen:()=>!flows()||pinned()||grid.scrollTop<fold()-24,
+    get top(){return box().scrollTop},
+    /** Tras repintar, la página sigue donde estaba o termina el movimiento que tenía a medias. */
+    restore(top){if(target===null)box().scrollTop=top;else move(target,true)},
+    /** Vuelve al resumen. */
+    home(){if(flows())move(0,true)},
+    /** Principio del detalle, con todo el alto disponible. */
+    start(smooth=true){if(flows())move(fold(),smooth);else body.scrollTop=0},
+    /** Lleva una fila a la vista: bajo las pestañas o, si basta, moviendo lo imprescindible para que quepa hasta `last`. */
+    reveal(el,first=true,last=el){
+      if(!el)return;
+      const view=box().getBoundingClientRect(),top=view.top+stack(),end=view.bottom-(flows()&&!bottom.hidden?bottom.offsetHeight:0);
+      const a=el.getBoundingClientRect().top,z=(last||el).getBoundingClientRect().bottom;
+      // Si no caben el margen de arriba y el de abajo, manda el de arriba.
+      const by=first||a<top||z-a+12>end-top?a-top-6:z>end?z-end+6:0;
+      if(by)move(box().scrollTop+by,true);
+    }
+  };
+}

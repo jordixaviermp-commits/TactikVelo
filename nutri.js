@@ -6,6 +6,7 @@ import {numberKm} from './en-ruta-view.js';
 import {makeBookMap} from './book-map.js';
 import {icon} from './book-view.js';
 import {editorFor} from './book-edit.js';
+import {makeSheetFlow} from './sheet-flow.js';
 
 const n0=v=>Math.round(v).toLocaleString('es-ES'),n1=v=>v.toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -79,7 +80,9 @@ function makeView(){
         <div class="rm-read"></div>
       </section>
       <section class="rm-sheet" aria-label="Detalle de la nutrición">
-        <div class="nt-tabs" role="tablist" aria-label="Detalle"></div><div class="nt-state"></div>
+        <div class="nt-bar"><div class="nt-tabs" role="tablist" aria-label="Detalle"></div><span class="nt-back"></span>
+          <button type="button" class="nt-tool nt-fold" data-nt-fold aria-expanded="false" aria-label="Ampliar el detalle" title="Ampliar el detalle">${icon('up')}</button></div>
+        <div class="nt-state"></div>
         <div class="rm-scroll nt-body" role="tabpanel" tabindex="0"></div>
         <div class="rm-bottom"></div>
       </section>
@@ -100,7 +103,7 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   const points=D.points.map(p=>({lat:p.lat,lon:p.lon,d:p.d,es:p.es??p.ele}));
   const life=new AbortController(),{signal}=life,modal=makeView(),find=s=>modal.querySelector(s);
   const origin=document.activeElement,note=document.getElementById('toast'),home=note?.parentElement,body=find('.nt-body'),plot=find('.nt-plot'),settings=find('.rm-settings');
-  let cur=0,sel=null,filter='',adv=false,big=false,undo=false,next=null,committed=false,pressing=false,acting=false,waiting=null,wanted=null,gx,ug;
+  let cur=0,sel=null,filter='',adv=false,big=false,undo=false,next=null,committed=false,pressing=false,acting=false,aiming=false,waiting=null,wanted=null,gx,ug;
   find('.rm-top small').textContent=D.name||'';
   document.body.append(modal);
   // El aviso inferior tiene que verse encima de esta pantalla.
@@ -108,6 +111,9 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   modal.showModal();
   const map=makeBookMap(modal,D,points,p=>choose(p.id),d=>{cur=clamp(d,0,total);drawRead();drawBottom();map.update(cur)},signal,{past:true,snap:.25});
   map.setInitial(NaN);
+  const flow=makeSheetFlow(modal,signal);
+  // En la página deslizante, un dedo sobre el mapa pequeño la mueve. Para recorrer el mapa está «Ampliar mapa».
+  const touchMap=()=>map.setDrag(big||!flow.flows());
 
   const ele=d=>{const p=pointAt(points,d);return Number.isFinite(p?.es)?p.es:0};
   const chosen=()=>D.points2.find(p=>p.id===sel)||null;
@@ -160,8 +166,9 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   function drawBottom(){
     const hide=tab!=='tomas'||!D.feeding&&!D.official,at=cur>=300&&cur<=total-300,box=find('.rm-bottom'),k=`km <i>${numberKm(cur)}</i>`;
     box.hidden=hide;
-    box.innerHTML=hide?'':D.official?`<button type="button" data-nt-add="station" ${at?'':'disabled'}>${icon('plus')}Puesto en ${k}</button>`
-      :`<button type="button" data-nt-add="meal" ${at?'':'disabled'}>${icon('plus')}Toma ${k}</button><button type="button" data-nt-add="refill" ${at?'':'disabled'}>${icon('plus')}Relleno</button><button type="button" data-nt-add="station" ${at?'':'disabled'}>${icon('plus')}Parada</button>`;
+    // En la salida o en la meta no se añade nada: el botón lleva al perfil, que puede no estar a la vista.
+    box.innerHTML=hide?'':!at?`<button type="button" data-nt-aim>${icon('plus')}Elige en el perfil dónde añadir</button>`:D.official?`<button type="button" data-nt-add="station">${icon('plus')}Puesto en ${k}</button>`
+      :`<button type="button" data-nt-add="meal">${icon('plus')}Toma ${k}</button><button type="button" data-nt-add="refill">${icon('plus')}Relleno</button><button type="button" data-nt-add="station">${icon('plus')}Parada</button>`;
   }
 
   // ---------- Tomas ----------
@@ -280,8 +287,8 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
     const count=plural(D.meals.length,'toma','tomas')+(D.caf?' · '+n0(D.caf)+' mg cafeína'+(D.caf>D.cafMax?' <em class="nt-over">demasiada</em>':''):'');
     find('.nt-state').innerHTML=(off?'<span><b>Sin plan de nutrición</b>Elige cómo empezar</span>':D.official?`<span><b>Avituallamientos oficiales</b>${plural(D.points2.filter(p=>p.kind==='stop').length,'puesto','puestos')}</span>`
       :D.manual?`<span><b>Editado por ti · ${plural(D.meals.length,'toma','tomas')} · ${n0(D.foodHc)} g</b>El motor propone ${plural(D.engine.n,'toma','tomas')} · ${n0(D.engine.hc)} g${D.caf>D.cafMax?' · <em class="nt-over">'+n0(D.caf)+' mg de cafeína</em>':''}</span><button type="button" data-act="fuel-auto">Volver a automático</button>`
-      :`<span><b>Automático · ${esc(D.work.text)}</b>${count}${D.own.length?' · '+plural(D.own.length,'ajuste tuyo','ajustes tuyos'):''}</span>`)
-      +(undo?`<button type="button" class="nt-undo" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'');
+      :`<span><b>Automático · ${esc(D.work.text)}</b>${count}${D.own.length?' · '+plural(D.own.length,'ajuste tuyo','ajustes tuyos'):''}</span>`);
+    find('.nt-back').innerHTML=undo?`<button type="button" class="nt-tool" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'';
     body.setAttribute('aria-label',TABS.find(([k])=>k===tab)[1]);
     body.innerHTML=(D.stale&&!off&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(off?empty():tab==='tomas'?sheetTomas():tab==='ajustes'?sheetAjustes():sheetLlevar());
     const slot=body.querySelector('[data-nt-meal]'),p=chosen();
@@ -297,27 +304,34 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   // ---------- pintar ----------
   // El foco vuelve al mismo control después de repintar.
   const mark=el=>el&&modal.contains(el)&&Object.keys(el.dataset).length+el.id.length?el.tagName+(el.id?'#'+el.id:'')+[...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join(''):'';
-  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-state','.rm-bottom','.nt-options','.nt-status'].find(s=>el?.closest(s))||'';
+  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.nt-options','.nt-status'].find(s=>el?.closest(s))||'';
   function render(){
-    const top=body.scrollTop,had=document.activeElement,key=mark(had),part=where(had);
+    if(!sel&&!aiming)flow.pin(false);
+    const top=flow.top,had=document.activeElement,key=mark(had),part=where(had);
     drawTop();drawPlot();drawRead();drawSheet();drawOptions();
     map.setEvents(D.points2);
     map.setLayer(D.water.spans.map(s=>({from:s.from,to:s.to,key:s.dry?'dry':'wet',color:s.dry?'var(--bad)':'var(--k-lluvia)'})),['dry','wet']);
     const p=chosen();
     if(p){map.inspect(p)}else map.fit();
-    body.scrollTop=top;
+    flow.measure();flow.restore(top);
     if(key&&part&&!document.activeElement?.matches(key))modal.querySelector(part+' '+key)?.focus({preventScroll:true});
   }
-  function reveal(el){if(el)body.scrollTop+=el.getBoundingClientRect().top-body.getBoundingClientRect().top-6}
-  function choose(id,scroll=true){
-    sel=sel===id?null:id;
+  const reveal=el=>flow.reveal(el),rowOf=id=>body.querySelector(`.rm-point[data-nt-pick="${id}"]`);
+  /** Elegir un punto. Si se veía el perfil, se queda a la vista mientras se edita. Una fila de la lista no se mueve si su editor cabe. */
+  function choose(id,listed=false){
+    const seen=flow.seen();
+    aiming=false;sel=sel===id?null:id;
     const p=chosen();
     if(p){cur=p.d;tab='tomas';if(filter==='food'&&!['food','stop'].includes(p.kind)||filter==='water'&&p.kind==='food')filter=''}
     if(big)setBig(false);
+    flow.pin(!!p&&seen);
     render();
-    if(p&&scroll)reveal(body.querySelector(`.rm-point[data-nt-pick="${p.id}"]`));
+    if(p){const el=rowOf(p.id);flow.reveal(el,!listed,el?.nextElementSibling)}
   }
-  function show(k,f=''){tab=k;filter=f;sel=null;render();body.scrollTop=0}
+  /** Abre una pestaña desde el principio y con todo el alto. */
+  function show(k,f=''){const smooth=!flow.folded();aiming=false;tab=k;filter=f;sel=null;render();flow.start(smooth)}
+  /** Pone el cursor en mitad de la ruta, con el perfil a la vista, para elegir dónde añadir. */
+  function aim(){aiming=true;flow.pin(true);if(!flow.seen())flow.home();explore(total/2);plot.querySelector('[data-nt-cursor]').focus({preventScroll:true})}
   function go(to){
     if(to==='dry'){const p=D.points2.find(p=>p.kind==='dry');if(p){if(sel!==p.id)choose(p.id);return}to='water'}
     if(to==='bottles'){show('ajustes');reveal([...body.querySelectorAll('.nt-group')].find(g=>/^Bidones/.test(g.textContent)));return}
@@ -329,7 +343,7 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
     big=on;modal.classList.toggle('rm-bigmap',on);
     const b=find('[data-rm-fit]');b.title=on?'Volver a Nutrición':'Ampliar mapa';b.setAttribute('aria-label',b.title);b.innerHTML=icon(on?'close':'fit');
     if(!on)drawPlot();
-    map.fit();
+    touchMap();map.fit();
   }
   function setOptions(on){
     settings.hidden=!on;find('.rm-grid').inert=on;
@@ -338,7 +352,7 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   }
   /** Mueve un punto al soltarlo en el perfil. Rellenos, paradas y recogidas usan el control de km del Planner. */
   function place(p,d){
-    d=clamp(d,300,total-300);cur=d;
+    d=clamp(d,300,total-300);cur=d;flow.pin(true);
     if(p.kind==='food')return change({type:'toma',i:p.i,op:'at',d});
     wanted={kind:p.kind,d};
     if(p.kind==='water')native('change',{refkm:p.i},(d/1000).toFixed(2));
@@ -361,7 +375,7 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
     wanted=null;sel=aim&&(moved||Math.abs(aim.d-(before?.d??aim.d))<2000)?aim.id:null;
     if(sel&&moved){tab='tomas';if(filter==='food'&&!['food','stop'].includes(aim.kind)||filter==='water'&&aim.kind==='food')filter='';cur=aim.d}
     render();
-    if(sel&&moved){const el=body.querySelector(`.rm-point[data-nt-pick="${sel}"]`),r=el?.getBoundingClientRect(),b=body.getBoundingClientRect();if(r&&(r.top<b.top||r.bottom>b.bottom-60))reveal(el)}
+    if(sel&&moved){const el=rowOf(sel);flow.reveal(el,false,el?.nextElementSibling)}
   }
 
   // ---------- gestos ----------
@@ -371,17 +385,20 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   modal.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;
     const s=b.dataset;
-    if(s.ntPick!==undefined)return choose(s.ntPick);
+    if(s.ntPick!==undefined)return choose(s.ntPick,body.contains(b));
     if(s.ntTab){sel=null;return show(s.ntTab)}
     if(s.ntTile)return s.ntTile==='na'?(show('ajustes'),reveal([...body.querySelectorAll('.nt-group')].find(g=>/^Bebida/.test(g.textContent)))):show('tomas',tab==='tomas'&&filter===s.ntTile?'':s.ntTile);
     if(s.ntGo!==undefined)return go(s.ntGo);
     if(s.ntLink)return leave(s.ntLink);
     if(s.ntOp)return ops[s.ntOp]?.();
     if(s.ntAt){const p=D.points2.filter(p=>p.kind==='stop').sort((a,b)=>Math.abs(a.d-s.ntAt)-Math.abs(b.d-s.ntAt))[0];if(p)choose(p.id);return}
+    if(s.ntAim!==undefined)return aim();
     if(s.ntAdd){
       const typed=body.querySelector('[data-nt-fixkm]')?.valueAsNumber*1000;
       const d=['fix','pick'].includes(s.ntAdd)?typed:cur;
       if(!Number.isFinite(d))return;
+      // Lo que se añade se ve en el perfil, donde se puede arrastrar.
+      aiming=false;flow.pin(true);
       if(s.ntAdd==='meal')return change({type:'add',d});
       wanted={kind:s.ntAdd==='station'?'stop':s.ntAdd==='pick'?'bottle':'water',d};
       if(s.ntAdd==='station')change({type:'station',d});
@@ -403,9 +420,15 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   });
   modal.addEventListener('input',e=>{
     const t=e.target;
-    if(t.dataset.ntCursor!==undefined){cur=t.valueAsNumber;t.setAttribute('aria-valuetext',numberKm(cur)+' km');drawRead();drawBottom();map.update(cur)}
+    if(t.dataset.ntCursor!==undefined)explore(t.valueAsNumber);
     else if(t.dataset.ntCarbs!==undefined)find('[data-nt-live]').textContent=t.value;
   });
+  /** Mueve el cursor del perfil y lo que depende de él. */
+  function explore(d){cur=d;const t=plot.querySelector('[data-nt-cursor]');t.value=d;t.setAttribute('aria-valuetext',numberKm(d)+' km');drawRead();drawBottom();map.update(d)}
+  // Un dedo que baja por el perfil está moviendo la página: el cursor vuelve a donde estaba.
+  let held=null;
+  plot.addEventListener('pointerdown',e=>{held=e.target.dataset.ntCursor!==undefined?cur:null},true);
+  plot.addEventListener('pointercancel',()=>{if(held!==null&&held!==cur)explore(held);held=null});
   // Desplegables propios: se recuerdan mientras la pantalla está abierta.
   body.addEventListener('click',e=>{const d=e.target.closest('summary')?.parentElement,k=d?.dataset.ntOpen;if(k)d.open?opened.delete(k):opened.add(k)});
   for(const type of ['click','change'])modal.addEventListener(type,()=>{acting=true;setTimeout(()=>{acting=false})},true);
@@ -445,7 +468,7 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
   find('[data-rm-back]').onclick=()=>settings.hidden?back():setOptions(false);
 
   // ---------- salir ----------
-  const observer=new ResizeObserver(()=>{drawPlot();drawRead()});observer.observe(plot);
+  const observer=new ResizeObserver(()=>{drawPlot();drawRead();touchMap()});observer.observe(plot);
   const push=()=>{try{history.pushState({raceMobile:true},'');committed=true}catch{}};
   push();
   window.addEventListener('popstate',()=>{
@@ -469,7 +492,9 @@ export function openNutrition({data,tab='tomas',from=null,onChange,onLink,onExit
     onExit?.(!!next);next?.();
   });
   if(from?.tab)tab=from.tab;
-  setOptions(false);render();
+  setOptions(false);touchMap();render();
+  // Quien llega directo a Ajustes o Llevar los encuentra ya ampliados.
+  if(tab!=='tomas')flow.start(false);
   find('[data-rm-back]').focus({preventScroll:true});
   return {refresh};
 }
