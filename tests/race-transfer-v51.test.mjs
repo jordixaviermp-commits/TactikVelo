@@ -93,7 +93,7 @@ test('Motor 2.0 comparte la preparación guardada y requiere confirmar el cambio
   c.S.exp.reference='slow';
   c.openRace();
   assert.equal(c.raceSnapshot,first);
-  assert.equal(c.requestedRaceMode(first.plan),'slow');
+  assert.equal(c.plannerRaceMode(),'slow');
   c.openFitMenu(true,'slow');
   assert.equal(c.raceSnapshot.plan.total,90);
 });

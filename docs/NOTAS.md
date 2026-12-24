@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v132 · Compartir sin selector de motor
+
+- **Llevar y compartir** (desde Mis rutas y desde el Planner) ya no ofrece «Horario para compartir». Se comparte lo configurado en el Planner, que es el único sitio donde se elige el motor.
+- **Trayecto FIT** y **Race Display** tampoco eligen motor: usan el horario del Planner. En el FIT queda una casilla para activar o desactivar el Virtual Partner. Una preparación guardada con otro horario se puede conservar o actualizar al del Planner.
+
 ## v131 · Bidones y comida, aparte
 
 - Mi perfil tiene tres entradas: **Mis datos** (FTP y peso), **Mi garaje** y **Bidones y comida**.
@@ -892,14 +897,14 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
 - Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).
 
-## v132 · Margen de llegada con la duda del viento
+## v133 · Margen de llegada con la duda del viento
 
 - El margen del Motor Opus 5.6 suma la duda del viento (`windDoubt`). La hora prevista no cambia.
 - Con la previsión cargada se piden a Open-Meteo unas 40 previsiones posibles en 8 puntos como máximo (`wind-ensemble.js`): ICON hasta 6,5 días y ECMWF hasta 14. Solo si se usa el motor o se abre su panel. No se guardan. Sin ellas se aplica el error típico según los días que faltan.
 - El margen base no se reduce los días claros: mide el error del motor con el viento real, no el de la previsión.
 - Comprobación con 60 días de previsiones pasadas en 5 rutas genéricas: el tiempo falla un 1,2–1,6 % de punto a punto a un día y un 4,2–5,0 % a siete; en circulares, 0,3–0,9 % y 0,8–1,6 %. De uno a tres días las previsiones del conjunto se parecen demasiado, por eso se les añade el error de un día.
 
-## v132 · Motor Road 2.0 en prueba
+## v133 · Motor Road 2.0 en prueba
 
 - Motor nuevo (`road`), solo para bicis de carretera. Usa el simulador del Motor Opus 5.6 con el asfalto ajustado aparte (`ROAD` en `motion-engine.js`): algo más de rodadura y más prudencia en bajadas empinadas. No parte del Central ni lo cambia.
 - Opción «Vas a rodar»: solo, en grupo o en pelotón (`pace.company`). Pertenece a la ruta. Baja la resistencia del aire (`COMPANY`) y amplía el margen. Con una bici que no es de carretera se borra.

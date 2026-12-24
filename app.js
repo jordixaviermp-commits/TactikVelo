@@ -46,7 +46,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v132';
+const APP_VERSION = 'v133';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -69,7 +69,8 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* sin almacenamiento */ } },
 };
 const FIT_VP_KEY = 'tv-fit-virtual-partner';
-const FIT_VP_MODES = ['central', 'slow', 'off'];
+// Solo activa o desactiva el Virtual Partner: el horario es siempre el del Planner.
+const FIT_VP_MODES = ['central', 'off'];
 let FIT_VP = store.get(FIT_VP_KEY, 'central');
 if (!FIT_VP_MODES.includes(FIT_VP)) FIT_VP = 'central';
 const REFERENCES = R.STRATEGY_ENGINES;
@@ -90,18 +91,9 @@ function selectEngine(exp,key){
 }
 const referenceLabel = mode => REFERENCES[mode];
 const raceMode = plan => plan?.reference || plan?.mode;
-const fitMode = () => S.exp.vpOff ? 'off' : S.exp.reference || FIT_VP;
-function referenceOptions(selected, compact=false) {
-  return availableModes().map(mode=>{
-    const tl=referenceTimeline(mode);
-    const label=derivedMode(mode)?referenceLabel(mode):'Plan '+referenceLabel(mode).toLowerCase();
-    const suffix=compact?'':tl?' · '+raceClock(tl.total/1000):' no disponible';
-    return `<option value="${mode}" ${mode===selected?'selected':''} ${tl?'':'disabled'}>${label}${suffix}</option>`;
-  }).join('');
-}
+const fitMode = () => S.exp.vpOff || FIT_VP==='off' ? 'off' : plannerMode();
 function fitVpHtml() {
-  const mode=fitMode();
-  return `<label class="fit-vp"><span>Virtual Partner · FIT</span><select data-fit-vp aria-label="Referencia Virtual Partner">${referenceOptions(mode)}<option value="off" ${mode==='off'?'selected':''}>Desactivado</option></select></label>`;
+  return `<label class="check"><input type="checkbox" data-fit-vp ${fitMode()==='off'?'':'checked'}> Virtual Partner</label>`;
 }
 const K_REC = 'tv-recientes', K_LAST = 'tv-ultima';
 const K_ROUTE_PLAN = id => 'tv-plan-ruta-' + id;
@@ -1935,13 +1927,7 @@ function eventBook(){
     ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='meal'?'fork':row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
       <span>${esc(row.name)}<small>${km(row.d)} km${workLabel(route.work,row.d)}</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
 }
-function requestedRaceMode(plan) {
-  if(S.exp.reference)return S.exp.reference;
-  // Al restaurar los ajustes, conservar el par anterior hasta confirmar el cambio.
-  if(!S.raceView&&derivedMode(raceMode(plan)))return FIT_VP==='slow'&&S.tlSlow?'slow':'central';
-  return raceMode(plan);
-}
-function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
+function compareEvent(mode=plannerRaceMode()){
   const {plan,route}=raceSnapshot;
   try {
     const tl=requireTimeline(mode);
@@ -1970,7 +1956,6 @@ function compareEvent(mode=requestedRaceMode(raceSnapshot.plan)){
         box.close();return compareEvent(mode);
       }
       box.close();
-      if(mode!==raceMode(plan)&&!S.raceView&&mode!==requestedRaceMode(plan))setRaceReference(mode);
       if(dialog.querySelector('.race-dlg'))openRace(mode,true);
       else if(dialog.querySelector('.fit-dlg'))openFitMenu(true,mode);
       else showRaceActions(true,mode);
@@ -2582,23 +2567,23 @@ function libraryTrace(r){
   const scale=42/Math.max(dx,dy,1e-8),x=v=>5+(42-dx*scale)/2+(v-x0)*scale,y=v=>5+(42-dy*scale)/2+(y0+dy-v)*scale;
   return `<svg class="library-trace" viewBox="0 0 52 52" aria-hidden="true"><polyline points="${xs.map((v,i)=>x(v).toFixed(1)+','+y(ys[i]).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(xs[0])}" cy="${y(ys[0])}" r="2.5" fill="#d2ff00" stroke="currentColor"/></svg>`;
 }
-function showLibraryShare(id,reference){
+function showLibraryShare(id){
   const r=libraryRoutes().find(r=>r.id===id);
   if(!r||LIB_REMOVED.has(id)){libraryShare=null;return showRecent();}
   const p=recentPlan(id),ready=p?.stage==='plan';
-  libraryShare={id,reference:reference??p?.exp?.reference??'',previous:null,overlay:null};
+  libraryShare={id,previous:null,overlay:null};
   libraryObserver?.disconnect();
   const disable=ready?'':'disabled';
   const action=(what,label,icon,cls='')=>`<button class="btn ${cls}" data-act="lib-run" data-do="${what}" ${disable}>${ic(icon)}<span>${label}</span></button>`;
   dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="lib-share-back" aria-label="Volver a Mis rutas">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="lib-share-back" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
-    ${ready?`<label class="fit-vp"><span>Horario para compartir</span><select id="lib-share-reference"><option value="">Ajustes originales</option>${availableModes(p?.pace||{}).map(v=>`<option value="${v}">${REFERENCES[v]}</option>`).join('')}</select></label>`:'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
+    ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
     <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('quick','Vista rápida','eyemenu')}</div>
     <h4>Garmin · Race Display</h4><div class="library-garmin"><section class="library-codes" data-lib-route="${esc(id)}" ${ready?'':'hidden'}><p class="hint">Leyendo códigos…</p></section>${action('race','Configurar pantalla','watch','block')}</div>
     <h4>Archivos</h4>${action('fit','Trayecto FIT','downloadmenu','block')}<div class="library-launch">${action('tubo','Chuleta de tubo','clip')}${action('chuleta','Chuleta de ruta','clip')}</div>
     <h4>Compartir con la grupeta</h4><div class="library-group">${action('card','Ficha','image')}${action('link','Enlace','link')}${action('brief','Resumen','clip')}</div>
     </div>`;
-  if(ready){dialog.querySelector('#lib-share-reference').value=libraryShare.reference;void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));}
+  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
@@ -2611,20 +2596,18 @@ function restoreLibraryShare(){
     if(ctx.previousDisplay){({state:displayState,slot:displaySlot,prefs:displayPrefs}=ctx.previousDisplay);}
     if(S.track){render();fetchWeather();}else renderHome();
   }
-  showLibraryShare(ctx.id,ctx.reference);
+  showLibraryShare(ctx.id);
 }
 async function libraryRun(what,button){
   const ctx=libraryShare;
   if(!ctx||ctx.previous||button.disabled)return;
-  if(what==='enruta')return openLibraryMobile(ctx.id,ctx.reference);
+  if(what==='enruta')return openLibraryMobile(ctx.id);
   const route=libraryRoutes().find(r=>r.id===ctx.id),settings=recentPlan(ctx.id);
   if(!route||settings?.stage!=='plan')return;
   try{
     ctx.previous=S;ctx.previousDisplay={state:displayState,slot:displaySlot,prefs:displayPrefs};ctx.previousRace={paired:pairedSnapshot,snapshot:raceSnapshot,error:raceWriteError};S=initialRouteState();
     openRoute(route.name,route.pts,{...structuredClone(settings),id:route.id,dem:route.dem},{preserveStart:true,raceView:true});
     const wx=savedWx(wxKeyNow());if(wx){S.wx=wx.json;S.wxKey=wxKeyNow();S.wxStale=wx.at;retime();}
-    if(ctx.reference&&!referenceTimeline(ctx.reference))throw Error('El horario seleccionado no está disponible para esta ruta.');
-    setShareReference(ctx.reference);
     if(what==='quick'){
       ctx.overlay=what;
       dialog.close();
@@ -8325,50 +8308,33 @@ async function transferRaceFit(snap, share) {
   }
 }
 
-function shareOptions() {
-  return (S.exp.engine?'':`<option value="" ${S.exp.reference?'':'selected'}>Ajustes originales</option>`)+referenceOptions(S.exp.reference);
-}
 function syncReferenceControls() {
-  document.querySelectorAll('[data-fit-vp]').forEach(el=>{el.value=fitMode();});
+  document.querySelectorAll('[data-fit-vp]').forEach(el=>{el.checked=fitMode()!=='off';});
   document.querySelectorAll('[data-gpx-reference]').forEach(el=>{el.textContent=referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'));});
 }
-function setShareReference(mode,off=false) {
-  if(mode&&(!Object.hasOwn(REFERENCES,mode)||!referenceTimeline(mode)))return;
-  if(mode||S.exp.engine)S.exp.reference=mode||S.exp.engine;
-  else delete S.exp.reference;
-  if(mode&&off)S.exp.vpOff=true;
-  else delete S.exp.vpOff;
-  if(!S.raceView){saveLast();renderTop();}
+/** Activar o desactivar el Virtual Partner. No cambia el horario ni el motor. */
+function setFitVp(on) {
+  if(on){
+    delete S.exp.vpOff;
+    if(FIT_VP==='off'){FIT_VP='central';store.set(FIT_VP_KEY,FIT_VP);}
+  }else if(S.exp.reference||libraryShare?.previous)S.exp.vpOff=true;
+  else{FIT_VP='off';store.set(FIT_VP_KEY,FIT_VP);}
+  if(!S.raceView)saveLast();
   syncReferenceControls();
   refreshRaceStatus();
-}
-function setFitReference(mode) {
-  if(libraryShare?.previous){setShareReference(mode==='off'?(S.exp.reference||'central'):mode,mode==='off');return;}
-  // Motor 2.0 y las elecciones explícitas de Compartir solo afectan a esta ruta.
-  if(derivedMode(mode)||S.exp.reference){
-    setShareReference(mode==='off'?S.exp.reference:mode,mode==='off');
-    return;
-  }
-  FIT_VP=mode;
-  store.set(FIT_VP_KEY,mode);
-  syncReferenceControls();
-}
-function setRaceReference(mode) {
-  if(derivedMode(mode)||S.exp.reference)setShareReference(mode,fitMode()==='off');
-  else if(FIT_VP!=='off')setFitReference(mode);
 }
 function defaultRaceMode() {
   if(pairedSnapshot?.routeId===S.id)return raceMode(pairedSnapshot.plan);
   return plannerRaceMode();
 }
 function plannerRaceMode(){
-  return S.exp.reference||(FIT_VP==='slow'&&S.tlSlow?'slow':'central');
+  return plannerMode();
 }
 function openSharedRace(open) {
   return withSavedRace(()=>{
     open();
     if(!raceSnapshot)return;
-    const mode=requestedRaceMode(raceSnapshot.plan);
+    const mode=plannerRaceMode();
     if(mode!==raceMode(raceSnapshot.plan) || (S.exp.reference&&dialog.querySelector('.race-update:not([hidden])')))compareEvent(mode);
   });
 }
@@ -8474,17 +8440,15 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
 }
 function refreshRaceStatus() {
   if (!dialog.open) return;
-  const select = dialog.querySelector('[data-fit-vp]');
-  if(select)select.innerHTML=referenceOptions(fitMode())+`<option value="off" ${fitMode()==='off'?'selected':''}>Desactivado</option>`;
-  const sharing=dialog.querySelector('[data-share-reference]');
-  if(sharing)sharing.innerHTML=shareOptions();
+  const vp = dialog.querySelector('[data-fit-vp]');
+  if(vp)vp.checked=fitMode()!=='off';
   const alert=dialog.querySelector('.race-update');
   if(!alert||!raceSnapshot)return;
   const {plan,timeline}=raceSnapshot, mode=raceMode(plan);
   try {
     const current=requireTimeline(mode);
     const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
-    alert.hidden=requestedRaceMode(plan)===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
+    alert.hidden=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
     if (alert.hidden) raceSnapshot.timeline = current;
   } catch { alert.hidden = false; }
 }
@@ -8594,7 +8558,6 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
     dialog.innerHTML=`<div class="dlg race-dlg" data-origin="${origin}"><h3><button class="linkbtn rd-back" data-act="race-back" aria-label="Volver">←</button><span>Preparar el Garmin</span><button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
       <div class="rd-plan-head">
         <div><b class="race-route-name">${esc(raceSnapshot.route?.name||S.name)}</b><p class="race-summary">${esc('TV'+plan.id)} · ${raceClock(plan.total)} · ${km(plan.distance)} km</p></div>
-        <select data-race-mode aria-label="Plan Race Display">${referenceOptions(mode,true)}</select>
       </div>
       <div class="race-update warn" role="status" hidden>Hay cambios en Planner. Se conservan los códigos y el FIT anteriores.<button type="button" class="btn block" data-act="rd-compare">Comparar cambios</button></div>
       <p class="warn race-info" role="status" data-rd-storage hidden></p>
@@ -8668,7 +8631,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
   dialog.scrollTop=0;
   refreshRaceStatus();
   void renderRaceStart();
-  dialog.querySelector(replay?'.race-replay > summary':'[data-race-mode]')?.focus({preventScroll:true});
+  if(replay)dialog.querySelector('.race-replay > summary')?.focus({preventScroll:true});
 }
 async function copyRacePlan() {
   return copyRaceField('#race-code-text','#race-copy-status','Código del plan TV1');
@@ -9952,7 +9915,6 @@ document.addEventListener('click', async (e) => {
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-      <label class="fit-vp share-reference"><span>Horario para compartir${S.exp.engine?' · Estrategia '+engineName():''}</span><select data-share-reference>${shareOptions()}</select></label>
       <div class="sheetgrid share-list">
         <button class="sheetbtn go" data-act="fit-menu">${ic('downloadmenu')}<span class="share-text"><b>Trayecto FIT</b><small>Descargar o enviar al Garmin</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Race Display</b><small>Elegir pantalla · Personalizar · Compartir</small></span>${ic('chevronright')}</button>
@@ -10469,22 +10431,8 @@ document.addEventListener('change', (e) => {
     if(value&&fields[1-i]===value)fields[1-i]=old;
     fields[i]=value;displayPrefs=normalizeDisplay({...displayPrefs,fields});studioRefresh();
   }
-  else if(t.id==='lib-share-reference'&&libraryShare)libraryShare.reference=t.value;
-  else if (t.hasAttribute('data-share-reference'))setShareReference(t.value);
-  else if (t.hasAttribute('data-race-mode')) {
-    const requested=t.value, current=raceMode(raceSnapshot?.plan);
-    if(requested===current)return;
-    if(raceSnapshot&&(derivedMode(requested)||derivedMode(current)||dialog.querySelector('.race-update:not([hidden])'))){
-      t.value=current;
-      return compareEvent(requested);
-    }
-    if(!S.raceView)setRaceReference(requested);
-    openRace(requested);
-  }
-  else if (t.hasAttribute('data-fit-vp') && (FIT_VP_MODES.includes(t.value)||derivedMode(t.value))) {
-    const requested=t.value;
-    setFitReference(requested);
-    if(dialog.open&&dialog.contains(t)&&raceSnapshot&&S.exp.reference&&requested!=='off'&&requested!==raceMode(raceSnapshot.plan))compareEvent(requested);
+  else if (t.hasAttribute('data-fit-vp')) {
+    setFitVp(t.checked);
     const message = dialog.querySelector('.garmin-next');
     if (message) message.hidden = true;
   }

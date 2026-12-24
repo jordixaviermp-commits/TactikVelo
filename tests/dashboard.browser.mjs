@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -447,8 +447,7 @@ try {
     await share.locator('[data-act="fit-menu"]').click();
     const fitDialog=page.locator('dialog[open] .fit-dlg');
     const vp=fitDialog.locator('[data-fit-vp]');
-    assert.equal(await vp.inputValue(),'central');
-    assert.match(await vp.locator('option[value="slow"]').textContent(),/Plan conservador/);
+    assert.ok(await vp.isChecked());
     const fitDownload=page.waitForEvent('download');
     await fitDialog.locator('[data-act="fit"]').click();
     const fitFile=await fitDownload;
@@ -458,18 +457,12 @@ try {
     const fitBytes=await readFile(await fitFile.path());
     assert.equal(fitBytes.subarray(8,12).toString('ascii'),'.FIT');
     assert.ok(R.parseFIT(fitBytes.buffer.slice(fitBytes.byteOffset,fitBytes.byteOffset+fitBytes.byteLength)).points.length>1);
-    await vp.selectOption('slow');
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'slow');
-    if(await page.locator('#sec-export [data-fit-vp]').count()) assert.equal(await page.locator('#sec-export [data-fit-vp]').inputValue(),'slow');
-    const slowDownload=page.waitForEvent('download');
-    await fitDialog.locator('[data-act="fit"]').click();
-    const slowBytes=await readFile(await (await slowDownload).path());
-    assert.notDeepEqual(slowBytes,fitBytes);
-    await vp.selectOption('off');
+    await vp.uncheck();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'off');
     const offDownload=page.waitForEvent('download');
     await fitDialog.locator('[data-act="fit"]').click();
-    assert.notDeepEqual(await readFile(await (await offDownload).path()),slowBytes);
-    await vp.selectOption('central');
+    assert.notDeepEqual(await readFile(await (await offDownload).path()),fitBytes);
+    await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
     assert.ok(await share.isVisible());
     assert.equal(await share.locator('[data-act="race-open"] b').textContent(),'Preparar Race Display');
@@ -598,11 +591,17 @@ try {
     await race.locator('.studio-more > summary').click();
     await race.locator('.race-preview-panel > summary').click();
     await terrainControl.uncheck();
-    await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
-    await race.locator('[data-race-mode]').selectOption('slow');
+    // El motor elegido en el Planner llega a Race Display y al FIT.
+    await race.locator('[data-act="race-back"]').click();
+    await page.locator('#dialog [data-act="close"]').first().click();
+    await chooseEngine(page,'slow');
+    await page.locator('#change').click();
+    await share.locator('[data-act="race-open"]').click();
+    await page.locator('.rd-diff [data-accept]').click();
     assert.equal(await race.locator('.garmin-next').count(),0);
     const raceSlow=decodeRacePlan(await race.locator('#race-code-text').inputValue());
     assert.equal(raceSlow.mode,'slow');assert.ok(raceSlow.total>plan.total);
+    await race.locator('#race-delay').evaluate(el=>{el.value='48';el.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.equal(await race.locator('#race-delay').inputValue(),'48');
     assert.match(await race.locator('.race-delta').textContent(),/RETRASADO/);
     const last=raceSlow.rows.at(-1), nearFinish=race.locator('#race-pos');
@@ -611,6 +610,7 @@ try {
     assert.ok((await race.locator('.race-next b').textContent()).includes(clock));
     assert.equal(await race.locator('.race-next small span').textContent(),'1 m');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denegado');}},configurable:true}));
+    await race.locator('.rd-step[data-step="2"]').click();
     await race.locator('.rd-step[data-step="3"]').click();
     await race.locator('[data-act="race-copy"]').click();
     await race.locator('#race-copy-status').waitFor();
@@ -621,17 +621,26 @@ try {
     await race.locator('.race-install-help > summary').click();
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
-    assert.equal(await vp.inputValue(),'slow');
-    await vp.selectOption('off');
+    assert.match(await fitDialog.innerText(),/Conservador/);
+    await vp.uncheck();
     await fitDialog.locator('[data-act="llevar"]').click();
     await share.locator('[data-act="race-open"]').click();
-    await race.locator('[data-race-mode]').selectOption('slow');
-    assert.equal(await race.locator('[data-fit-vp]').count(),0);
+    // Con un motor elegido, los cambios pendientes se confirman al abrir Race Display.
+    await page.locator('.rd-diff [data-accept]').click();
+    assert.equal(await race.locator('[data-fit-vp],[data-race-mode]').count(),0);
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
-    assert.equal(await vp.inputValue(),'off');
-    await vp.selectOption('central');
+    assert.equal(await vp.isChecked(),false);
+    await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
+    await page.locator('#dialog [data-act="close"]').first().click();
+    // Deshacer devuelve la ruta al estado anterior a elegir motor.
+    await page.locator('#top [data-act="tactica-info"]').click();
+    await page.locator('#dialog [data-act="smart-undo"]').click();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),undefined);
+    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
+    await top.getByText('Crear estrategia',{exact:true}).waitFor();
+    await page.locator('#change').click();
     await share.locator('[data-do="tubo"]').click();
     const tube=page.locator('dialog[open] .cardlg');
     await tube.locator('img').waitFor();
@@ -762,9 +771,9 @@ try {
     await top.locator('[data-act="tactica-info"]').click();
     const tacticHelp=page.locator('#dialog .tactic-help');
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
-    await tacticHelp.locator('[data-act="smart-undo"]').click();
-    assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
-    await top.getByText('Crear estrategia',{exact:true}).waitFor();
+    // El cambio de motor ya se deshizo: no queda otro paso que deshacer.
+    assert.equal(await tacticHelp.locator('[data-act="smart-undo"]').count(),0);
+    await page.locator('#dialog [data-act="close"]').first().click();
     if(width===390) {
       await board.locator('[data-pv="mapcard"]').click();
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
@@ -849,17 +858,15 @@ try {
       await page.locator('#dialog [data-rate="120"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-codes"]').click();
-      await page.locator('#dialog [data-race-mode]').selectOption('slow');
-      // Al recuperar un horario distinto, aplicar esta versión requiere una elección explícita.
-      if(await page.locator('.rd-diff[open]').isVisible())await page.locator('.rd-diff[open] [data-accept]').click();
-      assert.equal(await page.locator('#dialog [data-race-mode]').inputValue(),'slow');
+      assert.equal(await page.locator('#dialog [data-race-mode]').count(),0);
       await page.locator('#dialog [data-act="race-back"]').click();
       assert.match(await page.locator('#dialog .rd-sim-tag').textContent(),/SIM 120X/);
       await page.locator('#dialog [data-act="race-guide-back"]').click();
       await page.locator('#dialog [data-act="race-open"]').click();
+      // Los códigos guardados eran de otro motor: usar los del Planner es una elección explícita.
+      await page.locator('.rd-diff [data-accept]').click();
       await page.locator('#dialog .race-preview-panel > summary').click();
       await page.locator('#dialog .race-display').waitFor();
-      await page.locator('#dialog [data-race-mode]').selectOption('slow');
       await page.locator('#dialog [data-act="race-back"]').click();
       assert.ok(await page.locator('#dialog [data-act="hub-enruta"]').isVisible());
       assert.equal(await page.locator('#dialog [data-fit-vp]').count(),0);

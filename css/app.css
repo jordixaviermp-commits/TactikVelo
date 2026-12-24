@@ -335,4 +335,3 @@ dialog.qv[open] { display: flex; flex-direction: column; }
 .precision-choice small{font-size:.8rem;color:var(--muted)}
 .precision-choice .btn{min-width:0;white-space:normal;height:auto;line-height:1.25;padding:.65rem .5rem}
 .precision-choice .linkbtn{justify-self:center;white-space:normal}
-.share-reference select{width:100%;min-width:0}
