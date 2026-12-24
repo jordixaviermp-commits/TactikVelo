@@ -1192,6 +1192,21 @@ test('v121 · los hidratos de una ruta nueva siguen la intensidad hasta que el c
   assert.equal(open({id:'nueva',pace:{...pace,intent:'tempo'},gph:55,gphAuto:true}),75);
 });
 
+test('v146 · con el motor MTB los hidratos cuentan la duración y el terreno; con otro motor no',()=>{
+  const {api,S}=dashboard();
+  const pts=Array.from({length:1200},(_,i)=>[41+i*.00045,0,300+(i%80<40?i%40:40-i%40)*5]);
+  api.loadRouteInputs('MTB',pts,null);api.build();
+  Object.assign(S.pace,{profile:'mtb',terrain:'mtb',intent:'z2'});
+  S.exp.engine=S.exp.reference='central';api.retime();
+  assert.ok(S.load.movingMs>=R.MTB_FUEL.minMs);
+  assert.equal(S.gph,55);
+  S.exp.engine=S.exp.reference='mtb';api.retime();
+  assert.equal(S.exp.engine,'mtb');
+  assert.equal(S.gph,70);
+  S.gph=60;S.gphAuto=false;api.retime();
+  assert.equal(S.gph,60,'el objetivo elegido a mano se respeta');
+});
+
 test('v121 · la tarjeta del día elegido y «Recomendado» proponen la misma hora',()=>{
   const {api,S}=dashboard(),d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+2);
   const day=+d;

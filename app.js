@@ -51,7 +51,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v144';
+const APP_VERSION = 'v146';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -508,16 +508,21 @@ const loadHtml = () => {
   return `<p class="pace-load" id="pace-load"><span class="eyebrow">Carga estimada</span><span class="num">${bits.join(' · ')}</span><small>${note}</small></p>`;
 };
 /** Sugerencia de hidratos por la intensidad (sección 4): la banda de la intención, con «Aplicar» y sin cambiar nada hasta pulsarlo. */
+/** Con el motor MTB, la parte sin asfalto y el tiempo en marcha entran en los hidratos. `null` con los demás motores. */
+const trailFuel = (movingMs = R.rideLoad(S.tl?.seg)?.movingMs) =>
+  S.exp?.engine === 'mtb' && S.pace.profile === 'mtb' && movingMs > 0 ? { movingMs, share: R.offroadShare(surfSegs()) } : null;
 const carbHtml = () => {
   const L = S.load;
   if (!L) return '';
-  const sg = R.carbSuggest(S.pace, L), kj = `${int(L.kJ)} kJ est.`;
+  const trail = trailFuel(L.movingMs), sg = R.carbSuggest(S.pace, L, trail), kj = `${int(L.kJ)} kJ est.`;
   if (!sg) return `<p class="carbsug"><span class="eyebrow">Sugerido</span>Pon tu FTP en Ritmo y te sugiero los g/h según tu intensidad real <span class="num">(${kj})</span>.</p>`;
   const who = sg.byIF ? `tu intensidad (IF ${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(L.if)})` : R.INTENTS[sg.intent].short;
   const range = `${sg.lo}–${sg.hi}${sg.plus ? '+' : ''} g/h`, inside = S.gph >= sg.lo && (sg.plus || S.gph <= sg.hi);
+  const offKm = trail ? trail.share * S.track.distance / 1000 : 0;
   const short = L.movingMs < 3600000 ? ' En salidas de menos de una hora el plan apenas pone tomas.' : '';
   const tail = !S.pace.ok?.ftp && S.pace.intent !== 'custom' ? ' <small>FTP sin confirmar</small>' : '';
   return `<div class="carbsug"><span class="eyebrow">Sugerido para ${esc(who)}</span><b class="num">${range}</b> <span class="num">(${kj})</span>${tail}
+    ${trail ? `<p class="hint">${sg.lift ? `Incluye <span class="num">+${sg.lift} g/h</span> por salida larga fuera de asfalto. ` : ''}Manejar la bici en <span class="num">${int(offKm)} km</span> sin asfalto gasta unas <span class="num">${int(R.MTB_FUEL.kcal * S.pace.rider * offKm)} kcal</span> que los vatios no miden (estimación${S.tl.surface?.coverage < .5 ? ', con el firme sin confirmar' : ''}).</p>` : ''}
     ${inside ? `<p class="hint">Tu objetivo de <span class="num">${S.gph} g/h</span> ya está en ese rango.${short}</p>` : `<div class="row"><button type="button" class="btn small" data-act="gph-suggest" data-v="${sg.mid}">Aplicar <span class="num">${sg.mid} g/h</span></button></div>${short ? `<p class="hint">${short.trim()}</p>` : ''}`}</div>`;
 };
 // Cada pasada parte del escenario central original. El estudio MTB y el 2.0
@@ -543,11 +548,10 @@ function applyTimelines(pair,validWx){
 /** Mientras el ciclista no elige su objetivo, los hidratos siguen la intensidad. «Personalizado» conserva el último. */
 function syncCarbTarget(){
   if(!S.gphAuto||S.pace.intent==='custom')return;
-  const sg=R.carbSuggest(S.pace);
+  const sg=R.carbSuggest(S.pace,null,trailFuel());
   if(sg)S.gph=sg.mid;
 }
 function retime() {
-  syncCarbTarget();
   if(S.pace.profile!=='mtb' && S.pace.mtbTrail)S.pace=withMtbTrail(S.pace,'auto');
   if(S.pace.company && !isRoad(S.pace))S.pace=withCompany(S.pace,'solo');
   const P = S.track.points, base = dwellsNow(), validWx = S.wx && S.wxKey === wxKeyNow();
@@ -555,6 +559,8 @@ function retime() {
     samples:S.samples,response:validWx?S.wx:null,start:S.start});
   const b = calculate(base);
   applyTimelines(b,validWx);
+  // El motor MTB necesita la duración para fijar los hidratos.
+  syncCarbTarget();
   // Decidir los rellenos sobre el mismo motor, sin el tiempo de esos
   // rellenos. Las pausas reales se incorporan una sola vez, al final.
   Object.assign(S,{tlBase:S.tl,etasBase:S.etas,alongBase:S.along,
@@ -7036,7 +7042,7 @@ function feedingPlan() {
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Number.isFinite(x.stepDistance)?R.timeAt(P,S.tl.t,x.stepDistance):Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
   else {
     const foods = routePantry().filter((f) => f.on && f.kind !== 'bebida');
-    const plan = R.fuelPlan(P, S.tl.t, { fullDrinkCredit:F.habits?.bottleHc!=null, gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
+    const plan = R.fuelPlan(P, S.tl.t, { maxGapMin: S.exp?.engine === 'mtb' && S.pace.profile === 'mtb' ? R.MTB_FUEL.maxGapMin : null, fullDrinkCredit:F.habits?.bottleHc!=null, gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
     S.fuelCad = plan.cadence || S.every;
     tomas = plan.map((x) => ({ ...x, items: x.items.map((it) => ({ ...it, food: it.id === R.AVIT_FOOD.id ? { ...R.AVIT_FOOD, hc: it.hc, ...(it.name ? { name: it.name, abbr: 'Trae', na: it.na || 0 } : {}) } : byId[it.id] })) }));
   }

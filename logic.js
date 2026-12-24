@@ -919,9 +919,24 @@ export function shiftForTerrain(points, t, times, { shiftMin = 8, minGapMin = 15
  * cafeína desde la mitad y hasta `cafMax` mg; se evita repetir el mismo alimento en dos tomas seguidas;
  * sales (si están en la despensa) cada 60 min con calor (≥ 22 °C) o cada 90 si no, junto a la toma más cercana.
  * `foods`: alimentos activos (no bebidas); `stock`: { id: unidades } si solo vale lo que se lleva (si no, sin límite).
+ * `maxGapMin` (motor MTB): si unos bidones cargados dejan un hueco mayor sin comer, la comida se reparte pareja por toda la
+ * salida en vez de esperar a que se acabe la bebida. El objetivo es el mismo. `evenFood` es ese segundo reparto.
  * Devuelve [{ ms, d, moved, items: [{ id, n }] }].
  */
-export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road', naTarget = null, autoCadence = true, fullDrinkCredit = false } = {}) {
+export function fuelPlan(points, t, options = {}) {
+  const plan = fuelPlanOnce(points, t, options);
+  if (!(options.maxGapMin > 0) || !options.drink || options.pattern) return plan;
+  const total = t[t.length - 1];
+  const longest = (tomas) => {
+    let last = 0, gap = 0;
+    for (const x of tomas) if (x.items.some((it) => it.id === AVIT_FOOD.id || options.foods?.some((f) => f.id === it.id && f.hc > 0))) { gap = Math.max(gap, x.ms - last); last = x.ms; }
+    return Math.max(gap, total - last);
+  };
+  if (longest(plan) <= options.maxGapMin * 60000) return plan;
+  const even = fuelPlanOnce(points, t, { ...options, evenFood: true });
+  return longest(even) < longest(plan) ? even : plan;
+}
+function fuelPlanOnce(points, t, { gph = 90, everyMin = 30, smart = true, foods = [], stock = null, drink = null, cafMax = 200, tempC = null, stations = [], pattern = null, terrain = 'road', naTarget = null, autoCadence = true, fullDrinkCredit = false, evenFood = false } = {}) {
   const total = t[t.length - 1];
   // con «mi hora tipo» las tomas y sus alimentos son los tuyos, repetidos cada hora: no se elige comida ni se añaden sales o cafeína
   const every = Math.max(20, Math.min(60, Math.round(+pattern?.every) || 60)), ids = new Set(foods.map((f) => f.id));
@@ -939,7 +954,7 @@ export function fuelPlan(points, t, { gph = 90, everyMin = 30, smart = true, foo
   // se reserva al menos la mitad del objetivo para repartir comida en ruta.
   const drinkCredit = (ms) => {
     if (!drink) return 0;
-    const hc = drink.hcAt(ms);
+    const hc = evenFood ? drink.hcAt(total) * ms / total : drink.hcAt(ms);
     return fullDrinkCredit ? hc : Math.min(hc, (0.5 * gph * ms) / 3600000);
   };
   const drinkGph = total > 0 ? drinkCredit(total) / (total / 3600000) : 0;
@@ -1866,17 +1881,37 @@ export function rideLoad(seg, ftp = 0) {
 export const toMinute = (ms) => Math.round(ms / 60000) * 60000;
 export const clockTime = (ms) => new Date(toMinute(ms)).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 
+/**
+ * Nutrición del motor MTB. Fuente: Oosthuyse, Muros y Zabala, «Nutrition for Mountain Biking and Cyclocross»
+ * (UCI Sports Nutrition Project, doi 10.1123/ijsnem.2025-0036): 60–90 g/h en maratón MTB y salidas de más de 2,5 h, y
+ * +0,24 kcal por kg y km fuera de asfalto por el manejo de la bici, que los vatios no miden.
+ * `lift` (g/h por intensidad) y `maxGapMin` son criterio propio dentro de ese rango, no cifras del artículo.
+ */
+export const MTB_FUEL = { minMs: 2.5 * 3600000, kcal: 0.24, maxGapMin: 60, lift: { z2: 15, tempo: 10 } };
+/** Parte de la ruta fuera de asfalto (0 a 1) según el firme conocido. Sin datos, el motor MTB la supone entera. */
+export function offroadShare(segs) {
+  let off = 0, road = 0;
+  for (const s of segs || []) { if (s.cls === 'carretera') road += s.d1 - s.d0; else if (s.cls) off += s.d1 - s.d0; }
+  return off + road > 0 ? off / (off + road) : 1;
+}
+function trailBand(key, trail) {
+  const b = CARB_BANDS[key];
+  if (!trail || !(trail.movingMs >= MTB_FUEL.minMs)) return b;
+  const lift = Math.round((MTB_FUEL.lift[key] || 0) * trail.share / 5) * 5;
+  return lift ? { ...b, lo: b.lo + lift, hi: b.hi + lift, mid: b.mid + lift, lift } : b;
+}
 export const CARB_BANDS = { z2: { lo: 50, hi: 60, mid: 55 }, tempo: { lo: 70, hi: 80, mid: 75 }, sweet: { lo: 85, hi: 100, mid: 90, plus: true }, race: { lo: 85, hi: 100, mid: 95, plus: true } };
 /**
  * Sugerencia de g/h para un ritmo: por su intención; «Personalizado» solo si hay FTP confirmado, y entonces por el IF
  * (< 0,70 como Z2, < 0,85 como Tempo, si no como Sweet Spot). `null` si no se puede decir (falta el FTP o la carga).
+ * `trail` ({ share, movingMs }, solo con el motor MTB): sube la banda fuera de asfalto; ver `trailBand`.
  */
-export function carbSuggest(pace, load) {
+export function carbSuggest(pace, load, trail = null) {
   const p = pace || {};
-  if (CARB_BANDS[p.intent]) return { ...CARB_BANDS[p.intent], intent: p.intent };
+  if (CARB_BANDS[p.intent]) return { ...trailBand(p.intent, trail), intent: p.intent };
   if (p.intent !== 'custom' || !p.ok?.ftp || !load || !Number.isFinite(load.if)) return null;
   const key = load.if < 0.7 ? 'z2' : load.if < 0.85 ? 'tempo' : 'sweet';
-  return { ...CARB_BANDS[key], intent: key, byIF: true };
+  return { ...trailBand(key, trail), intent: key, byIF: true };
 }
 /** Vatios medios (de pedal) en un puerto: media de los tramos entre su inicio y su cima, ponderada por el tiempo en marcha. `null` sin `seg`. */
 export function climbWatts(points, seg, c) {

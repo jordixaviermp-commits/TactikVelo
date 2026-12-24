@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v146 · Nutrición propia del motor MTB
+
+- Solo con el **motor MTB** elegido. Los demás motores no cambian, tampoco con bici de MTB.
+- **Objetivo:** en 2,5 h o más en marcha, Z2 pasa de 55 a 70 g/h y Tempo de 75 a 85, en proporción a la parte sin asfalto. Sweet Spot y Competición ya estaban en 90 y 95. Un objetivo puesto a mano se respeta y la sugerencia muestra el nuevo. En automático, las rutas guardadas con motor MTB se actualizan al abrirlas; las tomas manuales no.
+- **Reparto:** si unos bidones cargados dejan más de 60 min sin comer, la comida se reparte pareja por toda la salida con el mismo objetivo. Con pocas unidades el hueco puede seguir pasando de 60 min.
+- **Gasto de manejo:** la sugerencia muestra las kcal que los vatios no miden (0,24 kcal por kg y km sin asfalto). Es informativo: no se convierte en gramos.
+- **Fuente:** Oosthuyse, Muros y Zabala, [Nutrition for Mountain Biking and Cyclocross](https://doi.org/10.1123/ijsnem.2025-0036), proyecto de nutrición de la UCI: 60–90 g/h en maratón MTB. Los +15 y +10 g/h y el límite de 60 min son criterio propio dentro de ese rango.
+
 ## v144 · Un solo aviso entre el FIT y Race Display
 
 - El **FIT** es quien avisa y lleva todo el plan: comida, bebida, agua y giros, también el vinculado (`-TVxxx.fit`). Navega y avisa igual si Race Display no funciona.
