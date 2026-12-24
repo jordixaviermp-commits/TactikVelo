@@ -1,4 +1,4 @@
-// Mi roadbook: copia de la pantalla Consulta de En ruta, con el plan editable y sin GPS.
+// Rutómetro: copia de la pantalla Consulta de En ruta, con el plan editable y sin GPS.
 // En ruta no depende de este archivo: es la pantalla de respaldo durante la marcha y se mantiene aparte.
 import {pointAt} from './lib/track.js';
 import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
@@ -10,7 +10,7 @@ export const icon=k=>Object.hasOwn(added,k)?'<svg class="ic" aria-hidden="true" 
 const pathOf=k=>/ d="([^"]+)"/.exec(icon(k))[1];
 const badge=k=>'<span class="rm-badge rm-'+k+'">'+icon(k)+'</span>';
 const control=(key,label,glyph)=>'<button type="button" class="tv-action" data-rm-'+key+' aria-label="'+label+'" title="'+label+'">'+icon(glyph)+'</button>';
-const links=[['pace','Ritmo de toda la ruta'],['f-bidones','Bidones y agua'],['roadbook','Hoja completa del roadbook'],['!llevar','Garmin y compartir']];
+const links=[['pace','Ritmo de toda la ruta'],['f-bidones','Bidones y agua'],['roadbook','Hoja completa del rutómetro'],['!llevar','Garmin y compartir']];
 export function makeView(route){
   const el=document.createElement('dialog');
   // El mismo identificador que En ruta: comparten hoja de estilos y nunca están abiertas a la vez.
@@ -18,8 +18,8 @@ export function makeView(route){
   el.innerHTML=`
     <header class="rm-top">
       <img alt="" src="icons/mark.svg" width="32" height="32">
-      <div><h2 class="tv-title" id="rm-title">Roadbook</h2><small></small></div>
-      ${control('options','Más opciones del roadbook','options')}
+      <div><h2 class="tv-title" id="rm-title">Rutómetro</h2><small></small></div>
+      ${control('options','Más opciones del rutómetro','options')}
       ${control('back','Volver','close')}
     </header>
     <div class="rm-grid">
@@ -55,7 +55,7 @@ export function makeView(route){
         </div>
       </section>
     </div>
-    <section class="rm-settings" aria-label="Opciones del roadbook" hidden>
+    <section class="rm-settings" aria-label="Opciones del rutómetro" hidden>
       <h3 class="tv-section">Plan de la ruta</h3>
       <button type="button" class="tv-action" data-rm-undo disabled>${icon('undo')}Deshacer el último cambio</button>
       ${links.map(([k,label])=>`<button type="button" class="tv-action" data-rm-link="${k}">${label}</button>`).join('')}
@@ -63,7 +63,7 @@ export function makeView(route){
       <label><input type="checkbox" data-rm-local>Usar solo el mapa local</label>
       <p class="tv-meta">Con el mapa en línea, OpenStreetMap recibe solicitudes de la zona visible.</p>
       <label><input type="checkbox" checked data-rm-points>Puntos del plan en el mapa y el perfil</label>
-      <button type="button" class="tv-action is-navy" data-rm-done>Volver al roadbook</button>
+      <button type="button" class="tv-action is-navy" data-rm-done>Volver al rutómetro</button>
     </section>`;
   el.querySelector('.rm-top small').textContent=route.name||'';
   return el;

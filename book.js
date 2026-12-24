@@ -1,4 +1,4 @@
-// Mi roadbook: la Consulta de En ruta con todo el plan resumido y editable. No usa GPS, sonido ni avisos.
+// Rutómetro: la Consulta de En ruta con todo el plan resumido y editable. No usa GPS, sonido ni avisos.
 // Un cambio no se guarda aquí: `onChange` lo aplica al plan y el plan recalculado vuelve por `refresh`.
 import {pointAt,timeAt,clockTime} from './logic.js';
 import {mobilePlan} from './en-ruta-plan.js';
@@ -81,7 +81,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   function setBigMap(value){
     bigMap=value;modal.classList.toggle('rm-bigmap',bigMap);
     const b=find('[data-rm-fit]');
-    b.title=bigMap?'Volver al roadbook':'Ampliar mapa';b.setAttribute('aria-label',b.title);
+    b.title=bigMap?'Volver al rutómetro':'Ampliar mapa';b.setAttribute('aria-label',b.title);
     b.innerHTML=icon(bigMap?'close':'fit');
     if(!look)map.fit();
     if(!bigMap){redrawProfile();sheet.align()}

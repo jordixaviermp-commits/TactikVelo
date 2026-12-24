@@ -164,9 +164,9 @@ try {
         await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
       }
       if(key==='roadbook') {
-        // Mi roadbook se abre como pantalla propia; la hoja completa está en sus opciones.
+        // Rutómetro se abre como pantalla propia; la hoja completa está en sus opciones.
         const book=page.locator('#race-mobile[open]');
-        await fits(book.locator('.rm-view'),'Mi roadbook');
+        await fits(book.locator('.rm-view'),'Rutómetro');
         await book.locator('[data-rm-options]').click();
         await book.locator('[data-rm-link="roadbook"]').click();
       }

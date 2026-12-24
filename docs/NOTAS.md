@@ -969,3 +969,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 
 - La cabecera lleva el título **Roadbook**, el nombre de la ruta, las opciones y cerrar. Se retiran las pestañas, el acceso a En ruta y el botón de ubicación, que son de En ruta. **Deshacer el último cambio** está en las opciones.
 - **Ampliar mapa** lo abre a pantalla completa (`rm-bigmap`), igual que la chuleta. El mismo botón o Escape vuelven. Cerrar el punto elegido devuelve la vista de toda la ruta.
+
+## v142 · Rutómetro
+
+- **Mi roadbook** pasa a llamarse **Rutómetro** en toda la interfaz. Solo cambian los textos: las claves internas (`roadbook`, `book*.js`), los planes guardados y los códigos siguen igual. En las notas anteriores se conserva el nombre de entonces.

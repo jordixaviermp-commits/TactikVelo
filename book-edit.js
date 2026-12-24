@@ -1,4 +1,4 @@
-// Mi roadbook usa la pantalla Consulta de En ruta y añade estos controles en la fila elegida.
+// Rutómetro usa la pantalla Consulta de En ruta y añade estos controles en la fila elegida.
 // Aquí solo se pinta y se recoge el cambio: el cálculo y el guardado son del Planner (`change`).
 /** Duración, nunca con aspecto de hora del día. */
 export const minutes=ms=>{const m=Math.round(ms/60000);if(ms>0&&m<1)return '<1\u00a0min';return m<60?m+'\u00a0min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};

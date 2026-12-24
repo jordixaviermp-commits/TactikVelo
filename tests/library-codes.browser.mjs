@@ -92,7 +92,7 @@ try {
     // El desplegable de los tres puntos: cinco acciones con zona táctil suficiente.
     await act('lib-options',row(first));
     const items=row(first).locator('.library-menu button');
-    assert.deepEqual(await items.allTextContents(),['Mi roadbook','En ruta','Abrir en Planner','Renombrar','Eliminar ruta']);
+    assert.deepEqual(await items.allTextContents(),['Rutómetro','En ruta','Abrir en Planner','Renombrar','Eliminar ruta']);
     for(const item of await items.all())assert.ok((await item.boundingBox()).height>=44,'Zona táctil a '+width+' px');
     await checkLayout();await page.keyboard.press('Escape');
     assert.equal(await items.first().isVisible(),false);assert.equal(await library.count(),1);
@@ -147,13 +147,13 @@ try {
     await open(first);await share.getByText(/No se han podido leer los códigos/).waitFor();
     assert.equal(await share.locator('[data-act^="lib-copy-"],[data-act="lib-prepare"]').count(),0);
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('races',id)).displayCode,first.id),second.display);
-    // Mi roadbook se abre directamente en la ruta elegida y ofrece volver a la lista.
+    // Rutómetro se abre directamente en la ruta elegida y ofrece volver a la lista.
     await back();
     await act('lib-options',row(first));await act('lib-book',row(first));
     const book=page.locator('#race-mobile[open]');await book.waitFor();
     assert.equal(await dialog.count(),0);
     assert.match(await book.locator('.rm-top small').textContent(),/Volta als Secans/);
-    assert.match(await book.locator('#rm-title').textContent(),/^Roadbook$/);
+    assert.match(await book.locator('#rm-title').textContent(),/^Rutómetro$/);
     assert.ok(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await book.locator('[data-rm-back]').click();await rows.first().waitFor();
     await act('close');

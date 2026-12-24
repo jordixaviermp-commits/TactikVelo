@@ -66,7 +66,7 @@ test('el enlace compartido conserva la potencia de cada subida',async()=>{
   const [c]=(await R.decodePlan(code)).pace.climbs;
   assert.equal(c.k,'sweet');assert.ok(Math.abs(c.d0-5000)<60&&Math.abs(c.d1-9000)<60);
 });
-test('Mi roadbook añade subidas, muros y viento a los puntos de En ruta, sin cambiarlos',()=>{
+test('Rutómetro añade subidas, muros y viento a los puntos de En ruta, sin cambiarlos',()=>{
   const meals=[{i:0,d:3000,items:[{kind:'gel',name:'Gel',n:1,hc:50}]},{i:1,d:3000,items:[{kind:'bebida',name:'Agua',n:1}]}];
   const book={climbs:[{i:0,start:5000,end:9000,name:'Coll'}],walls:[{i:0,start:6000,end:6300,name:'Muro'}],wind:{stretches:[{from:1000,to:4000}]}};
   const route={points:P,mobileMeals:meals,book};
@@ -76,9 +76,9 @@ test('Mi roadbook añade subidas, muros y viento a los puntos de En ruta, sin ca
   // Cada toma sabe cuál es en el plan, aunque dos coincidan en el mismo km.
   assert.deepEqual(events.filter(p=>p.i!==undefined).map(p=>[p.kind,p.i]),[['food',0],['drink',1]]);
 });
-test('En ruta no depende de Mi roadbook',()=>{
+test('En ruta no depende de Rutómetro',()=>{
   for(const f of ['race-mobile.js','en-ruta-view.js','en-ruta-map.js','en-ruta-plan.js','en-ruta-nav.js','en-ruta-paths.js','css/race-mobile.css']){
     const src=readFileSync(new URL('../'+f,import.meta.url),'utf8');
-    assert.doesNotMatch(src,/\bbook\b|book[-.]/i,f+' es la pantalla de respaldo en marcha: los cambios de Mi roadbook van en book*.js');
+    assert.doesNotMatch(src,/\bbook\b|book[-.]/i,f+' es la pantalla de respaldo en marcha: los cambios de Rutómetro van en book*.js');
   }
 });

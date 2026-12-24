@@ -112,9 +112,9 @@ Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa d
 
 El marco web puede evolucionar por separado. Mantén el diseño del campo Garmin en las vistas previas y el simulador, los códigos de transferencia y la lógica de los cálculos. Las cifras de ejemplo pertenecen a la demo.
 
-### Mi roadbook · v127
+### Rutómetro · v127
 
-Mi roadbook es una pantalla propia, con el título **Roadbook** y el nombre de la ruta debajo. No muestra pestañas, accesos a En ruta, ubicación ni Deshacer en la cabecera. Ampliar abre a pantalla completa el mapa o la chuleta. Copia de la Consulta de En ruta el mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Mi roadbook.**
+Rutómetro es una pantalla propia, con el título **Rutómetro** y el nombre de la ruta debajo. No muestra pestañas, accesos a En ruta, ubicación ni Deshacer en la cabecera. Ampliar abre a pantalla completa el mapa o la chuleta. Copia de la Consulta de En ruta el mapa, franja de cifras, perfil, chuleta e interacción. Sus estilos son los de `css/race-mobile.css`; `css/book.css` solo contiene lo que añade. **En ruta no se modifica para cambiar Rutómetro.**
 
 - **Cifras de un vistazo.** Llegada, Muros y Viento de cara. Una cifra que se puede tocar filtra; activa lleva la cifra y el subrayado en lima.
 - **Puntos nuevos.** Subida en `--tick`, muro en `--bad` y viento de cara en `--w-cara`, siempre con icono y texto. El perfil marca los muros sobre el relieve y el viento en la franja inferior con los colores `--w-*`.

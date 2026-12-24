@@ -1,4 +1,4 @@
-// Mapa de Mi roadbook: el de la Consulta de En ruta, sin GPS, con tramos de viento y resaltado de subidas y muros.
+// Mapa de Rutómetro: el de la Consulta de En ruta, sin GPS, con tramos de viento y resaltado de subidas y muros.
 import {indexAt,pointAt} from './logic.js';
 import {matchFix} from './en-ruta-nav.js';
 import {readPaths} from './en-ruta-paths.js';
