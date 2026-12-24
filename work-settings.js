@@ -66,15 +66,15 @@ export function workForm(c,terrain,total,hasClimb,hasFood) {
     <fieldset><legend>Recordatorios de bebida</legend>
       <label>Fracción del bidón de tu plan<select name="drinkPortion"><option value="0" ${!c.drinkPortion?'selected':''}>Sin recordatorios adicionales</option><option value="1" ${c.drinkPortion===1?'selected':''}>¼ de bidón</option><option value="2" ${c.drinkPortion===2?'selected':''}>½ bidón</option></select></label>
       <p>Se reparten según tus bidones y ritmo de bebida ya configurados. Son recordatorios orientativos; no miden cuánto has bebido ni cambian el volumen previsto.</p>
-      <label class="wk-check"><input name="drinkDisplay" type="checkbox" ${c.drinkDisplay?'checked':''}> Incluir fracciones en el campo Race Display (requiere v56 compatible)</label>
-      <p>Con v55, el FIT conserva los puntos de bebida con su nombre; la pantalla mantiene los puntos de recarga.</p>
+      <label class="wk-check"><input name="drinkDisplay" type="checkbox" ${c.drinkDisplay?'checked':''}> Separar la bebida de las recargas en Race Display (requiere v56 compatible)</label>
+      <p>El FIT y la pantalla llevan los mismos puntos de bebida. Sin la casilla, la pantalla los muestra como «Agua», junto con las recargas.</p>
     </fieldset>
     <fieldset><legend>Objetivo de trabajo</legend>
       <div class="wk-fields">${field('budget','Total · kJ','Automático')}${hasClimb?field('reserve','Última subida · kJ','Automático'):''}</div>
       <p>La reserva forma parte del total. Deja los campos vacíos para usar la estimación de la ruta.</p>
     </fieldset>
-    <label class="wk-check"><input name="live" type="checkbox" ${c.live?'checked':''}>Usar avisos automáticos en Garmin</label>
-    <p>Activa con Race Display v53 o posterior compatible. Incluye la curva en el código de pantalla. Con avisos dinámicos, la comida pasa del FIT vinculado al campo de datos. Para versiones anteriores, déjalo desactivado.</p>
+    <label class="wk-check"><input name="live" type="checkbox" ${c.live?'checked':''}>Incluir los kJ previstos en Race Display</label>
+    <p>Requiere Race Display v53 o posterior. El FIT lleva siempre todos los avisos; la pantalla muestra la distancia a esos mismos puntos. Los avisos del Garmin siguen el km previsto y no cambian con tu esfuerzo real.</p>
     <label class="wk-check"><input type="checkbox" name="remember">Recordar avisos y versión del Garmin para nuevas rutas de ${sport} en este dispositivo</label>
     <button class="btn primary block" type="submit">Aplicar a esta ruta</button>
   </form>`;

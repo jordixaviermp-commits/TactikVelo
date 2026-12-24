@@ -137,7 +137,7 @@ try {
   const first = await linkedFit(plan.id, 'IZQ');
   await dialog.locator('[data-act="close"]').click();
 
-  // No mezclar un giro nuevo con la copia del FIT que ya se ha enviado al Garmin.
+  // Un giro nuevo no cambia solo los códigos preparados; descargar el FIT sí los renueva.
   await edit.click();
   await turn.selectOption('DER');
   await submit.click();
@@ -147,18 +147,16 @@ try {
   assert.ok(await dialog.locator('.race-update').isVisible());
   await seek(1157);
   assert.match(await preview.textContent(), /izq/i);
-  await openFit();
-  assert.deepEqual(await linkedFit(plan.id, 'IZQ'), first);
   await dialog.locator('[data-act="rd-compare"]').click();
   assert.match(await page.locator('.rd-diff').innerText(), /Han cambiado los giros del trayecto/);
   await page.locator('.rd-diff [data-keep]').click();
   assert.ok(await dialog.locator('.race-update').isVisible());
-  assert.deepEqual(await linkedFit(plan.id, 'IZQ'), first);
-  await dialog.locator('[data-act="rd-compare"]').click();
-  await page.locator('.rd-diff [data-accept]').click();
-  assert.ok(await dialog.locator('.race-update').isHidden());
+  await openFit();
+  // El FIT sale siempre con el Planner actual y recuerda copiar los códigos.
+  assert.ok(await dialog.locator('.race-update').isVisible());
   const updated = await linkedFit(plan.id, 'DER');
   assert.notDeepEqual(updated, first);
+  assert.ok(await dialog.locator('.race-update').isVisible());
   await dialog.locator('[data-act="llevar"]').click();
   await dialog.locator('[data-act="race-open"]').click();
   await dialog.locator('.race-preview-panel > summary').click();

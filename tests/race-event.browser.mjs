@@ -154,7 +154,7 @@ try {
       await act('resume',page.locator('.welcome'));
       await page.locator('#change').click();
       await act('fit-menu');
-      await hub.locator('[data-act=fit]').waitFor();
+      await hub.locator('[data-act=race-fit]').waitFor();
     }
     assert.deepEqual(errors,[]);
     await page.close();

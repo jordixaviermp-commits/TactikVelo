@@ -29,10 +29,16 @@ export function fitName(s, max = 15) {
   return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
+/** Garmin indica 200 puntos de curso como límite habitual en Edge; sus propios giros también cuentan. */
+export const MAX_COURSE_POINTS = 200;
+/** Orden en que se conservan los avisos si no caben todos: el número más alto se quita antes. */
+export const CP_RANK = { giro:0, plan:1, bebida:2, subida:3, muro:4 };
+
 // El mismo orden y límite para el FIT, sus tiempos de paso y el simulador.
-function selectCoursePoints(cps, total, maxCps = 250) {
+function selectCoursePoints(cps, total, maxCps = MAX_COURSE_POINTS) {
+  const rank = c => c.rank ?? (confirmedTurn(c) ? CP_RANK.giro : CP_RANK.plan);
   return (cps || []).filter(c => Number.isFinite(c.d) && c.d >= 0 && c.d <= total + 1)
-    .sort((a,b) => a.d - b.d).slice(0, maxCps);
+    .sort((a,b) => rank(a) - rank(b) || a.d - b.d).slice(0, maxCps).sort((a,b) => a.d - b.d);
 }
 
 const directionTypes = new Map([['IZQ','left'], ['DER','right'], ['RECTO','straight']]);
@@ -178,12 +184,12 @@ function validateSchedule(times, n) {
  *  name: nombre de la ruta (se recorta a 15 caracteres).
  *  points: [{ lat, lon, d (m acumulados), ele | es }].
  *  cps: [{ d (m sobre el track), name, type (clave de COURSE_POINT), lat?, lon? }]: los puntos de curso, en su coordenada y distancia
- *       (si no traen lat/lon se toman del track en `d`). Como mucho `maxCps` (250 por defecto en TactikVelo), por orden de distancia.
+ *       (si no traen lat/lon se toman del track en `d`). Como mucho `maxCps` (200 por defecto); si no caben, se quitan antes los de `rank` más alto.
  *  tSec: segundos desde la salida de cada punto (mismo orden que `points`): el ritmo previsto. Sin él, 25 km/h constantes.
  *  withTime: true si el ritmo previsto es real (activa la capacidad «tiempo»: compañero virtual).
  *  baseUnixMs: instante de la salida en milisegundos Unix (una fecha pasada: Garmin rechaza las futuras).
  */
-export function buildCourseFit({ name = 'Ruta', points, cps = [], tSec = null, withTime = false, baseUnixMs, maxCps = 250, ascent = null, descent = null } = {}) {
+export function buildCourseFit({ name = 'Ruta', points, cps = [], tSec = null, withTime = false, baseUnixMs, maxCps = MAX_COURSE_POINTS, ascent = null, descent = null } = {}) {
   if (!points || points.length < 2) throw new Error('El track necesita al menos dos puntos');
   const n = points.length, total = points[n - 1].d;
   if (withTime) validateSchedule(tSec, n);

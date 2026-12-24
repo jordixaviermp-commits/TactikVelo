@@ -448,7 +448,7 @@ try {
     const vp=fitDialog.locator('[data-fit-vp]');
     assert.ok(await vp.isChecked());
     const fitDownload=page.waitForEvent('download');
-    await fitDialog.locator('[data-act="fit"]').click();
+    await fitDialog.locator('[data-act="race-fit"]').click();
     const fitFile=await fitDownload;
     assert.ok(fitFile.suggestedFilename().endsWith('.fit'));
     assert.ok((await page.locator('#dialog .garmin-next').textContent()).includes(fitFile.suggestedFilename()));
@@ -459,7 +459,7 @@ try {
     await vp.uncheck();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-fit-virtual-partner'))),'off');
     const offDownload=page.waitForEvent('download');
-    await fitDialog.locator('[data-act="fit"]').click();
+    await fitDialog.locator('[data-act="race-fit"]').click();
     assert.notDeepEqual(await readFile(await (await offDownload).path()),fitBytes);
     await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
@@ -620,7 +620,6 @@ try {
     await race.locator('.race-install-help > summary').click();
     await race.locator('[data-act="race-back"]').click();
     await share.locator('[data-act="fit-menu"]').click();
-    assert.match(await fitDialog.innerText(),/Conservador/);
     await vp.uncheck();
     await fitDialog.locator('[data-act="llevar"]').click();
     await share.locator('[data-act="race-open"]').click();
@@ -1149,7 +1148,7 @@ try {
   const newOptions=(await readPlan()).exp;
   assert.equal(newOptions.simp,0);
   assert.equal(newOptions.name,'');
-  assert.equal(newOptions.climbs,false);
+  assert.equal(newOptions.climbs,true);
   assert.equal(newOptions.wps,true);
   assert.equal(newOptions.tomas,false);
   await board.locator('.pv-links [data-pv="f-bidones"]').click();
@@ -1245,6 +1244,7 @@ try {
   await bike.locator('[data-act="race-back"]').click();
   await bike.locator('[data-act="fit-menu"]').click();
   assert.ok(await bike.locator('.fit-dlg .race-update').isVisible());
+  assert.equal(await bike.locator('.fit-dlg .btn',{hasText:'Descargar FIT'}).count(),1);
   const send=bike.locator('[data-act="race-share"]'), next=bike.locator('#dialog .garmin-next');
   const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>p.raceId));
   const {decodeRacePlan}=await import('../race-plan.js'), oldId=decodeRacePlan(before).id;
@@ -1259,21 +1259,19 @@ try {
   await send.click();
   assert.match(await next.textContent(),/Comprueba/);
   await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).length>0);
-  assert.deepEqual(await plans(),[oldId]);
+  // El viento cambió el horario: el FIT sale con el Planner actual y avisa de copiar los códigos.
+  assert.match(await bike.locator('.fit-dlg .race-update:visible').textContent(),/vuelve a copiar los dos códigos/);
+  const [newId]=await plans();
+  assert.notEqual(newId,oldId);
   const fitReady=bike.waitForEvent('download');
   await bike.locator('[data-act="race-fit"]').click();
   const frozen=await fitReady;
   assert.equal(await bike.evaluate(()=>window.sent.name),frozen.suggestedFilename());
-  assert.ok(frozen.suggestedFilename().includes('TV'+oldId));
+  assert.ok(frozen.suggestedFilename().includes('TV'+newId));
   assert.deepEqual(Buffer.from(await bike.evaluate(async()=>Array.from(new Uint8Array(await window.sent.arrayBuffer())))),await readFile(await frozen.path()));
   await bike.locator('.fit-dlg [data-act="llevar"]').click();
   await bike.locator('[data-act="race-open"]').click();
-  assert.equal(await code.inputValue(),before);
-  await bike.locator('[data-act="rd-compare"]').click();
-  await bike.locator('.rd-diff [data-keep]').click();
-  assert.equal(await code.inputValue(),before);
-  await bike.locator('[data-act="rd-compare"]').click();
-  await bike.locator('.rd-diff [data-accept]').click();
+  assert.equal(decodeRacePlan(await code.inputValue()).id,newId);
   assert.notEqual(await code.inputValue(),before);
   assert.equal(await bike.locator('.race-update').isVisible(),false);
   await bike.locator('#dialog [data-act="close"]').click();
