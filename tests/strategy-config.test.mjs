@@ -203,7 +203,8 @@ test('El modo automático mantiene las opciones sin marcar y MTB se ofrece solo 
   const mtb=scenariosHtml([...models,{key:'mtb',name:'Motor MTB',ready:true,duration:'4:15 h',arrival:'12:15',work:'2.420 kJ',np:'168 W'}],'mtb');
   assert.equal(mtb.match(/name="scenario"/g).length,4);
   assert.equal(mtb.match(/ checked/g).length,1);
-  assert.match(mtb,/value="mtb" checked[\s\S]+MTB[\s\S]+En prueba/);
+  assert.match(mtb,/value="mtb" checked[\s\S]+MTB/);
+  assert.doesNotMatch(mtb,/en prueba/i);
   assert.match(mtb,/Llegada 12:15[\s\S]+2\.420 kJ[\s\S]+NP 168 W/);
   assert.match(mtb,/Garmin[\s\S]+tomas[\s\S]+bidones[\s\S]+ajustes manuales/);
 });

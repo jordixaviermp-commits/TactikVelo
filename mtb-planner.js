@@ -101,7 +101,7 @@ export function mtbPanel(study,{active=false,arrival,open,junctions=[],marked=0,
   const location=`Km ${km(local.a)}–${km(local.b)} · ${local.label}`;
   const navigation=profile.navMs==null?'Sin margen de navegación fiable':`Navegación ${plus(profile.navMs)} · ${profile.navN} salidas similares`;
   return `<details class="planner-detail" data-sec="mtb-study" ${open?'open':''}>
-    <summary><b>Motor MTB · en prueba</b><small class="planner-note">${arrival(timeline.total)} · ${terrain}</small><span>Detalles</span></summary>
+    <summary><b>Motor MTB</b><small class="planner-note">${arrival(timeline.total)} · ${terrain}</small><span>Detalles</span></summary>
     <div class="precision-body">
       <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>MTB</th></tr></thead><tbody>
       ${stat('Duración',clock(base.total),clock(timeline.total))}

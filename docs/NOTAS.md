@@ -741,7 +741,7 @@ El ritmo y los avisos de comida se eligen por separado. Puedes fijar tus vatios 
 
 En **Datos y buscadores** puedes revisar la cobertura, activar consultas y completar el firme que falta. Si OpenStreetMap aún está buscando, puedes crear la estrategia con la estimación disponible. Cuando llegue el firme, el Planner permite comparar el cambio de duración y decidir si aplicarlo. Los avisos de agua siguen visibles y no impiden guardar un horario calculable.
 
-En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor GPT-6.3 Astra (en prueba) son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
+En **Motores y escenarios**, compara duración, llegada y trabajo en kJ. Central, Conservador y Motor GPT-6.3 Astra son referencias para la portada y para compartir. **Precisión y confianza** explica qué datos afectan a la estimación. Véanse las [reglas de cálculo y actualización](ESTRATEGIA-CENTRAL.md).
 
 **Race Display.** Los códigos TV1 y TD conservan su formato. Si cambias el horario, la potencia o las tomas de una ruta ya preparada, revisa los códigos de Compartir y vuelve a enviar al Garmin los que hayan cambiado. Este paso web no requiere instalar otra versión del campo.
 
@@ -759,7 +759,7 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 
 ## v113 · Motor MTB en paralelo
 
-- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB · en prueba** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
+- Con la bicicleta MTB, **Crear estrategia → Motores y escenarios** muestra una estimación adicional. **Planner → Ruta → Motor MTB** compara duración, llegada, kJ y NP. El horario elegido sigue gobernando Garmin, la alimentación y el agua. La prueba funciona en Sencilla, Rápida y Completa.
 - La simulación conserva las pausas y parte del horario central. Si el GPX tiene altitud y suficientes muestras, busca rampas breves y estima cambios de esfuerzo, frenadas y relanzamientos. Con vatios personalizados respeta los límites del plan. Las curvas y los cruces conectados en el mapa son indicios. La dificultad real del sendero sigue sin verificarse.
 - Los márgenes de terreno son provisionales. Se suma el 4 %, 11 % o 20 % del tiempo en marcha por sector según la confianza alta, media o baja. El margen de navegación requiere tres salidas comparables de longitud similar y al menos dos con desvíos. Ningún margen genera trabajo mecánico.
 - En **Race Display → En ruta** del móvil, la estimación de llegada usa el horario elegido y solo traslada el ritmo observado a terreno similar con suficientes datos. Una posición dudosa interrumpe el ajuste y conserva el último punto fiable. El campo Connect IQ se mantiene sin cambios.
@@ -777,8 +777,8 @@ El resumen de cada pestaña muestra el resultado actual. Los ajustes principales
 | --- | --- |
 | Central | Sigue el ritmo y los ajustes de la ruta. |
 | Conservador | Incorpora el margen de tiempo al horario y al cálculo de los consumos. |
-| Motor GPT-6.3 Astra | Ajusta tramos y viento lateral cuando hay datos. Sigue en prueba. |
-| Motor MTB | Disponible con bicicleta MTB. Estima rampas breves, frenadas y relanzamientos. Sigue en prueba. |
+| Motor GPT-6.3 Astra | Ajusta tramos y viento lateral cuando hay datos. |
+| Motor MTB | Disponible con bicicleta MTB. Estima rampas breves, frenadas y relanzamientos. |
 
 - **Automático** conserva el funcionamiento anterior. El horario de referencia se mantiene y la logística reserva el margen conservador. La apertura de una ruta anterior no activa un motor nuevo.
 - **Con un motor elegido**, su horario rige el ritmo por tramo, la llegada, controles, trabajo, hoja de ruta, avisos, En ruta y exportaciones. Las tomas y el agua usan esa previsión si están activas. Se conservan las decisiones manuales. Las paradas de relleno se calculan sobre la versión sin esos rellenos y se incorporan una sola vez. Las alertas meteorológicas pueden seguir comparando otros escenarios.
@@ -924,3 +924,4 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 ## v135 · Nuevo nombre del Motor 2.0
 
 - El Motor 2.0 pasa a llamarse **Motor GPT-6.3 Astra** en toda la app. Solo cambia el nombre: el cálculo (`precision-engine.js`), la clave interna `precision`, los planes guardados y los códigos de Garmin siguen igual. El **Motor Road 2.0** es otro motor y conserva el suyo.
+- Los motores ya no llevan la etiqueta «En prueba» en ninguna pantalla. Los márgenes y los errores medidos se siguen mostrando.

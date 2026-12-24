@@ -51,8 +51,8 @@ test('cada motor guarda su estudio, su nombre y su origen',()=>{
   assert.notEqual(road.timeline.moving,opus.timeline.moving);
   assert.equal(parallelMotion({...args,engine:'road'}),road);
   assert.equal(parallelMotion({...args,engine:'road',pace:{...pace,profile:'mtb'}}),null);
-  assert.match(motionPanel(road,{arrival:String}),/<b>Motor Road 2.0 · en prueba/);
-  assert.match(motionPanel(opus,{arrival:String}),/<b>Motor Opus 5.6 · en prueba/);
+  assert.match(motionPanel(road,{arrival:String}),/<b>Motor Road 2.0<\/b>/);
+  assert.match(motionPanel(opus,{arrival:String}),/<b>Motor Opus 5.6<\/b>/);
   assert.equal(motionSnapshot(road).engine,'road');
   assert.equal('engine' in motionSnapshot(opus),false);
   assert.ok(validMotionSnapshot(motionSnapshot(road),track.points.at(-1).d));

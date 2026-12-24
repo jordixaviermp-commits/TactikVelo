@@ -321,7 +321,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const action=m.approved?button('mtb-remove','Retirar del aprendizaje MTB','block'):
       !learning.entries.get(r.id)?.canApprove?'<p class="hint">Faltan datos válidos o ya hay una copia registrada.</p>':
       comparable&&!group?button('mtb-approve','Usar datos fiables para MTB','block'):'';
-    return `<h3>Motor MTB · en prueba</h3>
+    return `<h3>Motor MTB</h3>
       <p class="hint">${m.retrospective?'Comparación posterior · no sustituye el plan original. ':''}${m.approved?'Salida incluida. ':''}${distance?km(distance)+' km útiles · '+usable.map(q=>esc(q.label)).join(' · ')+'. ':'Sin sectores aptos para ajustar el terreno. '}${m.navEligible?'Navegación evaluada por separado.':'Navegación excluida.'}</p>
       ${action}<p class="hint">Solo ajusta la estimación MTB si mejora en pruebas con otras salidas.</p>`;
   }

@@ -92,7 +92,7 @@ export function motionPanel(study,{active=false,arrival,open,detailed=true,searc
   const ground=motionGround(study),known=ground.filter(g=>g.metres>=100).slice(0,6);
   const changes=learningText(learning),notice=learningNotice(learning);
   return `<details class="planner-detail" data-sec="motion-study" ${open?'open':''}>
-    <summary><b>${name} · en prueba</b><small class="planner-note">${arrival(timeline.total)} · margen ±${n(margin/60000)} min</small><span>Detalles</span></summary>
+    <summary><b>${name}</b><small class="planner-note">${arrival(timeline.total)} · margen ±${n(margin/60000)} min</small><span>Detalles</span></summary>
     <div class="precision-body">
       <table class="precision-table"><thead><tr><th>Estimación</th><th>Central</th><th>${name.replace(/ (?=\d)/,'&nbsp;')}</th></tr></thead><tbody>
       ${stat('Duración',clock(base.total),clock(timeline.total))}
@@ -128,7 +128,7 @@ export function motionReport(m) {
   const name=NAMES[m.engine]||NAMES.motion,t=motionTotals(m),row=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const error=ms=>percent(ms/t.real-1);
   return `<details class="planner-detail" data-motion-report>
-    <summary><b>${name} · en prueba</b><small class="planner-note">${km(t.distance)} km comparables · error ${error(t.motion)}</small><span>Detalles</span></summary>
+    <summary><b>${name}</b><small class="planner-note">${km(t.distance)} km comparables · error ${error(t.motion)}</small><span>Detalles</span></summary>
     <div class="precision-body">
       <table class="precision-table"><thead><tr><th>Estimación</th><th>Marcha</th><th>Error</th></tr></thead><tbody>
       ${row('Real',clock(t.real),'—')}${row(name,clock(t.motion),error(t.motion))}${row('Central sin ajustes',clock(t.central),error(t.central))}</tbody></table>

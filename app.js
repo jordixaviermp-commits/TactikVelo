@@ -6867,7 +6867,7 @@ function precisionHtml(){
     <summary><b>Precisión y escenarios</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <div class="precision-body">
       <table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
-      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor GPT-6.3 Astra · prueba',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
+      ${row('Central',p.central,p.work)}${row('Conservadora',p.slow,p.slowWork)}${row('Motor GPT-6.3 Astra',p.refined,p.refinedWork)}${frozen?row('Plan A fijado',frozen.total,frozen.work):''}
       </tbody></table>
       <div class="precision-choice">
         <b>${chosen?'Motor GPT-6.3 Astra elegido':'Motor GPT-6.3 Astra'} · ${raceClock(p.refined/1000)}</b>

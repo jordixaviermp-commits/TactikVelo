@@ -166,10 +166,9 @@ const scenarioNotes={
 };
 export function scenariosHtml(models,selected){
   const options=models.map(m=>{
-    const trial=['precision','mtb','road','motion'].includes(m.key);
     return `<label class="step-scenario">
       <input type="radio" name="scenario" value="${esc(m.key)}"${checked(m.key===selected)} ${m.ready?'':'disabled'}>
-      <b>${esc(m.name)}${trial?' <small>En prueba</small>':''}</b>
+      <b>${esc(m.name)}</b>
       <span class="step-duration">${m.ready?esc(m.duration):'—'}</span>
       ${m.ready?`<span class="step-estimates">
         <span>Llegada ${esc(m.arrival)}</span>
