@@ -186,6 +186,8 @@ export function applyEditor(kind,s,data) {
   } else if(kind==='rider'){
     p.profile=data.get('profile');
     if(!Object.hasOwn(BIKE_PROFILES,p.profile))return 'Elige un perfil de bicicleta.';
+    // Los neumáticos y la postura eran de la otra bici.
+    if(p.profile!==s.pace.profile){delete p.tyre;delete p.position;}
     p.terrain=BIKE_PROFILES[p.profile].terrain;
     for(const k of ['ftp','bike','rider']){
       p[k]=read(data,k);

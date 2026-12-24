@@ -1,5 +1,6 @@
 // Motor MTB en paralelo. Se comparan sólo los mismos metros de marcha de
 // ambos horarios. El historial conserva agregados por tipo, nunca la traza.
+import { gearKey } from './bike-setup.js';
 const labels = Object.freeze({
   carretera:'Asfalto', pista:'Pista', fluido:'Sendero continuo', ratonero:'Curvas enlazadas',
   subida:'Subida pronunciada', bajada:'Bajada pronunciada', desconocido:'Firme sin confirmar'
@@ -25,11 +26,12 @@ export function mtbProfileKey(p){
      !['z2','tempo','sweet','race','custom'].includes(p.intent)) return null;
   const trail=mtbTrailKey(p);
   if(trail===null)return null;
+  const gear=gearKey(p);
   const watts=p.intent==='custom'?[p.pFlat,p.pClimb,p.pDown]:[p.ftp];
   const drift=p.drift?.on?[p.drift.afterH,p.drift.afterKm,p.drift.pct]:[];
   const values=[p.rider,p.bike,...watts,...drift];
   if(!values.every(positive))return null;
-  return [p.intent,...values].join(':')+(trail?':'+trail.toLowerCase():'');
+  return [p.intent,...values].join(':')+(trail?':'+trail.toLowerCase():'')+(gear?':'+gear:'');
 }
 
 export function validMtbSnapshot(m,total) {

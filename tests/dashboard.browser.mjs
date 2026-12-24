@@ -42,6 +42,7 @@ try {
     await page.locator('[data-act="rider-edit"]').click();
     await page.locator('#rider-profile-form [name="ftp"]').fill('245');
     await page.locator('#rider-profile-form [name="mass"]').fill('68.5');
+    await page.locator('#rider-profile-form [name="descentDirt"]').selectOption('careful');
     await page.locator('#rider-profile-form button[type="submit"]').click();
     await page.locator('[data-act="garage-open"]').click();
     for(const [name,profile,mass] of [['Road test','road_aero','8.1'],['MTB test','mtb','11.2']]){
@@ -49,6 +50,10 @@ try {
       await page.locator('#garage-bike-form [name="name"]').fill(name);
       await page.locator('#garage-bike-form [name="profile"]').selectOption(profile);
       await page.locator('#garage-bike-form [name="mass"]').fill(mass);
+      if(profile==='mtb'){
+        assert.match(await page.locator('#garage-bike-form [name="tyre"] option[value="slow"]').textContent(),/trail/);
+        await page.locator('#garage-bike-form [name="tyre"]').selectOption('fast');
+      }else await page.locator('#garage-bike-form [name="position"]').selectOption('low');
       await page.locator('#garage-bike-form button[type="submit"]').click();
     }
     await page.locator('#dialog [data-act="close"]').click();
@@ -70,6 +75,8 @@ try {
     const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     assert.equal(current.pace.terrain,'mtb');assert.equal(current.pace.bike,11.2);assert.equal(current.outing,'social');assert.equal(current.priority,'finish');assert.equal(current.bikeChoice.name,'MTB test');
     assert.equal(current.pace.ftp,245);
+    // Los neumáticos son de la MTB elegida y no arrastra la postura de la otra bici.
+    assert.deepEqual([current.pace.tyre,current.pace.position,current.pace.descent],['fast',undefined,{dirt:'careful'}]);
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-rider-garage-v1')));
     assert.equal(saved.bikes.length,2);
     await context.close();

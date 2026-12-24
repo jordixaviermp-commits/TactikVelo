@@ -3,6 +3,7 @@
 // para carretera, gravel y MTB. Parte del ritmo elegido y no encadena ni modifica
 // los demás motores. Distancias en m. El simulador trabaja en segundos y la
 // línea de tiempos sale en ms, con el mismo formato que `timeline`.
+import { gearEffect } from './bike-setup.js';
 import { airDensity, paceWatts, INTENTS } from './logic.js';
 
 const G=9.81, RAD=Math.PI/180, KX=111320, KY=110540;
@@ -356,7 +357,8 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const track=motionTrack(points,{half:bike.half,hasEle:!!hasEle,noise:finite(noise)?noise:0}),{n,ds}=track;
   const {codes,known,coverage}=groundCells(track,bike,ground,surfaces);
   const trail=pace.profile==='mtb'?TRAIL[pace.mtbTrail]:null;
-  const crr=Float64Array.from(codes,k=>bike.crr+GROUND[CODES[k]].extra*bike.rough);
+  const ride=gearEffect(pace),rolling=ride?Math.max(.002,bike.crr+ride.crr):bike.crr;
+  const crr=Float64Array.from(codes,k=>rolling+GROUND[CODES[k]].extra*bike.rough);
   /** Velocidad que admite cada celda por firme, bajada y curva. */
   const speeds=({paved=false,straight=false}={})=>{
     const limit=new Float64Array(n);
@@ -367,8 +369,10 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
       if(q.group==='sendero')max*=trail??q.pace??1;
       // En llano o subiendo por pista manda la potencia, no la prudencia.
       if(g>=-.01&&q.group!=='sendero')max=Math.max(max,40);
-      const bend=straight?Infinity:Math.sqrt(bike.side[tier===0?0:1]/Math.max(track.bend[i],1e-4));
-      limit[i]=Math.max(1.5,Math.min(max/3.6,bend));
+      // La forma de bajar cambia lo que se deja correr la bici y la velocidad de sus curvas.
+      const down=ride&&g<-.01?(tier===0?ride.road:ride.dirt):1;
+      const bend=down*(straight?Infinity:Math.sqrt(bike.side[tier===0?0:1]/Math.max(track.bend[i],1e-4)));
+      limit[i]=Math.max(1.5,Math.min(max*down/3.6,bend));
     }
     // Detenerse y volver a arrancar en cada parada prevista.
     for(const s of list)limit[clamp(Math.floor(s.d/ds),0,n-1)]=1.5;
@@ -396,7 +400,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const drift=d?{f:1-between(d.pct,1,30,5)/100,afterMs:between(d.afterH,.5,24,4)*3600000,afterM:between(d.afterKm,10,1000,100)*1000}:null;
   const mass=between(pace.rider,30,150,72)+between(pace.bike,5,30,8)+KIT;
   const air=airField(track,samples,response,start);
-  const base={mass,cda:bike.cda,crr,limit,brake:bike.brake,air,drift,stopSum,upright:auto?0:hard,factor:timeFactor(track,NEUTRAL.time,bike)};
+  const base={mass,cda:bike.cda*(ride?.cda??1),crr,limit,brake:bike.brake,air,drift,stopSum,upright:auto?0:hard,factor:timeFactor(track,NEUTRAL.time,bike)};
   const raw=simulate(track,{...base,watts:profile(plan)});
   let run=raw;
   const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;
@@ -412,7 +416,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
     // Sin confirmar el firme o el viento el margen crece.
     margin:timeline.moving*(bike.margin+(1-coverage)*.03+(air?0:.015)),
     /** ms que añade cada cosa, repitiendo la simulación sin ella. */
-    effects:()=>({wind:air?spared({calm:true}):null,ground:spared({crr:new Float64Array(n).fill(bike.crr),limit:speeds({paved:true})}),
+    effects:()=>({wind:air?spared({calm:true}):null,ground:spared({crr:new Float64Array(n).fill(rolling),limit:speeds({paved:true})}),
       bends:spared({limit:speeds({straight:true})})})};
 }
 /**

@@ -1,4 +1,5 @@
 import { esc, km } from './analytics-report.js';
+import { gearText } from './bike-setup.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { mtbLabels } from './mtb-history.js';
 import { learningText, learningNotice } from './motion-planner.js';
@@ -10,7 +11,7 @@ const factor=n=>Number.isFinite(n)?n.toFixed(3):'—';
 const meter=(n,target)=>'<progress max="'+target+'" value="'+Math.min(n,target)+'" aria-label="'+n+' de '+target+' muestras"></progress>';
 const profileLabel=p=>{
   const w=paceWatts(p);
-  return [BIKE_PROFILES[p.profile]?.label||p.profile,INTENTS[p.intent]?.short||p.intent,w.flat+'/'+w.climb+'/'+w.down+' W',p.rider+' + '+p.bike+' kg',...(p.profile==='mtb'?[({flow:'Fluido',technical:'Técnico',veryTechnical:'Muy técnico'})[p.mtbTrail]||'Dificultad auto']:[]),...(p.drift?.on?['Deriva '+p.drift.pct+' %']:[])].join(' · ');
+  return [BIKE_PROFILES[p.profile]?.label||p.profile,INTENTS[p.intent]?.short||p.intent,w.flat+'/'+w.climb+'/'+w.down+' W',p.rider+' + '+p.bike+' kg',...(p.profile==='mtb'?[({flow:'Fluido',technical:'Técnico',veryTechnical:'Muy técnico'})[p.mtbTrail]||'Dificultad auto']:[]),...(gearText(p)?[gearText(p)]:[]),...(p.drift?.on?['Deriva '+p.drift.pct+' %']:[])].join(' · ');
 };
 function validationRow(label,v){
   const n=v?.n||0;

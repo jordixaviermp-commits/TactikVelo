@@ -4,6 +4,7 @@
 import { SURFACE_PHYSICS, bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
   surfaceModel, timeAt, windingFactors } from './lib/track.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
+import { gearEffect } from './bike-setup.js';
 import { mtbLabels as labels, mtbTrailKey } from './mtb-history.js';
 
 const finite = Number.isFinite;
@@ -304,7 +305,10 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     known[i]={...s,d0:Math.max(edge,s.d0)};
     edge=Math.max(edge,s.d1);
   }
-  const model=surfaceModel(distance,known,'mtb');
+  const ride=gearEffect(pace),cda=BIKE_PROFILES.mtb.cda*(ride?.cda??1);
+  const tyred=q=>ride?{...q,crr:Math.max(.002,q.crr+ride.crr)}:q;
+  const ROAD=tyred(MTB_ROAD),TRAIL=tyred(SURFACE_PHYSICS.sendero);
+  const model=surfaceModel(distance,known,'mtb',null,null,ride);
   const chosen=mtbTrailKey(pace);
   const graded=(quality || []).filter(s=>s && finite(s.d0) && finite(s.d1) && s.d1>s.d0 &&
     (s.q==='unmapped' || Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q))).sort((a,b)=>a.d0-b.d0);
@@ -357,14 +361,16 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     const g=local[i], oldG=grades[i], ramp=profile.ramps[ri], winding=bends[i]<1;
     let watts=baseW, rawMs=baseMs;
     const common=model.at(a,b);
-    const physics=!usable ? common : surface==='carretera' ? MTB_ROAD : unmapped ? SURFACE_PHYSICS.sendero : common;
+    const physics=!usable ? common : surface==='carretera' ? ROAD : unmapped ? TRAIL : common;
+    // Forma de bajar: solo cambia los topes de velocidad en bajada.
+    const descend=ride&&g<-.01?(surface==='carretera'?ride.road:ride.dirt):1;
     if(physics!==common && baseW>0){
-      const roll=q=>Math.min(q.vmax/3.6,Math.max(5/3.6,speedFor(.97*baseW,oldG,{mass,cda:BIKE_PROFILES.mtb.cda,crr:q.crr})))*q.speedMultiplier;
+      const roll=q=>Math.min(q.vmax/3.6,Math.max(5/3.6,speedFor(.97*baseW,oldG,{mass,cda,crr:q.crr})))*q.speedMultiplier;
       rawMs*=roll(common)/roll(physics);
     }
     const linked=surface!=='carretera' && finite(curves.cruising[i]);
-    const maxSpeed=physics.vmax/3.6;
-    const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]) : maxSpeed;
+    const maxSpeed=physics.vmax*descend/3.6;
+    const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]*descend) : maxSpeed;
     const uphill=usable ? effortGrade(points,i,g,oldG,mid) : 0;
     const exposure=baseMs/1000;
     const extraW=canSurge && surface!=='carretera' && uphill>.04 && baseW>0 ?
@@ -376,7 +382,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     if (usable && (g!==oldG || extraW || (ramp && mid>=ramp.a && g>=.10))) {
       // Cociente de velocidades para conservar viento, fatiga y calibración
       // ya presentes en el tramo. En muros se admite avanzar a menos de 5 km/h.
-      const options={mass,cda:BIKE_PROFILES.mtb.cda,crr:physics.crr};
+      const options={mass,cda,crr:physics.crr};
       const speed=(p,slope,min)=>Math.min(maxSpeed,Math.max(min,speedFor(.97*p,slope,options))*physics.speedMultiplier);
       const effort=target(g)/target(oldG);
       watts*=auto?effort:Math.min(1,effort);
@@ -387,11 +393,11 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
       const drive=steady+(watts-steady)*(surface==='sendero' ? .25 : .4);
       rawMs*=speed(baseW,oldG,5/3.6)/speed(drive,g,2.5/3.6);
     }
-    const softCrr=surface==='pista' ? TRACK_CRR[declared] : undefined;
+    const softCrr=surface==='pista' && TRACK_CRR[declared] ? TRACK_CRR[declared]+(ride?.crr??0) : undefined;
     if (softCrr){
       osm.track+=len;
       // Solo cambia la rodadura. Un cociente conserva viento, fatiga y calibración.
-      const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda:BIKE_PROFILES.mtb.cda,crr})));
+      const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda,crr})));
       rawMs*=Math.max(1,roll(physics.crr)/roll(softCrr));
     }
     // En rampa manda la gravedad: recortar un 30 % la velocidad equivaldría a
@@ -419,9 +425,9 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
         // gravedad e inercia. En pendiente favorable puede bastar con rodar.
         let launch=watts;
         if(canSurge && usable && up>0){
-          const peak=Math.min(top,cruiseSpeed,trailM===len?trailLimit(difficulty,g,winding||linked):Infinity);
+          const peak=Math.min(top,cruiseSpeed,trailM===len?trailLimit(difficulty,g,winding||linked)*descend:Infinity);
           const mean=(entry+peak)/2;
-          const resistance=powerFor(mean,g,{mass,cda:BIKE_PROFILES.mtb.cda,crr:physics.crr});
+          const resistance=powerFor(mean,g,{mass,cda,crr:physics.crr});
           const need=(resistance+mass*curves.accel*mean)/.97;
           const fraction=clamp((peak-entry)/(top-entry),0,1);
           launch+=fraction*(clamp(need,watts,Math.max(watts,.95*ftp))-watts);
@@ -436,7 +442,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     // tampoco puede eludirlo. El prorrateo conserva los metros mixtos.
     const freeMs=Math.max(rawMs,len*1000/cruiseSpeed);
     if(freeMs>rawMs && g<-.02)watts*=rawMs/freeMs;
-    const capMs=1000/trailLimit(difficulty,g,winding || linked);
+    const capMs=1000/(trailLimit(difficulty,g,winding || linked)*descend);
     const extraTrail=ms=>trailM*Math.max(0,capMs-ms/len);
     rawMs=freeMs+extraTrail(freeMs);
     // Solo factores residuales validados fuera de este módulo.

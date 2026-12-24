@@ -857,3 +857,11 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - El respaldo trae tipo de vía, superficie y `tracktype`. No trae `smoothness`, `mtb:scale` ni los cruces de la navegación MTB. Los tramos quedan en `S.surf.lite` y la app lo indica. «Volver a buscar» pide otra vez los datos completos.
 - Si ya había firme completo guardado, un fallo al actualizar no lo sustituye.
 - Comprobación en 8 rutas genéricas (172 km, sin salidas de usuarios): misma clase de firme en el 99,9 % y mismo estado detallado en el 92 %. El tiempo en MTB del Motor Opus 5.6 cambia un 0,45 % de media (máximo 2,3 %). Sin mapa cambia un 4,3 % (máximo 12,3 %).
+
+## v128 · Neumáticos, postura y forma de bajar
+
+- Cada bici del garaje guarda el tipo de neumático y la postura habitual. Mi perfil guarda cómo se baja en asfalto y en tierra. Todo es opcional. Con «Normal» los motores Central, MTB y Opus 5.6 dan el mismo resultado que en la v127, y el perfil guardado no cambia.
+- Los valores y sus fuentes están solo en `bike-setup.js`. El neumático suma rodadura, la postura multiplica el CdA y la forma de bajar multiplica los topes de velocidad con pendiente inferior al −1 %. Los de neumáticos salen de ensayos en tambor y los de postura, de rangos publicados. Los dos escalones de bajada (−12 % y +10 %) son una suposición.
+- La ruta copia los datos al elegir la bici (`pace.tyre`, `pace.position`, `pace.descent`). Las rutas guardadas no cambian. Al cambiar el tipo de bici a mano se quitan los neumáticos y la postura de la anterior.
+- El modelo y la medida del neumático siguen siendo una nota sin efecto en el cálculo. El «Tipo de bicicleta» tampoco cambia el tiempo.
+- La calibración de Central y MTB lleva la configuración en su clave (`gearKey`). El Motor Opus 5.6 aprovecha los vatios de salidas con otra configuración, pero no sus tiempos.

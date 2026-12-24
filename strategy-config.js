@@ -1,4 +1,5 @@
 // Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
+import {gearText} from './bike-setup.js';
 import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats} from './logic.js';
 import {cadenceText, strategyFor} from './work-settings.js';
 const terrain = {carretera:'Asfalto', pista:'Pista', sendero:'Sendero'};
@@ -56,7 +57,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   add('Recorrido',fmt(S.track.distance/1000)+' km · '+S.name);
   add('Altitud y pendientes',S.track.hasEle?(S.eleSrc==='dem'?'Terreno':'Archivo')+' · '+Math.round(S.track.gain)+' m+':S.demErr||'Se estima sin pendientes',state(true,S.demLoading,S.track.hasEle,S.track.quality?.noise>=4));
   add('Salida',start);
-  add('Ciclista y bicicleta',`${bike} · ${S.pace.rider} kg + ${S.pace.bike} kg · FTP ${S.pace.ftp} W`,
+  add('Ciclista y bicicleta',`${bike} · ${S.pace.rider} kg + ${S.pace.bike} kg · FTP ${S.pace.ftp} W${gearText(S.pace)?' · '+gearText(S.pace):''}`,
     S.pace.ok?.profile&&S.pace.ok?.rider&&S.pace.ok?.bike?'ok':'partial');
   add('Ritmo y potencia',power+' · llano, subida y bajada',confirmed?'ok':'partial');
   const fixed=surf.missing>0&&prefs.ground!=='auto';

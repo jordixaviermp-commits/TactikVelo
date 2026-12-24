@@ -3,6 +3,7 @@
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { normalizeHabits } from './rider-profile.js';
+import { gearEffect, gearKey, paceGear } from './bike-setup.js';
 import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 const rad = (d) => (d * Math.PI) / 180;
@@ -1712,12 +1713,19 @@ export function paceWatts(pace) {
 export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor 2.0',mtb:'Motor MTB',motion:'Motor Opus 5.6'});
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
+/** Física de la bici de un ritmo, con sus neumáticos, postura y forma de bajar. `ride` es `null` si todo es «Normal». */
+export function bikePhysics(pace) {
+  const bp = BIKE_PROFILES[pace?.profile] || BIKE_PROFILES.road_endurance, ride = gearEffect(pace);
+  if (!ride) return { cda: bp.cda, crr: bp.crr, vmax: bp.vmax, terrain: bp.terrain, ride };
+  return { cda: bp.cda * ride.cda, crr: Math.max(.002, bp.crr + ride.crr), vmax: bp.vmax, terrain: bp.terrain, ride };
+}
+
 /** Opciones de `timeline` para un ritmo (las usa la app, el ajuste con una salida y las pruebas: un solo sitio). */
 export function paceTimeline(pace, dwells = [], { envAt, surfaces, shares, timeFactor = 1, terrainFactors } = {}) {
-  const p = pace || {}, bp = BIKE_PROFILES[p.profile] || BIKE_PROFILES.road_endurance, w = paceWatts(p);
+  const p = pace || {}, bp = bikePhysics(p), w = paceWatts(p);
   const d = p.drift && p.drift.on ? p.drift : null;
   return { mode: 'power', pFlat: w.flat, pClimb: w.climb, pDown: w.down, rider: clampN(p.rider, 30, 150, 72), bike: clampN(p.bike, 5, 30, 8),
-    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
+    timeFactor, smoothPower: true, terrain: bp.terrain, cda: bp.cda, crr: bp.crr, ...(bp.ride ? { ride: bp.ride } : {}), vmaxKmh: bp.vmax, stopsPerHour: 0, dwells, envAt: envAt || null, ...(surfaces !== undefined || shares ? { routeSurface: { segments: surfaces || [], shares, factors:terrainFactors } } : {}),
     drift: d ? { progressive:true, f: 1 - clampN(d.pct, 1, 30, 5) / 100, afterMs: clampN(d.afterH, 0.5, 24, 4) * 3600000, afterM: clampN(d.afterKm, 10, 1000, 100) * 1000 } : null };
 }
 /** Horquilla: solo se escala la marcha; las paradas se suman exactamente una vez. */
@@ -1868,6 +1876,7 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  Object.assign(base, paceGear(o));
   const oldOk = o.ok && typeof o.ok === 'object' ? o.ok : null;
   const custom = (pFlat, pClimb, pDown, ok, extra = {}) => ({ ...base, intent: 'custom', pFlat, pClimb, pDown, ...extra, ok });
   if (INTENTS[o.intent]) { // ya es del modelo nuevo (el FTP que falte vale 250 y sigue sin confirmar)
@@ -3127,6 +3136,8 @@ export function timeCalibrationKey(pace) {
   const trail = mtbBike(pace) && mtbTrailKey(pace);
   const fields = [4,pace.profile,pace.intent,w.flat,w.climb,w.down,pace.rider,pace.bike,pace.drift?.on ? pace.drift : null];
   if (trail) fields.push(trail);
+  const gear = gearKey(pace);
+  if (gear) fields.push(gear);
   return JSON.stringify(fields);
 }
 // Mantener el formato de las copias v1. Un cliente antiguo ignorará esta

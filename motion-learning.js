@@ -1,6 +1,7 @@
 // Aprendizaje del Motor Opus 5.6. Cada salida analizada separa dos cosas que antes iban juntas: cuántos vatios
 // das respecto al plan y cuánto tardas con esos vatios. Lo primero depende del objetivo elegido; lo segundo,
 // de la bici y del terreno. Solo se guardan sumas por tipo de pendiente, nunca la traza.
+import { gearKey } from './bike-setup.js';
 const finite=Number.isFinite;
 const positive=x=>finite(x)&&x>0;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -20,6 +21,7 @@ export function validMotionSnapshot(m,end) {
 
 export function validMotionComparison(m) {
   return m==null||(m.version===1&&PROFILES.includes(m.profile)&&INTENT_KEYS.includes(m.intent)&&['ftp','kg','routeMs'].every(k=>positive(m[k]))&&
+    (m.gear==null||typeof m.gear==='string'&&/^[a-z.:]{1,80}$/.test(m.gear))&&
     Array.isArray(m.rows)&&m.rows.length>0&&m.rows.length<=3&&new Set(m.rows.map(r=>r?.kind)).size===m.rows.length&&
     m.rows.every(r=>KINDS.includes(r?.kind)&&['distance','realMs','rawMs','predictedMs','baseMs'].every(k=>positive(r[k]))&&
       finite(r.rawW)&&r.rawW>=0&&finite(r.elasticity)&&r.elasticity<=0&&r.elasticity>=-1.2&&(r.realW==null||finite(r.realW)&&r.realW>=0)));
@@ -67,7 +69,8 @@ export function motionComparison(plan,intervals,events=[],baseAt) {
   const rows=[...groups.values()].filter(g=>g.distance>=500&&g.rawMs>=120000&&g.baseMs>0).map(({rawJ,realJ,knownMs,...g})=>({...g,
     rawW:rawJ/g.rawMs*1000,realW:knownMs>=.9*g.realMs?realJ/knownMs*1000:null,elasticity:elasticity[g.kind]}));
   if(!rows.length)return null;
-  const m={version:1,profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
+  const gear=gearKey(pace);
+  const m={version:1,...(gear?{gear}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
   return validMotionComparison(m)?m:null;
 }
 
@@ -108,10 +111,13 @@ const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.0
  */
 export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
   const near=(a,b,limit)=>positive(a)&&positive(b)&&Math.abs(Math.log(a/b))<limit;
+  // Con otros neumáticos, postura o forma de bajar los vatios valen igual, pero el tiempo no.
+  const gear=gearKey(pace),alikeGear=m=>(m.gear||'')===gear;
   const unique=new Map();
   for(const r of rides||[]){
     if(!r?.m||!positive(r.at)||!positive(r.end)||r.end>before||!validMotionComparison(r.m)||
-      family(r.m.profile)!==family(pace?.profile)||!near(r.m.kg,pace.rider+pace.bike,.05))continue;
+      family(r.m.profile)!==family(pace?.profile)||!near(r.m.kg,pace.rider+pace.bike,.05)||
+      !alikeGear(r.m)&&!r.m.rows.some(row=>positive(row.realW)))continue;
     unique.set(r.at,r);
   }
   const past=[...unique.values()].sort((a,b)=>a.at-b.at).slice(-20);
@@ -128,11 +134,11 @@ export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
       const alike=positive(ms)?Math.exp(-.5*(Math.log(ms/m.routeMs)/.4)**2):1;
       const weight=minutes/(minutes+15)*.95**(past.length-1-i)*alike;
       if(value.effort===null){
-        if(same)t.push({value:Math.log(value.time),weight}); // sin vatios, el tiempo incluye el esfuerzo
+        if(same&&alikeGear(m))t.push({value:Math.log(value.time),weight}); // sin vatios, el tiempo incluye el esfuerzo
         return;
       }
       power=true;
-      t.push({value:Math.log(value.time),weight});
+      if(alikeGear(m))t.push({value:Math.log(value.time),weight});
       if(same&&pace.intent!=='custom')e.push({value:Math.log(clamp(value.effort,.5,2)),weight});
     });
     effort[ANCHOR[kind]]=estimate(e,EFFORT);time[kind]=estimate(t,TIME);
