@@ -1,7 +1,7 @@
 // Campos del paso de estrategia. Solo se escribe en la copia de trabajo y
 // después de validar el formulario entero. No se toca el perfil del garaje.
-import { BIKE_PROFILES, INTENTS, paceWatts, workRanges, timeAt, distAtTime } from './logic.js';
-import { strategyFor } from './work-settings.js';
+import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
+import { strategyFor, cadenceText, mealModes } from './work-settings.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const km = d => (Math.round(d) / 1000).toLocaleString('es-ES', { maximumFractionDigits: 3, useGrouping: false });
@@ -10,8 +10,8 @@ const note = s => `<p class="step-note">${s}</p>`;
 const group = (...fields) => `<div class="step-fields">${fields.join('')}</div>`;
 const when = (key, values, fields) => `<div data-when="${key}" data-options="${values}">${fields}</div>`;
 const limits = {
-  ...workRanges, pFlat:[60,500], pClimb:[60,600], pDown:[20,400], ftp:[80,600],
-  rider:[30,150,'any'], bike:[5,30,'any'], gph:[1,200], count:[1,6], ml:[100,3000], stop:[1,180]
+  pFlat:[60,500], pClimb:[60,600], pDown:[20,400], ftp:[80,600],
+  rider:[30,150,'any'], bike:[5,30,'any'], stop:[1,180]
 };
 
 function field(key, label, value) {
@@ -27,32 +27,31 @@ function read(data,key) {
   return Number.isFinite(v) && v>=min && v<=max && (step==='any'||Number.isInteger(v)) ? v : null;
 }
 
-function nutritionHtml(s) {
+const mealNotes = {
+  off:'El motor coloca las tomas según el terreno y tu ritmo.',
+  time:'A intervalos regulares, contando solo el tiempo en marcha.',
+  kj:'Según el trabajo: cuanto más aprietas, antes llega la toma.',
+  adaptive:'Por kilojulios, con un límite de tiempo entre tomas.'
+};
+/** Tomas u horario que ha decidido el ciclista. No se tocan sin elegir otra modalidad. */
+const ownMeals = s => !!s.fuel?.tomas || !!s.fuel?.hourOn || s.feedMode==='manual';
+
+// Solo se elige la modalidad: los intervalos los calcula el motor (autoCadence).
+// `previews`: tomas e intervalo que saldrían con cada una en esta ruta.
+function nutritionHtml(s, previews = {}) {
   const f = s.fuel || {}, cfg = strategyFor(f.strategy);
   if (f.officialOnly) return note('Solo avituallamientos oficiales. Los objetivos y la capacidad se conservan y se editan en Paradas del Planner.');
-  const pinned = !!f.tomas || f.hourOn || s.feedMode==='manual';
-  const mode = pinned ? 'keep' : cfg.enabled ? cfg.mode : 'off';
-  const bottles = (f.bottles||[]).filter(b => !b.pick);
-  const fields = (keys, labels) => group(...keys.map((k,i)=>field(k,labels[i],cfg[k])));
-  const times = s.tlSlow || s.tl;
-  const kms = (f.tomas||[]).map(t => km(t.stepDistance ?? distAtTime(s.track.points,times.t,t.ms)));
-  const methods = {off:'Horario del plan', kj:'Por kJ', time:'Por tiempo', adaptive:'Adaptativa', manual:'Manual por kilómetro'};
-  if (pinned) methods.keep='Conservar mi horario personalizado';
-  return menu('mode','Avisos de comida',mode,methods) +
-    when('mode','kj adaptive',fields(['firstKj','everyKj'],['Primera · kJ','Cada · kJ'])+
-      field('backupMin','Intervalo máximo · min',cfg.backupMin)) +
-    when('mode','adaptive',note('Se usa el menor de los dos intervalos de tiempo como límite adicional.')) +
-    when('mode','kj',note('Los minutos sirven de respaldo si falta potencia.')) +
-    when('mode','time kj adaptive',fields(['firstMin','everyMin'],['Primera · min','Cada · min'])) +
-    (pinned ? when('mode','off kj time adaptive',
-      '<label class="step-check"><input type="checkbox" name="replaceMeals"> Sustituir mis tomas personalizadas y volver al reparto automático</label>') : '') +
-    when('mode','manual',`<label class="step-label">Kilómetros de las tomas<input name="meals" type="text" required value="${escape(kms.join(' '))}" placeholder="12 24,5 38"></label>`+
-      note('Separa los kilómetros por espacios. Se conservan los alimentos en orden. Asigna los de las tomas nuevas en el Planner.')) +
-    field('gph','Objetivo de hidratos · g/h',s.gph) +
-    menu('bottleMode','Bidones de salida','keep',{keep:f.bottlesMode==='smart'?'Conservar cálculo automático':'Conservar mis bidones',fixed:'Fijar cantidad y volumen'}) +
-    when('bottleMode','fixed',group(field('count','Bidones',Math.min(6,bottles.length||2)),
-      field('ml','Cada uno · ml',bottles[0]?.ml||600)) +
-      note('Se conserva el contenido de los bidones que mantengas. Los nuevos llevan '+(f.habits?.bottleHc!=null?f.habits.bottleHc+' g de hidratos.':'agua.')+' Las recogidas no cambian.'));
+  const own = ownMeals(s), keep = own || cfg.enabled && !cfg.auto;
+  const selected = keep ? 'keep' : cfg.enabled ? cfg.mode : 'off';
+  const options = Object.entries(mealModes).map(([key,name]) => [key,name,mealNotes[key],previews[key]]);
+  if (keep) options.unshift(['keep','Como la tengo ahora',own?'Conserva las tomas que has puesto tú.':'Conserva tus intervalos. '+cadenceText(cfg)+'.']);
+  return note('Elige cuándo quieres comer. El motor calcula el resto.')+
+    `<div class="step-scenarios" role="radiogroup" aria-label="Avisos de comida">${options.map(([key,name,text,preview]) =>
+      `<label class="step-scenario"><input type="radio" name="mode" value="${key}"${key===selected?' checked':''}>
+        <b>${name}</b><span class="step-duration">${escape(preview?.count||'')}</span>
+        <small>${escape(text)}${preview?.detail?`<span class="step-why">${escape(preview.detail)}</span>`:''}</small></label>`).join('')}</div>`+
+    (own ? note('Si eliges otra opción, se sustituyen las tomas que has puesto tú.') : '')+
+    note('Cantidades, bidones e intervalos se ajustan después en el Planner.');
 }
 
 function logisticsHtml(s) {
@@ -73,7 +72,7 @@ function logisticsHtml(s) {
       note('Solo se suma el tiempo de parada. El agua y los servicios se revisan aparte.'));
 }
 
-export function editorHtml(kind,s) {
+export function editorHtml(kind,s,previews) {
   const p=s.pace;
   if (manualPace(kind,p)) {
     const w=paceWatts(p);
@@ -91,13 +90,13 @@ export function editorHtml(kind,s) {
   if (kind==='rider') return menu('profile','Bicicleta',p.profile,Object.fromEntries(Object.entries(BIKE_PROFILES).map(([k,v])=>[k,v.terrain==='road'?'Carretera · '+v.label:v.label])))+
     field('ftp','FTP · W',p.ftp)+group(field('rider','Ciclista · kg',p.rider),field('bike','Bici y equipo · kg',p.bike))+
     note('Se aplica a esta ruta. El garaje y tu perfil habitual se conservan.');
-  if (kind==='nutrition') return nutritionHtml(s);
+  if (kind==='nutrition') return nutritionHtml(s,previews);
   if (kind==='logistics') return logisticsHtml(s);
   return '';
 }
 
 export function bindEditor(kind,form) {
-  if (kind!=='nutrition'&&kind!=='logistics') return;
+  if (kind!=='logistics') return;
   const refresh=()=>{
     for (const panel of form.querySelectorAll('[data-when]')) {
       panel.hidden=!panel.dataset.options.split(' ').includes(form.elements.namedItem(panel.dataset.when).value);
@@ -111,47 +110,14 @@ export function bindEditor(kind,form) {
 function applyNutrition(s,data) {
   if (s.fuel?.officialOnly) return null;
   if (!s.fuel) return 'Falta la configuración de nutrición.';
-  const f={...s.fuel}, mode=data.get('mode'), cfg=strategyFor(f.strategy), gph=read(data,'gph');
-  let feedMode=s.feedMode;
-  if (!gph) return 'Revisa el objetivo de hidratos.';
-  if (mode==='manual') {
-    const list=String(data.get('meals')||'').trim().split(/\s+/);
-    const ds=list.map(t=>/^\d+(?:[.,]\d{1,3})?$/.test(t)?Math.round(Number(t.replace(',','.'))*1000):NaN);
-    if(ds.length>1500||ds.some((d,i)=>!(d>0&&d<s.track.distance)||i&&d<=ds[i-1]))
-      return 'Introduce kilómetros crecientes dentro del recorrido, separados por espacios.';
-    if(f.tomas?.length>ds.length) return 'Para quitar tomas con su contenido, edítalas primero en el Planner.';
-    const timeline=s.tlSlow||s.tl;
-    f.tomas=ds.map((d,i)=>({...f.tomas?.[i],stepDistance:d,ms:timeAt(s.track.points,timeline.t,d),items:f.tomas?.[i]?.items||[]}));
-    f.strategy={...cfg,enabled:false};
-  } else if(mode!=='keep') {
-    if(!['kj','time','adaptive','off'].includes(mode))return 'Elige un método de aviso.';
-    if(f.tomas||f.hourOn||feedMode==='manual'){
-      if(!data.has('replaceMeals'))return 'Confirma si deseas sustituir el horario personalizado.';
-      f.tomas=null;f.hourOn=false;feedMode='smart';
-    }
-    cfg.enabled=mode!=='off';
-    if(cfg.enabled) {
-      cfg.mode=mode;
-      const keys=['firstMin','everyMin'];
-      if(mode!=='time')keys.push('firstKj','everyKj','backupMin');
-      for(const k of keys){
-        cfg[k]=read(data,k);
-        if(!cfg[k])return 'Revisa los intervalos de los avisos.';
-      }
-    }
-    f.strategy=cfg;
-  }
-  if(data.get('bottleMode')==='fixed') {
-    const count=read(data,'count'),ml=read(data,'ml');
-    if(!count||!ml)return 'Revisa la cantidad y el volumen de los bidones.';
-    const filled=(f.bottles||[]).filter(b=>!b.pick),picks=(f.bottles||[]).filter(b=>b.pick);
-    if(count+picks.length>50)return 'Hay demasiados bidones entre la salida y las recogidas.';
-    f.bottles=[...Array.from({length:count},(_,i)=>({...filled[i]||{hc:f.habits?.bottleHc??0,na:0},ml,auto:false})),...picks];
-    f.bottlesMode='manual';
-    f.holders=Math.max(f.holders||0,count);
-  }
-  if(gph!==s.gph)s.gphAuto=false; // objetivo propio: deja de seguir la intensidad
-  Object.assign(s,{gph,feedMode,fuel:f});
+  const mode=data.get('mode');
+  if (mode==='keep') return null;
+  if (!Object.hasOwn(mealModes,mode)) return 'Elige una opción.';
+  const {auto,...cfg}=strategyFor(s.fuel.strategy);
+  const strategy=mode==='off'?{...cfg,enabled:false}:{...cfg,enabled:true,mode,auto:true};
+  const own=ownMeals(s);
+  s.fuel={...s.fuel,strategy,...(own?{tomas:null,hourOn:false}:{})};
+  if(own)s.feedMode='smart';
   return null;
 }
 

@@ -90,17 +90,6 @@ test('Los geles sustituyen solo la categoría gel en reparto libre. El perfil qu
   assert.equal(f.bottleSize,null);
 });
 
-test('Al fijar la cantidad de bidones, solo los nuevos toman los gramos habituales',()=>{
-  const pickup={ml:500,hc:0,na:0,pick:{d:12000}};
-  const s={fuel:{bottlesMode:'smart',bottles:[{ml:750,hc:30,na:50,auto:false},pickup]}};
-  setRouteHabits(s.fuel,usual);
-  assert.equal(applyEditor('nutrition',s,new URLSearchParams({gph:80,mode:'off',bottleMode:'fixed',count:2,ml:750})),null);
-  assert.deepEqual(s.fuel.bottles.map(b=>b.hc),[30,60,0]);
-  assert.deepEqual(s.fuel.bottles[2],pickup);
-  setRouteHabits(s.fuel,{...usual,bottleHc:0});
-  assert.deepEqual(s.fuel.bottles.map(b=>b.hc),[30,60,0]);
-});
-
 test('La copia conserva productos con apóstrofos y rechaza valores de mezcla o geles no válidos',()=>{
   const fuel={bottles:[],avoid:[],refills:[],bottlesMode:'smart'};
   setRouteHabits(fuel,usual);

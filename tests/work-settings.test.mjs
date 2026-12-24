@@ -12,6 +12,7 @@ test('se conservan avisos anteriores y las preferencias de bici excluyen objetiv
   assert.deepEqual(workPreference(kj),{...kj,budget:0,reserve:0});
   assert.match(cadenceText(kj),/240 kJ.*300 kJ/);
   assert.match(cadenceText({...kj,mode:'time'}),/25 min.*30 min/);
+  assert.equal(cadenceText({...kj,firstKj:300}),'Cada 300 kJ');
   for (const value of [{mode:'kj',live:true},{...kj,everyMin:181},{...kj,firstKj:0},{...kj,mode:'extra'}]) {
     assert.equal(strategyFor(value).enabled,false);
     assert.equal(strategyFor(value).live,false);
@@ -27,6 +28,9 @@ test('la copia restaura las preferencias de trabajo y rechaza valores fuera de r
   assert.deepEqual(restore(),data);
   strategy.fuel.strategy={...kj,backupMin:5};
   assert.throws(restore,/estrategia/);
+  strategy.fuel.strategy={...kj,auto:true};
+  assert.deepEqual(restore(),data);
+  assert.equal(strategyFor(strategy.fuel.strategy).auto,true);
   delete strategy.fuel.strategy;
   assert.deepEqual(restore(),data);
 });

@@ -2,6 +2,8 @@ import { workRanges as ranges } from './logic.js';
 // Preferencias del ciclista. El objetivo total y la reserva pertenecen a la ruta.
 export const defaults = Object.freeze({enabled:false,mode:'kj',firstKj:240,everyKj:300,
   firstMin:25,everyMin:30,backupMin:35,budget:0,reserve:0,live:false});
+export const mealModes = Object.freeze({off:'Automático',time:'Por tiempo',kj:'Por kilojulios',adaptive:'Adaptativa'});
+// `auto`: solo se ha elegido la modalidad y el motor calcula los intervalos.
 export function strategyFor(value) {
   const result = {...defaults};
   // Evitar que una preferencia incompleta recibida por copia active avisos nuevos.
@@ -9,6 +11,7 @@ export function strategyFor(value) {
   result.mode=value.mode;
   result.enabled=value.enabled===true;
   result.live=value.live===true;
+  if (value.auto===true) result.auto=true;
   if ([1,2].includes(value.drinkPortion)) { result.drinkPortion=value.drinkPortion; result.drinkDisplay=value.drinkDisplay===true; }
   for (const [k,[min,max]] of Object.entries(ranges)) {
     const n=value[k];
@@ -25,6 +28,8 @@ export function workPreference(value) {
 export function cadenceText(c) {
   if(!c.enabled) return 'Horario del plan';
   const byTime=c.mode==='time';
+  const [first,every,unit]=byTime?[c.firstMin,c.everyMin,' min']:[c.firstKj,c.everyKj,' kJ'];
+  if(first===every)return (c.mode==='adaptive'?'Adaptativa · cada ':'Cada ')+every+unit;
   return (c.mode==='adaptive'?'Adaptativa · ':'')+'Primera a '+(byTime?c.firstMin+' min':c.firstKj+' kJ')+' · cada '+(byTime?c.everyMin+' min':c.everyKj+' kJ');
 }
 
@@ -92,6 +97,8 @@ export function bindWorkForm(form,original,apply,preview) {
       const field=form.elements[k];
       if(field && !field.disabled) c[k]=Number(field.value);
     }
+    // Tocar un intervalo o la modalidad en el Planner deja los avisos en manos del ciclista.
+    if(c.mode!==original.mode||c.enabled!==original.enabled||['firstKj','everyKj','firstMin','everyMin','backupMin'].some(k=>c[k]!==original[k]))delete c.auto;
     return strategyFor(c);
   };
   const refresh=()=>{

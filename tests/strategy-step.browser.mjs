@@ -138,14 +138,14 @@ try{
       await submit();
       assert.equal(await act('step-manual').getAttribute('aria-pressed'),'true');
       await act('step-nutrition').click();
-      await dialog.locator('[name="mode"]').selectOption('kj');
-      await dialog.locator('[name="firstKj"]').fill('260');
-      await dialog.locator('[name="everyKj"]').fill('170');
+      assert.equal(await dialog.locator('input:not([type=radio]),select').count(),0);
+      await dialog.locator('[name="mode"][value="kj"]').check();
       await submit();
       const plan=await confirmStrategy(page,{mode:'completa'});
       assert.deepEqual([plan.pace.intent,plan.pace.pFlat,plan.pace.pClimb,plan.pace.pDown],['custom',179,226,78]);
       const cfg=plan.fuel.strategy;
-      assert.deepEqual([cfg.enabled,cfg.mode,cfg.firstKj,cfg.everyKj],[true,'kj',260,170]);
+      assert.deepEqual([cfg.enabled,cfg.mode,cfg.auto],[true,'kj',true]);
+      assert.ok(cfg.everyKj>50&&cfg.everyKj!==300,String(cfg.everyKj));
       const power=await board.locator('.pv-power').textContent();
       assert.match(power,/179\s*W.*226\s*W.*78\s*W/s);
       await act('step-configure').click();

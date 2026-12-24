@@ -1,6 +1,6 @@
 // Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
 import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats} from './logic.js';
-import {cadenceText, strategyFor} from './work-settings.js';
+import {cadenceText, mealModes, strategyFor} from './work-settings.js';
 import {mtbTrailKey} from './mtb-history.js';
 const terrain = {carretera:'Asfalto', pista:'Pista', sendero:'Sendero'};
 const labels = {surface:'Firme · OpenStreetMap', weather:'Previsión · Open-Meteo', water:'Fuentes · OpenStreetMap', services:'Servicios · OpenStreetMap'};
@@ -74,6 +74,11 @@ function weatherLine(rows,scenario){
   return [scenario||'Central','Aire '+unit(air,'°C'),'Sensación mín. '+unit(feels,'°C'),
     'Viento máx. '+unit(wind,'km/h'),'Rachas máx. '+unit(gust,'km/h')].join(' · ');
 }
+/** Lo justo para la portada del paso; el detalle está en Previsión. */
+function weatherBrief(rows){
+  const {air,wind}=weatherStats(rows);
+  return [air==='—'?'':air+' °C',wind==='—'?'':'Viento '+wind+' km/h'].filter(Boolean).join(' · ');
+}
 export function diagnostics(S,raw,calibrated,confirmed){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
   const stale=prefs.weather&&!!S.wxStale;
@@ -104,6 +109,8 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const food=official?'Solo avituallamientos oficiales':F?.tomas
     ? F.tomas.length+(F.tomas.length===1?' toma manual':' tomas manuales')+(incomplete?' · Falta asignar alimentos en el Planner':'')
     : F?.hourOn?'Mi hora tipo':S.feedMode==='manual'?'Cada '+S.every+' min':cadenceText(strategyFor(F?.strategy));
+  const work=strategyFor(F?.strategy);
+  const meals=official?'Oficial':F?.tomas||F?.hourOn||S.feedMode==='manual'?'Manual':mealModes[work.enabled?work.mode:'off'];
   const bottles=F?.bottles?.filter(q=>!q.pick)||[];
   const ml=(official?F.officialCapacity:null)??bottles.reduce((v,b)=>v+b.ml,0);
   const bottleText=(official?'Capacidad':bottles.length+(bottles.length===1?' bidón':' bidones'))+' · '+fmt(ml/1000,3)+' L';
@@ -126,9 +133,9 @@ export function diagnostics(S,raw,calibrated,confirmed){
   else if(incomplete&&S.view!=='sencilla')notice='Hay tomas sin alimentos asignados.';
   else if(ready===total){notice='Datos disponibles para calcular.';noticeTone='ok';}
   else notice='Hay datos por completar. Puedes continuar.';
-  return {rows,ready,total,prefs,surf,confidence:c.level,reasons:c.reasons,power,weather:weather||states[meteo],
+  return {rows,ready,total,prefs,surf,confidence:c.level,reasons:c.reasons,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
     start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
-    nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,logistics,notice,noticeTone};
+    nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,meals,logistics,notice,noticeTone};
 }
 
 export function profileOf(track){

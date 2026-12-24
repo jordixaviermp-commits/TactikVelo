@@ -3472,7 +3472,7 @@ export function readProjectBackup(text){
   const validWps=rows=>array(rows,1500)&&rows.every(w=>pointValid(w)&&typeof w.name==='string'&&(w.turn==null||(w.type==='cruce'&&['IZQ','DER','RECTO'].includes(w.turn)))&&optionalNum(w,['stop'])&&optionalBool(w,['water']));
   const validStrategy=c=>object(c)&&['kj','time','adaptive'].includes(c.mode)&&
     typeof c.enabled==='boolean'&&typeof c.live==='boolean'&&
-    (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay'])&&
+    (c.drinkPortion==null||[1,2].includes(c.drinkPortion))&&optionalBool(c,['drinkDisplay','auto'])&&
     Object.entries(workRanges).every(([k,[min,max]])=>Number.isInteger(c[k])&&c[k]>=min&&c[k]<=max);
   const validFuel=f=>object(f)&&(f.habits==null||!!normalizeHabits(f.habits))&&(f.strategy==null||validStrategy(f.strategy))&&array(f.bottles,50)&&f.bottles.every(b=>object(b)&&finite(b.ml)&&b.ml>0&&finite(b.hc)&&finite(b.na)&&optionalBool(b,['auto'])&&(b.pick==null||pointValid(b.pick)))&&
     array(f.refills,1500)&&f.refills.every(r=>object(r)&&optionalNum(r,['ms','d'])&&(finite(r.ms)||finite(r.d)))&&array(f.avoid,1500)&&f.avoid.every(finite)&&

@@ -20,7 +20,7 @@ import { setRouteHabits, routeFoods, habitsSummary, renderHabits } from './nutri
 import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workPlanHtml } from './work-plan.js';
-import { scheduleFuel, effectiveWorkConfig } from './work-fuel.js';
+import { scheduleFuel, effectiveWorkConfig, autoCadence } from './work-fuel.js';
 import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
 import { strategyFor, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategyReview } from './race-event.js';
@@ -3314,14 +3314,14 @@ function stepPreference(key,checked){
 }
 function stepPanel(kind){
   const titles={pace:'Ritmo y potencia',manual:'Potencia manual',auto:'Ritmo automático',rider:'Ciclista y bicicleta',
-    weather:'Previsión',nutrition:'Nutrición y bidones',logistics:'Paradas y servicios',data:'Datos y buscadores',
+    weather:'Previsión',nutrition:'Avisos de comida',logistics:'Paradas y servicios',data:'Datos y buscadores',
     scenarios:'Motores y escenarios',confidence:'Precisión y confianza'};
   if(!Object.hasOwn(titles,kind))return;
   const direct=kind==='scenarios'&&S.stage==='plan',route=S.id;
   const sources=kind==='data'||kind==='weather';
   if(kind==='nutrition')fuel();
   const content=sources||kind==='confidence'?Wizard.statusHtml(stepDiagnostics(),kind):
-    kind==='scenarios'?stepScenarios()+mtbTrailSelector(S.pace,trailEngine(S.exp.engine))+companySelector(S.pace,S.exp.engine==='road'):editorHtml(kind,S);
+    kind==='scenarios'?stepScenarios()+mtbTrailSelector(S.pace,trailEngine(S.exp.engine))+companySelector(S.pace,S.exp.engine==='road'):editorHtml(kind,S,kind==='nutrition'?mealPreviews():null);
   dialog.innerHTML=`<form class="dlg tv-ui step-dialog" data-step-panel="${kind}">
     <h3>${titles[kind]}<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="step-body">${content}</div><p role="alert" class="bad" hidden></p>
@@ -3729,6 +3729,7 @@ function settleRefills() {
     if (!S.tlBase || JSON.stringify(refillStopList()) === S.stopsKey) break;
     retime();
   }
+  syncWork();
 }
 function update() {
   if (!S.track) return;
@@ -6407,7 +6408,9 @@ function strategyStamp(){
 }
 function strategyUndoStamp(){
   const f=S.fuel?{...S.fuel}:null;
-  if(f){delete f.waterAck;if(f.bottlesMode==='smart')delete f.bottles;}
+  if(f){delete f.waterAck;if(f.bottlesMode==='smart')delete f.bottles;
+    // Los intervalos calculados siguen al horario; lo que elige el ciclista es la modalidad.
+    if(f.strategy?.auto){const {enabled,mode,auto,live,drinkPortion,drinkDisplay,budget,reserve}=f.strategy;f.strategy={enabled,mode,auto,live,drinkPortion,drinkDisplay,budget,reserve};}}
   return fingerprint([S.id,S.start,S.reversed,S.range,paceStamp(),S.sources,S.exp?.engine?['engine',S.exp.engine]:S.exp?.reference,S.wps,f,S.gph,S.every,S.feedMode,S.feeding,S.exp.tomas,S.cutoffs,S.arrivalGoal]);
 }
 function strategyRevisionCurrent(){
@@ -6749,6 +6752,34 @@ function drinkOptions() {
 const cafMax = () => 3 * S.pace.rider;
 /** Tomas: las tuyas (si has tocado alguna) o el plan automático con tu despensa. */
 function workConfig() { return strategyFor(S.fuel?.strategy); }
+/** Con solo la modalidad elegida, los intervalos se rehacen cuando cambian la ruta, el ritmo o el motor. */
+function syncWork() {
+  if (!S.fuel?.strategy?.auto || !S.track || !S.tl || !S.feeding || officialOnly()) return;
+  S.fuel.strategy=autoWork(workConfig());
+}
+function autoWork(config,tomas) {
+  return autoCadence({points:S.track.points,tl:mealTimeline(),tomas:tomas||withPlan(feedingPlan),config,terrain:S.pace.terrain});
+}
+/** Qué saldría con cada modalidad, calculado con el reparto automático aunque ahora haya tomas propias. */
+function mealPreviews() {
+  if (!S.tl || !S.feeding || officialOnly()) return {};
+  const original=S;
+  try {
+    S={...original,feedMode:'smart',fuel:{...fuel(),tomas:null,hourOn:false}};
+    const base=withPlan(feedingPlan), result={};
+    if (!base.length) return {};
+    const count=base.length+(base.length===1?' toma':' tomas');
+    const near=n=>int(Math.round(n));
+    for (const mode of ['off','time','kj','adaptive']) {
+      const config=autoWork({...workConfig(),enabled:mode!=='off',mode:mode==='off'?'kj':mode,auto:true},base);
+      const plan=foodSchedule(null,config,base);
+      if (mode==='off') result.off={count,detail:'Primera a los '+near(base[0].ms/60000)+' min.'};
+      else result[mode]={count,detail:!plan.dynamic?plan.reason:mode==='time'||plan.mode==='time'?'Cada '+config.everyMin+' min.':
+        'Cada '+near(config.everyKj)+' kJ'+(mode==='adaptive'?', o '+config.everyMin+' min como máximo.':'.')};
+    }
+    return result;
+  } finally { S=original; }
+}
 function workKey() { return 'tv-work-profile-'+S.pace.terrain; }
 function applyWorkPreference() {
   const saved=store.get(workKey(),null);

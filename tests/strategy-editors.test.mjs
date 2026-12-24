@@ -37,45 +37,43 @@ test('El cambio de perfil solo desvincula una bicicleta incompatible',()=>{
   assert.equal(s.bikeChoice,null);
 });
 
-test('Los tres métodos automáticos mantienen el inventario y los objetivos de la ruta',()=>{
+test('Elegir modalidad basta: el motor pone los intervalos y se respeta el resto',()=>{
   const s=route(), original=structuredClone(s.fuel.bottles);
-  s.fuel.strategy={...strategyFor(),budget:3400,reserve:200};
+  s.fuel.strategy={...strategyFor(),budget:3400,reserve:200,live:true};
+  const html=editorHtml('nutrition',s,{kj:{count:'5 tomas',detail:'Cada 240 kJ.'}});
+  assert.equal(html.match(/name="mode"/g).length,4);
+  assert.doesNotMatch(html,/type="(number|text)"|<select|undefined/);
+  assert.match(html,/value="off" checked/);
+  assert.match(html,/5 tomas[\s\S]+Cada 240 kJ/);
+  invalid('nutrition',s,{});
+  invalid('nutrition',s,{mode:'manual'});
   for(const mode of ['kj','adaptive','time']) {
-    const params={mode,gph:80,bottleMode:'keep',firstMin:20,everyMin:27};
-    if(mode!=='time')Object.assign(params,{firstKj:200,everyKj:270,backupMin:40});
-    invalid('nutrition',s,{...params,everyMin:0});
-    assert.equal(apply('nutrition',s,params),null);
+    assert.equal(apply('nutrition',s,{mode}),null);
     const cfg=strategyFor(s.fuel.strategy);
-    assert.ok(cfg.enabled);
-    assert.equal(cfg.mode,mode);
-    assert.equal(cfg.budget,3400);
-    assert.equal(cfg.reserve,200);
+    assert.deepEqual([cfg.enabled,cfg.mode,cfg.auto,cfg.budget,cfg.reserve,cfg.live],[true,mode,true,3400,200,true]);
     assert.deepEqual(s.fuel.bottles,original);
+    assert.match(editorHtml('nutrition',s),new RegExp('value="'+mode+'" checked'));
   }
+  assert.equal(apply('nutrition',s,{mode:'off'}),null);
+  assert.equal(strategyFor(s.fuel.strategy).enabled,false);
+  assert.equal('auto' in s.fuel.strategy,false);
 });
 
-test('Las tomas por km conservan el contenido y requieren confirmación para pasar a automáticas',()=>{
-  const s=route(), items=[{id:'comida',n:1}], params={mode:'manual',gph:85,meals:'1 2,5 4',bottleMode:'keep'};
-  s.fuel.tomas=[{ms:360000,items}];
-  for(const meals of ['1 1','2 1','10','0','1 foo'])invalid('nutrition',s,{...params,meals});
-  assert.equal(apply('nutrition',s,params),null);
-  assert.deepEqual(s.fuel.tomas.map(t=>[t.stepDistance,t.ms]),[[1000,360000],[2500,900000],[4000,1440000]]);
-  assert.deepEqual(s.fuel.tomas[0].items,items);
-  assert.match(editorHtml('nutrition',s),/value="1 2,5 4"/);
-  invalid('nutrition',s,{...params,meals:'1 2'});
-  const auto={mode:'time',gph:80,firstMin:20,everyMin:25};
-  invalid('nutrition',s,auto);
-  invalid('nutrition',s,{...auto,replaceMeals:'on',bottleMode:'fixed',count:0,ml:600});
-  assert.equal(apply('nutrition',s,{...auto,replaceMeals:'on'}),null);
+test('Las tomas y los intervalos propios se conservan salvo que se elija otra opción',()=>{
+  const s=route();
+  s.fuel.strategy={...strategyFor(),enabled:true,mode:'kj',firstKj:260,everyKj:170};
+  assert.match(editorHtml('nutrition',s),/value="keep" checked[\s\S]+Primera a 260 kJ · cada 170 kJ/);
+  let previous=structuredClone(s);
+  assert.equal(apply('nutrition',s,{mode:'keep'}),null);
+  assert.deepEqual(s,previous);
+  s.fuel.tomas=[{ms:360000,items:[{id:'comida',n:1}]}];
+  assert.match(editorHtml('nutrition',s),/se sustituyen las tomas que has puesto tú/);
+  previous=structuredClone(s);
+  assert.equal(apply('nutrition',s,{mode:'keep'}),null);
+  assert.deepEqual(s,previous);
+  assert.equal(apply('nutrition',s,{mode:'time'}),null);
   assert.equal(s.fuel.tomas,null);
-});
-
-test('Fijar bidones conserva recogidas, hidratos y tomas',()=>{
-  const s=route(), pickup=structuredClone(s.fuel.bottles[1]);
-  s.fuel.tomas=[{ms:30000,items:[]}];
-  assert.equal(apply('nutrition',s,{mode:'keep',gph:80,bottleMode:'fixed',count:2,ml:750}),null);
-  assert.deepEqual(s.fuel.bottles,[{ml:750,hc:36,na:360,auto:false},{ml:750,hc:0,na:0,auto:false},pickup]);
-  assert.deepEqual(s.fuel.tomas,[{ms:30000,items:[]}]);
+  assert.equal(s.feedMode,'smart');
 });
 
 test('Se puede retirar la parada añadida sin borrar las del GPX ni alterar el modo oficial',()=>{
