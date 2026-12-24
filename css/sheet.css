@@ -106,7 +106,6 @@
 
 .nt-tabs em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;border-radius:50%;background:var(--amber);color:var(--navy);font:720 var(--tv-meta) var(--mono)}
 @media(max-width:380px){#race-mobile[data-sheet] .rm-legend{flex-direction:column}}
-#race-mobile[data-sheet] .rm-bottle{--pin:var(--meteo);--glyph:var(--surface)}
 #race-mobile .nt-tabs button:disabled{color:var(--faint);background:var(--bg)}
 .nt-legs,.nt-leg{grid-template-columns:minmax(0,1fr) 96px!important}
 .nt-legs span+span,.nt-leg strong{text-align:right}
@@ -147,7 +146,7 @@
 .nt-names b{display:block;color:var(--navy);font-weight:680}
 .nt-guide p{margin:8px 0 0;font:540 var(--tv-label)/1.4 var(--font)}.nt-guide p.is-off{padding:9px 11px;background:var(--warn-bg);color:var(--tv-warn)}
 #race-mobile .nt-guide .tv-action{width:100%;margin-top:10px}
-#race-mobile[data-sheet] .rm-set.nt-use{background:var(--bg);min-height:44px}.nt-use b::after{content:''!important}
+#race-mobile[data-sheet] .rm-set.nt-use{background:var(--bg);min-height:44px;grid-template-columns:minmax(0,1fr) auto}.nt-use b::after{content:''!important}
 .nt-why1{margin:0;padding:9px 14px;font:520 var(--tv-meta)/1.4 var(--font);color:var(--muted);border-bottom:1px solid var(--line)}
 .nt-adv>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px;padding:8px 14px;cursor:pointer;list-style:none;border-bottom:1px solid var(--line);font:500 var(--tv-meta)/1.35 var(--font)}
 .nt-adv>summary::-webkit-details-marker{display:none}
@@ -158,7 +157,8 @@
 .nt-hour small{grid-column:1/-1;font:520 var(--tv-meta)/1.3 var(--font);letter-spacing:0;color:var(--bad)}
 .nt-hour small.nt-calm{color:var(--muted)}
 #race-mobile[data-sheet] :is(.is-bad,.nt-bad):not(.nt-verdict,.nt-tiles strong){color:var(--bad)}
-#race-mobile[data-sheet] .rm-set{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+/* El nombre ocupa lo suyo, hasta algo más de la mitad; el resto es del control. */
+#race-mobile[data-sheet] .rm-set{grid-template-columns:fit-content(54%) minmax(0,1fr)}
 #race-mobile[data-sheet] .rm-set:has(>.nt-check){grid-template-columns:minmax(0,1fr) 44px}
 .nt-check{display:grid;place-items:center;width:44px;height:44px;margin:-3px -8px -3px 0}
 #race-mobile .nt-check input{appearance:auto;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--navy)}

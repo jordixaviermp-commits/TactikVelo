@@ -49,7 +49,8 @@ function makeView(faces,name){
 /**
  * Cada cara: `{key,label,glyph,title,list,make(api)}`, y `make` devuelve qué enseña:
  * `points` elegibles, `verdict`, `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `layer`, `pois`, `read`,
- * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
+ * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `pick`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
+ * Un punto con `quiet` se elige en la lista y se resalta en el mapa, pero no tiene icono propio.
  */
 export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,onExit}){
   if(document.getElementById('race-mobile')||!window.L)return;
@@ -75,8 +76,8 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(type==='click')el.click();else el.dispatchEvent(new Event('change',{bubbles:true}));
     el.remove();
   }
-  const api={points,total,opened,body,find,change,native,reveal,show,choose,aim,explore,render,
-    get D(){return D},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
+  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,
+    get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
     leave:id=>leave(id),cross,group:id=>body.querySelector(`[data-g="${id}"]`),ele,
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
@@ -137,7 +138,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     box.hidden=!html;box.innerHTML=html;
   }
   function drawMap(){
-    map.setEvents(F.points());
+    map.setEvents(F.points().filter(p=>!p.quiet));
     const l=F.layer?.();map.setLayer(l?.cells||[],l?.order||[]);
     map.setPois(F.pois?.()||[]);
     const p=chosen();
@@ -151,7 +152,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     find('.nt-tabs').innerHTML=tabs.map(([k,t,off])=>`<button type="button" role="tab" data-nt-tab="${k}" aria-selected="${tab===k}" ${off?'disabled':''}>${t}</button>`).join('');
     find('.nt-state').innerHTML=F.state();
     find('.nt-back').innerHTML=undo?`<button type="button" class="nt-tool" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'';
-    body.setAttribute('aria-label',tabs.find(([k])=>k===tab)[1].replace(/<[^>]+>/g,''));
+    body.setAttribute('aria-label',tabs.find(([k])=>k===tab)[1].replace(/<em.*?<\/em>|<[^>]+>/g,''));
     body.innerHTML=F.sheet();
     F.mounted?.();
     drawBottom();
@@ -163,16 +164,17 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-status','.nt-faces'].find(s=>el?.closest(s))||'';
   function render(){
     if(!sel&&!aiming)flow.pin(false);
-    const top=flow.top,had=document.activeElement,key=mark(had),part=where(had);
+    const place=flow.place,had=document.activeElement,key=mark(had),part=where(had);
     drawTop();drawStrip();drawRead();drawSheet();
     find('.nt-options').innerHTML=F.options?.()||'';
     drawMap();
-    flow.measure();flow.restore(top);
+    flow.measure();flow.restore(place);
     if(key&&part&&!document.activeElement?.matches(key))modal.querySelector(part+' '+key)?.focus({preventScroll:true});
   }
   const rowOf=id=>body.querySelector(`[data-nt-pick="${CSS.escape(id)}"]`);
   /** Elegir un punto. Si se veía el perfil, se queda a la vista mientras se edita. Una fila de la lista no se mueve si su editor cabe. */
   function choose(id,listed=false){
+    if(F.pick?.(id))return;
     const seen=flow.seen();
     aiming=false;sel=sel===id?null:id;
     const p=chosen();

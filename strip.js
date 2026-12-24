@@ -111,17 +111,19 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     const names=(spec.climbs||[]).map(c=>({x:(x(c.d0)+x(c.d1))/2,text:climbText(c,x(c.d1)-x(c.d0)-2),rank:c.d0-c.d1})).sort((a,b)=>a.rank-b.rank);
     const axis=ticks();
     let y=H-low;
-    const rows=lanes.map(l=>{const s=`<g transform="translate(0 ${y})">${l.draw(x,W)}</g>`;y+=l.h+3;return s}).join('');
+    const rows=lanes.map(l=>{const s=`<g transform="translate(0 ${y})">${l.draw(x,W,inv)}</g>`;y+=l.h+3;return s}).join('');
     art.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="${esc(spec.label)}">${climbs}
       ${axis.lines.map(px=>`<path class="nt-tick" d="M${px.toFixed(1)} ${top}V${base}"/>`).join('')}${land.svg}
       ${pins.map((p,i)=>`<path class="nt-stem" d="M${places[i].toFixed(1)} ${top+pinH-(named?1:0)}L${x(p.d).toFixed(1)} ${land.y(p.d).toFixed(1)}"/><circle class="nt-foot" cx="${x(p.d).toFixed(1)}" cy="${land.y(p.d).toFixed(1)}" r="3"/>`).join('')}
       ${spec.over?spec.over(x,land.y,base):''}
       ${lane(names,12,'nt-name')}${towns.length?lane(towns.map(t=>({x:x(t.d),text:t.name})),base+13,'nt-town'):''}${lane(axis.items,H-low-4,'nt-axis')}${rows}</svg>`
       +(spec.marks||[]).map(m=>`<span class="nt-mark rm-${m.kind}" style="left:${x(m.d).toFixed(1)}px;top:${base-1}px" title="${esc(m.label)}">${icon(m.kind)}</span>`).join('')
-      +pins.map((p,i)=>`<button type="button" class="nt-chip rm-${p.kind}${p.on?' is-on':''}${p.own?' is-own':''}" data-nt-pick="${p.id}"${p.move?' data-nt-drag':''} style="left:${places[i].toFixed(1)}px;top:${top}px;--s:${size}px" aria-label="${esc(p.label)}, km ${numberKm(p.d)}, ${spec.clock(p.d)}${p.move?'. Flechas para moverlo':''}"><span>${icon(p.kind)}</span>${named?`<b>${spec.clock(p.d)}</b><small>${esc(p.small||'')}</small>`:''}</button>`).join('');
+      +pins.map((p,i)=>`<button type="button" class="nt-chip rm-${p.kind}${p.on?' is-on':''}${p.own?' is-own':''}" data-nt-pick="${p.id}"${p.move?' data-nt-drag':''} style="left:${places[i].toFixed(1)}px;top:${top}px;--s:${size}px" aria-label="${esc(p.label)}, km ${numberKm(p.at??p.d)}, ${spec.clock(p.at??p.d)}${p.move?'. Flechas para moverlo':''}"><span>${icon(p.kind)}</span>${named?`<b>${spec.clock(p.at??p.d)}</b><small>${esc(p.small||'')}</small>`:''}</button>`).join('');
     // Al cambiar el ancho, la parte que se veía sigue a la vista.
     if(was&&was!==W&&W>view){user=false;box.scrollLeft=ratio*(W-view)}
     host.style.setProperty('--top',top+'px');host.style.setProperty('--end',(H-low)+'px');
+    // Lo que una pantalla pone encima y no se repinta con la gráfica (un mando que se está arrastrando).
+    spec.after?.({x,y:H-low,W,ribbon});
     place(cur);seen();
   }
   function place(d){cur=clamp(d,0,total);line.style.transform=`translateX(${x(cur).toFixed(1)}px)`;range.value=cur;range.setAttribute('aria-valuetext','Km '+numberKm(cur)+(spec?', '+spec.clock(cur):''))}

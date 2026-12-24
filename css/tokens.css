@@ -31,6 +31,8 @@
 
   /* datos: cada magnitud tiene su color y no se reutiliza para la marca */
   --k-viento: #1493c9; --k-temp: #C2600C; --k-lluvia: #2F5FC4; --k-luz: #A87F00; --k-subida: #d9342b;
+  /* Esfuerzo o velocidad: un solo tono en cinco pasos; más oscuro es más. */
+  --k-esf-0: #9FB3CF; --k-esf-1: #7690B5; --k-esf-2: #50709D; --k-esf-3: #2F4F80; --k-esf-4: #0B1F47;
   --k-viento-txt: #0E6BA0; --k-temp-txt: #B83A0B; --k-luz-txt: #7A5E00;
   --w-cara: #d92d20; --w-lateral: #e07a14; --w-favor: #16a34a; --w-poco: #7a8594;
   color-scheme: light;

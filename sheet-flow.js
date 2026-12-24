@@ -48,9 +48,10 @@ export function makeSheetFlow(modal,signal){
     flows,folded,pin,measure,
     /** ¿Se ve el perfil ahora mismo? */
     seen:()=>!flows()||pinned()||grid.scrollTop<fold()-24,
-    get top(){return box().scrollTop},
+    /** Dónde está la página. Con el detalle arriba se cuenta desde las pestañas: lo de encima puede cambiar de alto. */
+    get place(){return folded()?{past:grid.scrollTop-fold()}:{top:box().scrollTop}},
     /** Tras repintar, la página sigue donde estaba o termina el movimiento que tenía a medias. */
-    restore(top){if(target===null)box().scrollTop=top;else move(target,true)},
+    restore({top,past}){if(target===null)box().scrollTop=top??fold()+past;else move(target,true)},
     /** Vuelve al resumen. */
     home(){if(flows())move(0,true)},
     /** Principio del detalle, con todo el alto disponible. */

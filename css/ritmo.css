@@ -1,0 +1,65 @@
+/* Bicicleta y ritmo (ritmo.js): lo que añade a las pantallas de detalle (sheet.css).
+   Un solo tono, de claro a marino, para el esfuerzo o la velocidad: más oscuro es más. */
+.rt-0{fill:var(--k-esf-0);background:var(--k-esf-0)}.rt-1{fill:var(--k-esf-1);background:var(--k-esf-1)}.rt-2{fill:var(--k-esf-2);background:var(--k-esf-2)}.rt-3{fill:var(--k-esf-3);background:var(--k-esf-3)}.rt-4{fill:var(--k-esf-4);background:var(--k-esf-4)}
+.rm-tired{--pin:var(--amber);--glyph:var(--navy)}
+.rm-flat{--pin:var(--card-2);--glyph:var(--navy)}.rm-down{--pin:var(--slate);--glyph:var(--surface)}
+.rt-ramp{display:flex;align-self:center}
+#race-mobile[data-ritmo] .rt-ramp i{margin:0;width:13px;height:10px}
+#race-mobile[data-ritmo] .rm-legend{flex-direction:row;gap:1px 6px}
+/* Debajo del perfil, los vatios o la velocidad de cada tramo */
+.rt-back{fill:var(--card-2)}
+.rt-ftp{stroke:var(--navy);stroke-width:1.2;stroke-dasharray:4 3;fill:none}
+.nt-plot .rt-ftpt{fill:var(--navy);paint-order:stroke;stroke:var(--card-2);stroke-width:3px;stroke-linejoin:round}
+.rt-sel{fill:var(--volt);opacity:.3}
+.rt-box{fill:none;stroke:var(--navy);stroke-width:2}
+.rt-tired{fill:color-mix(in srgb,var(--amber) 34%,var(--surface))}
+/* Vatios de la subida elegida: se arrastra arriba y abajo */
+#race-mobile .rt-grip{position:absolute;z-index:4;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:2px;min-width:84px;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--navy);touch-action:none;cursor:ns-resize}
+#race-mobile .rt-grip[hidden]{display:none}
+#race-mobile .rt-grip::before{content:'';position:absolute;inset:8px 0;background:var(--volt);border:1.5px solid var(--navy);border-radius:var(--tv-radius);z-index:-1}
+#race-mobile .rt-grip.is-drag::before{outline:3px solid var(--navy)}
+.rt-grip b{font:740 var(--tv-label)/1 var(--mono);letter-spacing:-.05em}
+#race-mobile .rt-grip .ic{width:15px;height:15px}
+/* Intensidad: una fila por opción, con su hora de llegada */
+#race-mobile .rt-int{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;margin:0;padding:9px 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy);text-align:left;font:500 var(--tv-meta)/1.3 var(--font)}
+.rt-dot{width:20px;height:20px;border:1.5px solid var(--line-strong);border-radius:50%}
+.rt-int b{display:block;font-size:1rem;font-weight:690}.rt-int small{color:var(--muted);font-size:var(--tv-meta)}
+.rt-int strong{text-align:right;font:720 1.12rem/1.2 var(--mono);letter-spacing:-.05em}
+.rt-int strong small{display:block;font:600 var(--tv-meta)/1.3 var(--font);letter-spacing:0}
+.rt-load{grid-column:2;height:6px;background:var(--card-2);display:block}.rt-load u{display:block;height:100%}
+.rt-eff{text-align:right;white-space:nowrap}
+#race-mobile .rt-int[aria-checked=true]{background:var(--bg);box-shadow:inset 4px 0 var(--volt)}
+.rt-int[aria-checked=true] .rt-dot{border-color:var(--navy);background:var(--volt);box-shadow:inset 0 0 0 4px var(--navy)}
+/* Vatios: cifra, escala y marca de cada intensidad */
+.rt-watts{padding:10px 14px 4px}
+.rt-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rt-line>span:first-child{font:500 var(--tv-meta)/1.3 var(--font);color:var(--muted)}.rt-line b{font-size:1rem;font-weight:690;color:var(--navy)}.rt-line small{display:block;font-size:var(--tv-meta)}
+#race-mobile .rt-line input{width:4.2em;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--meteo);font:720 1.3rem var(--mono);letter-spacing:-.05em;text-align:right;appearance:textfield;-moz-appearance:textfield}
+.rt-line input::-webkit-inner-spin-button{appearance:none;margin:0}
+.rt-line i{font:680 1rem var(--font);color:var(--meteo);margin-left:4px}
+.rt-watts .nt-scale{margin:0}
+.rt-watts .nt-track u{background:var(--faint)}.rt-watts .nt-track u.is-mine{width:8px;margin-left:-4px;background:var(--volt);outline:1px solid var(--navy)}
+#race-mobile .nt-guide .rt-ref{margin:-2px 0 8px;font:530 var(--tv-meta)/1.35 var(--font);color:var(--muted)}.rt-ref b{color:var(--navy);font-weight:700}
+#race-mobile .rt-watts .rm-set{margin:0 -14px;width:calc(100% + 28px);border-bottom:0;border-top:1px solid var(--line)}
+/* Lo que falta por arreglar o confirmar */
+.nt-tag.rt-todo{background:var(--warn-bg);border-color:var(--amber);color:var(--tv-warn)}
+.rt-ask{background:var(--warn-bg);color:var(--navy)}.rt-fix{background:var(--tv-error-bg);color:var(--bad)}
+.rt-ask>span,.rt-fix>span{min-width:0}
+#race-mobile .rm-set.rt-ok b{color:var(--tv-ok)}
+.rt-sub{display:block;font:560 var(--tv-meta)/1.3 var(--font);color:var(--muted)}
+#race-mobile .rm-set input[type=time]{min-height:44px;margin:0;border:0;background:none;color:var(--meteo);font:680 1rem var(--font);text-align:right;padding:0}
+/* Tres cifras y tipos de bici */
+.rt-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);background:var(--surface)}
+.rt-three>div{padding:10px 8px;text-align:center;border-right:1px solid var(--line)}.rt-three>div:last-child{border:0}
+.rt-three b{display:block;font:720 1.15rem/1.2 var(--mono);letter-spacing:-.06em}.rt-three small{font:530 var(--tv-meta)/1.25 var(--font);color:var(--muted)}
+.rt-types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
+#race-mobile .rt-types button{display:grid;align-content:center;justify-items:center;gap:2px;min-height:60px;margin:0;padding:6px 2px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy)}
+#race-mobile .rt-types button:last-child{border-right:0}
+.rt-types b{font:690 1rem var(--font)}.rt-types small{font:560 var(--tv-meta) var(--font);color:var(--muted)}
+#race-mobile .rt-types [aria-pressed=true]{background:var(--navy);color:var(--surface);box-shadow:inset 0 -4px var(--volt)}.rt-types [aria-pressed=true] small{color:var(--line)}
+/* Tramos: esfuerzo de cada hora y, abajo, más o menos vatios donde está la línea */
+#race-mobile .rt-hour i u{background:var(--k-esf-1)}
+#race-mobile .rt-hour i u.rt-0{background:var(--k-esf-0)}#race-mobile .rt-hour i u.rt-2{background:var(--k-esf-2)}#race-mobile .rt-hour i u.rt-3{background:var(--k-esf-3)}#race-mobile .rt-hour i u.rt-4{background:var(--k-esf-4)}
+#race-mobile[data-ritmo] .rm-bottom button{flex:none;min-width:84px}
+.rt-target{flex:1;min-width:0;font:560 var(--tv-meta)/1.25 var(--font);color:var(--muted);text-align:center}.rt-target b{display:block;color:var(--navy);font:720 var(--tv-label)/1.2 var(--mono);letter-spacing:-.04em}
+@media(max-width:350px){.rt-types b{font-size:var(--tv-label)}}
