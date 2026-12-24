@@ -2,6 +2,19 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v152 · La tierra no frena igual a todas las bicis
+
+- El motor Central, y con él el Conservador y GPT-6.3 Astra, sumaba en pista y sendero la misma rodadura a las cuatro bicis. Solo las distinguía la aerodinámica, así que la de carretera ganaba a la Gravel los mismos minutos en tierra que en asfalto.
+- **Ahora pesa el ancho del neumático** (`GROUND_LOAD` en `lib/track.js`). La rodadura que añade el suelo se multiplica por 1,3 en pista y 2 en sendero con bici de carretera, y por 1,1 y 1,35 con Gravel. MTB es la referencia y no cambia. Tampoco cambia ninguna bici en asfalto.
+- **Fuente:** medidas de campo de [John Karrasch](https://www.johnkarrasch.com/articles), con potenciómetro y método Chung: 43 cubiertas de 34 a 61 mm en asfalto y tres clases de grava. Lo que añade el suelo crece al estrechar la cubierta con exponente 0,25 ± 0,09 en grava fácil, 0,51 ± 0,07 en media y 1,00 ± 0,08 en rota. Coincide con la física de [Turner, 2024](https://arxiv.org/abs/2405.00019): en firme rugoso la resistencia depende de la rigidez vertical, es decir, del neumático y su presión. Los factores que ya usaba Opus 5.6 (1,6 y 1,25) quedan en medio.
+- **Bajando por tierra** el tope de velocidad se multiplica por 0,72 en carretera y 0,9 en Gravel, igual que en Opus 5.6. Entra poco a poco del −1 al −5 %. Es una suposición: no hay medidas.
+- **Curvas enlazadas:** el recorte del 15–30 % se aplicaba a Gravel y MTB, pero no a la bici de carretera. Ahora también, solo en la parte de tierra.
+- En la ruta de ejemplo (69,6 km, Z2, FTP 250), Fondo pasa de 180,6 a 188,2 min con todo en pista y Gravel, de 185,2 a 187,5. Con un 38 % de pista, Fondo sigue saliendo 0,9 min más rápida, no 4,3: es lo que gana en el asfalto.
+- **Límites:** la cubierta de 28 mm es una extrapolación (la más estrecha medida en grava es de 34) y no hay salidas propias de carretera ni de Gravel por tierra para comprobarlo. No se ha vuelto a medir la tabla de motores de la v149: sus salidas de carretera apenas tienen tierra.
+- El asfalto no se ha tocado a propósito: en las mismas medidas, las cubiertas de Gravel ruedan ahí a 0,0046 de media, casi lo que ya usa el motor (0,0045).
+- La calibración guardada se conserva con su misma clave. Una salida por pista anterior a la v152 puede corregir un poco de más hasta que entren salidas nuevas.
+- Prueba: `tests/firme-bici.test.mjs`.
+
 ## v151 · Nutrición: el detalle ocupa la pantalla
 
 - En el móvil, Tomas, Ajustes y Llevar solo tenían entre 110 y 165 px en un teléfono de 640–664 px de alto. Ahora la pantalla es **una sola página que se desliza** (`sheet-flow.js`): el detalle sube por encima del mapa y del perfil, y las cifras y las pestañas se van pegando arriba. La primera vista no cambia.
@@ -432,7 +445,7 @@ Desde v114 esta vista se abre desde los ajustes de En ruta en Planner con el seg
 - Ritmo muestra «Carga estimada» bajo la línea de vatios de la intención; la sección 4 muestra «Sugerido para Z2» encima de los botones de g/h.
 
 ## Pacing por firme y escenario conservador
-- En TactikVelo se activa el modelo por superficie en las llamadas a `paceTimeline` con `surfaces: surfSegs()`. `lib/track.js` conserva la opción histórica si no se le pasa ese modelo (compatibilidad con Pacing y la migración). La física usa Crr 0,0045/0,009/0,018; multiplicador 1/0,90/0,70 y topes de 60/36/22 km/h para asfalto/pista/sendero. La estimación de OSM se aplica por tramo y se recalcula al llegar datos nuevos o al invertir/recortar la ruta.
+- En TactikVelo se activa el modelo por superficie en las llamadas a `paceTimeline` con `surfaces: surfSegs()`. `lib/track.js` conserva la opción histórica si no se le pasa ese modelo (compatibilidad con Pacing y la migración). La física usa Crr 0,0045/0,009/0,018; multiplicador 1/0,90/0,70 y topes de 60/36/22 km/h para asfalto/pista/sendero. Desde la v152 la tierra castiga más a los neumáticos estrechos (`GROUND_LOAD`); esos valores son los de MTB. La estimación de OSM se aplica por tramo y se recalcula al llegar datos nuevos o al invertir/recortar la ruta.
 - Si falta firme, se usa la mezcla de los tramos conocidos o porcentajes recibidos; sin datos se muestra la hipótesis usada (carretera asfalto, gravel pista, MTB 80 % pista y 20 % sendero), no se presenta como firme comprobado. El ratoneo se mide con rumbos sobre muestras de 15 m, dos o más giros de 45° en 100 m, y reducción 15–30 % en MTB/Gravel.
 - `paceRange` aplica las bandas al tiempo en marcha: carretera −4/+6 %, gravel −6/+12 %, MTB −6/+15 % (+18 % si sendero estimado >15 %); +5 puntos en el límite lento si la previsión central o la lenta supera 45 km/h de racha o 40 % de lluvia. Las paradas se suman sin penalizarlas. `conservativeTimeline` conserva exactamente las posiciones y saltos de las paradas. No es un intervalo estadístico ni una garantía de llegada.
 - `S.tl` sigue representando la marcha y la llegada centrales del mapa/exportación. `S.tlSlow` alimenta la logística (tomas, inventario, cálculos de agua, parada, hoja por horas y vista rápida) mediante `withPlan`; la vista rápida distingue el resumen central del roadbook conservador. La luz y el equipo se evalúan con la llegada lenta. Sin previsión no se da GO; se muestran problemas de agua o luz si ya se conocen.
