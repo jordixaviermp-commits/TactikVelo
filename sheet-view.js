@@ -141,6 +141,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     map.setEvents(F.points().filter(p=>!p.quiet));
     const l=F.layer?.();map.setLayer(l?.cells||[],l?.order||[]);
     map.setPois(F.pois?.()||[]);
+    map.setMarks(F.marks?.()||[]);
     const p=chosen();
     if(p)map.inspect(p);else map.fit();
   }
@@ -188,7 +189,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     const seen=flow.seen();
     aiming=false;sel=sel===id?null:id;
     const p=chosen();
-    if(p){cur=p.d;tab=F.list}
+    if(p){cur=p.d;tab=F.listOf?.(p)||F.list}
     if(big)setBig(false);
     flow.pin(!!p&&seen);
     render();
@@ -242,7 +243,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     // La línea acompaña al punto elegido, salvo que se esté mirando otro km.
     const along=!!before&&Math.abs(cur-before.d)<1;
     wanted=null;sel=aim&&(moved||aim===same||Math.abs(aim.d-before.d)<2000)?aim.id:null;
-    if(sel&&moved)tab=F.list;
+    if(sel&&moved)tab=F.listOf?.(aim)||F.list;
     if(sel&&(moved||along))cur=aim.d;
     render();
     if(sel&&along&&!moved)strip.show(cur);

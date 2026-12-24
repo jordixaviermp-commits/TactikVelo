@@ -37,6 +37,7 @@ import { openSheet as openDetail } from './sheet-view.js';
 import { nutriFace } from './nutri.js';
 import { aguaFace } from './agua.js';
 import { ritmoFace } from './ritmo.js';
+import { rutaFace, joinCells } from './ruta.js';
 import { fillCells, longCells } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
@@ -2581,11 +2582,11 @@ function bookRefresh(extra={}){
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
-const backName=b=>b.screen==='nutri'&&b.from?.face==='agua'?'Avituallamiento':SCREENS[b.screen]?.name||'Rutómetro';
+const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
 /** Pantallas de detalle: su nombre, cómo se abren y las páginas de su vista anterior, desde las que no deben volver a abrirse. */
 const SCREENS={
   nutri:{name:'Nutrición',pages:()=>[...pvFood,...pvWater],open:(from,prev)=>openNutri(from,prev)},
-  ritmo:{name:'Ritmo',pages:()=>['pace'],open:(from,prev)=>openRitmo(from,prev)}
+  ritmo:{name:'Ruta',pages:()=>['pace','ruta','mapcard','profbox','climbs'],open:(from,prev)=>openRitmo(from,prev)}
 };
 /** Sale de una pantalla hacia otra página o diálogo. `prev` es de dónde se había llegado a ella. */
 function bookLeave(id,from,library,screen='',prev=null){
@@ -2927,6 +2928,62 @@ const RITMO_OPS={
   /** Arrastrada en la gráfica, la fatiga empieza en ese km: las horas quedan en su tope para que no se adelante. */
   tired:c=>{S.pace.drift={...S.pace.drift,on:true,afterKm:Math.max(10,Math.min(1000,c.km)),afterH:24};}
 };
+/** Lo propio de la cara Ruta: cómo se mira el recorrido, que no es parte del plan, y sus puntos. */
+const RUTA_OPS={
+  view:c=>{
+    if(!['mode','profAxis','profColor','arrowsKm'].includes(c.key)&&!LAYERS.some(([k])=>k===c.key))return false;
+    S[c.key]=c.value;if(c.key==='mode'&&c.value==='superficie'&&!S.surf&&!S.sLoading)void fetchSurface();
+  },
+  layers:c=>{for(const [k] of LAYERS)S[k]=!!c.on;},
+  put:c=>{wpDialog(c.d,c.turn?'cruce':null,-1,[c.d]);return false;}
+};
+/** Color de cada tramo del recorrido, con la misma regla y los mismos colores que el mapa completo. */
+function routeCells(){
+  const T=S.track.distance,cells=[],put=(from,to,color)=>{if(to>from)cells.push({from,to,color});};
+  if(S.mode==='precision')for(const q of precisionFor()?.sectors||[])put(q.a,q.b,precisionColors[q.level]);
+  else if(S.mode==='superficie'){const segs=surfSegs();for(const g of segs)put(g.d0,g.d1,surfColor(g.cls));put(segs.at(-1)?.d1||0,T,surfColor(''));}
+  else if(S.mode!=='track'){const cuts=S.samples.map(s=>s.d);for(let k=0;k<cuts.length-1;k++)put(cuts[k],cuts[k+1],segColor(S.along?.[k]));}
+  return joinCells(cells);
+}
+function rutaView(){
+  const t=S.track,P=t.points,T=t.distance,r1=(xs,f)=>{const v=xs.map(f).filter(Number.isFinite);return v.length?[Math.min(...v),Math.max(...v)]:null;};
+  const wx=(S.along||[]).filter(w=>w.wind!==undefined),sh=R.surfaceShare(surfSegs(),T),known=sh.carretera+sh.pista+sh.sendero,q=precisionFor(),kinds=pal(),temp=r1(wx,w=>w.temp),gust=r1(wx,w=>w.gust),h=hardest();
+  const cat=c=>catOf(c)?(catOf(c)==='HC'?'Puerto especial':'Puerto de '+catOf(c)+'ª'):c.kind==='puerto'||c.gain>=100?'Puerto':'Repecho',mix=['carretera','pista','sendero'].filter(k=>sh[k]>=.005).sort((a,b)=>sh[b]-sh[a]);
+  const modes=[['track','Recorrido','Solo la línea de la ruta',''],['viento','Viento','De cara, lateral o a favor',wx.length?int(headShare()*100)+' % de cara':'Sin previsión'],['rachas','Rachas','A tu hora de paso',gust?'hasta '+int(gust[1])+' km/h':'Sin previsión'],
+    ['temp','Temperatura','A tu hora de paso',temp?(int(temp[0])===int(temp[1])?int(temp[0]):int(temp[0])+'–'+int(temp[1]))+' °C':'Sin previsión'],['superficie','Firme','Carretera, pista o sendero',mix.length?int(sh[mix[0]]*100)+' % '+mix[0]:S.sLoading?'Buscando…':'Sin datos'],
+    ['precision','Precisión','Calidad de los datos',q?int(q.highCoverage*100)+' % alta':'—']].map(([k,name,what,value])=>({k,name,what,value,on:S.mode===k}));
+  const legend={track:[],viento:[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']],rachas:[[gustColor(0),'0'],[gustColor(30),'30'],[gustColor(60),'60+ km/h']],
+    temp:temp?(()=>{const [lo,hi]=tempRange();return [[tempColor(lo),int(lo)+' °C'],[tempColor(hi),int(hi)+' °C']];})():[],superficie:['carretera','pista','sendero',''].map(k=>[surfColor(k),SURF[k]]),precision:Object.entries(precisionColors).map(([k,c])=>[c,k])}[S.mode]||[];
+  const marks=[];
+  if(S.showKm)for(let d=5000;d<T;d+=5000)marks.push({d,gap:46,html:'<b>'+d/1000+'</b>'});
+  if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:'<svg viewBox="0 0 24 24" style="transform:rotate('+(w.windFrom+180)%360+'deg);color:'+kinds[w.rel.kind]+'"><path d="M12 20.5V4M6 10l6-6 6 6"/><path d="M12 20.5V4M6 10l6-6 6 6"/></svg>'});}
+  const count=v=>R.climbFilter(S.climbs,v).length;
+  return {range:S.range,full:S.full.distance,gain:t.gain,loss:t.loss,hard:R.difficulty(t),noisy:S.eleSrc==='file'&&S.full?.quality?.noise>=4,known,searching:!!S.sLoading,surfErr:S.sErr||'',share:sh,
+    colors:{carretera:surfColor('carretera'),pista:surfColor('pista'),sendero:surfColor('sendero'),none:surfColor('')},view:S.climbView,counts:{todas:count('todas'),medianas:count('medianas'),grandes:count('grandes')},
+    hardest:h?(climbName(h)?climbName(h)+', ':'')+km(h.length)+' km al '+pct(h.avg):'',
+    climbs:shown().map(c=>{const i=S.climbs.indexOf(c);return {i,no:climbNo(c),name:climbName(c)||'',title:climbName(c)?climbName(c)+' · '+cat(c):cat(c),start:c.start,end:c.end,avg:c.avg,gain:c.gain,ms:at(c.end)-at(c.start),color:catColor(c),ink:catInk(c),watts:ownPower(c)?.w??watts().climb,card:()=>climbCard(i,true)};}),
+    walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,modes,cells:routeCells(),order:S.mode==='viento'?[kinds.cara,kinds.lateral,kinds.poco,kinds.favor]:[],legend,
+    layers:LAYERS.map(([k,name])=>({k,name:k==='mapArrows'?'Flechas de viento':k==='mapWps'?'Giros y puntos':name,on:!!S[k],note:''})),arrows:S.mapArrows,arrowsKm:S.arrowsKm,axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,marks,
+    points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
+    goals:cutoffResults().map(g=>({d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),
+    pois:[...(S.showFont?fountains().map(f=>({lat:f.lat,lon:f.lon,d:f.d,name:f.name||'Fuente',kind:'water'})):[]),...(S.showServ?services().map(v=>({lat:v.lat,lon:v.lon,d:v.d,name:v.name||'Servicio',kind:'service'})):[])],
+    read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',S.mode==='rachas'&&w?.gust!=null?'rachas '+int(w.gust):'',w?.temp!=null?int(w.temp)+' °C':'',g?.cls?SURF[g.cls].toLowerCase():''].filter(Boolean).join(' · ');},
+    folds:confidenceHtml(true)+precisionHtml()+workSummary()+fitStatusHtml()};
+}
+/** Ruta y Ritmo son dos caras de la misma ventana: comparten los datos del plan. */
+function rutaData(){
+  const ruta=withPlanner(rutaView);
+  // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de Ruta.
+  const both=D=>D&&{...D,ruta,preview:c=>both(D.preview(c))};
+  return both(ritmoData());
+}
+/** Cambiar el tramo o el sentido rehace el recorrido: la ventana se vuelve a abrir en el mismo sitio. */
+function rutaRemake(id,back){
+  const [,a,b]=id.split(':');
+  if(id==='!reverse'){const el=document.createElement('button');el.dataset.act='reverse';el.hidden=true;document.body.append(el);el.click();el.remove();}
+  else setRange(a===undefined?null:[+a,+b]);
+  openRitmo({face:'ruta',tab:'datos',go:'recorrido'},back);
+}
 const paceOutcome=()=>{const tl=plannerTimeline(),L=R.rideLoad(tl.seg,S.pace.ftp);return {total:tl.total,moving:tl.moving,kJ:L?.kJ||0,np:L?.np||0,if:L?.if||0};};
 /** Lo que enseña la ventana de Ritmo, con el mismo reloj que el Planner. */
 function ritmoData(){
@@ -2952,14 +3009,15 @@ function ritmoData(){
   });
 }
 /** Al tocar Ritmo en el Planner. Si no se puede abrir, queda la página de siempre. */
+const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{}};
 function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
   const key=document.activeElement?.dataset?.pv,again=()=>bookRefresh();
   try{
-    BOOK={id:S.id,undo:[],data:ritmoData,ops:RITMO_OPS,name:'Ritmo',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[ritmoFace],data:ritmoData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'ritmo',back),
+    BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS},name:'Ruta',quiet:true};nutriTrack();
+    BOOK.view=openDetail({faces:[rutaFace,ritmoFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
       onExit:leaving=>{
         BOOK=null;dialog.removeEventListener('close',again);
         if(leaving)return;
@@ -5495,7 +5553,8 @@ function plannerLink(id) {
   if(id==='roadbook')return openBook();
   // Dentro de la vista anterior, sus pestañas siguen llevando a sus páginas.
   if(NUTRI_AT[id]&&![...pvFood,...pvWater].includes(plannerPage)&&S.stage==='plan')return openNutri(NUTRI_AT[id]);
-  if(id==='pace'&&plannerPage!=='pace'&&S.stage==='plan')return openRitmo();
+  if(id==='pace'&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo();
+  if(RUTA_AT[id]&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo({face:'ruta',...RUTA_AT[id]});
   if(id==='guide')return plannerGuide();
   if(id==='!notices')return noticeOpen();
   if(id==='!strategy')return strategyOpen();
@@ -6804,6 +6863,10 @@ function climbMini(c) {
   return `<svg class="cmini" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${cols}<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round" opacity=".85"/><line x1="${W - 2}" x2="${W - 2}" y1="${(y(es[n]) - 6).toFixed(1)}" y2="${(y(es[n]) + 6).toFixed(1)}" stroke="var(--link)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 }
 const KIND_TXT = { cara: 'de cara', lateral: 'lateral', favor: 'a favor', poco: 'poco viento' };
+const CLIMB_HOW = `Se buscan en dos escalas. <b>Puertos</b>: sobre el perfil suavizado, de un punto bajo a una cima, aunque por el camino haya bajaditas (hasta 35 m o el 30 % de lo subido, como mucho 80 m); así una subida larga que va «a escalones» cuenta entera. <b>Repechos</b>: las subidas cortas que quedan fuera de los puertos.
+      El inicio y el final son los que dan más peso a la subida (desnivel × pendiente): un llano largo delante o detrás queda fuera.
+      Cuentan desde 40 m al 2,5 %, los repechos pequeños desde 20 m al 3 % (en «Todas») y los puertos tendidos desde 150 m al 2 % o 200 m al 1,5 %.
+      La categoría sale de longitud × pendiente media, como en Strava: 4ª desde 8.000 (p. ej. 2 km al 4 %), 3ª desde 16.000, 2ª desde 32.000, 1ª desde 64.000 y especial desde 80.000.`;
 function renderClimbs() {
   const el = document.getElementById('climbs');
   const head = (n, total = n) => `<summary class="subhead"><h3>Subidas<small class="fsum">${n !== total ? `${n} de ${total}` : n} ${total === 1 ? 'subida' : 'subidas'}</small></h3>${detailTab}</summary>`;
@@ -6816,10 +6879,7 @@ function renderClimbs() {
   }
   el.innerHTML = `${head(list.length, S.climbs.length)}<div class="subbody">
     <div class="seg tabs3">${[['todas', 'Todas'], ['medianas', 'Medianas y grandes'], ['grandes', 'Solo grandes']].map(([k, l]) => `<button data-climbview="${k}" class="${S.climbView === k ? 'on' : ''}">${l} (${n(k)})</button>`).join('')}</div>
-    <details class="more"><summary>Cómo se calculan</summary><p class="hint">Se buscan en dos escalas. <b>Puertos</b>: sobre el perfil suavizado, de un punto bajo a una cima, aunque por el camino haya bajaditas (hasta 35 m o el 30 % de lo subido, como mucho 80 m); así una subida larga que va «a escalones» cuenta entera. <b>Repechos</b>: las subidas cortas que quedan fuera de los puertos.
-      El inicio y el final son los que dan más peso a la subida (desnivel × pendiente): un llano largo delante o detrás queda fuera.
-      Cuentan desde 40 m al 2,5 %, los repechos pequeños desde 20 m al 3 % (en «Todas») y los puertos tendidos desde 150 m al 2 % o 200 m al 1,5 %.
-      La categoría sale de longitud × pendiente media, como en Strava: 4ª desde 8.000 (p. ej. 2 km al 4 %), 3ª desde 16.000, 2ª desde 32.000, 1ª desde 64.000 y especial desde 80.000.</p></details>
+    <details class="more"><summary>Cómo se calculan</summary><p class="hint">${CLIMB_HOW}</p></details>
     ${list.length ? `<div class="climbs-row">${list.map((c) => {
       const w = wxAt(c.end), i = S.climbs.indexOf(c);
       const k = catOf(c), what = c.kind === 'puerto' || c.gain >= 100 ? 'Puerto' : 'Repecho';
@@ -6832,8 +6892,8 @@ function renderClimbs() {
     }).join('')}</div>${climbCard()}` : '<p class="hint">Ninguna con este filtro.</p>'}</div>`;
 }
 /** Ficha de la subida elegida: datos, tramos más duros y perfil kilómetro a kilómetro con su pendiente. */
-function climbCard() {
-  const c = S.climbs[S.climbSel];
+function climbCard(sel = S.climbSel, bare = false) {
+  const c = S.climbs[sel];
   if (!c) return '';
   const P = S.track.points, det = R.climbDetail(P, c), k = catOf(c), i = S.climbs.indexOf(c);
   const what = c.kind === 'puerto' || c.gain >= 100 ? 'Puerto' : 'Repecho';
@@ -6866,9 +6926,9 @@ function climbCard() {
   const kms = det.splits.map((sp) => { const xx = x(sp.d0); if (xx - lastX < 38 || x(c.end) - xx < 42) return ''; lastX = xx; return `<text x="${xx}" y="${H - B + 15}" text-anchor="middle">${km(sp.d0)}</text>`; }).join('') + `<text x="${x(c.end)}" y="${H - B + 15}" text-anchor="end">${km(c.end)}</text>`;
   const step = det.splits.length ? det.splits[0].d1 - det.splits[0].d0 : 0;
   return `<div class="climbcard">
-    <div class="cc-head"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span>
+    ${bare ? '' : `<div class="cc-head"><span class="n" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</span>
       <div class="cc-ttl">${climbName(c) ? `<b class="ccname">${esc(climbName(c))}</b>` : ''}<b>${what} ${k ? `de ${R.catLabel(k).toLowerCase()}` : 'sin categoría'}</b><small>km ${km(c.start)} → ${km(c.end)}</small></div>
-      <button class="chipbtn" data-act="climb-rename" data-i="${i}">${climbName(c) ? 'Cambiar nombre' : 'Ponerle nombre'}</button></div>
+      <button class="chipbtn" data-act="climb-rename" data-i="${i}">${climbName(c) ? 'Cambiar nombre' : 'Ponerle nombre'}</button></div>`}
     <div class="cc-stats"><div><b>${km(c.length)}<small> km</small></b><span>Longitud</span></div><div><b>${pct(c.avg)}</b><span>Pendiente media</span></div><div><b>${int(c.gain)}<small> m</small></b><span>Desnivel</span></div><div><b>${int(c.top)}<small> m</small></b><span>Altitud de la cima</span></div></div>
     ${climbWork(c)}<p class="cc-when">Pasas de <b>${hm(at(c.start))}</b> a <b>${hm(at(c.end))}</b> (${dur(at(c.end) - at(c.start))})</p>${wind ? `<p class="cc-wind">${wind}</p>` : ''}
     <div class="cc-hard">${hard.join('')}</div>

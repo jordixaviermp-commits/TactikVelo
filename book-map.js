@@ -17,8 +17,8 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   const preview=L.circleMarker(coords[0],{radius:14,color:'#0b111e',weight:3,fillOpacity:0,interactive:false});
   const span=L.polyline([],{color:'#0b111e',weight:18,opacity:.3,interactive:false});
   const group=L.layerGroup().addTo(map),visible=new Map();
-  const places=L.layerGroup().addTo(map);
-  let events=[],d=0,free=false,whole=true,look=null,failed=false,context=null,paint=null,pois=[],shownPois=[],spot=false;
+  const places=L.layerGroup().addTo(map),signs=L.layerGroup().addTo(map);
+  let marks=[],events=[],d=0,free=false,whole=true,look=null,failed=false,context=null,paint=null,pois=[],shownPois=[],spot=false;
 
   function offline(){
     const online=!local.checked&&navigator.onLine;
@@ -88,6 +88,17 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
     for(const v of next)L.marker([v.lat,v.lon],{icon:L.divIcon({className:'rm-pin rm-poi rm-'+(v.kind==='water'?'water':'stop'),iconSize:[24,24],html:icon(v.kind==='water'?'water':'stop')}),
       title:v.name+' · '+km(v.d),alt:v.name,bubblingMouseEvents:false,keyboard:true,autoPanOnFocus:false}).on('click',()=>explore(v.d,[],v)).addTo(places);
   }
+  // Flechas de viento y kilómetros: solo informan, y se ven los que caben con este zoom.
+  function showMarks(){
+    signs.clearLayers();if(!marks.length||!box.clientHeight)return;
+    const bounds=map.getBounds().pad(.1),used=[];
+    for(const m of marks){
+      const pt=ll(pointAt(points,m.d));if(!bounds.contains(pt))continue;
+      const xy=map.latLngToLayerPoint(pt);if(used.some(q=>q.distanceTo(xy)<m.gap))continue;
+      used.push(xy);L.marker(pt,{interactive:false,keyboard:false,zIndexOffset:-600,icon:L.divIcon({className:'rm-sign',iconSize:[24,24],html:m.html})}).addTo(signs);
+    }
+  }
+  function setMarks(list){marks=list;showMarks()}
   function camera(){
     if(!box.clientHeight)return;
     if(look?.end>look?.d)map.fitBounds(span.getBounds(),{paddingTopLeft:[24,edge()[0]],paddingBottomRight:[62,edge()[1]],maxZoom:16,animate:false});
@@ -109,7 +120,7 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   // Se mide antes de encuadrar: al ampliar, el mapa no se mueve una segunda vez.
   function showAll(){map.invalidateSize({pan:false,animate:false});free=true;whole=true;clearLook();camera()}
   map.on('dragstart',()=>{free=true;whole=false;clearLook()});
-  map.on('moveend',showPins);
+  map.on('moveend',showPins);map.on('moveend',showMarks);
   map.on('click',e=>{
     const line=points.map(p=>{const q=map.latLngToLayerPoint(ll(p));return {x:q.x,y:q.y,d:p.d}});
     const passes=passesAt(line,e.layerPoint);
@@ -117,7 +128,7 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   });
   const resize=new ResizeObserver(()=>{if(!signal.aborted){map.invalidateSize({pan:true,animate:false});camera()}});
   resize.observe(box);
-  signal.addEventListener('abort',()=>{resize.disconnect();map.off('moveend',showPins);map.remove()},{once:true});
+  signal.addEventListener('abort',()=>{resize.disconnect();map.off('moveend',showPins);map.off('moveend',showMarks);map.remove()},{once:true});
   // La capa elegida colorea todo el recorrido. Sin datos queda la línea de la ruta.
   // Donde se pasa dos veces queda encima lo primero de `order`: el viento de cara o la rampa más dura.
   function setLayer(cells,order=[]){
@@ -137,5 +148,5 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   fit();
   /** Con la página deslizante, el dedo y la rueda mueven la página y no el mapa. Dos dedos siguen ampliándolo. */
   function setDrag(on){for(const k of ['dragging','scrollWheelZoom'])on?map[k].enable():map[k].disable()}
-  return {update,locate,inspect,setLayer,setPois,setEvents,setDrag,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
+  return {update,locate,inspect,setLayer,setPois,setMarks,setEvents,setDrag,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
 }

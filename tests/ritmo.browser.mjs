@@ -36,8 +36,9 @@ async function run(width){
   // La hora se aplica al salir del campo, aunque lo siguiente que se toque sea otro ajuste.
   await tab('ritmo');await adv();await P.locator('[data-rt-start]').fill('06:45');await P.locator('[data-drift-on]').click();await saved(p=>hhmm(p.start)===405&&p.pace.drift.on);
   await undo.click();await saved(p=>hhmm(p.start)===405&&!p.pace.drift.on);await undo.click();await saved(p=>p.start===first.start);
-  // Altitud del terreno.
-  await adv();await fits('avanzado');await P.locator('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await undo.click();await saved(p=>p.eleSrc==='file');
+  // Altitud del terreno: se cambia en Ruta, y Ritmo lleva allí.
+  await adv();await fits('avanzado');await P.locator('[data-nt-cross="ruta:altitud"]').click();const both=k=>page.locator('#race-mobile[open] '+k);
+  await both('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await both('[data-nt-op="undo"]').click();await saved(p=>p.eleSrc==='file');await both('[data-nt-face="ritmo"]').click();
 
   // Tramos: tocar una subida, darle su esfuerzo con el mando o escribiéndolo y volver al del plan.
   await tab('tramos');await fits('tramos');const climb=P.locator('.nt-body .rm-point.rm-climb').first();

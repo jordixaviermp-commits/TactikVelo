@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {paceTodo,paceOwn,paceMeans,paceSections} from '../ritmo.js';
+import {routeTodo,joinCells} from '../ruta.js';
 import * as R from '../logic.js';
 
 const WATTS={flat:155,climb:185,down:63};
@@ -24,9 +25,19 @@ test('una bici de carretera por mucha pista va antes que todo y ofrece el cambio
   assert.deepEqual(first.fix,['Poner Gravel',{'data-profile':'gravel'}]);
   assert.deepEqual(paceTodo(plan({ok:sure,profile:'gravel'},{unpaved:42,facts:{unpavedPct:42}})),[],'con Gravel no avisa');
 });
-test('con altitud ruidosa propone la del terreno',()=>{
-  const [first]=paceTodo(plan({ok:sure},{facts:{eleNoise:8}}));
-  assert.deepEqual([first.go,first.fix[1]],['altitud',{'data-elesrc':'dem'}]);
+test('la altitud ruidosa avisa en Ruta, no en Ritmo',()=>{
+  assert.deepEqual(paceTodo(plan({ok:sure},{facts:{eleNoise:8}})),[]);
+  const ruta={goals:[],range:null,noisy:true,known:1,searching:false};
+  assert.deepEqual(routeTodo({hasEle:true,ruta}).map(t=>t.go),['altitud']);
+});
+test('en Ruta manda llegar fuera de hora, y luego el tramo y el firme',()=>{
+  const ruta={goals:[{name:'Control',margin:-600000},{name:'Llegada',margin:-60000}],range:[0,40000],full:69600,noisy:false,known:.2,searching:false};
+  const list=routeTodo({hasEle:true,ruta});
+  assert.deepEqual(list.map(t=>t.go),['horario','recorrido','color']);assert.match(list[0].text,/^Control: llegas 10 min tarde$/);
+  assert.deepEqual(routeTodo({hasEle:true,ruta:{...ruta,goals:[],range:null,searching:true}}),[],'mientras busca el firme no avisa');
+});
+test('los tramos seguidos del mismo color son uno',()=>{
+  assert.deepEqual(joinCells([{from:0,to:5,color:'a'},{from:5,to:9,color:'a'},{from:9,to:12,color:'b'},{from:20,to:22,color:'b'}]),[{from:0,to:9,color:'a'},{from:9,to:12,color:'b'},{from:20,to:22,color:'b'}]);
 });
 test('solo cuenta como decisión tuya lo que se aparta del motor',()=>{
   assert.deepEqual(paceOwn(plan()),[]);

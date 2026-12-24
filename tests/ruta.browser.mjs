@@ -1,0 +1,68 @@
+// Ruta (ruta.js), con la app real: aviso y cifras, subidas, color del recorrido, capas, giros y puntos, tramo, sentido, altitud,
+// objetivos y paso a Ritmo. A 320, 390 y 1280 px. Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado.
+import assert from 'node:assert/strict';
+import {launch,openPlan,springs} from './detalle.mjs';
+
+const browser=await launch(),water=await springs(),relief=(a,o)=>300+200*Math.sin(a*40)*Math.cos(o*40);
+async function run(width,height){
+  const o=await openPlan(browser,{width,height,water,relief}),{page,errors,saved,plan}=o;
+  const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('[data-nt-op="undo"]');
+  const fits=async n=>{const x=await o.over();assert.deepEqual(x,[],`${width} · ${n}: se sale`);await o.shot('ruta-'+n)};
+  const text=sel=>P.locator(sel).first().innerText();
+  await page.locator('#top [data-pv="ruta"]').first().click();await P.waitFor();await fits('inicio');
+  assert.equal(await P.getAttribute('data-ruta')!==null,true);
+  const tiles=await text('.nt-tiles');for(const t of ['DISTANCIA','DESNIVEL','LLEGADA'])assert.ok(tiles.toUpperCase().includes(t),tiles);
+
+  // Subidas: filtro, ficha, nombre propio y paso a sus vatios en Ritmo.
+  await tab('subidas');await P.locator('[data-climbview="grandes"]').click();await saved(p=>p.climbView==='grandes');
+  assert.equal(await P.locator('.nt-body .rm-climb').count(),1);
+  await P.locator('[data-climbview="todas"]').click();await saved(p=>p.climbView==='todas');
+  await P.locator('.nt-body .rm-climb').first().click();await P.locator('.ru-card .climbsvg').waitFor();await fits('subida');
+  await P.locator('.ru-name').fill('Puerto de prueba');await P.locator('.ru-name').press('Enter');await saved(p=>Object.values(p.cnames||{}).includes('Puerto de prueba'));
+  await P.locator('.nt-body .rm-climb',{hasText:'Puerto de prueba'}).waitFor();
+  await P.locator('.nt-detail [data-nt-cross]').click();await P.locator('[data-nt-face="ritmo"][aria-pressed="true"],[data-nt-face="ritmo"][aria-selected="true"]').waitFor();
+  await P.locator('[data-nt-face="ruta"]').click();
+
+  // Mapa: cada color pinta el recorrido y su leyenda; las capas se guardan.
+  await tab('mapa');await fits('mapa');
+  for(const [k,legend] of [['track',''],['viento','De cara'],['rachas','km/h'],['temp','°C'],['superficie','Pista'],['precision','']]){
+    await P.locator(`[data-ru-mode="${k}"]`).click();await P.locator(`[data-ru-mode="${k}"][aria-checked="true"]`).waitFor();
+    if(legend)assert.match(await text('.rm-legend'),new RegExp(legend),k);
+  }
+  await fits('color');
+  const kms=P.locator('[data-ru-layer="showKm"]'),was=await kms.isChecked();await kms.click();await saved(new Function('p','return p.showKm==='+!was));
+  await P.locator('[data-ru-all="0"]').click();await saved(p=>!p.showKm&&!p.mapClimbs&&!p.mapArrows);assert.equal(await P.locator('.rm-sign').count(),0);
+  await P.locator('[data-ru-all="1"]').click();await saved(p=>p.showKm&&p.mapClimbs&&p.mapArrows);assert.ok(await P.locator('.rm-sign').count()>0,'flechas y kilómetros en el mapa');
+  await P.locator('[data-ru-set="arrowsKm"]').selectOption('9');await P.locator('[data-ru-set="arrowsKm"]').evaluate(e=>e.value).then(v=>assert.equal(v,'9'));
+  await P.locator('[data-ru-set="profAxis"]').selectOption('horas');await saved(p=>p.profAxis==='horas');
+  await P.locator('[data-ru-set="profColor"]').selectOption('pendiente');await saved(p=>p.profColor==='pendiente');
+  await P.locator('[data-ru-set="profAxis"]').selectOption('km');
+
+  // Un giro y un punto donde está la línea; se quitan y se deshace.
+  if(await P.locator('[data-ru-put]').count()===0)await P.locator('[data-nt-aim]').click();
+  await P.locator('[data-ru-put="point"]').click();
+  const form=page.locator('#dialog[open],dialog[open]:not(#race-mobile)').last();await form.waitFor();await o.shot('ruta-punto');
+  await form.locator('#wpname').fill('Mirador');await form.locator('[type=submit]').click();
+  await saved(p=>p.wps.some(w=>w.name==='Mirador'));await tab('mapa');await P.locator('.nt-pair',{hasText:'Mirador'}).waitFor();await fits('puntos');
+  await P.locator('.nt-pair',{hasText:'Mirador'}).locator('[data-act="del-wp"]').click();await saved(p=>!p.wps.some(w=>w.name==='Mirador'));
+  await undo.click();await saved(p=>p.wps.some(w=>w.name==='Mirador'));
+
+  // Datos: tramo, ruta entera, sentido, altitud y objetivos.
+  await tab('datos');await fits('datos');
+  const full=(await plan()).range;assert.ok(!full);
+  await P.locator('[data-ru-range="1"]').fill('40');await P.locator('[data-ru-range="1"]').press('Enter');await saved(p=>p.range&&Math.abs(p.range[1]-40000)<200);
+  await P.waitFor();assert.match(await text('.nt-tiles'),/40,0|39,9/);await fits('tramo');
+  await P.locator('[data-ru-whole]').click();await saved(p=>!p.range);await P.waitFor();
+  await P.locator('[data-ru-reverse]').click();await saved(p=>p.reversed);await P.waitFor();await P.locator('[data-ru-reverse]').click();await saved(p=>!p.reversed);await P.waitFor();
+  await P.locator('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await P.locator('[data-elesrc="file"]').click();await saved(p=>p.eleSrc==='file');
+  await P.locator('[data-act="deadlines"]').click();await form.waitFor();await form.locator('[data-act="close"]').first().click();await P.waitFor();
+  await P.locator('.nt-body [data-nt-cross="ritmo:llegada"]').click();await P.locator('[data-rt-start]').waitFor();
+  await P.locator('[data-nt-face="ruta"]').click();
+
+  // La vista anterior sigue en Opciones y vuelve a la ventana.
+  await P.locator('[data-rm-options]').click();await fits('opciones');await P.locator('[data-nt-link="mapcard"]').click();await P.waitFor({state:'detached'});
+  await page.locator('#map').waitFor();await page.locator('.pv-back').first().click();await P.waitFor();
+  await P.locator('[data-rm-back]').click();await P.waitFor({state:'detached'});
+  assert.deepEqual(errors,[]);await page.close();console.log(width+' px: bien');
+}
+try{await Promise.all([run(320,640),run(390,844),run(1280,800)])}finally{await browser.close()}

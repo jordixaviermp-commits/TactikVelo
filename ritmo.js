@@ -24,7 +24,6 @@ export function paceTodo(D){
   if(bike?.fix.profile)out.push({tab:'bici',go:'tipo',level:'bad',text:n0(D.unpaved)+' % de pista: ¿otra bici?',why:bike.text,fix:['Poner Gravel',{'data-profile':'gravel'}]});
   if(has.watts)out.push({tab:'ritmo',go:'vatios',level:'warn',text:'Vatios sin confirmar',ok:`${w.flat} W en llano y ${w.climb} W en subida`});
   if(has.ftp)out.push({tab:'ritmo',go:'vatios',level:'warn',text:`FTP sin confirmar: ${n0(p.ftp)} W`,ok:`FTP ${n0(p.ftp)} W`});
-  if(has.ele)out.push({tab:'ritmo',go:'altitud',level:'warn',text:'La altitud del archivo tiene ruido',why:has.ele.text,fix:['Usar la del terreno',{'data-elesrc':'dem'}]});
   if(has.kg)out.push({tab:'bici',go:'peso',level:'warn',text:'Pesos sin confirmar',ok:`${kilos(p.rider)} y bici de ${kilos(p.bike)}`});
   if(bike&&!bike.fix.profile)out.push({tab:'bici',go:'tipo',level:'warn',text:'Tipo de bici sin confirmar',ok:'bici '+BIKE_PROFILES[p.profile].label});
   return out;
@@ -231,8 +230,7 @@ function make(api){
         +group('Fatiga',d.on?(t==null?'no llega a notarse':'desde el km '+numberKm(t)):'','fatiga')+edit(row('Menos vatios al final',check({'data-drift-on':true},d.on)),...(d.on?[row('Baja',num({'data-drift':'pct'},d.pct,'%',1,30)),row('Desde el km',num({'data-drift':'afterKm'},d.afterKm,'km',10,1000),'También se arrastra en la gráfica'),row('o desde',num({'data-drift':'afterH'},d.afterH,'h',.5,24,.5),'Cuenta lo que ocurra antes')]:[]))
         +(d.on&&t==null?`<p class="nt-why1">Tu ruta acaba antes: ${numberKm(total)} km y ${span(D.moving)}. La fatiga no cambia nada.</p>`:'')
         +group('Tiempo de las paradas','','paradas')+edit(row('Al rellenar agua',stops('refillMin',[0,3,5,8,10])),row('Parada manual nueva',stops('stopMin',[0,5,10,15,20])))
-        +group('Altitud','','altitud')+`<div class="nt-seg" role="group" aria-label="De dónde sale la altitud"><button type="button" data-elesrc="file" aria-pressed="${D.ele.src!=='dem'}" ${D.ele.file?'':'disabled'}>Del archivo</button><button type="button" data-elesrc="dem" aria-pressed="${D.ele.src==='dem'}">Del terreno</button></div><p class="nt-why1">${esc(D.ele.note)}</p>`
-          +(D.ele.error?`<p class="rm-empty nt-bad">${esc(D.ele.error)}</p>`:'')+(D.ele.reload?edit(act('Altitud del terreno','Actualizar',{'data-act':'dem-reload'})):'')
+        +group('Altitud','','altitud')+edit(act('Altitud de la ruta',D.ele.src==='dem'?'Del terreno':'Del archivo',{'data-nt-cross':'ruta:altitud'},'Se cambia en Ruta'))
         +group('Motor y calibración','','calibracion')+edit(act('Motor',D.engine,{'data-nt-link':'!engine'},'Comparar los motores con tu ruta'),info('Salidas para calibrar',D.cal.n>=3?D.cal.n+', activa':D.cal.n+' de 3'),info('Factor de tiempo',n1(D.cal.factor*100)+' %'),D.cal.grounds?info('Firmes con ajuste propio',D.cal.grounds):'',D.cal.rows?act('Calibración de tiempo','Borrar',{'data-act':'time-cal-clear'}):'')
       +'</details>';
   }
