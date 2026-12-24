@@ -1,3 +1,4 @@
+import {firstChoice} from '../work-settings.js';
 import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -272,7 +273,8 @@ try {
         await advanced.locator('[data-profile="'+key+'"]').click();
         return page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).fuel?.strategy);
       };
-      assert.equal(await profile('mtb'),undefined);
+      // MTB no la hereda: recibe la opción por defecto, por kilojulios.
+      assert.deepEqual(await profile('mtb'),firstChoice());
       assert.deepEqual(await profile('road_aero'),pref);
     }
     assert.deepEqual(errors,[]);
