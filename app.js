@@ -11,7 +11,7 @@ import { ignElevation } from './terrain-ign.js';
 import { surfaceTiles } from './surface-tiles.js';
 import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
 import {fetchArome, withArome} from './wind-arome.js';
-import { matchGround, motionSnapshot, windDoubt, isRoad } from './motion-engine.js';
+import { matchGround, motionSnapshot, windDoubt, isRoad, COMPANY } from './motion-engine.js';
 import { mtbJunctions } from './mtb-route.js';
 import { mtbPositionOK } from './mtb-navigation.js';
 import * as Wizard from './strategy-config.js';
@@ -25,7 +25,7 @@ import { openMyFood } from './comida.js';
 import { openGarage } from './garaje.js';
 import { STRATEGIES_MAX, STRATEGY_KEYS, normalizeStrategies, nextName, openStrategies } from './estrategias.js';
 import { tyreOptions, positionOptions, descentOptions, riderDescent, gearText } from './bike-setup.js';
-import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
+import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workStudy } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig, autoCadence } from './work-fuel.js';
@@ -518,7 +518,7 @@ const paceNow = () => {
 const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
 /** Línea técnica bajo el título: intención, vatios y FTP. */
 /** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
-const paceFocusKey = (ae) => (!ae ? null : ae.hasAttribute('data-garage-select')?'[data-garage-select]':ae.hasAttribute('data-setup-outing')?'[data-setup-outing]':ae.hasAttribute('data-setup-priority')?'[data-setup-priority]':ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
+const paceFocusKey = (ae) => (!ae ? null : ae.hasAttribute('data-garage-select')?'[data-garage-select]':ae.hasAttribute('data-setup-company')?'[data-setup-company]':ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
 /**
  * Contexto «sin paradas de relleno»: las decisiones de agua (dónde se rellena) se toman SIEMPRE con él. Si se tomaran con el tiempo
@@ -623,7 +623,10 @@ function scenariosFor(dwells,response){
 function retime({engineOnly=false}={}) {
   if(!S.evaluating&&!engineOnly)SCENARIOS=[];
   if(S.pace.profile!=='mtb' && S.pace.mtbTrail)S.pace=withMtbTrail(S.pace,'auto');
-  if(S.pace.company && !isRoad(S.pace))S.pace=withCompany(S.pace,'solo');
+  if(S.pace.company && !isRoad(S.pace)){
+    S.pace=withCompany(S.pace,'solo');
+    if(S.stage==='setup'&&soloEngine?.id===S.id){selectEngine(S.exp,soloEngine.engine);soloEngine=null;}
+  }
   const P = S.track.points, base = dwellsNow(), validWx = S.wx && S.wxKey === wxKeyNow();
   const calculate = dwells => scenariosFor(dwells,validWx?S.wx:null);
   const b = calculate(base);
@@ -4662,10 +4665,21 @@ function setupRiderHtml(){
     ${nrAct('Tú',`<span class="num">${int(p.ftp)} W · ${nf1.format(p.rider)} kg</span>`,'data-act="rider-edit"',[sure?'FTP y peso':'FTP y peso estimados: pon los tuyos',p.descent?esc(gearText({profile:p.profile,descent:p.descent})):''].filter(Boolean).join(' · '))}</div>`;
 }
 
+/** Ir en grupo pide el Motor Road 2.0. Al volver a ir solo se recupera el motor que había. */
+let soloEngine=null;
+function setupCompany(key){
+  if(!Object.hasOwn(COMPANY,key)||!isRoad(S.pace))return;
+  if(key==='solo'){if(soloEngine?.id===S.id)selectEngine(S.exp,soloEngine.engine);soloEngine=null;}
+  else if(S.exp.engine!=='road'){soloEngine={id:S.id,engine:S.exp.engine||null};selectEngine(S.exp,'road');}
+  S.pace=withCompany(S.pace,key);BKEY=null;WMEMO=null;
+  retime();update();
+}
+
 function setupIntentHtml(){
-  const cfg=outingConfig(S.outing,S.priority,S.pace.intent),w=watts();
+  // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
+  const w=watts(),road=S.exp?.engine==='road',company=road&&Object.hasOwn(COMPANY,S.pace.company||'')?S.pace.company:'solo';
   return nrGroup('Cómo la haces')+`<div class="nr-rows">${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
-    ${nrPick('Tipo de salida','data-setup-outing',setupOptions(OUTINGS,cfg.type))}${nrPick('Prioridad','data-setup-priority',setupOptions(PRIORITIES,cfg.priority))}</div>`;
+    ${isRoad(S.pace)?nrPick('¿Cómo vas?','data-setup-company',setupOptions(Object.fromEntries(Object.entries(COMPANY).map(([k,v])=>[k,v.label])),company),company==='solo'?'A rueda gastas menos contra el aire':'Lo calcula el Motor Road 2.0. Es una media: el margen de llegada se amplía'):''}</div>`;
 }
 
 /** Quién pedalea y con qué bicis (garaje.js). Desde una ventana del plan, esa ventana se cierra y vuelve al terminar. */
@@ -6433,7 +6447,7 @@ function strategyRender(d){
   const calibration=evidence.global;
   const validation=calibration.checks>=3?'Error mediano de las predicciones anteriores '+pct(calibration.before)+' · con el ajuste '+pct(calibration.after)+'. '+(calibration.validated?'Mejora observada en pruebas cronológicas.':'No se demuestra mejora suficiente.'):'Hay '+calibration.n+' salidas comparables y '+calibration.checks+' comprobaciones posteriores. Faltan datos para validar el ajuste.';
   dialog.innerHTML='<div class="dlg strategy-dlg tv-ui"><h3>Detalles de estrategia <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">'+ic('close')+'</button></h3>'+
-    '<p class="strategy-meta">'+esc(S.name)+' · '+km(S.track.distance)+' km · '+esc(PRIORITIES[S.priority]||'Ruta')+'</p>'+
+    '<p class="strategy-meta">'+esc(S.name)+' · '+km(S.track.distance)+' km · '+esc((R.INTENTS[S.pace.intent]||R.INTENTS.custom).label)+'</p>'+
     '<div class="strategy-panel"><h4 class="strategy-heading">'+esc(title)+'</h4>'+
     (changed?'<p>Salida inicial '+strategyClock(current.start)+' → '+strategyClock(selected.start)+'. Se conservan el ritmo y las paradas fijadas.</p>':'<p class="strategy-meta">Se conservan el ritmo y las decisiones manuales.</p>')+
     '<div class="strategy-status '+state+'"><b>'+label+'</b><br>'+esc(note)+(status.details.length?'<p>'+esc(status.details[0].text)+'</p>':'')+'</div>'+
@@ -9096,8 +9110,7 @@ document.addEventListener('change', (e) => {
   if(t.hasAttribute('data-garage-select')){
     if(t.value)useGarageBike(t.value);else{S.bikeChoice=null;update();}return;
   }
-  if(t.hasAttribute('data-setup-outing')&&Object.hasOwn(OUTINGS,t.value)){S.outing=t.value;S.priority=PREFERRED_PRIORITY[t.value];update();return;}
-  if(t.hasAttribute('data-setup-priority')&&Object.hasOwn(PRIORITIES,t.value)){S.priority=t.value;update();return;}
+  if(t.hasAttribute('data-setup-company'))return setupCompany(t.value);
   if (t.id === 'file' && t.files[0]) { const file=t.files[0]; t.value=''; void readFile(file); }
   else if (t.id === 'ridefile' && t.files[0]) { readRide(t.files[0]); t.value = ''; }
   else if (t.dataset.officialOnly !== undefined) {

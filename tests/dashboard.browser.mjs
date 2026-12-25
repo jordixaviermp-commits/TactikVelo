@@ -60,14 +60,13 @@ try {
     assert.match(await setup.locator('[data-garage-select] option:checked').textContent(),/Road test/);
     const mtbValue=await setup.locator('[data-garage-select] option').filter({hasText:'MTB test'}).getAttribute('value');
     await setup.locator('[data-garage-select]').selectOption(mtbValue);
-    await setup.locator('[data-setup-outing]').selectOption('social');
-    assert.equal(await setup.locator('[data-setup-priority]').inputValue(),'group');
-    await setup.locator('[data-setup-priority]').selectOption('finish');
+    // Con MTB no se ofrece ir en grupo: ningún motor lo tendría en cuenta.
+    assert.equal(await setup.locator('[data-setup-company]').count(),0);
     await setup.locator('[data-act="go"]').click();
     await confirmStrategy(page);
     await page.locator('.pv-board').waitFor();
     const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
-    assert.equal(current.pace.terrain,'mtb');assert.equal(current.pace.bike,11.2);assert.equal(current.outing,'social');assert.equal(current.priority,'finish');assert.equal(current.bikeChoice.name,'MTB test');
+    assert.equal(current.pace.terrain,'mtb');assert.equal(current.pace.bike,11.2);assert.equal(current.bikeChoice.name,'MTB test');
     assert.equal(current.pace.ftp,245);
     // Los neumáticos son de la MTB elegida y no arrastra la postura de la otra bici.
     assert.deepEqual([current.pace.tyre,current.pace.position,current.pace.descent],['fast',undefined,{dirt:'careful'}]);
