@@ -95,7 +95,7 @@ async function columns(face,entry,last,width,height){
   assert.ok(await N.locator('.nt-body').evaluate(e=>e.scrollHeight>e.clientHeight));await shot(face+'-columnas');
   assert.deepEqual(errors,[]);await page.close();
 }
-const FACES=[['nutri','sec-avit',['ajustes','despensa','llevar']],['agua','f-paradas',['paradas','bidones']],['ritmo','pace',['ritmo','tramos','bici']]];
+const FACES=[['nutri','sec-avit',['ajustes','llevar','despensa']],['agua','f-paradas',['paradas','bidones']],['ritmo','pace',['ritmo','tramos','bici']]];
 const jobs=[()=>phone(390,664),()=>phone(320,568),()=>phone(390,844),...FACES.flatMap(([f,e,t])=>[()=>room(f,e,t,390,664,.6),()=>room(f,e,t,320,568,.55),()=>columns(f,e,t.at(-1),844,390),()=>columns(f,e,t.at(-1),1280,800)])];
 try{
   await Promise.all([0,1,2,3].map(async()=>{for(let j;j=jobs.shift();)await j()}));
