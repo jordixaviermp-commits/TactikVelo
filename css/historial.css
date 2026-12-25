@@ -1,4 +1,4 @@
-/* Historial de la ruta, dentro de «Tus cambios». */
+/* Historial de la ruta, dentro de «Tus cambios» y como pestaña de Avisos. */
 .hs{margin-top:22px}.hs h4{margin:14px 0 0;padding-bottom:5px;border-bottom:1px solid var(--line-strong);font:700 var(--tv-label)/1.3 var(--font);color:var(--navy)}
 .hs-last{margin:6px 0 12px;padding:10px 12px;border-left:4px solid var(--navy);background:var(--bg);color:var(--muted);font:520 var(--tv-meta)/1.4 var(--font)}
 .hs-last b{display:block;color:var(--navy);font-size:1rem;overflow-wrap:anywhere}
@@ -11,3 +11,7 @@
 .hs-by input:checked+span{background:var(--navy);color:var(--surface)}.hs-by input:focus-visible+span{outline:3px solid var(--meteo);outline-offset:2px}
 .hs-km,.hs:has([value=km]:checked) .hs-time{display:none}.hs:has([value=km]:checked) .hs-km{display:block}
 .hs-old summary{min-height:44px;padding:12px 0;color:var(--navy);font:660 var(--tv-label)/1.4 var(--font);cursor:pointer}
+.hs.is-list{margin:0;padding:12px 14px 20px;background:var(--surface)}
+#race-mobile .hs-row.is-pin{grid-template-columns:52px minmax(0,1fr) 30px}
+#race-mobile .hs-row.is-pin[aria-pressed=true]{background:var(--bg);box-shadow:-8px 0 var(--bg),inset 4px 0 var(--navy);padding-left:10px}
+.hs-go{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}#race-mobile .hs-go .tv-action{width:100%}

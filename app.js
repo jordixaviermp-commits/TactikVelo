@@ -5201,7 +5201,7 @@ function avisosView(){
     check:last&&last.route===S.id&&last.status.level!=='ready'&&last.stamp===strategyStamp()?['Tiene '+last.status.details.length+(last.status.details.length===1?' punto':' puntos')+' por revisar','Abrir']:null,
     limits:[['Rachas','más de '+L.gustWarn+' km/h <small class="rt-sub">crítico en un puerto con más de '+L.gustBad+'</small>'],['Sensación','menos de '+L.feelsWarn+' °C'],['Lluvia','más del '+L.rainWarn+' %'],['Luz','llegar con menos de '+L.sunMarginMin+' min de día <small class="rt-sub">crítico si llegas de noche</small>'],['Agua','si no llega al siguiente relleno <small class="rt-sub">siempre crítico</small>'],['Horarios','si pasas un control fuera de hora <small class="rt-sub">siempre crítico</small>']]};
 }
-const avisosData=()=>({...ritmoData(),avisos:withPlanner(avisosView),mapa:mapaOnce()});
+const avisosData=()=>({...ritmoData(),avisos:{...withPlanner(avisosView),history:S.history||[]},mapa:mapaOnce()});
 /** Al tocar la campana. Sin mapa o fuera del Planner queda la lista de siempre. */
 function openAvisos(from=null,prev=null){
   if(afterClose(()=>openAvisos(from,prev)))return;

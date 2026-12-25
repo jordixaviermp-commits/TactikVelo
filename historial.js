@@ -1,6 +1,6 @@
 // Historial de una ruta: qué ha cambiado el ciclista, cuándo y en qué km. No depende de la pantalla: compara el plan guardado
 // con el de antes, así que recoge cualquier cambio. app.js describe el plan; aquí se comparan, se anotan y se escribe la lista.
-import {esc,attrs,plural} from './sheet-rows.js';
+import {esc,attrs,plural,badge} from './sheet-rows.js';
 import {diffPoints} from './cambios.js';
 
 export const HISTORY_MAX=60;
@@ -64,15 +64,36 @@ export function lastText(list,now=Date.now()){
   const r=list.filter(r=>r.k!=='new').at(-1);
   return r?r.name+(Number.isFinite(r.d)?' · '+kmText(r.d):'')+' · '+(dayName(r.at,now)==='Hoy'?'':dayName(r.at,now)+' ')+clock(r.at):'';
 }
-export function historyHtml(list,total,now=Date.now()){
+const PIN={food:'food',water:'water',bottle:'bottle',stop:'stop',mark:'info',clock:'clock',avoid:'water'};
+const pinOf=k=>/^[wn]\d/.test(k)?'climb':PIN[k.split(':')[0]];
+/**
+ * Los cambios que se ven en la gráfica: los que siguen en el plan, cada uno donde está ahora. Lo quitado, y las posiciones por
+ * las que pasó algo antes de moverlo, solo salen en la lista.
+ */
+export function historyPins(list){
+  const out=[];
+  list.forEach((r,i)=>{
+    const kind=pinOf(r.k);if(!kind||!Number.isFinite(r.d)||!r.now)return;
+    const g=r.k.split(':')[0],later=list.slice(i+1).some(x=>x.k.split(':')[0]===g&&(x.k===r.k&&!/:/.test(r.k)||x.was===r.now));
+    if(!later)out.push({id:'hs'+i,i,kind,d:r.d,label:r.name+', '+change(r),small:kmText(r.d).slice(3)});
+  });
+  return out;
+}
+/** `pins`: los que se eligen en la gráfica, y `sel` el elegido. Sin ellos, cada línea lleva a su ajuste. */
+export function historyHtml(list,total,now=Date.now(),{pins=null,sel=null,byKm=false}={}){
   const rows=[...list].reverse(),mine=rows.filter(r=>r.k!=='new'),spots=mine.filter(r=>Number.isFinite(r.d)).sort((a,b)=>a.d-b.d||a.at-b.at),SHOW=8;
   if(!mine.length)return '<section class="hs"><h3 class="tv-section">Historial</h3><p class="tv-meta">Cada cambio que hagas en esta ruta se apuntará aquí, con su hora y su km.</p></section>';
-  const line=(r,when)=>`<button type="button" class="hs-row"${attrs({'data-act':'planner-link','data-pv':r.to||'cambios'})}><time>${esc(when)}</time><span><b>${esc(r.name)}</b><small>${esc(change(r))}</small></span></button>`;
+  const far=spots.at(-1),pinned=new Map((pins||[]).map(p=>[list[p.i],p]));
+  const line=(r,when)=>{
+    const p=pinned.get(r),on=p&&p.id===sel;
+    return p?`<button type="button" class="hs-row is-pin" data-nt-pick="${p.id}" aria-pressed="${on}"><time>${esc(when)}</time><span><b>${esc(r.name)}</b><small>${esc(change(r))}</small></span>${badge(p.kind)}</button>${on?`<p class="hs-go"><button type="button" class="tv-action"${attrs({'data-act':'planner-link','data-pv':r.to||'cambios'})}>Ir a cambiarlo</button></p>`:''}`:link(r,when);
+  };
+  const link=(r,when)=>`<button type="button" class="hs-row"${attrs({'data-act':'planner-link','data-pv':r.to||'cambios'})}><time>${esc(when)}</time><span><b>${esc(r.name)}</b><small>${esc(change(r))}</small></span></button>`;
   let day='';const timed=rows.map(r=>{const d=dayName(r.at,now),head=d===day?'':`<h4>${esc(d)}</h4>`;day=d;return head+(r.k==='new'?`<p class="hs-new"><time>${clock(r.at)}</time><b>${esc(r.name)}</b></p>`:line(r,clock(r.at)))});
-  const far=spots.at(-1);
-  return `<section class="hs"><h3 class="tv-section">Historial</h3>
+  const old=timed.slice(SHOW).join('');
+  return `<section class="hs${pins?' is-list':''}">${pins?'':'<h3 class="tv-section">Historial</h3>'}
     <p class="hs-last"><b>Lo último: ${esc(lastText(list,now))}</b>${far?`<span>El punto más lejano que has tocado es el ${kmText(far.d)}${total?' de '+(total/1000).toLocaleString('es-ES',{maximumFractionDigits:1}):''}.</span>`:''}</p>
-    ${spots.length?'<div class="hs-by"><label><input type="radio" name="hs" value="time" checked><span>Por hora</span></label><label><input type="radio" name="hs" value="km"><span>Por kilómetro</span></label></div>':''}
-    <div class="hs-time">${timed.slice(0,SHOW).join('')}${timed.length>SHOW?`<details class="hs-old"><summary>Ver ${plural(timed.length-SHOW,'anterior','anteriores')}</summary>${timed.slice(SHOW).join('')}</details>`:''}</div>
-    ${spots.length?`<div class="hs-km">${spots.map(r=>line(r,kmText(r.d).slice(3))).join('')}</div>`:''}</section>`;
+    ${spots.length?`<div class="hs-by"><label><input type="radio" name="${pins?'hs-av':'hs'}" value="time"${byKm?'':' checked'}><span>Por hora</span></label><label><input type="radio" name="${pins?'hs-av':'hs'}" value="km"${byKm?' checked':''}><span>Por kilómetro</span></label></div>`:''}
+    ${pins&&byKm?'':`<div class="hs-time">${timed.slice(0,SHOW).join('')}${timed.length>SHOW?`<details class="hs-old"${sel&&old.includes(`"${sel}"`)?' open':''}><summary>Ver ${plural(timed.length-SHOW,'anterior','anteriores')}</summary>${old}</details>`:''}</div>`}
+    ${pins&&!byKm?'':`${spots.length?`<div class="hs-km">${spots.map(r=>line(r,kmText(r.d).slice(3))).join('')}</div>`:''}`}</section>`;
 }

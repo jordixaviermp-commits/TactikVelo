@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {historyDiff,addHistory,normalizeHistory,historyHtml,lastText,HISTORY_MAX} from '../historial.js';
+import {historyDiff,addHistory,normalizeHistory,historyHtml,lastText,historyPins,HISTORY_MAX} from '../historial.js';
 const st=(facts={},points={},shape='1')=>({shape,facts:Object.fromEntries(Object.entries(facts).map(([k,v])=>[k,{name:k,value:v,to:'pace'}])),points});
 test('Anota valores, puntos añadidos, quitados y movidos con su km',()=>{
   const a=st({FTP:'250 W'},{food:[{d:10000,label:'Gel'},{d:40000,label:'Barrita'}],stop:[]}),b=st({FTP:'260 W'},{food:[{d:12000,label:'Gel'}],stop:[{d:30000,label:'Bar',to:'x'}]});
@@ -27,4 +27,9 @@ test('El texto se limpia y se puede leer por hora y por km',()=>{
   assert.equal(l.length,1);assert.doesNotMatch(l[0].name,/['"<>]/);
   const html=historyHtml(l,69600,1e12);assert.match(html,/Por kilómetro/);assert.match(html,/km 30,0 de 69,6/);assert.match(lastText(l,1e12),/km 30,0/);
   assert.match(historyHtml([],1),/se apuntará aquí/);
+});
+test('En la gráfica solo sale lo que sigue en el plan, donde está ahora',()=>{
+  const r=(k,was,now,d)=>({k,at:1,name:k,was,now,d});
+  const l=[r('food:added','','Gel · km 10,0',10000),r('food:moved','Gel · km 10,0','Gel · km 20,0',20000),r('stop:added','','Bar · km 30,0',30000),r('stop:missing','Bar · km 30,0','',30000),r('w5000','Los del motor','200 W',5000),r('w5000','200 W','231 W',5000),r('ftp','250 W','260 W')];
+  assert.deepEqual(historyPins(l).map(p=>[p.kind,p.d,p.i]),[['food',20000,1],['climb',5000,5]]);
 });

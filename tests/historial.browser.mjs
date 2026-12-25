@@ -38,6 +38,16 @@ try{
     await page.waitForFunction(()=>/Bar de l'Alp/.test(document.querySelector('#race-mobile')?.textContent));
     // Al cerrar ese punto se vuelve a la lista, para seguir repasando.
     await page.locator('#race-mobile [data-rm-back]').click();await H.waitFor();await closeSheet(page);
+    // La campana: pestaña propia, con lo que sigue en el plan marcado en la gráfica. No cuenta como aviso.
+    const bell=page.locator('#top [data-act="notice-open"]'),A=page.locator('#race-mobile[data-avisos][open]');
+    await bell.click();await A.waitFor();const news=await A.locator('[data-nt-tab="pendiente"]').innerText();
+    await A.locator('[data-nt-tab="historial"]').click();await settle();assert.equal(await A.locator('[data-nt-tab="pendiente"]').innerText(),news);
+    assert.ok(await A.locator('.nt-tabs').evaluate(e=>[...e.children].every(b=>b.scrollWidth<=b.clientWidth+1)&&e.scrollWidth<=e.clientWidth+1),'las cuatro pestañas caben');
+    assert.ok(await A.locator('.nt-body .hs-row.is-pin').count()>=4);await page.waitForTimeout(700);assert.equal(await A.locator('.nt-plot [data-nt-pick]').count(),4,'lo que sigue en el plan, en la gráfica');assert.ok(await A.locator('.nt-plot').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}),'se entra viendo la gráfica');await shot('historial-avisos');
+    await A.locator('.nt-body .hs-by span').nth(1).click();await A.locator('.nt-body .hs-km .hs-row').filter({hasText:'Parada añadida'}).click();await settle();
+    assert.match(await A.locator('.rm-read').innerText(),/50,0 km/);assert.ok(await A.locator('.nt-body .hs-km').isVisible(),'sigue por km');await shot('historial-avisos-punto');
+    await A.locator('.nt-body .hs-km .hs-go button').click();await page.locator('#race-mobile[data-agua][open], #race-mobile[data-nutri][open]').first().waitFor();
+    await page.locator('#race-mobile [data-rm-back]').click();await A.waitFor();await closeSheet(page);
     // Solo cambiar la hora no apunta tomas movidas.
     const before=(await log()).length;await change(S=>{S.start+=3600000});assert.deepEqual((await log()).slice(before).map(r=>r.split('|')[0]),['Salida']);
     await page.reload();assert.equal((await log()).length,before+1);

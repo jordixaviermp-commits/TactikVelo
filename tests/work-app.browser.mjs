@@ -87,7 +87,8 @@ try {
     await page.evaluate(()=>document.fonts.ready);
     await noOverflow(work);
     assert.match(await work.innerText(),/kJ de trabajo[\s\S]*Trabajo por km/);
-    await unfold(work);
+    // Si algo llega tarde y repinta, los plegables se cierran: se abren otra vez.
+    for(let i=0;i<5;i++){await unfold(work);if(await work.getByText(/Un minuto a 300 W/).isVisible())break;}
     assert.ok(await work.getByText(/Un minuto a 300 W/).isVisible());
     await noOverflow(work);
     // Al cerrarla, el acceso del Planner recupera el foco.
@@ -95,7 +96,7 @@ try {
     await page.waitForFunction(()=>document.activeElement?.matches('.pv-route-title [data-pv="ruta"]'));
     await page.locator('#top [data-pv="f-avisos"]').click();
     // Con el plan creado, los avisos de comida solo se tocan en Nutrición: no hay una segunda ventana con lo mismo.
-    const form=page.locator('#race-mobile[data-nutri][open]'),setWork=(key,value)=>form.locator('[data-nt-work="'+key+'"]').evaluate((el,v)=>{if(typeof v==='boolean')el.checked=v;else el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))},value);
+    const form=page.locator('#race-mobile[data-nutri][open]'),setWork=(key,value)=>page.evaluate(([k,v])=>{const el=document.querySelector('#race-mobile[data-nutri][open] [data-nt-work="'+k+'"]');if(typeof v==='boolean')el.checked=v;else el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))},[key,value]);
     await form.waitFor();
     assert.equal(await page.locator('#wk-form').count(),0);
     await noOverflow(form);

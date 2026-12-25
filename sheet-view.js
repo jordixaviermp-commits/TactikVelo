@@ -88,7 +88,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     acting=true;try{for(const fn of thoughts.splice(0))fn()}finally{busy('change',false);setTimeout(()=>{acting=false})}
   }
   function busy(why,on){on?reasons.add(why):reasons.delete(why);const b=find('.nt-busy'),show=reasons.size>0,out=b.querySelector('span'),t=show?'Calculando…':'';b.classList.toggle('is-on',show);if(out.textContent!==t)out.textContent=t}
-  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},pickNone:(paint=true)=>{sel=null;if(paint)render()},trace,
+  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},top:()=>flow.home(),pickNone:(paint=true)=>{sel=null;if(paint)render()},trace,
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
     leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,under:d=>terrain(d),
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
