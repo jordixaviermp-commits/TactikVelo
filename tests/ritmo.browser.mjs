@@ -17,10 +17,13 @@ async function screen(options){
 async function run(width){
   const {page,P,errors,plan,saved,undo,tab,adv,type,clock,fits,box,settle}=await screen({width,relief});
   assert.match(await P.locator('.nt-tiles').innerText(),/llegada[\s\S]*potencia[\s\S]*velocidad/i);await fits('ritmo');
+  // Primero quién decide, luego los vatios de cada terreno y, plegada, la intensidad con su llegada.
+  assert.ok(await P.locator('.nt-body').evaluate(b=>{const y=s=>b.querySelector(s).getBoundingClientRect().top;return y('.nt-who')<y('[data-rt-w="flat"]')&&y('[data-rt-w="flat"]')<y('[data-rt-w="climb"]')&&y('[data-rt-w="climb"]')<y('[data-rt-w="down"]')&&y('[data-rt-w="down"]')<y('[data-g="intensidad"]')&&!b.querySelector('[data-g="intensidad"]').open}));
+  assert.match(await P.locator('[data-g="intensidad"] summary').innerText(),/Fondo[\s\S]*Llegas a las \d/);
   const first=await plan(),arrive=await clock(),was=[];
   const hhmm=t=>{const d=new Date(t);return d.getHours()*60+d.getMinutes()};
   const steps=[
-    [()=>P.locator('[data-rt-int="tempo"]').click(),p=>p.pace.intent==='tempo'],
+    [async()=>{await P.locator('[data-nt-open="plans"] summary').click();await fits('intensidades');await P.locator('[data-rt-int="tempo"]').click()},p=>p.pace.intent==='tempo'],
     [()=>type('[data-pace="ftp"]',260),p=>p.pace.ftp===260],
     [()=>type('[data-rt-w="climb"]',240),p=>p.pace.intent==='custom'&&p.pace.pClimb===240],
     [()=>type('[data-rt-start]','07:30'),p=>hhmm(p.start)===450],

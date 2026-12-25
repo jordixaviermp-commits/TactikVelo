@@ -235,13 +235,13 @@ function make(api){
     return todo.filter(x=>x.fix&&x.tab==='ritmo').map(fix).join('')
       +(ask.length?`<div class="nt-who is-ask"><span><b>${plural(ask.length,'dato por confirmar','datos por confirmar')}</b>${ask.map(x=>esc(x.ok)).join(' · ')}</span><button type="button" data-act="pace-ok">Está bien así</button></div>`:'')
       +`<div class="nt-who"><span>${own.length?`<b>${plural(own.length,'decisión tuya','decisiones tuyas')}</b>${esc(own.slice(0,4).join(', '))}${own.length>4?'…':''}. El resto, del motor.`:'<b>Sigues al motor en todo</b>Tú eliges la intensidad; el motor calcula vatios y horas.'}</span>${own.length?'<button type="button" data-nt-op="engine">Volver al motor</button>':''}</div>`
-      +group('Intensidad del día','llegada con cada una','intensidad')+`<div role="radiogroup" aria-label="Intensidad del día">${cust?plan('custom',INTENTS.custom,true):''}${PLANS.map(([k,i])=>plan(k,i,!cust&&p.intent===k)).join('')}${cust?'':plan('custom',INTENTS.custom,false)}</div>`
-      +soon({type:'intent',value:D.base==='z2'?'tempo':'z2'},r=>{const m=Math.round((r.total-D.total)/60000),kJ=Math.round(r.kJ-(L?.kJ||0));return `Con ${other.short} llegarías ${m?Math.abs(m)+' min '+(m<0?'antes':'después'):'a la misma hora'}, con ${n0(Math.abs(kJ))} kJ ${kJ<0?'menos':'más'}. El motor no elige por ti: calcula qué pasa con cada una.`},(x,at)=>`<p class="nt-why1"${at}>${x}</p>`,'El motor no elige por ti: calcula qué pasa con cada una.')
-      +(D.cal.n>=3?`<p class="nt-why1">El tiempo ya se ajusta con ${plural(D.cal.n,'salida tuya','salidas tuyas')}: ${n1(D.cal.factor*100)} % del calculado.</p>`:'')
       +group('Vatios','debajo, lo que propone el motor','vatios')+(q?`<p class="nt-why1">${esc(q.text)}</p>`:'')
-      +edit(row('Tu FTP '+(p.ok.ftp?'':doubt),num({'data-pace':'ftp'},p.ftp,'W',...lim.ftp),'De él salen todos los demás'),p.ok.ftp?'':confirm('¿Son los vatios que sostienes una hora?','ftp'))
       +ZONES.map(scale).join('')+(cust&&!(p.ok.pFlat&&p.ok.pClimb)?edit(confirm('Vatios puestos a mano','watts')):'')
+      +'<div data-g="ftp">'+edit(row('Tu FTP '+(p.ok.ftp?'':doubt),num({'data-pace':'ftp'},p.ftp,'W',...lim.ftp),'De él salen todos los demás'),p.ok.ftp?'':confirm('¿Son los vatios que sostienes una hora?','ftp'))+'</div>'
       +'<p class="nt-why1">«Subida» cuenta desde el 3 % de pendiente y «bajada» desde el −3 %. Son vatios medios, no normalizados.</p>'
+      +`<details class="nt-adv rt-plans" data-g="intensidad" data-nt-open="plans" ${opened.has('plans')?'open':''}><summary><span><b>Intensidad del día: ${esc(INTENTS[p.intent].label)}</b><small>Llegas a las ${esc(D.arrive.at)} · toca para comparar o cambiarla</small></span></summary><div role="radiogroup" aria-label="Intensidad del día">${cust?plan('custom',INTENTS.custom,true):''}${PLANS.map(([k,i])=>plan(k,i,!cust&&p.intent===k)).join('')}${cust?'':plan('custom',INTENTS.custom,false)}</div>`
+      +soon({type:'intent',value:D.base==='z2'?'tempo':'z2'},r=>{const m=Math.round((r.total-D.total)/60000),kJ=Math.round(r.kJ-(L?.kJ||0));return `Con ${other.short} llegarías ${m?Math.abs(m)+' min '+(m<0?'antes':'después'):'a la misma hora'}, con ${n0(Math.abs(kJ))} kJ ${kJ<0?'menos':'más'}. El motor no elige por ti: calcula qué pasa con cada una.`},(x,at)=>`<p class="nt-why1"${at}>${x}</p>`,'El motor no elige por ti: calcula qué pasa con cada una.')+'</details>'
+      +(D.cal.n>=3?`<p class="nt-why1">El tiempo ya se ajusta con ${plural(D.cal.n,'salida tuya','salidas tuyas')}: ${n1(D.cal.factor*100)} % del calculado.</p>`:'')
       +group('Salida y llegada',D.wind?'con el viento previsto':'sin previsión de viento','llegada')+edit(row('Hora de salida',`<span><input type="time" data-rt-start value="${D.time}"></span>`),act('Día',D.day,{'data-act':'start-calendar'}),act('Mejor hora','Comparar horas',{'data-act':'best'}),
         info('Duración',span(D.total)+(D.total-D.moving>=60000?`<small class="rt-sub">${span(D.moving)} en marcha</small>`:'')),info('Llegada',`${esc(D.arrive.at)}${D.arrive.day?' <small class="rt-sub">'+esc(D.arrive.day)+'</small>':''}<small class="rt-sub">${esc(D.arrive.range)}</small>`))
       +group('Carga de la salida',D.ftpShown&&!p.ok.ftp?'FTP sin confirmar':'estimada','carga')+`<div class="rt-three"><div><b>${L?n0(L.kJ):'—'}</b><small>kJ de trabajo</small></div><div><b>${L?n0(L.np)+' W':'—'}</b><small>potencia normalizada</small></div><div><b>${L&&D.ftpShown&&L.if!=null?two(L.if):'—'}</b><small>intensidad (IF)</small></div></div>`
@@ -360,7 +360,8 @@ function make(api){
       if(['ritmo','tramos','bici'].includes(to))return api.show(to);
       if(!AT[to])return;
       if(['fatiga','paradas','altitud','calibracion'].includes(to))opened.add('adv');
-      api.show(AT[to]);api.reveal(api.group(to==='ftp'?'vatios':to));
+      if(to==='intensidad')opened.add('plans');
+      api.show(AT[to]);api.reveal(api.group(to));
     },
     place(p,d){
       // Manda el km: la hora queda en su tope para que no se adelante.

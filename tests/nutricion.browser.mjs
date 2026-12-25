@@ -84,7 +84,7 @@ async function run(width){
   // Cambiar el ritmo no toca los g/h del ciclista: cambia la propuesta. Y al cerrar Ritmo se vuelve aquí.
   await tab('ajustes');await type('[data-nt-gph]',62);await N.locator('.nt-duo .is-own').waitFor();
   await N.locator('[data-nt-link="pace"]').click();const P=page.locator('#race-mobile[data-ritmo][open]');await P.waitFor();
-  await P.locator('[data-rt-int="tempo"]').click();await page.waitForFunction(()=>JSON.parse(localStorage['tv-ultima']).pace.intent==='tempo');
+  await P.locator('[data-nt-open="plans"] summary').click();await P.locator('[data-rt-int="tempo"]').click();await page.waitForFunction(()=>JSON.parse(localStorage['tv-ultima']).pace.intent==='tempo');
   await P.locator('[data-rm-back]').click();await N.waitFor();assert.equal(await N.locator('[data-nt-tab="ajustes"]').getAttribute('aria-selected'),'true');
   assert.equal((await F()).gph,62);assert.deepEqual(await duo(),[75,62]);
   // Con otra duración pide revisar las tomas, hasta que se dice que está visto.

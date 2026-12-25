@@ -2,6 +2,10 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v156 · Ritmo, más corto
+
+- La pestaña Ritmo empieza por el estado del plan, los datos por confirmar y quién decide. Siguen los **vatios** de llano, subida y bajada, con el FTP debajo, y después la **intensidad del día**, que es un desplegable: plegado enseña la elegida y la hora de llegada.
+
 ## v155 · Una sola versión de cada pantalla
 
 - **Fuera las vistas antiguas.** Ruta, Ritmo, Tiempo, Nutrición, Avituallamiento, la lista antigua de avisos, Vista rápida y «Exportar y compartir» ya no existen como páginas. Lo anterior al rediseño (v147) está en la rama `archivo/v147-antes-del-rediseno`. `goTo` solo abre el Brífing y «Después de la salida»; lo demás pasa por `openAt`.
