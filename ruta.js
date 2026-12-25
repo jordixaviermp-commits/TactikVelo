@@ -174,7 +174,7 @@ function make(api){
     adds:()=>api.tab==='horarios'&&!cut?[['clock','clock','Control']]:[],
     add(k,d){api.want('clock',d,()=>change({type:'control',op:'add',d}))},
     drop:p=>p.goal?{'data-ru-control-off':p.goal}:null,
-    bottom:()=>!cut?'':cut[0]<=0&&cut[1]>=total?'<button type="button" data-ru-cut-off>Cancelar</button><button type="button" disabled>Pasa el dedo por la gráfica</button>'
+    bottom:()=>!cut?'':cut[0]<=0&&cut[1]>=total?'<button type="button" data-ru-cut-off>Cancelar</button><button type="button" disabled>Marca el tramo</button>'
       :`<button type="button" data-ru-cut-off>Cancelar</button><button type="button" class="wx-go" data-ru-cut-ok>Solo del km ${numberKm(cut[0])} al ${numberKm(cut[1])}</button>`,
     go(to){
       if(['subidas','analisis','datos'].includes(to))return api.show(to);
