@@ -975,7 +975,7 @@ try {
   assert.equal(firstOptions.tomas,true);
   await dlg.locator('[data-act="close"]').first().click();
   const waterTabs=await board.locator('section:has(.pv-head[data-pv="f-paradas"]) .pv-links button').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
-  assert.deepEqual(waterTabs,['f-bidones','f-agua','f-serv']);
+  assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-agua','f-serv']);
   await board.locator('.pv-head[data-pv="tiempo"]').click();
   await body.locator('[data-act="retry"]').first().waitFor();
   await tab('ropa');await unfold(body);

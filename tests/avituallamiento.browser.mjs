@@ -16,7 +16,7 @@ async function run(width){
   // Cada enlace del Planner abre su sitio.
   const links=page.locator('.pv-board');
   for(const [id,k] of [['f-serv','fuentes'],['f-paradas','paradas'],['f-bidones','bidones']]){
-    await links.locator(`:is(.pv-links,.pv-head)[data-pv="${id}"],.pv-links [data-pv="${id}"]`).click();await A.waitFor();assert.equal(await A.locator('[data-nt-tab][aria-selected="true"]').getAttribute('data-nt-tab'),k,id);
+    await links.locator(`.pv-links [data-pv="${id}"]`).click();await A.waitFor();assert.equal(await A.locator('[data-nt-tab][aria-selected="true"]').getAttribute('data-nt-tab'),k,id);
     if(k!=='bidones')await closeSheet(page);
   }
 

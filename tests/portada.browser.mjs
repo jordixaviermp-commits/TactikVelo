@@ -33,7 +33,7 @@ async function run(size){
   const LINKS={ruta:[['climbs','ruta:subidas'],['firme','ruta:datos','firme'],['puntos','ruta:datos','puntos'],['analisis','ruta:analisis']],
     pace:[['intensidad','ritmo:ritmo','intensidad'],['tramos','ritmo:tramos'],['bici','ritmo:bici'],['fatiga','ritmo:ritmo','fatiga']],
     tiempo:[['!best','tiempo:salida'],['wx-chart','tiempo:horas','graficas'],['wx-kit','tiempo:ropa','ropa'],['f-equipo','tiempo:ropa','equipo']],
-    'f-paradas':[['f-bidones','agua:bidones'],['f-agua','agua:fuentes'],['f-serv','agua:fuentes']],
+    'f-paradas':[['f-bidones','agua:bidones'],['f-paradas','agua:paradas'],['f-agua','agua:fuentes'],['f-serv','agua:fuentes']],
     'sec-avit':[['f-reparto','nutri:ajustes','reparto'],['f-avisos','nutri:ajustes','avisos'],['f-despensa','nutri:llevar','despensa'],['f-lista','nutri:llevar']]};
   const shown=()=>top.locator('.pv-links').evaluateAll(n=>n.map(x=>[...x.querySelectorAll('[data-pv]')].map(e=>e.dataset.pv)));
   assert.deepEqual(await shown(),Object.values(LINKS).map(l=>l.map(x=>x[0])));
@@ -42,6 +42,17 @@ async function run(size){
     assert.equal(await where(),at,id);
     if(part){await page.waitForFunction(k=>{const b=document.querySelector('#race-mobile .nt-body [data-g="'+k+'"]')?.getBoundingClientRect();return b&&b.top>0&&b.top<innerHeight-30},part,{timeout:4000}).catch(()=>assert.fail(id+' queda a la vista'))}
     await closeSheet(page);
+  }
+  // Ningún camino abre la antigua «Estrategia nutricional»: el menú y el icono de la estrategia llevan a Nutrición.
+  if(size.width===390){
+    await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
+    await page.locator('.pv-guide [data-pv="!work-settings"]').click();await P.waitFor();assert.equal(await where(),'nutri:ajustes');
+    assert.equal(await page.locator('#wk-form').count(),0);await closeSheet(page);
+    // Una toma tocada en el perfil a pantalla completa se edita en su ventana.
+    await top.locator('.pv-links [data-pv="firme"]').click();await P.locator('.nt-body [data-act="prof-full"]').click();
+    await page.locator('#pfplot .ptoma').first().dispatchEvent('click');
+    await page.locator('#race-mobile[data-nutri][open] .nt-editor, #race-mobile[data-nutri][open] .rm-point[aria-expanded="true"]').first().waitFor();
+    assert.equal(await page.locator('[data-tomatime]').count(),0);await closeSheet(page);
   }
   assert.deepEqual(errors,[]);await page.close();
 }

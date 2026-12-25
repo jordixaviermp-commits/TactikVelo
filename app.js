@@ -67,7 +67,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v156';
+const APP_VERSION = 'v157';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2460,7 +2460,7 @@ function bookSetup(){
     ...(officialOnly()?[['Avituallamiento','Solo puestos oficiales','f-paradas']]:
       !S.feeding?[['Nutrición','Sin configurar','sec-avit']]:[
         ['Hidratos',int(S.gph)+' g/h',num('gph',int(S.gph),'g/h',[1,200])],
-        ['Tomas',!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ','!work-settings'],
+        ['Tomas',!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ','f-avisos'],
         ['Bebida',int(mlPerHour())+' ml/h · '+(bottles===1?'1 bidón':bottles+' bidones'),'f-bidones']])
   ];
   return {note:engine+' · '+I.label,rows};
@@ -5461,8 +5461,8 @@ function plannerSupply(supply, edit=true) {
   const stops=stationsHere+(stationsHere===1?' parada':' paradas');
   const water=makeHead('f-paradas','water','Avituallamientos',stops);
   const nav = items=>!edit?'':'<div class="pv-links">'+items.map(([id,n])=>jump(id,n)).join('')+'</div>';
-  if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-bidones','Consumo'],['f-agua','Fuentes'],['f-serv','Servicios']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-hidratos','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-hidratos','Hidratos por hora']])+'</section>';
-  const waterLinks=nav([['f-bidones','Bidones'],['f-agua','Fuentes'],['f-serv','Servicios']]);
+  if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-bidones','Consumo'],['f-paradas','Puestos'],['f-agua','Fuentes'],['f-serv','Servicios']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-hidratos','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-hidratos','Hidratos por hora']])+'</section>';
+  const waterLinks=nav([['f-bidones','Bidones'],['f-paradas','Paradas'],['f-agua','Fuentes'],['f-serv','Servicios']]);
   const c=workConfig(), mode=!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ';
   const actions=nav([['f-reparto','Reparto'],['f-avisos','Avisos'],['f-despensa','Despensa'],['f-lista','Llevar']]);
   if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Avisos'],['!pantry-edit','Despensa']])+'</section>';
@@ -5490,7 +5490,7 @@ function pvArrival(end) {
   const earliest = S.timeRange ? pvClock(S.start+Math.floor(S.timeRange.fastTotalMs/60000)*60000) : '';
   return {at: pvClock(end), range: (earliest ? earliest+' – ' : 'Máx. ')+arrivalMax()};
 }
-// Accesos rápidos de cada apartado: el título abre la primera pestaña de su ventana, así que ningún botón la repite.
+// Accesos rápidos de cada apartado: el título abre la primera pestaña de su ventana, así que ningún botón la repite, salvo Paradas, que es de lo que más se usa.
 /** Ritmo: bici, intensidad, vatios y motor. */
 function pvPace(step,bpl,I,wt) {
   const jump=plannerButton, p=S.pace, mtb=['mtb','gravel'].includes(p.terrain), custom=p.intent==='custom', full=S.view==='completa';
@@ -5597,7 +5597,7 @@ function plannerLink(id) {
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
-    const sameDialog=id.startsWith('!')&&!['!notices','!best'].includes(id)&&!(officialOnly()&&['!pantry-edit','!work-settings'].includes(id));
+    const sameDialog=id.startsWith('!')&&!(id==='!work-settings'&&S.feeding)&&!['!notices','!best'].includes(id)&&!(officialOnly()&&['!pantry-edit','!work-settings'].includes(id));
     if(sameDialog)dialog.scrollTop=0;
     else dialog.close();
   }
@@ -5620,7 +5620,7 @@ function plannerLink(id) {
   if(id==='!fit')return openFitMenu();
   if(id==='!llevar')return document.getElementById('change')?.click();
 
-  if(id==='!work-settings')return workSettings();
+  if(id==='!work-settings')return foodAlerts();
   if(id==='!pantry-edit')return pantrySheet();
   return goTo(id);
 }
@@ -6629,6 +6629,12 @@ function mealSchedules(config,base) {
     return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
   };
   return [S.exp.engine?scenario(engineName(),S.tl):scenario('Central',S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean);
+}
+/** Avisos de comida y trabajo. Con el plan de nutrición creado, solo se tocan en su ventana; el formulario queda para elegirlos antes de crearlo. */
+function foodAlerts(options) {
+  if(!S.feeding||S.stage!=='plan')return workSettings(options);
+  if(dialog.open)dialog.close();
+  openAt('f-avisos');
 }
 function workSettings({fromTactic=false}={}) {
   const id=S.id, original=workConfig();
@@ -8528,8 +8534,8 @@ document.addEventListener('click', async (e) => {
     if(!store.set(RIDER_KEY,normalizeGarage({...g,bikes:g.bikes.filter(x=>x.id!==b.dataset.id)})))return toast('No se pudo guardar el cambio.',true);
     if(S.track&&S.stage==='setup')renderSetup();return garageOpen();
   }
-  if (act === 'work-settings') return workSettings();
-  if (act === 'tactica-work-settings') return workSettings({fromTactic:true});
+  if (act === 'work-settings') return foodAlerts();
+  if (act === 'tactica-work-settings') return foodAlerts({fromTactic:true});
   if (act === 'tactica-create-configured') { dialog.close(); return tacticaStart(); }
   if (act === 'tactica-review-tomas') { if (dialog.open) dialog.close(); return goTo('f-tomas'); }
   if (act === 'file') document.getElementById('file').click();
@@ -8774,7 +8780,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'na-auto') { const F = fuel(); F.naAuto = true; F.naTarget = null; update(); }
   else if (act === 'fuel-auto') { if (confirm('¿Volver al plan automático? Se pierden los cambios que has hecho en las tomas.')) { fuel().tomas = null; update(); } }
   else if (act === 'climbs-reset') { S.pace={...S.pace};delete S.pace.climbs;retime();update(); }
-  else if (act === 'toma-open') { tomaSheet(+b.dataset.i); }
+  else if (act === 'toma-open') { closePfull(); if(!openAt('go:nutri:food:'+withPlan(()=>feeding()[+b.dataset.i]?.d??0)))tomaSheet(+b.dataset.i); }
   else if (act === 'toma-del') { own().splice(+b.dataset.i, 1); dialog.close(); update(); }
   else if (act === 'toma-item') {
     const c = own(), tk = c[+b.dataset.i], it = tk.items[+b.dataset.j];
