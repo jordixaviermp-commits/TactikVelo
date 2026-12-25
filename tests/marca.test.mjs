@@ -99,40 +99,12 @@ test('los iconos de línea que usa la interfaz existen y el menú apunta a secci
   const usados = new Set([...app.matchAll(/\bic\('(\w+)'\)/g)].map((m) => m[1]));
   for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
   // Las secciones siguen existiendo aunque el menú ya no tenga el bloque «Ir a».
-  for (const id of ['sec-resumen', 'sec-mapa', 'sec-tiempo', 'sec-avit', 'sec-export', 'sec-compare']) {
+  for (const id of ['sec-compare']) {
     assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
-  for (const k of ['reparto', 'hidratos', 'despensa', 'paradas', 'bidones', 'hora', 'totales', 'tomas', 'lista']) {
-    assert.match(app, new RegExp(`FA\\('${k}'`), `no existe el bloque ${k}`);
-  }
-  for (const [id, key] of [['mapcard', 'submapa'], ['profbox', 'subperfil'], ['climbs', 'subclimbs']]) assert.match(app, new RegExp(`id="${id}" data-sec="${key}"`), `no existe el bloque ${id}`);
+  // Las pantallas anteriores al rediseño no vuelven: sus funciones viven en las ventanas de detalle.
+  for (const old of ['id="sec-', 'FA(\'', 'id="mapstore"', 'enrutaEnter', 'Vista anterior', 'planReportHtml']) assert.ok(!app.replace('id="sec-compare"', '').includes(old), 'queda algo de la vista antigua: ' + old);
   assert.doesNotMatch(app, /class="tabbar"/, 'la barra inferior ya no existe');
-});
-
-test('plegables: cada «Cerrar esta sección» tiene su sección y el mapa arranca aunque esté cerrado', () => {
-  const app = read('app.js');
-  for (const m of app.matchAll(/closeBtn\('(\w+)'\)/g)) assert.match(app, new RegExp(`id="sec-${m[1]}"`), `closeBtn('${m[1]}') no tiene sección`);
-  const initMap = app.slice(app.indexOf('function initMap()'), app.indexOf('function initMap()') + 600);
-  assert.match(initMap, /map\.setView\(/, 'initMap necesita una vista inicial para que invalidateSize funcione');
-  assert.match(app.slice(app.indexOf('function renderPlan()'), app.indexOf('function renderPlan()') + 120), /fitted = false/);
-  const dm = app.indexOf('function drawMap()');
-  assert.match(app.slice(dm, dm + 700), /getContainer\(\)\.clientWidth > 0/);
-});
-
-test('bloques plegables de las secciones 4 y 5: FA y FZ cierran bien', () => {
-  const app = read('app.js');
-  const regiones = [['function planReportHtml(', 'function tomaSheet('], ["id=\"sec-export\"", "id=\"sec-compare\""]];
-  for (const [a, b] of regiones) {
-    const r = app.slice(app.indexOf(a), app.indexOf(b));
-    // El tercer argumento decide si está abierto. Solo el cuarto inicia una nueva secuencia.
-    const bloques = [...r.matchAll(/\$\{FA\('[^']+', '[^']+', (?:true|false)(, true)?[,)]/g)];
-    const abren = (r.match(/\$\{FA\(/g) || []).length, primeros = bloques.filter(m=>m[1]).length;
-    const cierres = (r.match(/\$\{FZ\}/g) || []).length;
-    assert.equal(bloques.length, abren, `cada bloque de ${a} debe poder comprobarse`);
-    assert.ok(abren >= 2, `faltan bloques en ${a}`);
-    assert.ok(primeros >= 1, `al menos un primer bloque en ${a}`);
-    assert.equal(cierres, primeros, `cada secuencia debe cerrar en ${a}`);
-  }
 });
 
 test('el ámbar y el aviso no se pintan como fondo marrón con texto oscuro', () => {

@@ -227,8 +227,6 @@ const wpIc = (id) => ic(wpType(id)[1]);
 const turnLabels = { IZQ: '↰ Izquierda', RECTO: '↑ Recto', DER: '↱ Derecha' };
 const turnSuffix = w => confirmedTurn(w) ? ' · ' + turnLabels[w.turn] : '';
 const wpKm = w => w.type === 'cruce' ? (w.d / 1000).toFixed(3).replace('.', ',') : km(w.d);
-const editTurnButton = (w,i) => w.type==='cruce' && !w.poi
-  ? `<button type="button" class="linkbtn" data-act="edit-turn" data-i="${i}">${confirmedTurn(w)?'Editar giro':'Indicar giro'}</button>` : '';
 
 // ---------- Estado ----------
 const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
@@ -323,8 +321,6 @@ const initialRouteState=()=>({
   mapFood: true, mapWps: true, mapClimbs: true, mapStops: true, mapGoals: true, mapNotes: true, mapArrows: true, windAnim: false, open: {},
 });
 let S=initialRouteState();
-let meMarker = null;
-let map = null, mapLayer = null, arrowLayer = null, wallLayer = null, kmLayer = null, dirLayer = null, cursorMarker = null, fitted = false;
 
 // Biblioteca local: IndexedDB conserva todos los tracks y sus estrategias.
 // Recientes de localStorage sigue siendo una caché compatible con versiones anteriores.
@@ -415,7 +411,7 @@ function returnHome() {
   ++raceLoad;
   if (S.id && !saveLast() && !confirm('No queda espacio para guardar la estrategia de esta ruta. ¿Volver al inicio igualmente?')) return;
   ROUTE_CTL.abort();
-  closePfull(); if (S.enruta) enrutaExit({silent:true});
+  closePfull();
   S.raceView=false; S.track = null; S.id = null; S.stage = 'setup'; renderHome(); window.scrollTo(0, 0);
 }
 
@@ -1644,10 +1640,7 @@ function hubModule(period, name, task, action, icon, active = false) {
   return `<button type="button" class="hub-module${active ? ' active' : ''}" data-act="${action}"><span><small>${period}</small><b>${name}</b><span>${task}</span></span><i>${ic(icon)}</i>${ic('chevronright')}</button>`;
 }
 function renderHome() {
-  windAnimStop();
   planChrome(false);
-  if (S.enruta) enrutaExit({ silent: true });
-  if (map) { map.remove(); map = null; }
   const last = store.get(K_LAST, null), rec = libraryRoutes();
   const lastRoute = last && rec.find(r => r.id === last.id);
   const track = lastRoute ? welcomeTrack(lastRoute, last) : null;
@@ -2176,7 +2169,6 @@ function openRoute(name, points, settings = null, {preserveStart=false,raceView=
   WEEK.loading = false; WEEK.err = '';
   loadRouteInputs(name,points,settings,preserveStart,raceView);
   saveRecent(S.id,name,S.raw,S.dem);
-  fitted = false;
   build();
   // sin altitud en el archivo: se usa la del terreno
   if (!S.track.hasEle) S.eleSrc = 'dem';
@@ -2319,7 +2311,7 @@ function openPlannerMobile(from){
         const fallback=fromQuick?'#qv[open] [data-act="er-open"]':'.pv-board [data-act="er-open"]';
         if(!from?.isConnected)document.querySelector(fallback)?.focus({preventScroll:true});
       },
-      onPlannerMap:!fromQuick&&map?()=>enrutaEnter(from):null});
+      onPlannerMap:()=>openRitmo({face:'mapa'})});
   } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
 }
 function openLibraryMobile(id,reference){
@@ -3866,8 +3858,7 @@ function enterStrategyStep(){
   S.stage='strategy';
   // Se entra con las ventanas cerradas: su fila ya resume lo que hay dentro.
   delete S.open['step-scenarios'];delete S.open['step-confidence'];
-  windAnimStop();planChrome(false);
-  if(map){map.remove();map=null;}
+  planChrome(false);
   fuel();
   stepMode(editing?S.view:'sencilla');
   headHeight();window.scrollTo(0,0);
@@ -4486,10 +4477,7 @@ function useGarageBike(id){
 }
 
 function renderSetup(){
-  windAnimStop();
   planChrome(false);
-  if(S.enruta)enrutaExit({silent:true});
-  if(map){map.remove();map=null;}
   const t=S.track;
   main.innerHTML=`<div class="setup-page">
     <div class="setup-title"><h2>Nueva ruta</h2><button class="btn small" data-act="home">Cambiar GPX / FIT</button></div>
@@ -4524,25 +4512,18 @@ function headHeight() {
 }
 /** Estado abierto de un plegable; las claves nuevas (resumen, mapa…) arrancan abiertas. */
 const isOpen = (k, def = false) => (S.open[k] === undefined ? def : !!S.open[k]);
-const detailTab = '<span class="ver">Detalles</span>';
 
 function renderPlan() {
   plannerPage = '';
   plannerScroll = 0;
   plannerFocus = '';
-  fitted = false;
   pvChecked = S.feeding ? pvTiming() : null;
   planChrome(true);
-  windAnimStop();
-  if (S.enruta) enrutaExit({ silent: true });
-  if (map) { map.remove(); map = null; }
   main.innerHTML = `
     <div id="top"></div>
-    <div id="mapstore" hidden><div class="map-wrap" id="mapwrap"><div id="map"></div><div class="windbadge" id="windbadge" role="img" hidden></div></div></div>
     <div id="rest"></div>
     ${foot()}`;
   headHeight();
-  initMap();
   update();
   startStepSearches();
 }
@@ -4573,7 +4554,7 @@ function update() {
   if (qvLive()) renderQuick();
   if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
   renderTop();
-  renderErSurface(); drawMap(); windBadge(); if (S.windAnim) { windAnimToggle(); windCanvasReset(); } renderRest();
+  renderRest();
 }
 
 /** Avisos de seguridad vigentes (los que no has ocultado; si la gravedad sube, vuelven a salir). */
@@ -5661,51 +5642,6 @@ function hardest() {
 
 
 // ---------- Mapa ----------
-function initMap() {
-  map = L.map('map', { zoomControl: true, attributionControl: true });
-  // vista inicial para que el mapa esté «cargado» aunque arranque dentro de una sección cerrada (si no, invalidateSize no hace nada)
-  { const P0 = S.track.points[0]; map.setView([P0.lat, P0.lon], 12); }
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-  mapLayer = L.layerGroup().addTo(map);
-  arrowLayer = L.layerGroup().addTo(map);
-  wallLayer = L.layerGroup().addTo(map);
-  kmLayer = L.layerGroup().addTo(map);
-  dirLayer = L.layerGroup().addTo(map);
-  map.on('zoomend', () => { drawArrows(); drawKm(); drawWallTags(); drawDir(); });
-  // En ruta es el único acceso a pantalla completa; localización junto al zoom.
-  const Tools = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
-    const box = L.DomUtil.create('div', 'leaflet-bar maptools');
-    box.innerHTML = `<a href="#" role="button" data-act="map-me" title="Dónde estoy" aria-label="Dónde estoy">${ic('locate')}</a>`;
-    L.DomEvent.disableClickPropagation(box);
-    return box;
-  } });
-  new Tools().addTo(map);
-  // Acceso compacto a En ruta, con nombre accesible y tooltip.
-  new (L.Control.extend({ options: { position: 'topleft' }, onAdd() {
-    const box = L.DomUtil.create('div', 'leaflet-bar ertoolbar');
-    box.innerHTML = `<a href="#" role="button" data-act="er-open" title="En ruta: mapa y panel" aria-label="Abrir el modo En ruta">${ic('expand')}</a>`;
-    L.DomEvent.disableClickPropagation(box);
-    return box;
-  } }))().addTo(map);
-  // «Capas»: todo lo que se dibuja sobre el recorrido y sus ajustes, en un solo sitio (también a pantalla completa)
-  const Layers = L.Control.extend({ options: { position: 'topright' }, onAdd() {
-    const box = L.DomUtil.create('div', 'leaflet-bar maplayers');
-    box.innerHTML = `<a href="#" role="button" data-act="layers" title="Más capas del mapa" aria-label="Más capas del mapa" aria-expanded="false" aria-controls="layerpanel" class="layersbtn">Más ▾<i class="dot" hidden></i></a><div class="layerpanel" id="layerpanel" hidden></div>`;
-    L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box);
-    L.DomEvent.on(box, 'pointerdown touchstart mousedown', L.DomEvent.stopPropagation); // arrastrar el deslizador no mueve el mapa
-    return box;
-  } });
-  new Layers().addTo(map);
-  layersUi();
-  map.on('click', () => closeLayers(false));
-  map.on('locationfound', (e) => {
-    meMarker?.remove();
-    meMarker = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1 }).bindTooltip('Estás aquí').addTo(map);
-    map.setView(e.latlng, Math.max(map.getZoom(), 13));
-  });
-  map.on('locationerror', () => toast('No se ha podido saber dónde estás (permiso de ubicación)', true));
-
-}
 // colores del track
 const PAL = { cara: '#d92d20', lateral: '#f08c2a', favor: '#16a34a', poco: '#9aa4ad', cold: [235, 80, 48], hot: [0, 80, 48] };
 const pal = () => PAL;
@@ -5733,81 +5669,7 @@ function headShare(rows=S.along) {
   if (!rows) return 0;
   return R.headwindStretches(S.track.points, rows).headM / (S.track.distance || 1);
 }
-const sw = (c, l) => `<span><i style="background:${c}"></i>${l}</span>`;
-/** Recuadro del mapa con el viento en el punto marcado (o al salir). */
-function windBadge() {
-  const el = document.getElementById('windbadge');
-  if (!el) return;
-  const d = S.cursorD ?? 0, w = wxAt(d);
-  if (!w || w.wind == null || w.windFrom == null || !w.rel) { el.hidden = true; return; }
-  el.hidden = false;
-  const col = pal()[w.rel.kind], kind = KIND_TXT[w.rel.kind] || '';
-  // una línea: flecha hacia dónde sopla (con el norte arriba, como en el mapa), de dónde viene, fuerza y cómo te pilla
-  el.innerHTML = `<svg class="wdir" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(w.windFrom + 180) % 360}deg);color:${col}"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${compass(w.windFrom)} ${int(w.wind)}<small> km/h</small></b><span class="wk" style="--k:${col}"><i></i>${kind}</span>`;
-  el.setAttribute('aria-label', `Viento ${int(w.wind)} km/h ${kind}, del ${compass(w.windFrom)}${w.gust != null ? `, rachas ${int(w.gust)} km/h` : ''}`);
-  el.title = S.cursorD === null ? 'Viento al salir' : `Viento en el km ${km(d)}`;
-}
 
-function drawMap() {
-  if (!map) return;
-  mapLayer.clearLayers();
-  const P = S.track.points;
-  if (!fitted && map.getContainer().clientWidth > 0) { map.invalidateSize(); map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { padding: [16, 16], animate: false }); fitted = true; }
-  const cuts = S.samples.map((s) => s.d);
-  // borde oscuro bajo el track, en todos los modos: separa la línea del mapa sin filtros que pesen en el móvil
-  L.polyline(P.map((p) => [p.lat, p.lon]), { color: '#0B111E', weight: 9, opacity: .9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
-  const piece = (d0, d1, color) => { const a = R.indexAt(P, d0), b = R.indexAt(P, d1); L.polyline(P.slice(Math.max(0, a - 1), b + 1).map((p) => [p.lat, p.lon]), { color, weight: 6, opacity: .9 }).addTo(mapLayer); };
-  if (S.mode === 'track') {
-    // una sola línea en volt con carcasa marino y flechitas de sentido
-    L.polyline(P.map((p) => [p.lat, p.lon]), { color: '#D2FF00', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(mapLayer);
-  } else if (S.mode === 'precision') {
-    for (const q of precisionFor()?.sectors||[]) {
-      const a=R.pointAt(P,q.a),b=R.pointAt(P,q.b);
-      L.polyline([[a.lat,a.lon],...P.slice(R.indexAt(P,q.a),R.indexAt(P,q.b)).map(p=>[p.lat,p.lon]),[b.lat,b.lon]],{color:precisionColors[q.level],weight:6,opacity:.95,interactive:false}).addTo(mapLayer);
-    }
-  } else if (S.mode === 'superficie' && S.surf) {
-    // por firme: tramos de carretera, pista y sendero; lo que aún no se sabe, en gris claro
-    const segs = surfSegs(), known = segs.length ? segs[segs.length - 1].d1 : 0;
-    for (const g of segs) piece(g.d0, g.d1, surfColor(g.cls));
-    if (known < S.track.distance) piece(known, S.track.distance, '#8793A0');
-  } else {
-    // un tramo por punto de previsión, coloreado con el tiempo de ese punto
-    for (let k = 0; k < cuts.length - 1; k++) piece(cuts[k], cuts[k + 1], S.mode === 'superficie' ? '#8793A0' : segColor(S.along?.[k]));
-  }
-  drawArrows();
-  drawKm();
-  drawWallTags();
-  drawDir();
-  if (S.mapClimbs) shown().forEach((c) => {
-    const p = R.pointAt(P, c.start), k = catOf(c);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum" style="background:${catColor(c)};color:${catInk(c)}">${climbNo(c)}</div>` }) })
-      .bindPopup(`<b>${climbName(c) ? `${esc(climbName(c))} (${climbNo(c)})` : `Subida ${climbNo(c)}`}</b> · ${R.catLabel(k)}<br>km ${km(c.start)} · ${km(c.length)} km al ${pct(c.avg)}<br>${hm(at(c.start))} → ${hm(at(c.end))}`).addTo(mapLayer);
-  });
-  if (S.mapWps) S.wps.forEach((w, i) => {
-    const p = w.poi && Number.isFinite(w.poi.lat) && Number.isFinite(w.poi.lon) ? w.poi : R.pointAt(P, w.d);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [24, 24], html: `<div class="cnum wp" title="${esc(wpType(w.type)[2])}">${w.poi?.category==='water'?ic('drop'):w.poi?.category==='service'?ic('cup'):confirmedTurn(w)?turnLabels[w.turn][0]:wpIc(w.type)}</div>` }) })
-      .bindPopup(w.poi ? poiPopup(w.poi.category,poiData(w.poi.category,w.poi.id)) : `<b>${esc(w.name)}${turnSuffix(w)}</b><br>km ${wpKm(w)} · ${hm(at(w.d))}<br>${editTurnButton(w,i)} <button class="linkbtn" data-act="del-wp" data-i="${i}">Quitar</button>`).addTo(mapLayer);
-  });
-  if (S.feeding && S.mapFood) feeding().forEach((f, i) => {
-    const p = R.pointAt(P, f.d);
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="cnum toma" title="Toma ${i + 1} · km ${km(f.d)}">${tomaIcons(f).slice(0, 3).map(ic).join('')}</div>` }) })
-      .bindPopup(`<b>Toma ${i + 1} · ${hm(S.start+f.ms)}</b><br>${f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${esc(it.food?.name || '?')}`).join(' + ')}<br>km ${km(f.d)} · ${int(f.grams)} g<br><button class="linkbtn" data-act="toma-open" data-i="${i}">Cambiar</button>`).addTo(mapLayer);
-  });
-  if (S.showFont) fountains().forEach((f) => {
-    if (S.mapWps && savedPoi('water',f.id)) return;
-    L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], html: `<div class="cnum fuente">${ic('drop')}</div>` }) })
-      .bindPopup(poiPopup('water',f),{maxWidth:290}).addTo(mapLayer);
-  });
-  if (S.showServ) services().forEach((v) => {
-    if (S.mapWps && savedPoi('service',v.id)) return;
-    L.marker([v.lat, v.lon], { icon: L.divIcon({ className: '', iconSize: [14, 14], html: `<div class="svdot k-${v.kind}"></div>` }) })
-      .bindPopup(poiPopup('service',v),{maxWidth:290}).addTo(mapLayer);
-  });
-  const s = P[0], e = P[P.length - 1];
-  L.circleMarker([s.lat, s.lon], { radius: 7, color: '#FFFFFF', weight: 3, fillColor: '#0B111E', fillOpacity: 1 }).bindTooltip('Salida').addTo(mapLayer);
-  L.circleMarker([e.lat, e.lon], { radius: 7, color: '#0B111E', weight: 3, fillColor: '#FFFFFF', fillOpacity: 1 }).bindTooltip('Llegada').addTo(mapLayer);
-  cursorMarker = null;
-}
 
 // ---------- Perfil ----------
 const PW = 720, PAD = { l: 40, r: 14, t: 26, b: 40 };
@@ -5949,17 +5811,6 @@ function profileSvg({ d0, d1, W, H, axis = 'km', detail: fine = false, yr = null
 /** El perfil a pantalla completa, si está abierto, sigue a los cambios. */
 function renderProfile() { if (pfOpen()) drawPfull(); }
 // ---------- Animación del viento (partículas que se mueven con el viento previsto) ----------
-let FLOW=null,FLOW_MAP=null;
-/** El mapa de Leaflet del Planner solo se ve en En ruta. */
-const mapShown = () => !!S.enruta;
-function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded && mapShown()) windAnimStart(); else windAnimStop(); }
-function windAnimStop() { FLOW?.stop(); }
-/** Tras mover el mapa o cambiar la previsión, el viento vuelve a dibujarse donde toca. */
-function windCanvasReset() { if (FLOW?.on && map?._loaded) FLOW.start(S.along || []); }
-function windAnimStart() {
-  if (FLOW_MAP !== map) { FLOW?.stop(); FLOW = windFlow(map); FLOW_MAP = map; }
-  if (!FLOW.on) FLOW.start(S.along || []);
-}
 
 // ---------- Perfil a pantalla completa: ventana que se amplía con los dedos ----------
 const PF = { ptrs: new Map(), g: null, yr: null, lastScale: null, feeds: null, raf: 0, tapAt: 0, tapX: 0, tapY: 0, ro: null, back: null };
@@ -6085,114 +5936,12 @@ function restoreRangeSettings(r) {
 function setRange(r) {
   closePfull();
   if(!restoreRangeSettings(r))return toast('El tramo necesita más de un punto',true);
-  SMART_UNDO=null;S.cursorD=null;S.tCursor=null;fitted=false;
+  SMART_UNDO=null;S.cursorD=null;S.tCursor=null;
   build();update();fetchWeather();
   toast(r?`Planificando del km ${km(S.range[0])} al ${km(S.range[1])} · puntos fuera del tramo conservados`:'Planificando toda la ruta');
 }
-/** Tocar o arrastrar en la lupa: mueve el punto dentro de su tramo (agrupando los redibujados en un fotograma). */
-/**
- * Flechas del viento: una cada «Flechas cada» km como mucho, y nunca más juntas que su tamaño en
- * pantalla (al alejar el mapa se omiten; al acercarlo salen más). Tocar una abre su viento y marca
- * ese punto en el perfil y en las gráficas.
- */
-/**
- * Kilómetros sobre el recorrido (y una flechita con el sentido de la marcha entre cada dos). La
- * separación se adapta al zoom (1, 2, 5, 10, 20 o 50 km) para que no se pisen. Tocar uno marca ese
- * punto en el perfil y deja añadir un waypoint justo ahí.
- */
-/** Panel de capas del mapa y el punto en el botón cuando hay alguna apagada. */
-/** Las 4 capas que importan, siempre a la vista sobre el mapa. El resto de capas queda en «Más». */
-const CHIPS = [['showFont', 'Fuentes'], ['showServ', 'Servicios'], ['mapArrows', 'Flechas'], ['mapClimbs', 'Puertos'], ['showKm', 'Km']];
-const chipRowHtml = (enruta = false) => CHIPS.map(([k, l]) => enruta && k === 'mapArrows'
-  ? `<button type="button" data-chip="surface" aria-pressed="${S.mode === 'superficie'}">Firme</button>`
-  : `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas'], ['mapStops', 'Paradas y rellenos'], ['mapGoals', 'Horas límite'], ['mapNotes', 'Avisos']];
-function layersUi() {
-  const lp = document.getElementById('layerpanel');
-  if (lp) {
-    const act = document.activeElement; // el panel se rehace: guardo el foco para devolverlo
-    const had = lp.contains(act) ? (act.dataset.layer ? `[data-layer="${act.dataset.layer}"]` : act.id ? `#${act.id}` : act.dataset.act ? `[data-act="${act.dataset.act}"]` : '') : '';
-    const chip = ([k, l, more = '']) => `<label class="lchip${S[k] ? ' on' : ''}"><input type="checkbox" data-layer="${k}" ${S[k] ? 'checked' : ''}><span>${l}</span>${more ? `<span class="vh">${more}</span>` : ''}</label>`;
-    lp.innerHTML = `<div class="lgrid">${LAYERS.map(chip).join('')}</div>
-      ${S.mapArrows ? `<div class="lsub"><label class="lrange">Una cada <input type="range" id="arrows" min="2" max="10" step="1" value="${S.arrowsKm}"> <span id="arrowsv">${S.arrowsKm} km</span></label>
-        <label class="lchip${S.windAnim ? ' on' : ''}"><input type="checkbox" id="windanim" ${S.windAnim ? 'checked' : ''}><span>Animar el viento</span></label></div>` : ''}
-      <div class="lfoot"><button type="button" class="linkbtn" data-act="layers-none">Solo el recorrido</button><button type="button" class="linkbtn" data-act="layers-all">Todo</button></div>`;
-    if (had) lp.querySelector(had)?.focus({ preventScroll: true });
-  }
-  document.querySelectorAll('.chiprow [data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.chip === 'surface' ? S.mode === 'superficie' : !!S[b.dataset.chip])));
-  const dot = document.querySelector('.layersbtn .dot');
-  if (dot) dot.hidden = LAYERS.every(([k]) => S[k]);
-  const btn = document.querySelector('.layersbtn'); if (btn) btn.setAttribute('aria-expanded', String(!!lp && !lp.hidden));
-}
-function closeLayers(focus) {
-  const lp = document.getElementById('layerpanel'); if (!lp || lp.hidden) return;
-  lp.hidden = true; document.querySelector('.layersbtn')?.setAttribute('aria-expanded', 'false');
-  if (focus) document.querySelector('.layersbtn')?.focus({ preventScroll: true });
-}
-/** Aplica un cambio de capas: dibuja de nuevo lo que haga falta y sincroniza el panel, la tarjeta de fuentes y el perfil. */
-function layersApplied() {
-  saveLast(); layersUi();
-  if (!S.mapArrows && S.windAnim) { S.windAnim = false; windAnimStop(); }
-  drawMap(); renderProfile();
-}
 
-/** Flechitas del sentido sobre el track en modo «Track»: separadas unos 90 px, con cualquier zoom. */
-function drawDir() {
-  if (!dirLayer) return;
-  dirLayer.clearLayers();
-  if (S.mode !== 'track' || !S.track || !map?._loaded) return;
-  const P = S.track.points, total = S.track.distance;
-  const a = map.latLngToLayerPoint([P[0].lat, P[0].lon]), pk = R.pointAt(P, Math.min(total, 1000)), b = map.latLngToLayerPoint([pk.lat, pk.lon]);
-  const pxPerKm = Math.max(1e-3, a.distanceTo(b) / (Math.min(total, 1000) / 1000));
-  const step = [0.5, 1, 2, 5, 10, 20, 50].find((k) => k * pxPerKm >= 90) || 50;
-  for (let d = step * 500; d < total; d += step * 1000) {
-    const q = R.pointAt(P, d), h = R.headingAt(P, d, Math.min(300, step * 250));
-    L.marker([q.lat, q.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: `<div class="trkdir" style="transform:rotate(${h}deg)">▲</div>` }) }).addTo(dirLayer);
-  }
-}
-function drawKm() {
-  if (!kmLayer) return;
-  kmLayer.clearLayers();
-  if (!S.showKm || !S.track || !map?._loaded) return;
-  const P = S.track.points, total = S.track.distance, off = S.range ? S.range[0] : 0;
-  // píxeles por km de recorrido en este zoom: metros por píxel de la proyección a la latitud del centro (no depende de las curvas)
-  const mpp = (156543.03392 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / 2 ** map.getZoom();
-  const pxPerKm = 1000 / Math.max(0.01, mpp);
-  // alejado, una etiqueta cada 40 km (o 80); al acercar salen las demás
-  const step = [1, 2, 5, 10, 20, 40, 80, 160].find((k) => k * pxPerKm >= 64) || 160;
-  const first = Math.ceil(off / 1000 / step) * step * 1000 - off;
-  const placed = [];
-  // marcadores que pintan otras capas (puertos, tomas, fuentes, waypoints): la etiqueta se aparta de ellos
-  const px = (la, lo) => map.latLngToLayerPoint([la, lo]);
-  const others = [];
-  if (S.mapClimbs) shown().forEach((c) => { const q = R.pointAt(P, c.start); others.push(px(q.lat, q.lon)); });
-  if (S.mapWps) S.wps.forEach((w) => { const q = R.pointAt(P, w.d); others.push(px(q.lat, q.lon)); });
-  if (S.feeding && S.mapFood) feeding().forEach((f) => { const q = R.pointAt(P, f.d); others.push(px(q.lat, q.lon)); });
-  if (S.showFont) fountains().forEach((f) => others.push(px(f.lat, f.lon)));
-  mapWallItems().forEach((w) => { const q = R.pointAt(P, w.d); others.push(px(q.lat, q.lon)); });   // las etiquetas de muro van por encima del track: el km se aparta
-  const free = (c) => !others.some((q) => q.distanceTo(c) < 30) && !placed.some((q) => q.distanceTo(c) < 24);
-  for (let d = first; d <= total + 1; d += step * 1000) {
-    const p = R.pointAt(P, Math.min(d, total)), kmLabel = Math.round((d + off) / 1000);
-    // la etiqueta va a la derecha del sentido de la marcha: en una ida y vuelta, la ida queda a un lado y la vuelta al otro
-    const hd = (R.headingAt(P, Math.min(d, total), 200) * Math.PI) / 180, dx = Math.cos(hd) * 17, dy = Math.sin(hd) * 17;
-    const base = map.latLngToLayerPoint([p.lat, p.lon]);
-    let sx = 1, c = base.add([dx, dy]);
-    if (!free(c)) { sx = -1; c = base.add([-dx, -dy]); } // se pasa al otro lado del track antes de quitarla
-    if (!free(c)) continue;
-    placed.push(c);
-    const ax = dx * sx, ay = dy * sx;
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [30, 20], iconAnchor: [15 - ax, 10 - ay], html: `<div class="kmmark">${kmLabel}</div>` }), zIndexOffset: 300, keyboard: false })
-      .on('click', () => focusAt(Math.min(d, total)))
-      .bindPopup(() => `<div class="wpop"><b>km ${km(d + off)} · ${hm(at(Math.min(d, total)))}</b><br>Elevación ${int(p.es)} m<br><button class="linkbtn" data-act="wp-here" data-d="${Math.min(d, total)}">+ Añadir waypoint aquí</button></div>`)
-      .addTo(kmLayer);
-    // flechita del sentido, a mitad de camino hasta el siguiente km marcado
-    const dm = d + (step * 1000) / 2;
-    if (dm < total) {
-      const q = R.pointAt(P, dm), h = R.headingAt(P, dm, Math.min(300, step * 250));
-      L.marker([q.lat, q.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: `<div class="kmdir" style="transform:rotate(${h}deg)">▲</div>` }) }).addTo(kmLayer);
-    }
-  }
-}
 
 function drawArrows() {
   if (!arrowLayer) return;
@@ -6212,31 +5961,6 @@ function drawArrows() {
       .on('click', () => focusAt(d))
       .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })
       .addTo(arrowLayer);
-  }
-}
-/** Etiquetas «MURO 14 %» sobre el mapa (las mismas filas que la hoja de ruta de la vista rápida): solo con zoom cercano y apartadas de los números de subida y entre sí. Solo datos. */
-function mapWallItems() {
-  if (!S.track || S.wallsWhy || !map?._loaded || map.getZoom() < 12) return [];
-  const wr = R.wallRows(S.walls, S.climbs.map((c) => ({ start: c.start, end: c.end, cat: catOf(c) })));
-  return [...wr.rows, ...(map.getZoom() >= 14 ? [...wr.inner.values()] : [])].sort((a, b) => b.avg - a.avg);
-}
-function drawWallTags() {
-  if (!wallLayer) return;
-  wallLayer.clearLayers();
-  const items = mapWallItems(), P = S.track?.points;
-  if (!items.length) return;
-  const px = (d) => { const q = R.pointAt(P, d); return map.latLngToLayerPoint([q.lat, q.lon]); };
-  const others = S.mapClimbs ? shown().map((c) => px(c.start)) : [];
-  const placed = [];
-  for (const w of items) {
-    const at0 = px(w.d);
-    if (others.some((q) => q.distanceTo(at0) < 30) || placed.some((q) => q.distanceTo(at0) < 64)) continue;
-    placed.push(at0);
-    const q = R.pointAt(P, w.d), lab = `Muro ${int(w.avg * 100)} % en el km ${km(w.d)}`;
-    L.marker([q.lat, q.lon], { icon: L.divIcon({ className: 'mtag-wrap', iconSize: [0, 0], html: `<div class="mtag-map">MURO ${int(w.avg * 100)} %</div>` }), title: lab, keyboard: true, zIndexOffset: -300 })
-      .bindPopup(`<div class="wpop"><b>Muro ${pct(w.avg)} · km ${km(w.d)}</b><br>${wallLen(w.length)}${w.max > w.avg + 0.005 ? ` · máx. ${pct(w.max)}` : ''} · ${hm(at(w.d))}</div>`, { offset: [0, -14], autoPanPaddingTopLeft: [70, 20], autoPanPaddingBottomRight: [20, 20] })
-      .on('click', () => focusAt(w.d))
-      .addTo(wallLayer);
   }
 }
 const wxValue=(n,u)=>Number.isFinite(n)?esc(R.weatherNumber(n))+' '+u:'—';
@@ -6270,17 +5994,10 @@ function cursorInfoHtml(d, compact = false) {
 }
 function focusAt(d) {
   S.cursorD = d;
-  windBadge();
   S.tCursor = at(d) - S.start;
   const p = R.pointAt(S.track.points, d);
   const pfi = document.getElementById('pfull-info'); if (pfi) pfi.innerHTML = cursorInfoHtml(d, true);
   renderProfile();
-  if (map) {
-    if (!cursorMarker) cursorMarker = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#fff', weight: 3, fillColor: css('--link') || '#00E5FF', fillOpacity: 1 }).addTo(mapLayer);
-    else cursorMarker.setLatLng([p.lat, p.lon]);
-  }
-  if (!chartCursorUpdate()) renderCharts();
-  if (S.enruta) erSchedule();
 }
 
 const avoided = (d) => fuel().avoid.some((a) => Math.abs(a - d) < 50);
@@ -7100,154 +6817,6 @@ const CHARTS = {
   mm: { col: ['--k-lluvia'], title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
 };
 const CW = 360, CH = 190, CP = { l: 34, r: 10, t: 24, b: 8 };
-// Fondo de viento de las gráficas: el color pleno del mapa (pal()) pintado con un tinte suave, así las líneas
-// conservan su contraste en los dos temas. Un solo grupo con opacidad evita costuras entre polígonos.
-const WIND_TINT = 0.2;
-const windTint = (k) => `color-mix(in srgb, ${pal()[k] || pal().poco} ${Math.round(WIND_TINT * 100 + 15)}%, var(--card))`;
-const serCol = (c, si) => `var(${c.col?.[si] || c.col?.[0] || '--k-viento'})`;
-function niceTicks(lo, hi, n = 4) {
-  const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw);
-  const a = Math.floor(lo / step) * step, out = [];
-  for (let v = a; ; v += step) { out.push(+v.toFixed(6)); if (v >= hi - step * 1e-6) break; }
-  return out;
-}
-function chartSvg(id, o = {}) {
-  const CHh = o.h || CH;
-  const c = CHARTS[id], A = S.along.filter((w) => w.wind !== undefined), total = S.tl.total, [w0, w1] = cwin();
-  const tx = (ms) => CP.l + ((ms - w0) / (w1 - w0)) * (CW - CP.l - CP.r);
-  const vals = c.series.flatMap(([k]) => A.map((w) => w[k]).filter((v) => v !== null && v !== undefined));
-  if (!vals.length) return '<p class="hint">Sin datos para esta gráfica.</p>';
-  let lo = c.range ? c.range[0] : Math.min(...vals), hi = c.range ? c.range[1] : Math.max(...vals);
-  if (c.min0 || id === 'uv' || id === 'viento') lo = 0;
-  if (hi - lo < 1) hi = lo + 1;
-  const ticks = niceTicks(lo, hi);
-  lo = ticks[0]; hi = ticks[ticks.length - 1];
-  const y = (v) => CP.t + (1 - (v - lo) / (hi - lo)) * (CHh - CP.t - CP.b);
-  const base = CHh - CP.b;
-  let g = '';
-  // perfil de fondo coloreado por el viento
-  {
-    const t = S.track, P = t.points, N = 160, eh = (t.maxEle - t.minEle) || 1;
-    const ey = (e) => base - ((e - t.minEle) / eh) * (base - CP.t) * 0.85;
-    g += `<g style="opacity:${WIND_TINT}">`;
-    for (let k = 0; k < N; k++) {
-      const d1 = (k / N) * t.distance, d2 = ((k + 1) / N) * t.distance, w = wxAt((d1 + d2) / 2);
-      const x1 = tx(R.timeAt(P, S.tl.t, d1)), x2 = tx(R.timeAt(P, S.tl.t, d2));
-      g += `<polygon points="${x1.toFixed(1)},${base} ${x1.toFixed(1)},${ey(R.pointAt(P, d1).es).toFixed(1)} ${x2.toFixed(1)},${ey(R.pointAt(P, d2).es).toFixed(1)} ${x2.toFixed(1)},${base}" fill="${pal()[w?.rel?.kind] || pal().poco}" stroke="none"/>`;
-    }
-    g += '</g>';
-  }
-  if (c.daylight) A.forEach((w, i) => { if (i < A.length - 1 && w.isDay) g += `<rect x="${tx(w.eta - S.start)}" y="${CP.t - 9}" width="${tx(A[i + 1].eta - S.start) - tx(w.eta - S.start) + .5}" height="5" fill="var(--k-luz)"/>`; });
-  const grid = ticks.map((v) => `<line x1="${CP.l}" x2="${CW - CP.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${CP.l - 4}" y="${y(v) + 3.5}" text-anchor="end">${nf1.format(v).replace(/,0$/, '')}</text>`).join('');
-  // horas arriba: los extremos de lo que se ve y las horas en punto (o cada 30/15 min si se amplía mucho)
-  const stepMs = (w1 - w0) > 3 * 3600000 ? 3600000 : (w1 - w0) > 90 * 60000 ? 1800000 : 900000, hours = [[w0, hm(S.start + w0)]];
-  for (let h = Math.ceil((S.start + w0) / stepMs) * stepMs; h < S.start + w1; h += stepMs) if (tx(h - S.start) - tx(w0) > 34 && tx(w1) - tx(h - S.start) > 34) hours.push([h - S.start, hm(h)]);
-  hours.push([w1, hm(S.start + w1)]);
-  const hl = hours.map(([ms, l], i) => `<line x1="${tx(ms)}" x2="${tx(ms)}" y1="${CP.t}" y2="${base}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${tx(ms)}" y="${CP.t - 12}" text-anchor="${i === hours.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${l}</text>`).join('');
-  const lines = c.series.map(([k], si) => {
-    const pts = A.filter((w) => w[k] !== null && w[k] !== undefined).map((w) => `${tx(w.eta - S.start).toFixed(1)},${y(w[k]).toFixed(1)}`).join(' ');
-    return `<polyline points="${pts}" fill="none" stroke="${serCol(c, si)}" stroke-width="2.2" ${si ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
-  }).join('');
-  const clip = `<clipPath id="cz-${id}"><rect x="${CP.l}" y="0" width="${CW - CP.l - CP.r}" height="${CHh}"/></clipPath>`;
-  return `<svg class="wchart" viewBox="0 0 ${CW} ${CHh}" role="img" aria-label="${esc(c.title)}"><defs>${clip}</defs>${grid}<g clip-path="url(#cz-${id})">${g}${lines}</g>${o.hours === false ? '' : hl}</svg>`;
-}
-/** Valor de una serie en el instante ms (desde la salida), interpolando entre puntos de previsión. */
-function valueAt(k, ms) {
-  const A = S.along.filter((w) => w[k] !== null && w[k] !== undefined);
-  if (!A.length) return null;
-  const t = S.start + ms;
-  if (t <= A[0].eta) return A[0][k];
-  for (let i = 1; i < A.length; i++) if (A[i].eta >= t) { const f = (t - A[i - 1].eta) / (A[i].eta - A[i - 1].eta || 1); return A[i - 1][k] + (A[i][k] - A[i - 1][k]) * f; }
-  return A[A.length - 1][k];
-}
-/** Texto del valor de cada serie de una gráfica en el instante ms (desde la salida). */
-function chartValTxt(id, ms) {
-  const c = CHARTS[id], fmt = (v, u) => `${u === '°C' || u === 'mm' ? nf1.format(v) : int(v)}${u ? (u === '%' ? ' %' : ' ' + u) : ''}`;
-  const parts = c.series.map(([k, l, u], si) => {
-    const v = ms === null || ms === undefined ? null : valueAt(k, ms);
-    return `<span class="vs"><i class="${si ? 'dash' : ''}" style="${si ? 'color' : 'background'}:${serCol(c, si)}"></i>${c.series.length > 1 ? `${l} ` : ''}<b>${v === null ? '–' : fmt(v, u)}</b></span>`;
-  });
-  if (c.daylight) parts.push('<span class="vs"><i style="background:var(--k-luz)"></i>Luz del día</span>');
-  return parts.join('');
-}
-const CHART_H = 112; // altura de cada gráfica cuando van apiladas
-/** Fracción horizontal (0 a 1, sobre todo el ancho del SVG) de un instante: la misma para todas las gráficas apiladas. */
-const chartFx = (ms) => { const [w0, w1] = cwin(); return (CP.l + ((ms - w0) / ((w1 - w0) || 1)) * (CW - CP.l - CP.r)) / CW; };
-/** Eje único de kilómetros, bajo la última gráfica visible. */
-function chartKmAxis() {
-  const total = S.track.distance / 1000, step = [5, 10, 20, 25, 40, 50, 100, 200].find((x) => total / x <= 3.5) || 200;
-  const [w0, w1] = cwin(), P = S.track.points, tk = [];
-  for (let d = 0; d < total - step * 0.75; d += step) tk.push(d);
-  tk.push(total);
-  return `<div class="wxaxis num" aria-hidden="true">${tk.map((d, i) => {
-    const ms = Math.max(w0, Math.min(w1, R.timeAt(P, S.tl.t, d * 1000))), fx = chartFx(ms) * 100;
-    return `<span style="left:${fx.toFixed(2)}%;${i === tk.length - 1 ? 'transform:translateX(-100%)' : i === 0 ? 'transform:none' : ''}">${i === tk.length - 1 ? nf1.format(d).replace(/,0$/, '') : int(d)} km</span>`;
-  }).join('')}</div>`;
-}
-const SKY_COL = { sun: 'var(--k-luz)', cloud: 'var(--line-strong)', night: 'var(--navy)' };
-/** Franja fina con el cielo a lo largo de la ruta (sol, nubes, noche), alineada con el eje de las gráficas. */
-function chartSkyStrip() {
-  const A = (S.along || []).filter((w) => w && Number.isFinite(w.eta));
-  if (A.length < 2 || !A.some((w) => Number.isFinite(w.clouds))) return { html: '', kinds: [] };
-  const T = S.tl.total, ms = A.map((w) => Math.max(0, Math.min(T, w.eta - S.start)));
-  const kind = (w) => (w.isDay === 0 ? 'night' : Number.isFinite(w.clouds) && w.clouds < 50 ? 'sun' : 'cloud');
-  const segs = A.map((w, i) => ({ k: kind(w), a: i === 0 ? 0 : (ms[i - 1] + ms[i]) / 2, b: i === A.length - 1 ? T : (ms[i] + ms[i + 1]) / 2 }));
-  const merged = segs.reduce((o, g) => { const l = o[o.length - 1]; if (l && l.k === g.k) l.b = g.b; else o.push({ ...g }); return o; }, []);
-  const x = (m) => (chartFx(m) * 100).toFixed(2);
-  const html = `<div class="wsky" role="img" aria-label="Cielo a lo largo de la ruta: ${[...new Set(merged.map((g) => ({ sun: 'sol', cloud: 'nubes', night: 'noche' })[g.k]))].join(', ')}">${merged.map((g) => `<i style="left:${x(g.a)}%;width:${(x(g.b) - x(g.a)).toFixed(2)}%;background:${SKY_COL[g.k]}"></i>`).join('')}</div>`;
-  return { html, kinds: [...new Set(merged.map((g) => g.k))] };
-}
-function chartsHtml() {
-  const ms = S.tCursor ?? null, dAt = (m) => R.distAtTime(S.track.points, S.tl.t, m);
-  const blocks = S.charts.map((id, ci) => {
-    const c = CHARTS[id];
-    return `<div class="wblock stk">
-      <div class="whead"><select data-chart="${ci}" aria-label="Cambiar gráfica">${Object.entries(CHARTS).map(([k, v]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${v.title}</option>`).join('')}</select>
-        <button class="linkbtn small" data-act="chart-del" data-i="${ci}">Ocultar</button></div>
-      <div class="wval num" data-wval="${id}">${chartValTxt(id, ms)}</div>
-      ${chartSvg(id, { h: CHART_H, hours: ci === 0 })}</div>`;
-  }).join('');
-  const left = Object.keys(CHARTS).filter((k) => !S.charts.includes(k));
-  const sky = S.charts.length ? chartSkyStrip() : { html: '', kinds: [] };
-  const skyLeg = sky.kinds.length ? `<div class="legend wleg"><span class="muted">Cielo:</span>${sky.kinds.map((k) => sw(SKY_COL[k], { sun: 'sol', cloud: 'nubes', night: 'noche' }[k])).join('')}</div>` : '';
-  const windLeg = S.charts.length ? `<div class="legend wleg"><span class="muted">Fondo, viento:</span>${['cara', 'lateral', 'poco', 'favor'].map((k) => sw(windTint(k), KIND[k].toLowerCase())).join('')}</div>` : '';
-  const more = ['humedad', 'uv'].some((k) => !S.charts.includes(k)) ? '<button type="button" class="btn small ghost" data-act="chart-more">Más datos (humedad, UV)</button> ' : '';
-  const info = `<p class="readout num wstackinfo">${ms !== null ? `Km <b>${km(dAt(ms))}</b> · ${hm(S.start + ms)}` : 'Toca o arrastra en las gráficas: una sola línea marca el mismo punto en todas, en el mapa y en el perfil.'}</p>`;
-  const cross = ms !== null ? `left:${(chartFx(ms) * 100).toFixed(2)}%` : 'display:none';
-  return `<div class="wroot">${windLeg}${skyLeg}${info}<div class="wstack">${sky.html}${blocks}${S.charts.length ? chartKmAxis() : ''}<div class="wcross" style="${cross}"></div></div><div class="row" style="margin-top:.6rem">${more}${left.length ? `<select id="chart-add" aria-label="Añadir un gráfico"><option value="">+ Añadir un gráfico</option>${left.map((k) => `<option value="${k}">${CHARTS[k].title}</option>`).join('')}</select>
-    <button class="linkbtn" data-act="chart-all">Ver todos</button>` : ''}</div></div>`;
-}
-/** Mueve la línea única y los valores sin volver a dibujar los SVG (se llama en cada movimiento del dedo). */
-function chartCursorUpdate() {
-  const roots = document.querySelectorAll('.wroot'); if (!roots.length || !S.along) return false;
-  const ms = S.tCursor ?? null, info = ms !== null ? `Km <b>${km(R.distAtTime(S.track.points, S.tl.t, ms))}</b> · ${hm(S.start + ms)}` : '';
-  roots.forEach((root) => {
-    const cr = root.querySelector('.wcross');
-    if (cr) { if (ms === null) cr.style.display = 'none'; else { cr.style.display = ''; cr.style.left = `${(chartFx(ms) * 100).toFixed(2)}%`; } }
-    root.querySelectorAll('[data-wval]').forEach((el) => { el.innerHTML = chartValTxt(el.dataset.wval, ms); });
-    const inf = root.querySelector('.wstackinfo'); if (inf && ms !== null) inf.innerHTML = info;
-  });
-  return true;
-}
-function renderCharts() {
-  if (!S.along) return;
-  const er = document.getElementById('er-charts'); if (er) er.innerHTML = S.charts.length ? chartsHtml() : '<p class="hint">Activa gráficas en Tiempo → Gráficas.</p>';
-}
-/** Ventana de tiempo común a las gráficas del tiempo: [desde, hasta] en ms desde la salida (toda la ruta si no se amplía). */
-const cwin = () => [0, S.tl.total];
-function czMsAt(svg, clientX, win = cwin()) {
-  const r = svg.getBoundingClientRect(), fx = ((clientX - r.left) / r.width) * CW;
-  return Math.max(win[0], Math.min(win[1], win[0] + ((fx - CP.l) / (CW - CP.l - CP.r)) * (win[1] - win[0])));
-}
-function chartPick(ev) {
-  const svg = ev.target.closest('.wchart');
-  const ms = czMsAt(svg, ev.clientX);
-  // el punto elegido en una gráfica es el mismo que en el mapa y en el perfil
-  const d = S.track && S.tl ? R.distAtTime(S.track.points, S.tl.t, ms) : NaN;
-  if (Number.isFinite(d)) focusAt(Math.max(0, Math.min(S.track.distance, d)));
-  else { S.tCursor = ms; renderCharts(); }
-}
 
 /** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
 /** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
@@ -7336,7 +6905,7 @@ function pantrySheet() {
   const sh = dialog.querySelector('.sheet'); if (sh) sh.scrollTop = keep;
 }
 
-function renderRest() { renderRest0(); if (S.enruta) erFill(); }
+function renderRest() { renderRest0(); }
 function renderRest0() {
   const el=document.getElementById('rest'), page=plannerPage;
   el.replaceChildren();
@@ -8903,7 +8472,6 @@ function planChrome(on) {
 /** Un cambio de panel sustituye el contenido en el mismo sitio. La vuelta
  * recupera la posición de lectura y conserva el modo y los cálculos. */
 function goTo(id) {
-  if (S.enruta) enrutaExit();
   closeMenu();
   if(id==='roadbook')return openBook();
   if(openAt(id))return;
@@ -8932,7 +8500,7 @@ function goTo(id) {
 const QV = { open: false, all: false, timer: null, lock: null, from: null };
 const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
 /** ¿Se está viendo la hoja de ruta (diálogo o panel «En ruta» desplegado)? Mantiene vivos el reloj, el GPS y la pantalla encendida. */
-const qvLive = () => qvOpen() || (S.enruta && S.sheet === 'expanded');
+const qvLive = () => qvOpen();
 const WAKE_OK = () => 'wakeLock' in navigator;
 function livePredictionHtml(){
   const G=QV.gps;
@@ -8945,7 +8513,7 @@ function livePredictionHtml(){
   return `<div class="live-prediction"><span class="eyebrow">Llegada estimada · desde posición actual</span><b class="num">${hm(a.eta)} – ${hm(Math.max(a.eta,b.eta))}</b>${b.next?`<small>${esc(b.next.name)} · margen conservador <b class="num">${analyticsDelta(b.next.margin)}</b></small>`:''}</div>`;
 }
 async function qvWake() {
-  if (!S.enruta || !WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
+  if (!qvOpen() || !WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
   QV.lock = 'pidiendo'; // evita pedir dos bloqueos a la vez
   try {
     const lock = await navigator.wakeLock.request('screen');
@@ -8964,8 +8532,7 @@ function ensureQuick() {
   dlg.addEventListener('close', () => {
     QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true);
     if(libraryShare?.overlay==='quick'){libraryShare.overlay=null;restoreLibraryShare();return;}
-    if (S.enruta) return; // el modo En ruta conserva el bloqueo de scroll y su propio foco
-    if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
+      if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
     (QV.from?.isConnected ? QV.from : document.querySelector('.pv-board [data-act="qv-open"]') || document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
   });
   return dlg;
@@ -9092,7 +8659,7 @@ function renderQuickPlan(central) {
   const packHtml = invQ && (invQ.pockets.length || invQ.bike.bottles.length) ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary>${invHtml(invQ, true)}${tot ? water : ''}</details>` : '';
 
   const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
-  const fe = document.activeElement, erR0 = document.getElementById('er-road'), focused = dlg.contains(fe) || erR0?.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
+  const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
   const wake = store.get('tv-wake', false), geo = 'geolocation' in navigator && qv.mode !== 'after';
   const barH = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
 `, bodyH = `    <div class="qv-body">
@@ -9115,167 +8682,14 @@ function renderQuickPlan(central) {
       ${WAKE_OK() ? `<button type="button" class="btn qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">${geo ? 'Pantalla encendida' : 'Mantener pantalla encendida'} <b class="num">[${wake ? 'ON' : 'OFF'}]</b></button>` : ''}
     </div>` : ''}
 `;
-  const erRoad = S.enruta && S.sheet === 'expanded' ? document.getElementById('er-road') : null;
-  if (dlg.open || !erRoad) {
+  {
     dlg.innerHTML = barH + bodyH + `<div class="qv-wakebar qv-mapbar"><button type="button" class="btn" data-act="er-open">${ic('map')} En ruta · Abrir mapa ${ic('chevronright')}</button></div>`;
     const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
     qvPick(dlg, nb, qv.mode);
     if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
   }
-  if (erRoad) {   // el mismo contenido, sin la barra del diálogo, dentro del panel
-    const k2 = erRoad.querySelector('.qv-body')?.scrollTop || 0;
-    erRoad.innerHTML = bodyH + wakeH;
-    if (geo) erRoad.querySelector('.qv-body').insertAdjacentHTML('beforeend', '<div class="qv-foot"><p class="hint">Tu posición no sale del móvil ni se guarda.</p></div>');
-    const nb2 = erRoad.querySelector('.qv-body'); if (nb2) nb2.scrollTop = k2;
-    qvPick(erRoad, nb2, qv.mode); ER.qvMode = qv.mode;
-    if (focused) erRoad.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
-  }
 }
 // ---------- Modo «En ruta»: el mapa a pantalla completa y un panel inferior de tres alturas ----------
-// Es una pantalla aparte: la página de secciones no cambia. El mapa y su control se MUEVEN aquí y vuelven a su sitio al salir;
-// las gráficas y la hoja de ruta se pintan de nuevo dentro del panel (no se mueven, para no duplicar ids).
-const ER = { ph: null, from: null, h: null, drag: null, prof: null, raf: 0, follow: false };
-const ER_STATES = ['collapsed', 'half', 'expanded'];
-function renderErSurface() {
-  const box = document.getElementById('er-surface-legend');
-  if (!box) return;
-  const on = S.mode === 'superficie', changed = box.hidden === on;
-  box.hidden = !on;
-  if (on) box.innerHTML = ['carretera','pista','sendero',''].map(k => sw(surfColor(k), SURF[k])).join('');
-  document.querySelectorAll('[data-chip="surface"]').forEach(b=>b.setAttribute('aria-pressed',String(on)));
-  if (changed) erLayout();
-}
-function erHeights() {
-  const root = document.getElementById('enruta'); if (!root) return null;
-  const H = root.clientHeight, top = root.querySelector('.er-top')?.offsetHeight || 0;
-  const collapsed = 136, expanded = Math.max(collapsed + 120, Math.min(Math.round(H * 0.9), H - top));
-  return { collapsed, half: Math.max(collapsed + 80, Math.min(Math.round(H * 0.5), expanded - 60)), expanded };
-}
-/** Mientras el modo está abierto, la página de debajo no recibe foco ni la lee el lector de pantalla. */
-function erInert(on) { for (const el of [document.querySelector('header.top'), document.getElementById('main')]) if (el) el.toggleAttribute('inert', on); }
-function erLayout() {
-  const root = document.getElementById('enruta'), sh = document.getElementById('er-sheet'); if (!root || !sh) return;
-  ER.h = erHeights();
-  const em = root.querySelector('.er-map'); em.style.bottom = `${ER.h.collapsed}px`; em.style.top = `${root.querySelector('.er-top')?.offsetHeight || 0}px`;
-  sh.style.height = `${ER.h[S.sheet]}px`;
-  map?.invalidateSize(); windCanvasReset();
-}
-/** Centra el mapa en un punto dejándolo visible por encima del panel (el mapa ocupa lo que deja libre el panel colapsado). */
-function mapCenterOn(lat, lon) {
-  if (!map?._loaded) return;
-  const delta = S.enruta && ER.h ? (ER.h[S.sheet] - ER.h.collapsed) / 2 : 0, z = map.getZoom();
-  map.panTo(map.unproject(map.project([lat, lon], z).add([0, delta]), z), { animate: false });
-}
-function erMiniHtml() {
-  const t = S.track, N = 120;
-  if (!ER.prof || ER.prof.t !== t) { const ys = []; for (let k = 0; k <= N; k++) ys.push(R.pointAt(t.points, (k / N) * t.distance).es); ER.prof = { t, ys }; }
-  const ys = ER.prof.ys, lo = Math.min(...ys), span = Math.max(1, Math.max(...ys) - lo);
-  const pts = ys.map((e, k) => `${((k / N) * 360).toFixed(1)},${(40 - ((e - lo) / span) * 34).toFixed(1)}`).join(' ');
-  return `<svg viewBox="0 0 360 44" preserveAspectRatio="none" role="img" aria-label="Perfil de la ruta: arrastra para elegir un punto"><polygon points="0,44 ${pts} 360,44" class="er-mfill"/><polyline points="${pts}" class="er-mline"/><line id="er-mcur" x1="0" x2="0" y1="0" y2="44" class="er-mcur"/></svg>`;
-}
-function erUpdate() {
-  if (!S.enruta || !S.track) return;
-  const d = S.cursorD ?? 0, w = wxAt(d), q = R.pointAt(S.track.points, d);
-  const kpi = document.getElementById('er-kpi');
-  if (kpi) kpi.textContent = R.kpiLine({ km: d / 1000, ele: q.es, wind: w?.wind ?? undefined, from: w?.windFrom != null ? compass(w.windFrom) : undefined });
-  const cur = document.getElementById('er-mcur');
-  if (cur) { const x = (d / (S.track.distance || 1)) * 360; cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
-  const road = document.getElementById('er-road'); if (road && S.sheet === 'expanded') qvPick(road, null, ER.qvMode || 'before');
-  if (ER.follow) { ER.follow = false; mapCenterOn(q.lat, q.lon); }
-}
-function erSchedule() { if (!ER.raf) ER.raf = requestAnimationFrame(() => { ER.raf = 0; erUpdate(); }); }
-function erFill() {
-  if (!S.enruta) return;
-  const ch = document.getElementById('er-charts'), rd = document.getElementById('er-road');
-  if (ch) { if (S.sheet !== 'half') ch.innerHTML = ''; else if (!S.along) ch.innerHTML = '<p class="hint">Cargando la previsión…</p>'; else renderCharts(); }
-  if (S.sheet === 'expanded') renderQuick(); else if (rd) rd.innerHTML = '';
-  erUpdate();
-}
-function erSet(state) {
-  const sh = document.getElementById('er-sheet'); if (!S.enruta || !sh || !ER_STATES.includes(state)) return;
-  S.sheet = state; sh.dataset.state = state; sh.classList.remove('dragging');
-  if (ER.h) sh.style.height = `${ER.h[state]}px`;
-  const hd = sh.querySelector('.er-handle'); hd?.setAttribute('aria-valuetext', { collapsed: 'Cerrado', half: 'A la mitad', expanded: 'Abierto' }[state]);
-  erFill();
-  if (state === 'expanded') { clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000); qvWake(); }
-  else if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); }   // el GPS sigue mientras estás en el modo
-}
-function erDragBind(hd, sh) {
-  hd.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('a')) return;
-    e.preventDefault(); hd.setPointerCapture?.(e.pointerId);
-    ER.drag = { y: e.clientY, h: sh.getBoundingClientRect().height, ly: e.clientY, lt: performance.now(), vy: 0, moved: 0 };
-    sh.classList.add('dragging');
-  });
-  hd.addEventListener('pointermove', (e) => {
-    const g = ER.drag; if (!g || !ER.h) return;
-    const now = performance.now(), dt = Math.max(1, now - g.lt);
-    g.vy = 0.6 * g.vy + 0.4 * ((e.clientY - g.ly) / dt); g.ly = e.clientY; g.lt = now; g.moved = Math.max(g.moved, Math.abs(e.clientY - g.y));
-    sh.style.height = `${Math.max(ER.h.collapsed, Math.min(ER.h.expanded, g.h - (e.clientY - g.y)))}px`;
-  });
-  const end = () => { const g = ER.drag; if (!g) return; ER.drag = null; erSet(g.moved < 6 ? R.sheetNext(S.sheet) : R.sheetSnap(sh.getBoundingClientRect().height, ER.h, g.vy)); };
-  hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
-  hd.addEventListener('keydown', (e) => {
-    const i = ER_STATES.indexOf(S.sheet);
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); erSet(R.sheetNext(S.sheet)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); erSet(ER_STATES[Math.min(2, i + 1)]); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); erSet(ER_STATES[Math.max(0, i - 1)]); }
-  });
-}
-function enrutaEnter(from) {
-  const wrap = document.getElementById('mapwrap');
-  if (S.enruta || !S.track || !S.tl || S.stage !== 'plan' || !map || !wrap) return;
-  closeMenu(); const q = document.getElementById('qv'), fromQuick = !!q?.open; if (fromQuick) q.close();
-  ER.from = (fromQuick ? QV.from : from) || null; ER.prof = null; ER.firmPrev = 'track';
-  const root = document.createElement('div'); root.id = 'enruta'; root.className = 'enruta'; root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'En ruta');
-  root.innerHTML = `<div class="er-top"><button type="button" class="erexit" data-act="er-exit" aria-label="Salir del modo En ruta">${ic('close')}<span>Salir</span></button><b class="er-name">${esc(S.name)}</b>
-      <div class="chiprow seg mini chips er-chips" role="group" aria-label="Capas del mapa">${chipRowHtml(true)}</div><div class="legend er-surface-legend" id="er-surface-legend" aria-label="Leyenda del firme" hidden></div></div>
-    <div class="er-map" id="er-map"></div>
-    <section class="er-sheet" id="er-sheet" data-state="collapsed" aria-label="Datos del punto elegido">
-      <div class="er-handle" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Panel: arrastra o pulsa Intro para cambiar su altura" aria-valuetext="Cerrado"><i></i><a class="er-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
-      <div class="er-kpi num" id="er-kpi" aria-live="off"></div>
-      <div class="er-mini" id="er-mini">${erMiniHtml()}</div>
-      <div class="er-body"><div id="er-charts"></div><div id="er-road"></div></div>
-    </section>`;
-  document.body.appendChild(root);
-  ER.ph = document.createComment('mapwrap'); wrap.parentNode.insertBefore(ER.ph, wrap);
-  document.getElementById('er-map').appendChild(wrap);
-  S.enruta = true; S.sheet = 'collapsed';
-  erInert(true);
-  document.body.classList.add('noscroll');
-  try { history.pushState({ enruta: 1 }, ''); } catch { /* sin historial: se sale con el botón */ }
-  erDragBind(root.querySelector('.er-handle'), document.getElementById('er-sheet'));
-  document.getElementById('er-road').addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
-  renderErSurface(); erLayout(); erSet('collapsed');
-  if (!fitted) drawMap();
-  layersUi(); windAnimToggle(); windCanvasReset();
-  root.querySelector('.erexit').focus({ preventScroll: true });
-}
-function enrutaExit(o = {}) {
-  if (!S.enruta) return;
-  const root = document.getElementById('enruta'), wrap = document.getElementById('mapwrap');
-  if (wrap && ER.ph?.parentNode) { ER.ph.parentNode.insertBefore(wrap, ER.ph); }
-  ER.ph?.remove(); ER.ph = null; S.enruta = false; S.sheet = null; ER.h = null; ER.drag = null;
-  erInert(false);
-  if (o.silent && history.state?.enruta) { try { history.replaceState(null, '', location.href); } catch { /* sin historial */ } }
-  if (!qvOpen()) { clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true); }
-  root?.remove();
-  if (!document.querySelector('dialog.pfull[open], .map-wrap.full, dialog#qv[open]')) document.body.classList.remove('noscroll');
-  if (o.silent) return;
-  if(libraryShare?.overlay==='enruta'){libraryShare.overlay=null;restoreLibraryShare();return;}
-  map?.invalidateSize(); windAnimToggle(); windCanvasReset(); layersUi();
-  (ER.from?.isConnected ? ER.from : document.querySelector('.pv-board [data-act="er-open"]') || document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
-}
-/** Sale con el botón o con Escape: si hay una entrada de historial puesta al entrar, se retira con «atrás». */
-function erLeave() { if (history.state?.enruta) history.back(); else enrutaExit(); }
-window.addEventListener('popstate', () => { if (S.enruta) enrutaExit(); });
-window.addEventListener('resize', () => { if (S.enruta) erLayout(); });
-window.visualViewport?.addEventListener('resize', () => { if (S.enruta) erLayout(); });
-function erMiniPick(e) {
-  const svg = e.target.closest('#er-mini')?.querySelector('svg'); if (!svg || !S.track) return;
-  const r = svg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
-  ER.follow = true; focusAt(f * S.track.distance);
-}
 
 // ---- GPS: dónde voy (solo si lo pides; la posición no sale del móvil ni se guarda) ----
 function qvGpsFix(pos) {
@@ -9324,12 +8738,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   window.addEventListener('load', () => {
     setupAppUpdates({ version: APP_VERSION, beforeReload: async () => {
       if(S.stage==='strategy')return 'Guarda o cancela la estrategia antes de actualizar la aplicación.';
-      if (S.enruta || S.raceView || document.querySelector('dialog[open]')) return 'Sal de la vista en ruta o cierra la ventana antes de actualizar.';
+      if (S.raceView || document.querySelector('dialog[open]')) return 'Cierra la ventana antes de actualizar.';
       if (SYNC.busy || LIB_LOADING) return 'Espera a que termine la sincronización o la carga de rutas.';
       if (LIB_UNSAVED) return 'Hay cambios sin guardar. Exporta una copia antes de actualizar.';
       if (S.id && !saveLast()) return 'No se pudo guardar la estrategia. Exporta una copia antes de actualizar.';
       await Promise.all([...LIB_PENDING]);
-      if (LIB_UNSAVED || SYNC.busy || S.enruta || S.raceView || document.querySelector('dialog[open]')) return 'Termina la operación actual antes de actualizar.';
+      if (LIB_UNSAVED || SYNC.busy || S.raceView || document.querySelector('dialog[open]')) return 'Termina la operación actual antes de actualizar.';
       return null;
     } });
   });
@@ -9339,10 +8753,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 document.getElementById('menubtn').addEventListener('click', () => (menuOpen() ? closeMenu() : openMenu()));
 document.getElementById('menuscrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.enruta && !menuOpen() && !document.querySelector('dialog[open]')) erLeave();
-  else if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
-  else if (e.key === 'Escape' && document.getElementById('layerpanel') && !document.getElementById('layerpanel').hidden) closeLayers(true);
-  else if (e.key === ' ' && e.target.classList?.contains('layersbtn')) { e.preventDefault(); e.target.click(); }
+  if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
 });
 window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
 dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
@@ -9354,14 +8765,10 @@ document.addEventListener('toggle', (e) => {
     // Las ventanas de la configuración se calculan al abrirse; la duda del viento se pide al consultar su motor.
     if(d.open&&S.stage==='strategy'){if(d.matches('.ss-fold'))renderStrategyStep();else if(k==='motion-study'||k==='road-study')askGusts();}
   }
-  // al abrir lo que contiene el mapa, Leaflet recalcula su tamaño y encuadra si aún no lo había hecho
-  if (map && (d.contains(document.getElementById('map')))) {
-    if (d.open && mapShown()) { map.invalidateSize(); if (!fitted) drawMap(); windAnimToggle(); windCanvasReset(); } else windAnimToggle();
-  }
 }, true);
 
 document.addEventListener('keydown', e=>{
-  if(e.key==='Escape' && !e.defaultPrevented && S.stage==='plan' && plannerPage && !S.enruta &&
+  if(e.key==='Escape' && !e.defaultPrevented && S.stage==='plan' && plannerPage &&
     !menuOpen() && !document.querySelector('dialog[open],.map-wrap.full') && !e.target.matches('input,select,textarea')){
     // Hace lo mismo que el botón de volver. Sin esto, la misma tecla cerraría la ventana que se acaba de abrir.
     e.preventDefault();plannerLink('back');
@@ -9375,21 +8782,11 @@ document.addEventListener('click', async (e) => {
       if (Number.isFinite(d)) {
         const dd0 = Math.max(0, Math.min(S.track.distance, d));
         focusAt(dd0);
-        if (map?._loaded) { const q = R.pointAt(S.track.points, dd0); mapCenterOn(q.lat, q.lon); } // al cerrar la vista rápida (o con el panel «En ruta») el mapa ya está en ese punto
         document.querySelectorAll('.qv-row.pick').forEach((x) => { x.classList.remove('pick'); x.removeAttribute('data-pick'); });
         row.classList.add('pick'); row.setAttribute('data-pick', `Punto elegido · km ${km(d)}`);
       }
     }
   }
-  const chip = e.target.closest('[data-chip]');
-  if (chip?.dataset.chip === 'surface') {
-    if (S.mode === 'superficie') S.mode = ER.firmPrev || 'track';
-    else { ER.firmPrev = S.mode; S.mode = 'superficie'; if (!S.surf && !S.sLoading) fetchSurface(); }
-    return update();
-  }
-  if (chip && LAYERS.some(([k]) => k === chip.dataset.chip)) { S[chip.dataset.chip] = !S[chip.dataset.chip]; layersApplied(); return; }
-  const mode = e.target.closest('#modes [data-mode]'); // «Guardar referencia» también usa data-mode
-  if (mode) { S.mode = mode.dataset.mode; return update(); }
 
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; startStepSearches(); return update(); }
@@ -9500,7 +8897,7 @@ document.addEventListener('click', async (e) => {
     const box=b.closest('.poi-popup');
     if (savePoi(b.dataset.kind,b.dataset.id,box?.querySelector('[data-poi-stop]')?.value,box?.querySelector('[data-poi-water]')?.checked)) {
       if (dialog.open && dialog.querySelector('.poi-popup')) dialog.close();
-      map?.closePopup(); toast('Punto guardado en la ruta');
+      toast('Punto guardado en la ruta');
     }
   }
   else if (act === 'serv-reload') fetchServices(true);
@@ -9525,7 +8922,6 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'qv-open') openQuick(b);
   else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
-  else if (act === 'er-exit') erLeave();
   else if (act === 'qv-close') document.getElementById('qv')?.close();
   else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
   else if (act === 'qv-edit') { document.getElementById('qv')?.close(); if(!libraryShare)goTo(b.dataset.to); }
@@ -9602,12 +8998,6 @@ document.addEventListener('click', async (e) => {
     if(!open)window.scrollTo(0,0);
   }
   else if (act === 'prof-full') openPfull();
-  else if (act === 'map-full') { e.preventDefault(); document.getElementById('mapwrap').classList.toggle('full'); document.body.classList.toggle('noscroll'); setTimeout(() => map.invalidateSize(), 50); }
-  else if (act === 'wp-here') { map?.closePopup(); wpDialog(+b.dataset.d); }
-  else if (act === 'map-me') { e.preventDefault(); map.locate({ enableHighAccuracy: true, timeout: 10000 }); }
-  else if (act === 'layers') { e.preventDefault(); const lp = document.getElementById('layerpanel'); if (lp) { lp.hidden = !lp.hidden; layersUi(); if (!lp.hidden) lp.querySelector('input')?.focus({ preventScroll: true }); } }
-  else if (act === 'layers-none') { for (const [k] of LAYERS) S[k] = false; layersApplied(); }
-  else if (act === 'layers-all') { for (const [k] of LAYERS) S[k] = true; layersApplied(); }
   else if (act === 'ride-pick') { if (S.stage==='plan') document.getElementById('ridefile').click(); }
   else if (act === 'time-cal-save') registerTimeActivity();
   else if (act === 'time-cal-clear') { if(confirm('¿Borrar la calibración del tiempo?')) {store.del(K_TIME_CAL); retime(); update();} }
@@ -9660,28 +9050,25 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'edit-turn') {
     const i=+b.dataset.i, w=S.wps[i];
-    if (w?.type==='cruce' && !w.poi) { map?.closePopup(); wpDialog(w.d, 'cruce', i); }
+    if (w?.type==='cruce' && !w.poi) { wpDialog(w.d, 'cruce', i); }
   }
   else if (act === 'st-water') { const w = S.wps[+b.dataset.i]; if (w) { w.water = true; update(); toast('Relleno previsto en ese avituallamiento'); } }
   else if (act === 'del-wp') {
     const w = S.wps[+b.dataset.i];
     if (!officialOnly() && w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no')) && !keepOwn()) return;   // quitar una parada mueve las horas de lo que viene después
     if (!officialOnly() && w?.type === 'oficial' && (w.stop > 0 || (w.food && w.food !== 'no'))) fuel().tomas = null;
-    S.wps.splice(+b.dataset.i, 1); map?.closePopup(); retime(); update();
+    S.wps.splice(+b.dataset.i, 1); retime(); update();
   }
   else if (act === 'wp-clear-type') {
     const ty = b.dataset.type, n = S.wps.filter((w) => w.type === ty && w.type !== 'oficial').length;
     if (!n || !confirm(`¿Quitar los ${n} waypoints de «${wpType(ty)[2]}»?`)) return;
-    S.wps = S.wps.filter((w) => w.type !== ty); map?.closePopup(); retime(); update(); toast(`Quitados ${n} waypoints`);
+    S.wps = S.wps.filter((w) => w.type !== ty); retime(); update(); toast(`Quitados ${n} waypoints`);
   }
-  else if (act === 'chart-del') { S.charts.splice(+b.dataset.i, 1); saveLast(); renderCharts(); }
-  else if (act === 'chart-more') { for (const k of ['humedad', 'uv']) if (!S.charts.includes(k)) S.charts.push(k); saveLast(); renderCharts(); }
-  else if (act === 'chart-all') { S.charts = Object.keys(CHARTS); saveLast(); renderCharts(); }
   else if (act === 'retry') { if(S.sources)S.sources.weather=true; S.wxKey = ''; fetchWeather(); }
   else if (act === 'na-auto') { const F = fuel(); F.naAuto = true; F.naTarget = null; update(); }
   else if (act === 'fuel-auto') { if (confirm('¿Volver al plan automático? Se pierden los cambios que has hecho en las tomas.')) { fuel().tomas = null; update(); } }
   else if (act === 'climbs-reset') { S.pace={...S.pace};delete S.pace.climbs;retime();update(); }
-  else if (act === 'toma-open') { map?.closePopup(); tomaSheet(+b.dataset.i); }
+  else if (act === 'toma-open') { tomaSheet(+b.dataset.i); }
   else if (act === 'toma-del') { own().splice(+b.dataset.i, 1); dialog.close(); update(); }
   else if (act === 'toma-item') {
     const c = own(), tk = c[+b.dataset.i], it = tk.items[+b.dataset.j];
@@ -10060,10 +9447,6 @@ document.addEventListener('change', (e) => {
   }
   else if (t.hasAttribute('data-exp-cat')) { S.exp.climbCat = +t.value; saveLast(); refreshFitAlerts('[data-exp-cat]'); }
   else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); if(dialog.querySelector('[data-fit-planner]')){S.open['fit-gpx']=true;openFitMenu();dialog.querySelector('[data-expn]')?.focus();} }
-  else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
-  else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
-  else if (t.dataset.chart !== undefined) { S.charts[+t.dataset.chart] = t.value; saveLast(); renderCharts(); }
-  else if (t.id === 'chart-add' && t.value) { S.charts.push(t.value); saveLast(); renderCharts(); }
 });
 document.addEventListener('input', (e) => {
   if(e.target.id==='lib-search'){LIB_QUERY=e.target.value;refreshLibraryList();return;}
@@ -10072,11 +9455,11 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'arrows') { S.arrowsKm = +e.target.value; document.getElementById('arrowsv').textContent = `${S.arrowsKm} km`; drawArrows(); saveLast(); } // sin rehacer el panel: así el dedo no pierde el deslizador
 });
 document.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e); else if (e.target.closest('#er-mini')) erMiniPick(e);
+  if (e.target.closest('#daychart')) dayPick(e);
 });
 document.addEventListener('pointermove', (e) => {
   if (!e.buttons) return;
-  if (e.target.closest('.wchart')) chartPick(e); else if (e.target.closest('#daychart')) dayPick(e); else if (e.target.closest('#er-mini')) erMiniPick(e);
+  if (e.target.closest('#daychart')) dayPick(e);
 });
 
 // Arrastrar un .gpx o .fit sobre la página (ordenador)

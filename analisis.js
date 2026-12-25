@@ -22,15 +22,15 @@ export function workChart({curve,long,budget,last,label},total){
   const high=Math.max(curve.total,long?.total||0,budget,1),x=d=>+(400*d/total).toFixed(2),y=k=>+(110-k*104/high).toFixed(2);
   const path=c=>Array.from({length:161},(_,i)=>{const d=total*i/160;return (i?'L':'M')+x(d)+' '+y(workAt(c,d))}).join('');
   const route=path(curve);
-  return `<figure class="an-chart"><figcaption><b>Trabajo acumulado</b><span>${kj(high)}</span></figcaption>
+  return `<figure class="ax-chart"><figcaption><b>Trabajo acumulado</b><span>${kj(high)}</span></figcaption>
     <svg role="img" aria-label="Trabajo acumulado por distancia. ${esc(label)} de ${n1(curve.total)} kJ${long?' y Conservador de '+n1(long.total)+' kJ':''}." viewBox="0 0 400 112" preserveAspectRatio="none">
       <path d="M0 6H400M0 58H400M0 110H400M100 6V110M200 6V110M300 6V110" fill="none" stroke="var(--line)"/>
       ${last?`<rect x="${x(last.start)}" width="${x(last.end-last.start)}" y="6" height="104" fill="var(--accent-2)"/>`:''}
       <path d="${route}L400 110H0Z" fill="var(--volt)" fill-opacity=".4"/><path d="${route}" fill="none" stroke="var(--navy)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
       ${long?`<path d="${path(long)}" fill="none" stroke="var(--meteo)" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"/>`:''}
       <path d="M0 ${y(budget)}H400" stroke="var(--warn)" stroke-width="2" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/></svg>
-    <div class="an-axis"><span>0 km</span><span>${numberKm(total/2)} km</span><span>${numberKm(total)} km</span></div>
-    <div class="an-key"><span>${esc(label)}</span>${long?'<span class="is-long">Conservador</span>':''}<span class="is-goal">Objetivo</span>${last?'<span class="is-last">Última subida</span>':''}</div></figure>`;
+    <div class="ax-axis"><span>0 km</span><span>${numberKm(total/2)} km</span><span>${numberKm(total)} km</span></div>
+    <div class="ax-key"><span>${esc(label)}</span>${long?'<span class="is-long">Conservador</span>':''}<span class="is-goal">Objetivo</span>${last?'<span class="is-last">Última subida</span>':''}</div></figure>`;
 }
 
 /** Trabajo y carga. `A`: datos del análisis; `sel`: sector abierto. */
@@ -59,7 +59,7 @@ export function workHtml(A,{total,sel}){
     +group('Por tramos',`el más intenso, ${n1(w.peak.perKm)} kJ/km`,'tramos-kj')
     +w.sectors.map((s,i)=>{
       const id='s'+i,on=sel===id,name=s.climb?'Subida '+s.climb:stretch(s);
-      return `<button type="button" class="rm-point an-sector" data-nt-pick="${id}" aria-expanded="${on}"><span class="rm-number">${numberKm(s.a)}</span><span class="rm-label"><span><b>${name}${s===w.peak?' <em class="nt-tag">Más intenso</em>':''}</b><span class="rm-water-note">${n1(s.perKm)} kJ/km · ${span(s.ms)}${s.climb?' · '+stretch(s):''}</span><i class="an-bar"><u style="width:${(100*s.perKm/hot).toFixed(1)}%"></u></i></span></span><strong>${n0(s.kj)} kJ</strong></button>`
+      return `<button type="button" class="rm-point ax-sector" data-nt-pick="${id}" aria-expanded="${on}"><span class="rm-number">${numberKm(s.a)}</span><span class="rm-label"><span><b>${name}${s===w.peak?' <em class="nt-tag">Más intenso</em>':''}</b><span class="rm-water-note">${n1(s.perKm)} kJ/km · ${span(s.ms)}${s.climb?' · '+stretch(s):''}</span><i class="ax-bar"><u style="width:${(100*s.perKm/hot).toFixed(1)}%"></u></i></span></span><strong>${n0(s.kj)} kJ</strong></button>`
         +(on?`<div class="rm-detail nt-detail">${edit(info('Parte del total',n0(100*s.kj/(w.curve.total||1))+' %'),info('Acumulado al terminarlo',kj(s.accumulated)),s.slow!=null?info('Con el Conservador',kj(s.slow)):'',s.protected?'':(matters(s.saving)?info('Con menos potencia',cost(s.saving)):'')+(matters(s.faster)?info('Con más potencia',cost(s.faster)):''))}<p class="nt-why1">${s.protected?'Desde el último puerto el ritmo se protege hasta la meta.':matters(s.saving)||matters(s.faster)?'Variación de hasta un 5 % solo en este tramo.':'Se mantiene el ritmo del plan.'}</p></div>`:'');
     }).join('')
     +`<details class="nt-adv" data-nt-open="kj" ${A.opened?.has('kj')?'open':''}><summary><span><b>Cómo se calculan los kJ</b><small>Potencia por tiempo, tramo a tramo</small></span></summary><div class="nt-why1"><p>Se suma el trabajo al pedalear con la potencia y el tiempo de cada tramo, según el ritmo, el perfil, el firme y el viento previsto. Un minuto a 300 W son 18 kJ.</p><p>El Garmin usa el potenciómetro. Las paradas y las bajadas a 0 W no suman kJ, aunque el pulso siga alto. Si se pierde la señal, el trabajo se muestra como parcial.</p></div></details>`;
@@ -77,9 +77,9 @@ const FIX={surface:{'data-ru-go':'firme'},elevation:{'data-ru-go':'altitud'},wea
 /** Cuánto fiarse del horario y qué falta para que mejore. */
 export function trustHtml(A){
   const t=A.trust,q=A.quality,ready=t.items.filter(i=>i.ok).length;
-  return `<div class="an-trust is-${t.level}"><b>Confianza ${t.level}</b><span>${ready} de ${t.items.length} datos listos</span><i aria-hidden="true">${t.items.map(i=>`<u class="${i.ok?'is-ok':''}"></u>`).join('')}</i></div>`
+  return `<div class="ax-trust is-${t.level}"><b>Confianza ${t.level}</b><span>${ready} de ${t.items.length} datos listos</span><i aria-hidden="true">${t.items.map(i=>`<u class="${i.ok?'is-ok':''}"></u>`).join('')}</i></div>`
     +`<p class="nt-why1">${esc(t.path||'Están todos los datos que mejoran el cálculo.')} Mide la calidad de los datos: no garantiza la hora de llegada.</p>`
-    +t.items.map(i=>`<div class="an-item${i.ok?' is-ok':''}" data-confidence="${i.key}"><span><b>${i.name}</b> <em class="nt-tag">${i.ok?'✓ ':''}${esc(i.state)}</em><small>${esc(i.have)} ${esc(i.gives)}</small></span>${i.ok?'':`<button type="button" class="tv-action" ${Object.entries(FIX[i.key]).map(([k,v])=>`${k}="${v}"`).join(' ')} aria-label="${i.key==='rides'?'Añadir salidas':'Revisar: '+i.name}">${i.key==='rides'?'Añadir':'Revisar'}</button>`}</div>`).join('')
+    +t.items.map(i=>`<div class="ax-item${i.ok?' is-ok':''}" data-confidence="${i.key}"><span><b>${i.name}</b> <em class="nt-tag">${i.ok?'✓ ':''}${esc(i.state)}</em><small>${esc(i.have)} ${esc(i.gives)}</small></span>${i.ok?'':`<button type="button" class="tv-action" ${Object.entries(FIX[i.key]).map(([k,v])=>`${k}="${v}"`).join(' ')} aria-label="${i.key==='rides'?'Añadir salidas':'Revisar: '+i.name}">${i.key==='rides'?'Añadir':'Revisar'}</button>`}</div>`).join('')
     +edit(act('Cómo mejorarla','Ver los pasos',{'data-act':'step-trust'}))
     +(q?group('Calidad por tramos',`${n0(q.high*100)} % con datos de calidad alta`,'calidad')
       +`<div class="ru-bar" role="img" aria-label="Precisión de los datos a lo largo de la ruta">${q.levels.map(l=>`<i style="flex:${Math.max(.001,l.share)};background:${l.color}"></i>`).join('')}</div><p class="ru-key">${q.levels.map(l=>`<span><i style="background:${l.color}"></i>${l.name} · ${plural(l.n,'tramo','tramos')}</span>`).join('')}</p>`

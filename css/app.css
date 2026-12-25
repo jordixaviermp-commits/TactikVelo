@@ -46,9 +46,6 @@ details.fact p { margin: .4rem 0 0; font-size: .9rem; color: var(--muted); }
 .warrow-wrap { background: none; border: 0; }
 .wpop { font-size: .9rem; line-height: 1.5; }
 .k-cara { color: var(--head); } .k-favor { color: var(--tail); } .k-lateral { color: var(--k-lateral-txt, #8a6a00); }
-.cnum { width: 24px; height: 24px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: none; }
-.cnum.wp { background: #17181b; }
-.cnum.toma { background: #e6c229; color: #111; }
 .profile { width: 100%; height: auto; display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); touch-action: pan-y; }
 .profile text { fill: var(--muted); font-size: 11px; }
 .climbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; margin: .6rem 0; }
@@ -77,33 +74,19 @@ details.fact p { margin: .4rem 0 0; font-size: .9rem; color: var(--muted); }
 .types button.on { border: 2px solid var(--accent); background: var(--accent-2); font-weight: 700; }
 dialog .dlg { padding: 1rem 1.1rem 1.2rem; }
 dialog .dlg h3 { display: flex; justify-content: space-between; align-items: center; font: 700 1.2rem/1.15 var(--font-display); font-stretch: 78%; letter-spacing: .04em; text-transform: uppercase; }
-.hint-map { position: absolute; z-index: 500; top: 10px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--on-accent); padding: .4rem .8rem; border-radius: var(--r-s); font-size: .85rem; font-weight: 600; }
 .map-wrap { position: relative; }
 .foot { margin: 2.5rem 0 1rem; font-size: .8rem; color: var(--muted); }
 @media (max-width: 420px) { .facts b { font-size: 1.15rem; } }
 /* Gráficas del tiempo en la ruta */
-.wblock { margin: 1.4rem 0 .4rem; }
-.whead { display: flex; align-items: center; gap: .8rem; }
-.whead select { width: auto; max-width: 75%; font-size: 1.15rem; font-weight: 700; border: 0; background: transparent; padding: .2rem 1.6rem .2rem 0; color: var(--text); }
 .linkbtn.small { font-size: .85rem; font-weight: 500; }
 .legend i.dash { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px) !important; color: var(--k-temp); }
 .readout { font-size: .9rem; margin: .5rem 0 .3rem; min-height: 2.6em; }
-.wchart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
-.wchart text { fill: var(--muted); font-size: 10px; }
-#chart-add { width: auto; flex: 1; }
 /* Avituallamiento */
-.seg.narrow { display: inline-grid; min-width: 240px; }
 details.more { margin: .4rem 0 .8rem; }
 details.more summary { cursor: pointer; font-weight: 700; }
 details.more[open] > summary { margin-bottom: .4rem; }
 label.inline { flex-direction: row; align-items: center; gap: .4rem; font-weight: 600; }
 label.inline input { width: auto; flex: 1; min-width: 4rem; }
-.carry { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n t" "g s"; gap: .3rem .6rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--line); }
-.carry > b:first-child { grid-area: n; } .carry .tot { grid-area: t; } .carry label { grid-area: g; } .carry .stepper { grid-area: s; }
-.carry input { width: 4.5rem; }
-.carry .stepper { display: inline-flex; align-items: center; gap: .4rem; }
-.carry .stepper .icon-btn { width: 38px; height: 38px; }
-.carry .tot { min-width: 3.5rem; text-align: right; }
 /* Primer menú, mejor hora, perfil y subidas */
 .lbl { font-size: .85rem; font-weight: 600; color: var(--muted); margin: .8rem 0 .2rem; }
 .unit { display: flex; align-items: center; gap: .4rem; }
@@ -120,21 +103,11 @@ label.inline input { width: auto; flex: 1; min-width: 4rem; }
 .daychart text { fill: var(--muted); font-size: 10px; }
 .seg.mini { margin: 0; }
 .seg.mini button { padding: .35rem .7rem; font-size: .85rem; }
-.seg.tabs3 button { font-size: .85rem; padding: .55rem .25rem; line-height: 1.2; }
 .profile .town text { fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .profile text.hr { font-size: 12px; font-weight: 600; fill: var(--text); }
 .profile text.drag { font-size: 13px; font-weight: 700; fill: var(--text); }
-.profile .handle { cursor: ew-resize; touch-action: none; }
-#pinfo { min-height: 4.2em; }
-.climbs-row { display: flex; gap: .5rem; overflow-x: auto; padding: .2rem 0 .6rem; scroll-snap-type: x proximity; }
-.climbs-row .climb { flex: none; min-width: 168px; scroll-snap-align: start; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .climb .n { font-size: 1rem; }
 [hidden] { display: none !important; }
-.cnum.fuente { background: #1e88e5; font-size: 12px; }
-.fuentes .sv-item small { margin-top: .1rem; }
-.sv-item { all: unset; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; cursor: pointer; }
-.sv-item b { font-size: .95rem; }
-.sv-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
 /* Ficha para compartir */
 .cardprev { max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r); margin: .6rem 0 .8rem; background: #fff; }
 .cardprev img { display: block; width: 100%; height: auto; }
@@ -144,13 +117,8 @@ label.inline input { width: auto; flex: 1; min-width: 4rem; }
 .map-wrap.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg); padding: 0; }
 .map-wrap.full #map { height: 100%; border-radius: 0; margin: 0; }
 body.noscroll { overflow: hidden; }
-.maptools a { font-size: 17px; line-height: 30px; text-decoration: none; color: #222; }
-.maptools a.on { background: #e3f1fd; }
-.windbadge { position: absolute; right: 10px; bottom: 26px; z-index: 500; display: flex; gap: .4rem; align-items: center; background: rgba(255,255,255,.94); color: #111;
-  padding: .35rem .6rem; border-radius: var(--r); box-shadow: none; font-size: .9rem; }
 .windanim { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .prof-head { justify-content: space-between; margin-top: 1rem; }
-.btn.icon-only { width: 40px; padding: 0; font-size: 1.1rem; }
 details.sec { border-top: 2px solid var(--line); margin-top: .8rem; }
 details.sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .75rem; padding: .9rem 0; }
 details.sec > summary::-webkit-details-marker { display: none; }
@@ -168,9 +136,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .climbsvg text { fill: var(--muted); font-size: 11px; }
 .climbsvg text.pc { fill: var(--text); font-size: 12px; font-weight: 700; }
 /* Kilómetros y sentido sobre el recorrido */
-.kmmark { min-width: 26px; height: 20px; padding: 0 4px; border-radius: var(--r); background: #fff; color: #111; border: 2px solid #17181b;
-  font: 800 11px/16px var(--font); text-align: center; box-shadow: none; cursor: pointer; }
-.kmdir { width: 16px; height: 16px; font-size: 11px; line-height: 16px; text-align: center; color: #17181b; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 /* Avituallamiento: despensa, plan por toma, totales y lista */
 .pantry { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .45rem; margin: .4rem 0 .6rem; }
 .pantry .food { display: flex; gap: .5rem; align-items: center; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: .45rem .55rem; cursor: pointer; opacity: .55; }
@@ -178,17 +143,10 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .pantry .food b { display: block; font-size: .85rem; line-height: 1.15; }
 .pantry .food small { color: var(--muted); font-size: .75rem; }
 .fi { flex: none; width: 34px; height: 34px; border-radius: var(--r); display: grid; place-items: center; font-size: 1.2rem; background: var(--accent-2); }
-.fuelsum { background: var(--card); border-radius: var(--r); padding: .7rem .8rem; margin: .8rem 0; border: 1px solid var(--line); }
-.fuelsum .hcbar { height: 12px; border-radius: var(--r-xs); background: var(--line); overflow: hidden; }
-.fuelsum .hcbar i { display: block; height: 100%; background: #16a34a; border-radius: var(--r-xs); }
-.fuelsum .hcbar i.lo { background: #e6b300; } .fuelsum .hcbar i.hi { background: #f08c2a; }
-.fuelsum p { margin: .45rem 0; }
 .tomas .tomarow { flex-direction: row; align-items: center; gap: .6rem; }
 .tomarow .ti { flex: none; min-width: 44px; font-size: 1.25rem; letter-spacing: -.1em; }
 .tomarow .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tomarow .tt small { font-size: .8rem; }
-.tomarow .tg { flex: none; font-variant-numeric: tabular-nums; }
-.cnum.toma { width: auto !important; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 13px; background: #fff4c2; border: 2px solid #e6b300; font-size: 14px; }
 .profile .ptoma { cursor: pointer; }
 .packlist { list-style: none; padding: 0; margin: .3rem 0 .6rem; display: grid; gap: .3rem; }
 .packlist li { display: flex; gap: .5rem; align-items: center; background: var(--card); border-radius: var(--r); padding: .4rem .6rem; }
@@ -199,45 +157,17 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .pantry-ed .pe label { flex: 1 1 26%; display: flex; flex-direction: column; font-size: .72rem; gap: .15rem; }
 .pantry-ed .pe label input { width: 100%; min-width: 0; }
 /* Nombre de los puertos */
-.climb .cname { display: block; font-size: .8rem; color: var(--accent); line-height: 1.15; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .climbcard .ccname { display: block; font-size: 1.15rem; margin-bottom: .1rem; }
 /* Lupa del perfil y capas del mapa */
 .map-wrap { isolation: isolate; }
-.zoombox { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: .6rem .7rem; margin: .5rem 0; border: 1.5px solid var(--accent); }
-.zoombox .zhead { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: space-between; margin-bottom: .3rem; }
-.zoombox .ztools { display: flex; gap: .3rem; flex-wrap: wrap; }
-.zoombox .ztools .btn { min-height: 34px; padding: .2rem .55rem; }
-.zoombox .ztools .btn.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.zoombox .row { gap: .5rem; margin-top: .3rem; }
-.zoomsvg { touch-action: pan-y; cursor: crosshair; }
 .profile text.pc { fill: var(--text); font-size: 12px; font-weight: 700; }
-.maplayers { position: relative; }
-.maplayers .layersbtn { font-size: 18px; line-height: 30px; text-decoration: none; color: #222; position: relative; }
-.maplayers .layersbtn .dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #d92d20; }
-.layerpanel { position: absolute; right: 0; top: 36px; z-index: 1000; background: #fff; color: #111; border-radius: var(--r); box-shadow: none; padding: .6rem .8rem; width: 220px; font-size: .9rem; }
-.layerpanel label.check { min-height: 36px; color: #111; }
 /* Pantalla 2 en tarjetas: El mapa, El perfil, Fuentes */
-.card2 { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: .8rem .8rem .9rem; margin: 1rem 0; }
 .cardhead { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .5rem; }
 .cardhead h3 { margin: 0; font-size: 1.25rem; }
 .cardhead label.sw { min-height: 0; font-size: .9rem; }
-.colorby { display: flex; flex-direction: column; gap: .25rem; margin: .2rem 0 .5rem; }
-.colorby .seg { margin: 0; }
-.colorby .seg button { padding: .55rem .2rem; font-size: .9rem; }
 .lbl { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .cardfoot { display: flex; flex-wrap: wrap; gap: .5rem .7rem; align-items: center; margin-top: .6rem; }
 .cardfoot small { flex: 1 1 160px; }
-.prof-tools .tg { display: flex; align-items: center; gap: .4rem; }
-.rangebar { background: none; border: 0; border-left: 1px solid var(--text); border-radius: 0; padding: .3rem 0 .3rem .8rem; margin: .4rem 0 .6rem; }
-.rangebar .rbtext { font-size: .95rem; }
-.rbtrack { position: relative; height: 6px; border-radius: 3px; background: var(--line); margin: .5rem 0 .6rem; }
-.rbtrack i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; min-width: 4px; }
-.maplayers a.layersbtn { width: auto; padding: 0 10px; font-size: 13px; font-weight: 700; line-height: 30px; }
-.layerpanel { max-height: 300px; overflow-y: auto; width: 250px; }
-.layerpanel .sub { margin: 0 0 .3rem 1.7rem; }
-.layerpanel .sub.off { opacity: .45; }
-.layerpanel .lpbtns { gap: .4rem; margin-top: .5rem; }
-.layerpanel .lpbtns .btn { flex: 1; min-height: 36px; padding: .2rem .4rem; font-size: .8rem; }
 /* Mejor día de los próximos 7 */
 .weekbox { margin: .3rem 0 .8rem; }
 .weekstrip { display: flex; gap: .45rem; overflow-x: auto; padding: .4rem 0 .5rem; scroll-snap-type: x proximity; }
@@ -286,13 +216,11 @@ details[open] > summary .when-closed { display: none; }
 details.sub > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 details.sub > summary::-webkit-details-marker { display: none; }
 details.sub > summary h3 { margin: 0; }
-.subhead .ver { font-size: .85rem; color: var(--muted); }
 .closesec { display: block; margin: .8rem 0 .2rem auto; }
 .prof-actions { justify-content: flex-end; margin: .2rem 0; }
 
 /* Agua: botones y segmentos con área táctil de 44 px, y el alta de rellenos en columna */
-.refadd { display: flex; flex-direction: column; gap: .5rem; margin-top: .5rem; }
-.refadd .btn.small, .mini-list .btn.small, details.fsub .row .btn.small { min-height: 44px; }
+.mini-list .btn.small, details.fsub .row .btn.small { min-height: 44px; }
 
 /* Perfil a pantalla completa: ventana que se amplía con los dedos */
 dialog.pfull { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }

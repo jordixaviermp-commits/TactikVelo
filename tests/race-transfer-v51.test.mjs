@@ -23,9 +23,9 @@ function fixture(){
     if(sel==='#studio-layout'||sel==='#studio-theme')return {value:''};
     return null;
   },showModal(){this.open=true}};
-  const S={id:'a',exp:{},track:{distance:100,points:[]},tl:{total:60},tlSlow:{total:90}};
+  const S={id:'a',name:'Ruta',exp:{},track:{distance:100,points:[]},tl:{total:60},tlSlow:{total:90}};
   const ctx={R,S,isRoad,withCompany,dialog,FIT_VP:'central',pairedSnapshot:null,raceSnapshot:null,displayState:{},displayPrefs:{layout:'original',theme:'dark'},
-    studioUpdateSelections:()=>{},studioSetStep:()=>{},
+    isOpen:()=>false,simpHtml:()=>'',studioUpdateSelections:()=>{},studioSetStep:()=>{},
     precisionFor:()=>({refined:72}),precisionMemo:{},precisionTimeline:()=>({total:72}),motionFor:()=>null,
     buildRacePlan:(points,tl,mode)=>({id:String(++generation),mode,total:tl.total,distance:100,rows:[{},{}],code:'TV1'+generation,maxError:1}),
     exportFIT:(mode,id)=>({file:'route-TV'+id+'.fit',stamp:'stamp'+id,blob:{},cut:0}),currentDisplayData:()=>({terrain:{}}),

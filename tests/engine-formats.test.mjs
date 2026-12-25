@@ -8,7 +8,7 @@ import {mtbSnapshot} from '../mtb-planner.js';
 import {freezePlan} from '../analytics.js';
 import {buildCourseFit,fitPlanSchedule} from '../fit.js';
 import {buildRacePlan,decodeRacePlan} from '../race-plan.js';
-import {workStudy,workPlanHtml,workCurve} from '../work-plan.js';
+import {workStudy,workCurve} from '../work-plan.js';
 
 const start=Date.UTC(2026,1,1,9);
 const pace={profile:'mtb',terrain:'mtb',intent:'z2',ftp:305,rider:70,bike:12};
@@ -76,14 +76,9 @@ test('trabajo, margen y variantes se calculan sobre el motor elegido sin borrar 
     close(result.sectors.reduce((n,q)=>n+q.ms,0),active.total);
     assert.ok(result.saving.total>active.total && result.faster.total<active.total);
     assert.equal(result.long===null,engine==='slow');
-    const html=workPlanHtml(args);
-    assert.ok(html.includes('<div>'+STRATEGY_ENGINES[engine]+'<strong>'));
-    if(engine!=='central')assert.doesNotMatch(html,/plan central/i);
-    if(engine==='slow')assert.doesNotMatch(html,/tv-work-key-long|El conservador también/);
+    assert.equal(result.label,STRATEGY_ENGINES[engine]);
+    assert.equal(/central/i.test(result.plan),engine==='central','el texto nombra el plan que se usa');
   }
-  const plan2={points,tl,slow,pace,options};
-  assert.match(workPlanHtml(plan2),/plan central/);
-  assert.match(workPlanHtml({...plan2,engine:'precision'}),/Motor GPT-6.3 Astra/);
 });
 
 test('los avisos del horario MTB identifican el motor sin duplicar un mismo fenómeno',()=>{

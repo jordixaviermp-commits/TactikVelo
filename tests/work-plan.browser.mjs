@@ -18,7 +18,7 @@ try {
       if (url === base) return r.fulfill({
         contentType:'text/html',
         body:'<!doctype html><meta charset="utf-8">' +
-          ['css/tokens','css/base','css/identidad','vendor/leaflet-1.9.4/leaflet','css/app','css/estilo','css/work-plan','css/race-mobile']
+          ['css/tokens','css/base','css/identidad','vendor/leaflet-1.9.4/leaflet','css/app','css/estilo','css/race-mobile']
             .map(path=>'<link rel="stylesheet" href="'+path+'.css">').join('') +
           '<script src="vendor/leaflet-1.9.4/leaflet.js"></script><main style="width:90%;max-width:680px;margin:auto"></main>'
       });
@@ -27,40 +27,17 @@ try {
     });
     await page.goto(base);
     await page.evaluate(async () => {
-      const {workPlanHtml,workCurve} = await import('./work-plan.js');
+      const {workCurve} = await import('./work-plan.js');
       const {predictScenarios} = await import('./logic.js');
       const points = Array.from({length:101},(_,i) => ({
         d:i*100, lat:40+i/1000, lon:2, es:Math.min(Math.max(0,i-60),20)*4
       }));
       const pace = {ftp:245,intent:'tempo'};
       const options = {dwells:[{d:3456,min:8}]};
-      const {tl,slow} = predictScenarios(points,pace,options);
-      const climbs = [{start:6000,end:8000}];
-      document.querySelector('main').innerHTML = workPlanHtml({points,tl,slow,pace,climbs,options});
+      const {tl} = predictScenarios(points,pace,options);
       window.route = {points,timeline:tl,work:workCurve(points,tl),start:123456789,hasEle:true,
         name:'Volta',stops:[{d:8000,kind:'climb',name:'Coll'}]};
     });
-    const planner = page.locator('.tv-work');
-    const heading = planner.locator(':scope > summary');
-    assert.equal(await planner.evaluate(el=>el.open),false);
-    assert.ok(await heading.isVisible());
-    assert.match(await heading.textContent(),/kJ previstos.*kJ\/km de media.*Detalles/s);
-    assert.ok(await heading.locator('> .planner-note').isVisible());
-    assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
-    assert.ok(await heading.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
-    await heading.click();
-    assert.equal(await planner.evaluate(el=>el.open),true);
-    assert.ok(await planner.locator('.tv-work-stats').isVisible());
-    assert.match(await planner.textContent(),/Estrategia por trabajo.*kJ\/km/s);
-    await planner.getByText('Comparar ritmos').click();
-    await planner.getByText('Trabajo por sectores',{exact:false}).click();
-    await planner.locator('.tv-work-sector summary').first().click();
-    assert.equal(await planner.locator('.tv-work-case').count(),2);
-    assert.ok(await planner.evaluate(el=>el.scrollWidth <= el.clientWidth + 1));
-    await heading.focus();
-    await heading.press('Enter');
-    assert.equal(await planner.evaluate(el=>el.open),false);
-    assert.equal(await planner.locator('.tv-work-stats').isVisible(),false);
     await page.evaluate(async () => {
       const {openRaceMobile} = await import('./race-mobile.js');
       const {workAt} = await import('./work-plan.js');

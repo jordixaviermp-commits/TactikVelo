@@ -203,13 +203,7 @@
   text-transform: none;
   overflow-wrap: anywhere;
 }
-#main .setup-head h2, #main .hub-history h3, #main .pv-index h3,
-#main .briefing-head h3, #main .wm-head h3, #main .wm-detail h3,
-#main .wm-route h3, #main .water-v83-head > b, #main .wa-panel .wa-head strong,
-#dialog .rd-prep-grid .rd-section, #dialog .rd-wizard-panel h4,
-#dialog .library-share-dlg h4, #dialog .an-card h3, #dialog .an-head h3,
-#menu .menu-cal-head h3, #main details.fsub > summary h3,
-#dialog .garmin-heading h4, #qv .qv-head h3 {
+#main .setup-head h2, #main .hub-history h3, #main .briefing-head h3, #main .water-v83-head > b, #main .wa-panel .wa-head strong, #dialog .rd-prep-grid .rd-section, #dialog .rd-wizard-panel h4, #dialog .library-share-dlg h4, #dialog .an-card h3, #dialog .an-head h3, #menu .menu-cal-head h3, #main details.fsub > summary h3, #dialog .garmin-heading h4, #qv .qv-head h3 {
   font-family: var(--font-display);
   font-stretch: var(--tv-condensed);
   font-size: var(--tv-section-fit);
@@ -229,9 +223,7 @@
   font-stretch: normal;
   letter-spacing: 0;
 }
-#main .facts b, #main .climb .cnums, #main .tv-work-stats strong,
-#main .briefing-totals b, #dialog .rd-summary .rd-stats dd,
-#dialog .rd-main b, #dialog .an-results .num, #dialog .an-sensors .num {
+#main .facts b, #main .tv-work-stats strong, #main .briefing-totals b, #dialog .rd-summary .rd-stats dd, #dialog .rd-main b, #dialog .an-results .num, #dialog .an-sensors .num {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-stretch: normal;
@@ -292,55 +284,23 @@
 #dialog .rd-head .linkbtn:focus-visible { outline: 2px solid var(--meteo); outline-offset: 2px; }
 #main details.fsub > summary h3 { min-width: 0; }
 #main details.fsub > summary h3:has(> .info-trigger) { padding-inline-end: 5px; }
-#main details.fsub > summary h3 .fsum { font-family: var(--font); font-stretch: normal; }
 #menu .menu-cal-head h3 { min-width: 0; }
 #dialog .garmin-heading h4 { text-transform: none; }
 
 #dialog :is(.dlg,.setup-dialog) > h3 .linkbtn:is([aria-label="Cerrar"],[aria-label="Volver"]):not(:has(svg)) { font-size: 20px; }
 
 /* Detalles del Planner. El resultado y los ajustes preceden a las listas. */
-.pv-priority-line, .pv-secondary > summary, #main .wm-plan > summary {
+.pv-secondary > summary {
   display:flex; align-items:center; justify-content:space-between; gap:var(--tv-gap);
   min-height:var(--tv-hit); padding:var(--tv-step) var(--tv-gap);
   font:650 var(--tv-label)/1.35 var(--font); color:var(--navy);
 }
-.pv-priority-line > :first-child { min-width:0; overflow-wrap:anywhere; }
-.pv-priority-line > .tv-action { font-size:var(--tv-label); flex-shrink:0; }
-.pv-priority-metrics {
-  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
-  gap:1px; background:var(--line); min-width:0;
-}
-.pv-priority-line + .pv-priority-metrics { border-top:1px solid var(--line); }
-.pv-priority-metrics > div {
-  padding:calc(2 * var(--tv-step)) var(--tv-gap); background:var(--surface);
-  min-width:0; overflow-wrap:anywhere; display:grid; align-content:space-between; gap:var(--tv-step);
-}
-.pv-priority-metrics small, #main .wm-metrics small {
-  display:block; font:580 var(--tv-meta)/1.3 var(--font); color:var(--muted); text-transform:none;
-}
-.pv-priority-metrics b, #main .wm-metrics b {
-  display:block; font:720 var(--tv-value)/1.25 var(--mono); letter-spacing:-.045em;
-  color:var(--navy); font-variant-numeric:tabular-nums;
-}
 #main .fsub .pv-priority.tv-panel { margin-block-end:var(--tv-gap); }
 #main .pv-secondary { margin-block:var(--tv-gap); border:1px solid var(--line); border-radius:var(--tv-radius); }
-#main .pv-secondary > summary, #main .wm-plan > summary { cursor:pointer; list-style:none; }
-#main .pv-secondary > summary::-webkit-details-marker,#main .wm-plan > summary::-webkit-details-marker {display:none}
+#main .pv-secondary > summary { cursor:pointer; list-style:none; }
+#main .pv-secondary > summary::-webkit-details-marker {display:none}
 #main .pv-secondary[open] > summary .ic { transform:rotate(180deg); }
 #main .pv-secondary > div { padding:var(--tv-gap); border-top:1px solid var(--line); }
-@media(max-width:600px){
-  .pv-priority-metrics:has(> :nth-child(4)) { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .pv-priority-line { flex-wrap:wrap; gap:var(--tv-step); }
-  .pv-priority-metrics b, #main .wm-metrics b { font-size:var(--tv-section); }
-  .pv-priority-metrics > div { padding:calc(2 * var(--tv-step)); }
-}
-@media(max-width:410px){
-  .pv-priority-metrics b { font-size:var(--tv-body); }
-  .pv-priority-metrics > div { padding-inline:calc(1.5 * var(--tv-step)); }
-}
-@media(max-width:350px){
-  .pv-priority-metrics b { font-size:var(--tv-label); }
-}
 
 /* Casillas de configuración: una fila táctil, no un campo de texto apilado.
    Los chips de capas y las listas de equipo ya tienen un patrón propio. */

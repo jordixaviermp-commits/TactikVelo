@@ -134,9 +134,3 @@ test('solo enseñan las salidas que el ciclista incluye, una vez aunque tengan c
   assert.equal(approvedMotion({entries:new Map(list.map(e=>[e.r.id,e]))}).length,1);
 });
 
-test('«Guardar referencia» no choca con el selector de color del mapa, que también usa data-mode',()=>{
-  const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-  assert.match(app,/data-act="analytics-save-mode" data-mode=/);
-  assert.match(app,/closest\('#modes \[data-mode\]'\)/);
-  assert.doesNotMatch(app,/closest\('\[data-mode\]'\)/);
-});

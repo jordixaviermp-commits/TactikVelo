@@ -1,3 +1,9 @@
+import {joinCells} from '../ruta.js';
+import {paceCells,paceScale,paceMeans} from '../ritmo.js';
+import * as layers from '../book-layers.js';
+import {windFlow} from '../wind-flow.js';
+import * as bookEdit from '../book-edit.js';
+import {trustHtml} from '../analisis.js';
 import {courseStops} from '../race-event.js';
 import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
@@ -40,8 +46,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,savedWx,arriveHtml,arrivalMax,conservativeNote,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,pvRoadbook,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,trailShareHtml,dwellsNow,savedPoiRows,fountainsPickerHtml,servicesPickerHtml,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,secSums,renderSummary,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
-    courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,noticeOpen,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
+    joinCells, paceCells, paceScale, paceMeans, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -51,7 +57,7 @@ function dashboard(view='completa') {
   S.name='Ruta de montaña';
   S.raw=Array.from({length:201},(_,i)=>[41+i*.00045,0,300]);
   api.build();
-  return {S,api,dialog, render(id){if(id!==undefined)api.setPanel(id);api.renderTop(); return node.innerHTML}, summary(){api.renderSummary();return node.innerHTML}, sectionStatus(){api.secSums(S.start+S.tl.total,S.tl.total);return node.innerHTML}};
+  return {S,api,dialog, render(id){if(id!==undefined)api.setPanel(id);api.renderTop(); return node.innerHTML}};
 }
 
 // Se valida el HTML real emitido para cada destino. La portada no debe
@@ -97,7 +103,7 @@ function assertPower(html,pace,view='completa'){
 }
 
 test('Portada adaptada al modo, potencia visible y edición en una sola vista',()=>{
-  const {S,render}=dashboard();
+  const {S,render,api}=dashboard();
   for (const mode of ['sencilla','rapida','completa']) {
     S.view=mode;
     const html=render('');
@@ -105,23 +111,17 @@ test('Portada adaptada al modo, potencia visible y edición en una sola vista',(
     assert.doesNotMatch(html,/data-sec="ritmo3"|toptabs|data-toptab|pv-classic|data-pv="classic"|Ver disposición anterior/);
     assert.ok(html.indexOf('id="view"') >= 0 && html.indexOf('id="view"') < html.indexOf('pv-ride'));
     assertPower(html,S.pace,mode);
-    const editor=render('pace');
-    assert.equal((editor.match(/data-sec="ritmo3"/g)||[]).length,1);
-    assert.match(editor,/data-profile="mtb"/);
-    assert.doesNotMatch(editor,/pv-board|toptabs/);
-    const detail=render('ruta');
-    assert.match(detail,/id="tp-ruta"/);
-    const confidence=detail.match(/<details class="confidence">([\s\S]*?)<\/details>/)[1];
-    assert.match(confidence,/<summary><b>Confianza BAJA<\/b><small class="planner-note">Sin previsión completa<\/small><span>Detalles<\/span><\/summary>/);
+    // Las páginas anteriores al rediseño ya no existen: pedirlas deja la portada.
+    for(const old of ['pace','ruta','tiempo','roadbook','sec-avit','sec-export'])assert.doesNotMatch(render(old),new RegExp('id="tp-'+old));
+    const confidence=trustHtml({trust:api.confidenceNow()});
+    assert.match(confidence,/Confianza baja/i);
     assert.match(confidence,/Para subir a media: completa la previsión y el firme\./);
     assert.match(confidence,/Sin confirmar en el 100 % del recorrido/);
     assert.match(confidence,/Ninguna actividad comparable incluida/);
-    assert.match(confidence,/data-act="step-trust">Ver cómo mejorarla</);
-    assert.ok(!confidence.includes('verdict-compact'));
+    assert.match(confidence,/data-act="step-trust"/);
     assert.doesNotMatch(html,/vsel-d/);
     assert.match(html,/data-act="view-info"/);
     assert.doesNotMatch(html,/Tiempo y avisos/);
-    assert.match(render('tiempo'),/id="tp-tiempo"/);
   }
 });
 
@@ -146,27 +146,24 @@ test('El FTP y las tres potencias son los mismos que usa el motor, también con 
 });
 
 test('La confianza resume la causa según los datos actuales',()=>{
-  const {S,render}=dashboard();
-  const reason=()=>render('ruta').match(/<details class="confidence">[\s\S]*?<small class="planner-note">([^<]+)<\/small>/)[1];
+  const {S,api}=dashboard();
+  const item=key=>api.confidenceNow().items.find(i=>i.key===key);
   S.wxStale=true;
-  assert.equal(reason(),'Previsión guardada');
+  assert.equal(item('weather').ok,false);
   S.track.hasEle=false;
-  assert.equal(reason(),'Sin altitud');
+  assert.equal(item('elevation').ok,false);
 });
 
-test('NO-GO se ve en portada con motivos desplegables en Tiempo y la deriva queda en Ruta',()=>{
-  const {S,render}=dashboard();
+test('NO-GO se ve en portada con motivos en Tiempo y la deriva queda en Ruta',()=>{
+  const {S,api,render}=dashboard();
   S.start=Date.UTC(2026,11,19,22);
   S.open.ritmo3=true;
   S.pace.drift={on:true,pct:8};
   const html=render();
   assert.match(html,/NO-GO/);
-  const wx=render('tiempo');
-  assert.ok(wx.includes('Llegada conservadora de noche'));
-  const verdict=wx.match(/<details class="verdict verdict-compact bad"[^>]*>([\s\S]*?)<\/details>/)[1];
-  assert.match(verdict,/<summary><b class="vlabel">NO-GO \/\/ RIESGO<\/b>/);
-  assert.doesNotMatch(verdict.match(/<summary>(.*?)<\/summary>/)[1],/Llegada conservadora de noche/);
-  assert.match(verdict,/class="vline">[^<]*Llegada conservadora de noche/);
+  const v=api.tiempoData().verdict;
+  assert.equal(v.level,'bad');
+  assert.ok(v.reasons.some(r=>/Llegada conservadora de noche/.test(r.text)));
   assert.match(html.replace(/<[^>]*>/g,' '),/Deriva\s*[−-]8\s*%/i);
 });
 
@@ -396,7 +393,6 @@ test('Servicio guardado desde el mapa: parada, tiempo conservador, sin recarga y
   assert.equal(S.tl.total-before,600000);
   assert.equal(S.tlSlow.total-slow,600000);
   assert.equal(api.stationRefills().length,0);
-  assert.match(api.savedPoiRows('service'),/Bar de prueba/);
   assert.match(api.recentPlan(S.id).wps[0].name,/Bar de prueba/);
   assert.equal(api.savePoi('service','node42',15,true),true);
   assert.equal(S.wps.length,1);
@@ -420,7 +416,6 @@ test('Una fuente sin verificar se añade sin declarar que tenga agua, y sigue si
   assert.equal(S.wps[0].water,true);
   assert.equal(api.waterPointInfo(v.d).confirmed,false);
   assert.equal(api.stationRefills().length,1);
-  assert.match(api.fountainsPickerHtml(),/<summary>Estado de Fuente prueba \(opcional\)<\/summary>/);
 });
 
 test('Fuente guardada sin recarga; una fuente seca no puede convertirse en relleno',()=>{
@@ -429,7 +424,6 @@ test('Fuente guardada sin recarga; una fuente seca no puede convertirse en relle
   api.savePoi('water','123',0,false);
   assert.equal(S.wps[0].water,false);
   assert.equal(api.stationRefills().length,0);
-  assert.match(api.fountainsPickerHtml(),/Añadido a la ruta/);
   api.store.set('tv-fuentes-verificadas-v1',{'123':{status:'dry',at:Date.now()}});
   assert.doesNotMatch(api.poiPopup('water',api.poiData('water','123')),/data-poi-water/);
   api.savePoi('water','123',5,true);
@@ -437,16 +431,12 @@ test('Fuente guardada sin recarga; una fuente seca no puede convertirse en relle
   assert.equal(api.stationRefills().length,0);
 });
 
-test('La estrategia de cada ruta se restaura por ID y el porcentaje de sendero distingue estimaciones',()=>{
+test('La estrategia de cada ruta se restaura por ID ',()=>{
   const {S,api,render}=dashboard();
   S.id='uno'; S.wps=[{d:1000,type:'oficial',name:'Parada A',stop:10,water:false}]; api.saveLast();
   S.id='dos'; S.wps=[]; api.saveLast();
   assert.equal(api.recentPlan('uno').wps[0].name,'Parada A');
   assert.equal(api.recentPlan('dos').wps.length,0);
-  S.pace.terrain='mtb'; S.tl.surface={coverage:.5,senderoShare:.2};
-  assert.match(api.trailShareHtml(),/≈ 20 % SENDERO/);
-  S.tl.surface.coverage=1;
-  assert.doesNotMatch(api.trailShareHtml(),/estimado/);
   assert.doesNotMatch(render(),/data-act="home"/);
   const html=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
   assert.match(html,/<button[^>]+id="homebtn"[^>]+data-act="home"[^>]+aria-label="Volver al inicio"[^>]+hidden/);
@@ -616,23 +606,16 @@ test('Menú de acciones y calibración real, sin índice Ir a',()=>{
   assert.match(api.menuCalibrationHtml(),/PENDIENTE/);
 });
 
-test('Salida compacta: conserva el nivel de riesgo aunque haya varios motivos y separa los detalles de meteo',()=>{
-  const {S,api,summary,sectionStatus}=dashboard();
+test('Tiempo: conserva el nivel de riesgo con varios motivos, las cifras y el error de previsión',()=>{
+  const {S,api}=dashboard();
   S.start=Date.UTC(2026,11,19,23);
   S.along=S.alongCentral=S.alongSlow=[{wind:42,gust:63,temp:2,feels:-4,rainProb:85,code:95,d:0,eta:S.start,rel:{kind:'cara'},outsideForecast:false}];
-  const status=sectionStatus();
-  assert.match(status,/NO-GO/);
-  assert.doesNotMatch(status,/Llegada conservadora de noche|Sensación mín|Lluvia 85/);
-  const html=summary();
-  assert.match(html,/42 km\/h.*rachas.*63 km\/h/);
-  assert.match(html,/85 %/);
-  assert.match(html,/Sensación mínima -4 °C/);
-  assert.match(html.match(/data-k="temp"[^>]*><summary>(.*?)<\/summary>/)[1],/Sensación/);
   S.wxErr='Error de previsión de prueba';
-  api.setPanel('tiempo');
-  const wx=api.readWx();
-  assert.equal((wx.match(/Error de previsión de prueba/g)||[]).length,1);
-  assert.match(wx,/data-act="retry"/);
+  const wx=api.tiempoData();
+  assert.equal(wx.verdict.level,'bad');
+  assert.ok(wx.verdict.reasons.length>1);
+  assert.deepEqual([wx.stats.wind,wx.stats.gust,wx.stats.feels,wx.stats.pop],[42,63,-4,85]);
+  assert.equal(wx.err,'Error de previsión de prueba');
 });
 
 test('Brífing: cantidades existentes y desglose de inventario sin modificar ninguna configuración',()=>{
@@ -651,21 +634,10 @@ test('Un único veredicto detallado en Tiempo y sin repetición en Brífing',()=
   const {S,api,render}=dashboard();
   S.start=Date.UTC(2026,11,19,23);
   assert.match(render(''),/NO-GO/);
-  for(const tab of ['ruta','tiempo','briefing']){
-    const html=render(tab);
-    assert.equal((html.match(/verdict-compact bad/g)||[]).length,tab==='tiempo'?1:0);
-    assert.doesNotMatch(html,/pv-board|toptabs/);
-    assert.match(html,/data-pv="back"/);
-  }
-});
-
-test('Salida: todas las filas tienen el mismo contenedor de valor, incluso si hay previsión o superficie incompleta',()=>{
-  const {S,summary}=dashboard();
-  S.sLoading=true;
-  const html=summary();
-  const rows=[...html.matchAll(/<summary><b>[^<]+<\/b>(.*?)<\/summary>/gs)];
-  assert.ok(rows.length>=7);
-  for(const row of rows) assert.match(row[1],/^<span class="s1-value(?: muted)?">/);
+  const html=render('briefing');
+  assert.doesNotMatch(html,/verdict-compact bad|pv-board|toptabs/);
+  assert.match(html,/data-pv="back"/);
+  assert.equal(api.tiempoData().verdict.level,'bad');
 });
 
 test('Registro: explica comparabilidad, valida la actividad y confirma el guardado sin duplicados',()=>{
@@ -822,16 +794,13 @@ test('Los pasos de cada modo están ordenados y el rutómetro se abre sin plan n
       assert.match(h,/data-step="3"[^<]*<i[^>]*>–<\/i>Sin plan/);
       assert.match(h,/data-step="4"[^<]*<i[^>]*>–<\/i>Sin plan/);
     }
-    const rb=render('roadbook');
-    for(const text of ['Rutómetro','data-kind="start"','data-kind="finish"','Configurar nutrición','Garmin y compartir','Vista rápida','En ruta'])
-      assert.ok(rb.includes(text),text);
+    const book=api.bookData([]);
+    assert.ok(Array.isArray(book.climbs));
     assert.equal(S.view,mode);
     assert.equal(S.feeding,false);
-    assert.doesNotMatch(rb,/NaN|undefined|data-kind="toma"/);
     // Sin previsión se dice: nunca se presenta como ausencia de viento.
-    assert.match(rb,/No se puede saber dónde tendrás viento de cara/);
-    assert.doesNotMatch(rb,/Sin viento de cara|data-kind="wind"/);
-    assert.match(rb,/id="rb-pos"/);
+    assert.equal(api.tiempoData().stats.wind,undefined);
+    assert.equal(api.tiempoData().err,'Sin cobertura');
   }
 });
 test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revisión de tomas',async()=>{
@@ -847,34 +816,25 @@ test('v81 · una parada cambia el margen en ambos escenarios y avisa de la revis
   assert.equal(S.tlSlow.total-slow,600000);
   assert.equal(api.cutoffResults().at(-1).margin,-360000);
   assert.match(render(''),/6 min fuera del límite/);
-  assert.match(render('sec-avit'),/Paradas modificadas · \+10 min/);
-  const rb=render('roadbook');
-  assert.match(rb,/A &amp; B/);
-  assert.match(rb,/data-kind="control"/);
-  assert.match(rb,/rb-late/);
+  assert.match(api.pvChanged(),/Paradas modificadas · \+10 min/);
+  assert.ok(api.rutaData().ruta.goals.some(g=>g.margin===-360000),'Ruta enseña la llegada tarde');
   api.reviewNow();
   assert.equal(api.pvChanged(),null);
   assert.match(render(''),/6 min fuera del límite/);
   S.arrivalGoal=null;
   assert.doesNotMatch(render(''),/fuera del límite/);
 });
-test('v81 · el ritmo cambia la revisión y las páginas de km mantienen el mismo recorrido',async()=>{
+test('v81 · el ritmo cambia la revisión y mirar las ventanas no cambia el plan',async()=>{
   const {S,api,render}=dashboard();
   S.raw=Array.from({length:2201},(_,i)=>[41+i*.00045,0,320+Math.round(9*Math.sin(i/50))]);
   api.build();await api.tacticaStart();api.reviewNow();
   S.pace.ftp=205; api.retime();
   assert.match(api.pvChanged(),/Nuevo ritmo/);
   const before=JSON.stringify([S.tl.total,S.tlSlow.total,S.feeding,S.gph,S.wps,S.fuel]);
-  const html=[0,48,96,144].map(o=>api.pvRoadbook('km',o));
-  const pages=html.slice(0,html.findIndex(h=>h.includes('data-kind="finish"'))+1);
-  assert.ok(pages.length>=3);
-  assert.ok(pages.every(h=>(h.match(/data-kind=/g)||[]).length<=48));
-  assert.deepEqual([...pages.join('').matchAll(/Paso km (\d+)/g)].map(m=>Number(m[1])),
-    Array.from({length:Math.ceil(S.track.distance/1000)-1},(_,i)=>i+1));
+  api.rutaData();api.bookData([]);
   assert.equal(JSON.stringify([S.tl.total,S.tlSlow.total,S.feeding,S.gph,S.wps,S.fuel]),before);
   api.fuel().officialOnly=true;api.fuel().officialCapacity=0;api.retime();
   assert.match(render(''),/Capacidad insuficiente/);
-  assert.match(render('roadbook'),/Consumo por tramos oficiales/);
 });
 
 test('v85 · simular no cambia la estrategia y aplicar respeta el modo oficial',()=>{
@@ -940,8 +900,6 @@ test('El contador general muestra lo destacado y cada aviso abre su apartado',()
     assert.doesNotMatch(home,/data-pv="guide"|pv-search/);
     assert.doesNotMatch(home.slice(home.indexOf('class="pv-board"')),/data-act="notice-open"/);
     assert.doesNotMatch(home.match(/<section class="pv-sky">[\s\S]*?<\/section>/)[0],/notice-|Avisos del plan/);
-    const wx=render('tiempo');
-    assert.doesNotMatch(wx,/notice-open|data-pv="guide"|fuera del límite conservador|Falta agua|Agua sin calcular/);
   }
   api.noticeOpen();
   assert.match(dialog.innerHTML,/data-source="ruta"[\s\S]*?Ruta · Crítico[\s\S]*?data-to="!deadlines"/);
@@ -969,7 +927,7 @@ test('v100: el botón de estrategia no contiene estados de carga ni textos de pr
 });
 
 test('BTT · los cinco avisos repetidos se agrupan en frío y rachas, con evidencia de cada horario',()=>{
-  const {S,api,render,dialog,summary}=dashboard('sencilla');
+  const {S,api,render,dialog}=dashboard('sencilla');
   S.start=Date.UTC(2026,11,19,10);
   const point=(km,temp,feels,gust,delay=0)=>({d:km*1000,wind:30,windFrom:90,gust,temp,feels,code:2,rainProb:0,eta:S.start+km*200000+delay,rel:{kind:'cara'}});
   S.alongCentral=S.along=[point(0,12,6,40),point(5,10,1.3,53),point(9,11,3.8,46)];
@@ -999,15 +957,11 @@ test('BTT · los cinco avisos repetidos se agrupan en frío y rachas, con eviden
   S.riskOff={[weather[0].key]:true};
   S.alongSlow[2].eta+=60000;
   assert.equal(api.noticeEntries().find(r=>r.category==='clima').badge,false);
-  assert.equal((render('tiempo').match(/class="wx-evidence"/g)||[]).length,2);
   S.exp.reference='slow';
   assert.match(render(''),/Rachas máx\.<\/small><strong>56 <em>km\/h/);
-  assert.match(summary(),/rachas .*56 km\/h/);
-  api.setPanel('wx-table');
-  const html=api.readWx();
-  assert.match(html,/value="slow" selected/);
-  assert.match(html,/<td>56 km\/h<\/td>/);
-  assert.match(html,/Aire.*Sensación.*Viento.*Rachas/);
+  const wx=api.tiempoData();
+  assert.equal(wx.key,'slow');
+  assert.ok(wx.rows.some(w=>w.gust===56&&Number.isFinite(w.feels)&&Number.isFinite(w.wind)));
 });
 
 test('Previsión desactivada, guardada o incompleta nunca figura como favorable',()=>{
@@ -1021,13 +975,11 @@ test('Previsión desactivada, guardada o incompleta nunca figura como favorable'
   S.along[0].feels=null;
   S.along[0].rainProb=null;
   assert.equal(api.verdictData().level,'warn');
-  api.setPanel('wx-table');
-  const table=api.readWx();
-  assert.doesNotMatch(table,/0 %|0 °C/);
-  assert.match(table,/<td>11 °C<\/td><td>—<\/td>/);
+  const row=api.tiempoData().rows[0];
+  assert.equal(row.temp,11);assert.equal(row.feels,null);assert.equal(row.pop,null,'lo que falta no es un cero');
   S.sources={weather:false};
-  assert.doesNotMatch(render('tiempo'),/TIEMPO FAVORABLE|Mejor hora/);
-  assert.match(api.readWx(),/Previsión desactivada/);
+  const off=api.tiempoData();
+  assert.equal(off.off,true);assert.equal(off.best.s,'error');assert.equal(off.verdict,null);
   assert.equal(api.noticeEntries().filter(r=>r.weatherEvent).length,0);
 });
 
@@ -1147,7 +1099,6 @@ test('v121 · la misma llegada se escribe igual en todas las pantallas',()=>{
     S.tlSlow={...S.tlSlow,total};
     assert.equal(api.arrivalMax(),clock);
     assert.equal(api.strategyArrival({start:S.start,total:total-600000,slow:total},true),clock);
-    assert.ok(api.conservativeNote().includes(seconds<30?'02:52':'02:53'));
   }
   // El redondeo también decide el día.
   S.start=new Date(2030,0,1,23,0).getTime();
@@ -1505,7 +1456,7 @@ test('v149 · la confianza de la configuración es la misma que la de Ruta e ind
   assert.equal(detail,'Para subir a media: completa la previsión y el firme.');
   for(const [act,text] of [['analytics-open','Incluir actividades en Analytics'],['pace-ok','Mis datos son correctos'],['step-data','Revisar datos y buscadores']])
     assert.ok(body.includes(`data-act="${act}">${text}<`),text);
-  assert.ok(render('ruta').includes(detail));
+  assert.ok(trustHtml({trust:api.confidenceNow()}).includes(detail));
   Object.assign(S.pace.ok,{ftp:true,rider:true,bike:true,profile:true});
   assert.doesNotMatch(api.stepConfidence(api.planDiagnostics()).body,/pace-ok/);
 });

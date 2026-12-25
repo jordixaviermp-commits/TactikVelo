@@ -61,7 +61,7 @@ function make(api){
   /** Los kJ por km de cada tramo: cuanto más alta la barra, más caro sale cada kilómetro. */
   function effort(){
     const w=A().study,h=34;if(!w)return null;
-    return {h,draw:x=>`<path class="nt-tick" d="M${x(0)} ${h}H${x(total)}"/>`+w.sectors.map((s,i)=>{const t=Math.max(2,(h-2)*s.perKm/(w.peak.perKm||1));return `<rect class="an-kj${'s'+i===api.sel?' is-on':''}" x="${(x(s.a)+.8).toFixed(1)}" y="${(h-t).toFixed(1)}" width="${Math.max(1,x(s.b)-x(s.a)-1.6).toFixed(1)}" height="${t.toFixed(1)}"/>`}).join('')};
+    return {h,draw:x=>`<path class="nt-tick" d="M${x(0)} ${h}H${x(total)}"/>`+w.sectors.map((s,i)=>{const t=Math.max(2,(h-2)*s.perKm/(w.peak.perKm||1));return `<rect class="ax-kj${'s'+i===api.sel?' is-on':''}" x="${(x(s.a)+.8).toFixed(1)}" y="${(h-t).toFixed(1)}" width="${Math.max(1,x(s.b)-x(s.a)-1.6).toFixed(1)}" height="${t.toFixed(1)}"/>`}).join('')};
   }
 
   // ---------- Subidas ----------
@@ -138,7 +138,7 @@ function make(api){
       const w=tab()&&part==='trabajo'&&A().study;if(!w)return R().read(d);
       const done=workAt(w.curve,d);return `<b>${n0(done)} kJ</b> · quedan ${n0(Math.max(0,w.curve.total-done))}`;
     },
-    legend:()=>cut?'<span>Pasa el dedo por la gráfica para marcar el tramo</span>':tab()&&part==='trabajo'?'<span><i class="an-swatch"></i>kJ por kilómetro</span>':[...SURFACES,['none','Sin datos']].filter(([k])=>(k==='none'?1-R().known:R().share[k])>=.005).map(([k,t])=>`<span><i style="background:${R().colors[k]}"></i>${t}</span>`).join(''),
+    legend:()=>cut?'<span>Pasa el dedo por la gráfica para marcar el tramo</span>':tab()&&part==='trabajo'?'<span><i class="ax-swatch"></i>kJ por kilómetro</span>':[...SURFACES,['none','Sin datos']].filter(([k])=>(k==='none'?1-R().known:R().share[k])>=.005).map(([k,t])=>`<span><i style="background:${R().colors[k]}"></i>${t}</span>`).join(''),
     quit(){cut=null},
     holds:()=>!!cut,
     tabs(){const n=todo();return [['subidas','Subidas'],['analisis','Análisis'],['datos','Datos']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},

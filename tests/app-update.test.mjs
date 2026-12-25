@@ -63,6 +63,6 @@ test('la interfaz no fuerza recargas y protege escrituras y vistas en ruta',()=>
   assert.match(ui,/updateViaCache: 'none'/);
   assert.match(ui,/await beforeReload\(\)/);
   assert.match(app,/await Promise\.all\(\[\.\.\.LIB_PENDING\]\)/);
-  assert.match(app,/S\.enruta \|\| S\.raceView/);
+  assert.match(app,/S\.raceView \|\| document\.querySelector\('dialog\[open\]'\)/);
   assert.doesNotMatch(ui,/localStorage\.(clear|removeItem)|indexedDB\.deleteDatabase/);
 });

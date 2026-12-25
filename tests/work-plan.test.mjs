@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paceTimeline, predictScenarios, timeline } from '../logic.js';
-import { workCurve, workAt, workPlanHtml, workStudy } from '../work-plan.js';
+import { workCurve, workAt, workStudy } from '../work-plan.js';
 
 const close = (a,b) => assert.ok(Math.abs(a-b) < .00001, a + ' ≠ ' + b);
 const points = Array.from({length:101},(_,i) => ({
@@ -56,9 +56,6 @@ test('protección de subida sin duplicar coste y sin reservas ficticias', () => 
   const config = {budget:a.curve.total+10,reserve:a.reserve+15};
   close(workStudy({...input,config}).margin,-5);
   close(workStudy({...input,config,climbs:[]}).margin,10);
-  assert.match(workPlanHtml({...input,config}),/Faltan 5 kJ/);
-  assert.match(workPlanHtml({...input,config:{budget:10000}}),/también encaja/);
-  assert.doesNotMatch(workPlanHtml(input),/undefined|NaN|Infinity/);
 });
 
 test('no aconseja ganar tiempo en bajadas ni simula más vatios sin FTP', () => {

@@ -75,8 +75,6 @@ dialog::backdrop { background: rgb(5 8 14 / .72); }
 .mini-list li small { font-size: var(--fs-2); }
 .mini-list li small + small { margin-top: .1rem; }
 .mini-list .btn { flex: none; }
-.mini-list li.tappable { cursor: pointer; }
-.mini-list li.tappable:active { background: var(--accent-2); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--mc); margin-right: .4rem; vertical-align: middle; }
 .muted.small { font-size: var(--fs-2); }
 .pill { background: var(--accent-2); color: var(--accent-ink); border-radius: var(--r-xs); padding: .2rem .65rem; font-size: var(--fs-2); }
