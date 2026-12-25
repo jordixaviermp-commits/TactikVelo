@@ -3,7 +3,7 @@
 // Dónde se activa lo decide css/sheet.css; este archivo solo mide y desplaza.
 import {scrollRail} from './scroll-rail.js';
 export function makeSheetFlow(modal,signal){
-  const find=s=>modal.querySelector(s),grid=find('.rm-grid'),top=find('.nt-status'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
+  const find=s=>modal.querySelector(s),grid=find('.rm-grid'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
     bar=find('.nt-bar'),state=find('.nt-state'),body=find('.nt-body'),bottom=find('.rm-bottom'),button=find('[data-nt-fold]');
   const calm=matchMedia('(prefers-reduced-motion: reduce)');
   let target=null,open=null;
@@ -18,7 +18,7 @@ export function makeSheetFlow(modal,signal){
 
   function paint(){
     const now=folded();if(now===open)return;
-    open=now;top.inert=now;
+    open=now;
     button.setAttribute('aria-expanded',String(now));
     button.title=now?'Volver al resumen':'Ampliar el detalle';button.setAttribute('aria-label',button.title);
   }

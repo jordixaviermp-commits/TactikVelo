@@ -281,7 +281,12 @@ function make(api){
     },
     read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
-    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Luz']]},
+    notices(){
+      const w=W(),none=bare()||w.off,list=(w.verdict?.reasons||[]).map(r=>({tab:'horas',level:r.level,text:r.text,shown:!none}));
+      if(w.off||w.loading)return list;
+      return none?[...list,{tab:'horas',level:'warn',text:'Sin previsión',shown:true}]:w.stale?[...list,{tab:'horas',level:'warn',text:'Previsión guardada, sin actualizar',go:'fuente'}]:list;
+    },
+    tabs:()=>[['horas','Horas'],['salida','Mejor hora',W().off],['ropa','Luz']],
     state(){
       const w=W();if(bare())return `<span><b>Previsión</b>${w.off?'Desactivada':w.loading?'Consultando Open-Meteo':'No disponible'}</span>`;
       const trying=sel!==null&&sel!==plan().wx.start;

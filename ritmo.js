@@ -334,7 +334,8 @@ function make(api){
       const D=api.D,watts=layer==='power'&&!D.ftpShown,edge=i=>layer==='power'?(watts?n0(BANDS.power[i]*D.pace.ftp):Math.round(BANDS.power[i]*100)):BANDS.speed[i];
       return `<span>${layer==='power'?(watts?'W':'% FTP'):'km/h'}</span><span>&lt;${edge(0)}</span><span class="rt-ramp" aria-hidden="true">${[0,1,2,3,4].map(i=>`<i class="rt-${i}"></i>`).join('')}</span><span>&gt;${edge(3)}</span>`;
     },
-    tabs:()=>[['ritmo','Ritmo'],['tramos','Tramos'],['bici','Bici']].map(([k,t])=>{const n=facts().todo.filter(x=>x.tab===k).length;return [k,t+(n?`<em aria-label="${n} por confirmar">${n}</em>`:'')]}),
+    notices:()=>facts().todo.map(t=>({...t,shown:true})),
+    tabs:()=>[['ritmo','Ritmo'],['tramos','Tramos'],['bici','Bici']],
     state(){const D=api.D,w=D.watts;return `<span><b>${esc(INTENTS[D.pace.intent].label)} · ${span(D.total)}</b>${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada</span>`},
     sheet(){jobs=[];return api.tab==='ritmo'?pace():api.tab==='tramos'?sections():bike()},
     mounted(){

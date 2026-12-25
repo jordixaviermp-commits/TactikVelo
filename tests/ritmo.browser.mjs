@@ -67,7 +67,7 @@ async function run(width){
   // «Mejor hora» está en Tiempo, que es otra cara de esta misma ventana.
   await P.locator('[data-act="best"]').first().click();const W=page.locator('#race-mobile[data-tiempo][open]');await W.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();await W.locator('[data-nt-face="ritmo"]').click();await tab('ritmo');
   await adv();await P.locator('.nt-body [data-nt-link="!engine"]').click();await P.waitFor({state:'detached'});await page.locator('#dialog[open]').waitFor();await page.keyboard.press('Escape');await P.waitFor();
-  await P.locator('[data-rm-options]').click();await fits('opciones');await over('.rm-settings [data-act="rider-edit"]','Mis datos');await P.locator('[data-rm-back]').click();
+  await P.locator('[data-rm-options]').click();await fits('opciones');await P.locator('.rm-settings [data-act="rider-edit"]').click();const Y=page.locator('#race-mobile[data-garaje][open]');await Y.waitFor();await Y.locator('[data-rm-back]').click();await P.waitFor();
   await closeSheet(page);assert.deepEqual(errors,[]);await page.close();
 }
 /** Se entra también desde Nutrición y desde el Rutómetro, y al cerrar se vuelve a ellos. */
@@ -82,7 +82,7 @@ async function garage(){
   const {page,P,errors,saved,undo,tab,fits}=await screen({width:320,seed:{'tv-rider-garage-v1':{rider:{ftp:240,mass:72},bikes,defaultId:'b-uno'}}});
   await tab('bici');await fits('garaje');await P.locator('[data-rt-bike]').selectOption('b-dos');await saved(p=>p.pace.profile==='gravel'&&p.pace.bike===10.5&&p.pace.ftp===235);
   await undo.click();await saved(p=>p.pace.profile!=='gravel');
-  await P.locator('[data-act="garage-open"]').click();await page.waitForFunction(TWO);await page.keyboard.press('Escape');await page.waitForFunction(ONE);assert.ok(await P.isVisible());
+  await P.locator('[data-act="garage-open"]').click();const Y=page.locator('#race-mobile[data-garaje][open]');await Y.waitFor();await page.keyboard.press('Escape');await P.waitFor();assert.equal(await P.locator('[data-nt-tab="bici"]').getAttribute('aria-selected'),'true');
   assert.deepEqual(errors,[]);await page.close();
 }
 /** Con el dedo: el mando cambia los vatios sin mover la página, y la fatiga se arrastra en la gráfica. */

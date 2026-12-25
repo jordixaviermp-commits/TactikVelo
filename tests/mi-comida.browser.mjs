@@ -32,11 +32,9 @@ async function run(width,height,touch){
   const box=await float.boundingBox(),head=await page.locator('.top').boundingBox();assert.ok(Math.abs(box.y-head.y-head.height)<=1&&box.x>=0&&box.x+box.width<=width,'pegado bajo la cabecera');
   await page.evaluate(()=>scrollTo(0,0));await float.waitFor({state:'hidden'});
 
-  // La franja, cuando no hay nada que mirar, es una línea.
-  await page.evaluate(()=>{const S=TV.S;S.cnames=[{...TV.R.pointAt(S.track.points,(S.climbs[0].start+S.climbs[0].end)/2),name:'x'}];S.cnames=[]});
   await page.locator('#top [data-pv="f-despensa"]').click();const N=page.locator('#race-mobile[data-nutri][open]');await N.waitFor();
-  const strip=await page.evaluate(()=>{const s=document.querySelector('.nt-status'),b=s.querySelector('button');b.className='nt-verdict is-ok';const ok=s.offsetHeight;b.className='nt-verdict is-bad';return [ok,s.offsetHeight]});
-  assert.ok(strip[0]<=30&&strip[1]>=44,'franja '+strip);
+  // Los avisos van en el globo de su pestaña: no hay franja encima de las cifras.
+  assert.equal(await N.locator('.nt-status,.nt-verdict').count(),0);
   // Bidón y geles de esta ruta, sin salir de Nutrición.
   await N.locator('[data-nt-open="habits"]>summary').click();await N.locator('[data-nt-open="newgel"]>summary').click();
   await N.locator('#hb-name').fill('Gel de prueba');await N.locator('#hb-hc').fill('40');await N.locator('[data-hb-add]').click();

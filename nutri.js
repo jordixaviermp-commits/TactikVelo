@@ -9,17 +9,20 @@ import {foodList,factoryRow,habitRows,habitChange,hourRows} from './comida.js';
 import {n0,esc,clamp,plural,attrs,badge,row,num,pick,check,act,info,group,edit,tag,decided,remove} from './sheet-rows.js';
 
 /** Aviso principal: lo más urgente de la comida. `go` dice adónde lleva tocarlo. */
-export function nutriVerdict(D){
-  if(!D.feeding&&!D.official)return {level:'warn',text:'Nutrición sin configurar',go:''};
-  if(D.review)return {level:'warn',text:D.review+': revisa las tomas',go:'tomas'};
-  if(D.official)return {level:'ok',text:n0(D.target)+' g de hidratos en toda la ruta',go:''};
+/** Todo lo que hay que mirar en Nutrición, lo más importante primero. `shown`: la pestaña ya lo dice arriba. */
+export function nutriNotices(D){
+  const add=(text,more)=>({tab:'tomas',level:'warn',text,go:'',...more});
+  if(!D.feeding&&!D.official)return [add('Nutrición sin configurar',{shown:true})];
+  const out=D.review?[add(D.review+': revisa las tomas',{go:'tomas',shown:true})]:[];
+  if(D.official)return out;
   const low=D.hours.filter(h=>h.low);
-  if(D.pct<85)return {level:'warn',text:'Faltan '+n0(D.target-D.hc)+' g de hidratos',go:'food'};
-  if(low.length)return {level:'warn',text:(low.length>1?low.length+' horas':'Hora '+(low[0].h+1))+' por debajo del objetivo',go:'food'};
-  if(D.caf>D.cafMax)return {level:'warn',text:'Demasiada cafeína: '+n0(D.caf)+' mg',go:'food'};
-  if(D.pct>115)return {level:'warn',text:'Un '+(D.pct-100)+' % más de hidratos que tu objetivo',go:'food'};
-  return {level:'ok',text:'Hidratos cubiertos',go:''};
+  if(D.pct<85)out.push(add('Faltan '+n0(D.target-D.hc)+' g de hidratos'));
+  else if(low.length)out.push(add((low.length>1?low.length+' horas':'Hora '+(low[0].h+1))+' por debajo del objetivo'));
+  if(D.caf>D.cafMax)out.push(add('Demasiada cafeína: '+n0(D.caf)+' mg'));
+  if(D.pct>115)out.push(add('Un '+(D.pct-100)+' % más de hidratos que tu objetivo'));
+  return out;
 }
+export const nutriVerdict=D=>nutriNotices(D)[0]||{level:'ok',text:D.official?n0(D.target)+' g de hidratos en toda la ruta':'Hidratos cubiertos',go:''};
 /** Qué supone tu g/h frente a lo que propone el motor para tu ritmo. */
 export function carbMessage({value,proposal,lo,hi,label,hours,bands}){
   if(proposal==null)return {text:'Confirma tu FTP en Ritmo y el motor te propondrá los g/h según tu intensidad.',off:false};
@@ -130,6 +133,7 @@ function make(api){
   return {
     points,
     verdict:()=>nutriVerdict(api.D),
+    notices:()=>nutriNotices(api.D),
     tiles(){
       const D=api.D,none=off(),t=api.tab,K=D.pack;
       return [{k:'tomas',glyph:'food',name:'Hidratos',value:none?'—':D.official?n0(D.target)+' g':D.pct+' %',small:none?'sin plan':D.official?'entre puestos':n0(D.hc)+' de '+n0(D.target)+' g',cls:none||D.official?'':D.pct<85?'is-bad':D.pct>115?'is-warn':'',on:t==='tomas'&&!none,off:none},

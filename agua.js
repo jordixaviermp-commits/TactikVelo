@@ -5,14 +5,16 @@ import {icon} from './book-view.js';
 import {n0,esc,plural,litres,badge,row,num,pick,check,act,info,group,edit,tag,decided,inRange,stepper,remove} from './sheet-rows.js';
 
 /** Aviso principal: lo más urgente del agua. `go` dice adónde lleva tocarlo. */
-export function aguaVerdict(D){
-  const w=D.water;
-  if(w.over)return {level:'bad',text:'Llevas más bidones que sitios',go:'bottles'};
-  if(!D.feeding&&!D.official)return {level:'warn',text:'Plan de agua sin activar',go:'bottles'};
-  if(w.state==='deficit')return {level:'bad',text:w.text,go:'dry'};
-  if(w.state==='covered')return {level:'ok',text:D.official?'Agua cubierta entre puestos':'Con agua hasta la meta',go:''};
-  return {level:'warn',text:w.text,go:w.points.some(p=>!p.confirmed)?'check':''};
+/** Todo lo que hay que mirar en Avituallamiento, lo crítico primero. `shown`: la pestaña ya lo dice arriba. */
+export function aguaNotices(D){
+  const w=D.water,out=[];
+  if(w.over)out.push({tab:'bidones',level:'bad',text:'Llevas más bidones que sitios',go:'bottles'});
+  if(!D.feeding&&!D.official)return [...out,{tab:'paradas',level:'warn',text:'Plan de agua sin activar',go:'',shown:true}];
+  if(w.state==='deficit')out.push({tab:'paradas',level:'bad',text:w.text,go:'dry',shown:true});
+  else if(w.state!=='covered')out.push({tab:'paradas',level:'warn',text:w.text,go:w.points.some(p=>!p.confirmed)?'check':'',shown:true});
+  return out;
 }
+export const aguaVerdict=D=>aguaNotices(D)[0]||{level:'ok',text:D.official?'Agua cubierta entre puestos':'Con agua hasta la meta',go:''};
 /** Carril de la gráfica: qué bidón bebes en cada tramo y dónde te quedas sin agua. */
 export const waterLane=D=>({h:20,draw:x=>D.water.bottles.map(b=>{
   const a=x(b.from),width=Math.max(0,x(b.to)-a-1),at=v=>v.toFixed(1);
@@ -150,6 +152,7 @@ function make(api){
   return {
     points,
     verdict:()=>aguaVerdict(api.D),
+    notices:()=>aguaNotices(api.D),
     tiles(){
       const D=api.D,w=D.water,B=D.bottles,dry=w.dry[0],none=off(),t=api.tab;
       return [{k:'paradas',glyph:'water',name:'Agua',value:none?'—':dry?'Km '+numberKm(dry.from):litres(w.need),small:none?'sin plan':dry?'faltan '+n0(w.missing)+' ml':w.state==='covered'?'hasta la meta':'por confirmar',cls:none?'':dry?'is-bad':w.state==='covered'?'':'is-warn',on:t==='paradas'},

@@ -5,22 +5,15 @@
 .nt-wet{background:var(--k-lluvia);fill:var(--k-lluvia)}
 .nt-dry{background:var(--bad);fill:var(--bad)}
 #race-mobile[data-sheet] .rm-pin.is-on{outline:4px solid var(--volt);box-shadow:0 0 0 6px var(--navy);z-index:3}
-#race-mobile .nt-verdict{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:var(--tv-hit);text-align:left;font:660 var(--tv-label)/1.25 var(--font);border:1px solid;border-radius:var(--tv-radius);padding:6px 10px}
-#race-mobile .nt-verdict.is-bad{background:var(--tv-error-bg);color:var(--bad)}
-#race-mobile .nt-verdict.is-warn{background:var(--warn-bg);color:var(--tv-warn)}
-#race-mobile .nt-verdict.is-ok{background:var(--tv-ok-bg);color:var(--tv-ok)}
 /* Sobre el azul marino, el rojo y el ámbar se aclaran para que se lean. */
 .nt-tiles strong.is-bad{color:color-mix(in srgb,var(--bad) 35%,var(--surface))}
 .nt-tiles strong.is-warn{color:color-mix(in srgb,var(--amber) 75%,var(--surface))}
 /* Gráfica corrediza (strip.js): terreno por pendiente, subidas con nombre, pueblos, horas y los puntos del plan */
-/* Lo primero que hay que mirar, a todo lo ancho, y la leyenda de la gráfica justo debajo de ella */
-.nt-status{flex:none;padding:8px 10px;background:var(--surface)}
-/* Si todo va bien basta una línea: el sitio es para la gráfica. */
-.nt-status:has(.nt-verdict.is-ok){padding:0}
-#race-mobile .nt-status .nt-verdict.is-ok{min-height:26px;padding:3px 14px;border:0;border-radius:0;font-size:var(--tv-meta)}
-.nt-verdict.is-ok::before{content:'✓';font-weight:800}
-.nt-status:empty,.nt-tiles:empty{display:none!important}
-#race-mobile .nt-status .nt-verdict{width:100%;margin:0}
+.nt-tiles:empty{display:none!important}
+/* Avisos de la pestaña abierta: una línea cada uno, encima de su contenido. */
+#race-mobile .nt-note{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin:0;padding:6px 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy);text-align:left;font:660 1rem/1.3 var(--font)}
+.nt-note b{flex:1;min-width:0;font:inherit;overflow-wrap:anywhere}.nt-note .ic{flex:none}
+.nt-note.is-bad .rm-badge{--pin:var(--bad);--glyph:var(--surface)}
 .nt-key{flex:none;display:flex;flex-wrap:wrap;gap:1px 12px;padding:3px 14px 5px;background:var(--surface);font:600 var(--tv-meta)/1.35 var(--font);color:var(--navy)}
 .nt-key[hidden]{display:none}
 .nt-key i{display:inline-block;width:10px;height:10px;margin-right:5px}
@@ -124,6 +117,7 @@
 #race-mobile[data-sheet] .rm-bottom button:first-child:not(:disabled){color:var(--navy)!important}
 
 .nt-tabs em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;border-radius:50%;background:var(--amber);color:var(--navy);font:720 var(--tv-meta) var(--mono)}
+#race-mobile .nt-tabs em.is-bad{background:var(--bad);color:var(--surface)}
 #race-mobile .nt-tabs button:disabled{color:var(--faint);background:var(--bg)}
 .nt-legs,.nt-leg{grid-template-columns:minmax(0,1fr) 96px!important}
 .nt-legs span+span,.nt-leg strong{text-align:right}
@@ -175,7 +169,7 @@
 .nt-hour b{color:var(--navy);font-weight:720}
 .nt-hour small{grid-column:1/-1;font:520 var(--tv-meta)/1.3 var(--font);letter-spacing:0;color:var(--bad)}
 .nt-hour small.nt-calm{color:var(--muted)}
-#race-mobile[data-sheet] :is(.is-bad,.nt-bad):not(.nt-verdict,.nt-tiles strong){color:var(--bad)}
+#race-mobile[data-sheet] :is(.is-bad,.nt-bad):not(.nt-note,.nt-tabs em,.nt-tiles strong){color:var(--bad)}
 /* El nombre ocupa lo suyo, hasta algo más de la mitad; el resto es del control. */
 #race-mobile[data-sheet] .rm-set{grid-template-columns:fit-content(54%) minmax(0,1fr)}
 #race-mobile[data-sheet] .rm-set:has(>.nt-check){grid-template-columns:minmax(0,1fr) 44px}
@@ -207,8 +201,8 @@
   #race-mobile[data-sheet]:not([data-mapa]) :is(.nt-plot,.rm-read,.nt-body){background:var(--surface)}
   #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{margin:0;border:solid var(--surface);border-width:2px 6px 0}
   #race-mobile[data-sheet]:not([data-mapa]) :is(.nt-tiles,.nt-bar){position:sticky;top:0;z-index:3}
-  #race-mobile[data-sheet]:not([data-mapa]) .nt-bar{top:var(--nt-cifras,70px)}
-  #race-mobile[data-sheet]:not([data-mapa]) .nt-body{overflow:visible;min-height:calc(100% - var(--nt-cifras,70px) - 95px)}
+  #race-mobile[data-sheet]:not([data-mapa],[data-comida]) .nt-bar{top:var(--nt-cifras,70px)}
+  #race-mobile[data-sheet]:not([data-mapa],[data-comida]) .nt-body{overflow:visible;min-height:calc(100% - var(--nt-cifras,70px) - 95px)}
   /* Al recorrer la lista con el teclado, ningún control queda debajo de lo que está pegado. */
   #race-mobile[data-sheet]:not([data-mapa]) .nt-body :is(button,input,select,summary){scroll-margin:calc(var(--nt-cifras,70px) + 54px) 0 52px}
   #race-mobile[data-sheet]:not([data-mapa]) .rm-bottom{position:sticky;bottom:0;z-index:3;background:var(--surface)}

@@ -43,11 +43,14 @@ try{
       assert.equal(s.family,'Inter');assert.equal(s.radius,'2px');assert.equal(s.border,'1px');assert.ok(s.width>=44&&s.height>=44,`${width}px: cierre táctil`);
       await button.click();assert.equal(await dialog.evaluate(el=>el.open),false);
     };
-    for(const action of ['rider-edit','garage-open','recent','hub-race']){
-      if(action==='rider-edit'||action==='garage-open'){
-        await page.locator('#accountbtn').click();
-        await dialog.locator('[data-act="'+action+'"]').click();
-      }else await page.locator('.welcome [data-act="'+action+'"]').click();
+    for(const action of ['rider-edit','garage-open']){
+      await page.locator('#accountbtn').click();await dialog.locator('[data-act="'+action+'"]').click();
+      const mine=page.locator('#race-mobile[data-garaje][open]');await mine.waitFor();{const s=await mine.locator('#gj-title').evaluate(role),size=parseFloat(s.size);assert.ok(size>=18&&size<=parseFloat(primary.size)+1,`${width}px: título ${action} ${size}`);assert.deepEqual({...s,size:0},{...primary,size:0},action)}
+      const b=await mine.locator('[data-rm-back]').boundingBox();assert.ok(b.width>=44&&b.height>=44,`${width}px: cierre táctil`);
+      await mine.locator('[data-rm-back]').click();await mine.waitFor({state:'detached'});await checkClose();
+    }
+    for(const action of ['recent','hub-race']){
+      await page.locator('.welcome [data-act="'+action+'"]').click();
       await checkTitle(dialog.locator(':is(.dlg,.setup-dialog) > h3'),action);
       await checkClose();
     }

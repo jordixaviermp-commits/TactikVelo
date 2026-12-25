@@ -34,24 +34,23 @@ try {
     await page.goto(origin);
     await page.locator('#accountbtn').click();
     await page.locator('#dialog [data-act="rider-edit"]').click();
-    await page.locator('#rider-profile-form [name="ftp"]').fill('245');
-    await page.locator('#rider-profile-form [name="mass"]').fill('68.5');
-    await page.locator('#rider-profile-form [name="descentDirt"]').selectOption('careful');
-    await page.locator('#rider-profile-form button[type="submit"]').click();
-    await page.locator('#accountbtn').click();
-    await page.locator('#dialog [data-act="garage-open"]').click();
+    const mine=page.locator('#race-mobile[data-garaje][open]');await mine.waitFor();
+    for(const [k,v] of [['ftp','245'],['mass','68.5']]){await mine.locator(`[data-gj="${k}"]`).fill(v);await mine.locator(`[data-gj="${k}"]`).press('Enter');await page.waitForFunction(([k,v])=>String(JSON.parse(localStorage.getItem('tv-rider-garage-v1'))?.rider[k])===v,[k,v]);}
+    await mine.locator('[data-gj="descent"][data-k="dirt"]').selectOption('careful');
+    await mine.locator('[data-gj-tab="bicis"]').click();
     for(const [name,profile,mass] of [['Road test','road_aero','8.1'],['MTB test','mtb','11.2']]){
-      await page.locator('#dialog [data-act="garage-add"]').click();
-      await page.locator('#garage-bike-form [name="name"]').fill(name);
-      await page.locator('#garage-bike-form [name="profile"]').selectOption(profile);
-      await page.locator('#garage-bike-form [name="mass"]').fill(mass);
+      if(profile==='mtb')await mine.locator('[data-gj-new] summary').click();
+      await mine.locator('#gj-name').fill(name);await mine.locator('#gj-kind').selectOption(profile);await mine.locator('[data-gj-add]').click();
+      const field=k=>mine.locator(`[data-gj-bike][data-k="${k}"]`);
+      await field('mass').fill(mass);await field('mass').press('Enter');await page.waitForFunction(m=>JSON.parse(localStorage.getItem('tv-rider-garage-v1')).bikes.at(-1).mass===+m,mass);
       if(profile==='mtb'){
-        assert.match(await page.locator('#garage-bike-form [name="tyre"] option[value="slow"]').textContent(),/trail/);
-        await page.locator('#garage-bike-form [name="tyre"]').selectOption('fast');
-      }else await page.locator('#garage-bike-form [name="position"]').selectOption('low');
-      await page.locator('#garage-bike-form button[type="submit"]').click();
+        assert.match(await field('tyre').locator('option[value="slow"]').textContent(),/trail/);
+        await field('tyre').selectOption('fast');
+      }else await field('position').selectOption('low');
     }
-    await page.locator('#dialog [data-act="close"]').click();
+    await mine.locator('[data-rm-back]').click();await mine.waitFor({state:'detached'});
+    // Se vuelve a Mi perfil, de donde se venía.
+    await page.locator('#dialog [data-act="close"]').first().click();
     await page.reload();
     await openExample(page);
     const setup=page.locator('.setup-page');
@@ -270,7 +269,7 @@ try {
     const weatherFlag=board.locator('[data-step="3"]');
     assert.match(await weatherFlag.innerText(),/NO-GO/);
     await openWeather();
-    assert.match(await sheet.locator('.nt-verdict').first().innerText(),/noche|luz|riesgo|NO-GO/i);
+    assert.match(await sheet.locator('.nt-body .is-bad').first().innerText(),/noche|luz|riesgo|NO-GO/i);
     // La campana pertenece al plan. El detalle de Tiempo solo incluye previsión y luz.
     assert.equal(await sheet.locator('[data-act="notice-open"],[data-pv="guide"]').count(),0);
     await closeSheet(page);

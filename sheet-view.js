@@ -10,7 +10,7 @@ import {icon} from './book-view.js';
 import {makeSheetFlow} from './sheet-flow.js';
 import {makeStrip} from './strip.js';
 import {changesHtml,countChanges,changeRuns} from './cambios.js';
-import {n0,n1,esc,clamp,control,remove,badge,attrs} from './sheet-rows.js';
+import {n0,n1,esc,clamp,control,remove,badge,attrs,plural} from './sheet-rows.js';
 
 function makeView(faces,name){
   const el=document.createElement('dialog'),many=faces.length>1;
@@ -24,7 +24,6 @@ function makeView(faces,name){
     <div class="nt-busy" role="status"><p><i aria-hidden="true"></i><span></span></p></div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Resumen">
-        <div class="nt-status" role="status"></div>
         <div class="mp-modes" role="group" aria-label="Color del recorrido"></div>
         <div class="rm-mapbox"><div class="rm-map" aria-label="Mapa del recorrido"></div>
           <div class="rm-guidance"><button type="button" class="tv-action mp-set" data-mp-panel>${icon('options')}Ajustes</button></div>
@@ -51,7 +50,7 @@ function makeView(faces,name){
 
 /**
  * Cada cara: `{key,label,glyph,title,list,make(api)}`, y `make` devuelve qué enseña:
- * `points` elegibles, `verdict`, `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `read`, `tools`,
+ * `points` elegibles, `verdict`, `notices` (avisos de cada pestaña), `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `read`, `tools`,
  * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `pick`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
  * Una cara que enseña un plan de prueba usa `quit` (se deja la pestaña), `fresh` (ha llegado otro plan) `explored` (se mueve la línea) y
  * `holds` (la gráfica no se esconde aunque no haya nada elegido).
@@ -133,8 +132,6 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
 
   // ---------- resumen fijo ----------
   function drawTop(){
-    const v=F.verdict();
-    find('.nt-status').innerHTML=!v.text?'':`<button type="button" class="nt-verdict is-${v.level}" data-nt-go="${v.go||''}">${esc(v.text)}${v.go?' ›':''}</button>`;
     find('.nt-tiles').innerHTML=F.tiles().map(t=>`<button type="button" data-nt-tile="${t.k}" aria-pressed="${!!t.on}" ${t.off?'disabled':''}><span>${icon(t.glyph)}${t.name}</span><strong class="${t.cls||''}">${t.value}</strong><small>${t.small}</small></button>`).join('');
     const legend=F.legend?.()||'',key=find(F.map?'.rm-legend':'.nt-key');key.hidden=!legend;key.innerHTML=legend;
     // Los colores se deslizan de lado: el elegido queda siempre a la vista.
@@ -197,16 +194,24 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     const a=[...old.children],b=[...next.children];
     if(a.length===b.length)a.forEach((el,i)=>{if(el!==keep)el.contains(keep)?around(el,b[i],keep):el.replaceWith(b[i])});
   }
+  /** Lo que hay que mirar en cada pestaña: un globo con cuántos y, dentro, su línea si la pestaña no lo cuenta ya. */
+  const notices=k=>(F.notices?.()||[]).filter(n=>n.tab===k);
+  function globe(k){
+    const n=notices(k);if(!n.length)return '';
+    return `<em class="${n.some(x=>x.level==='bad')?'is-bad':''}" aria-label="${plural(n.length,'aviso','avisos')}">${n.length}</em>`;
+  }
+  const lines=()=>notices(tab).filter(n=>!n.shown).map(n=>n.go?`<button type="button" class="nt-note is-${n.level}" data-nt-go="${esc(n.go)}">${badge('alert')}<b>${esc(n.text)}</b>${icon('next')}</button>`:`<p class="nt-note is-${n.level}">${badge('alert')}<b>${esc(n.text)}</b></p>`).join('');
+  const sheet=()=>lines()+F.sheet();
   function drawSheet(){
     const tabs=F.tabs();
     if(!tabs.some(([k,,off])=>k===tab&&!off))tab=tabs.find(([,,off])=>!off)[0];
-    find('.nt-tabs').innerHTML=tabs.map(([k,t,off])=>`<button type="button" role="tab" data-nt-tab="${k}" aria-selected="${tab===k}" ${off?'disabled':''}>${t}</button>`).join('');
+    find('.nt-tabs').innerHTML=tabs.map(([k,t,off])=>`<button type="button" role="tab" data-nt-tab="${k}" aria-selected="${tab===k}" ${off?'disabled':''}>${t}${globe(k)}</button>`).join('');
     find('.nt-state').innerHTML=F.state();
     find('.nt-back').innerHTML=undo?`<button type="button" class="nt-tool" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'';
     body.setAttribute('aria-label',tabs.find(([k])=>k===tab)[1].replace(/<em.*?<\/em>|<[^>]+>/g,''));
     const time=document.activeElement;
-    if(/^(time|datetime-local)$/.test(time?.type)&&body.contains(time)){const next=document.createElement('div');next.innerHTML=F.sheet();around(body,next,time)}
-    else body.innerHTML=F.sheet();
+    if(/^(time|datetime-local)$/.test(time?.type)&&body.contains(time)){const next=document.createElement('div');next.innerHTML=sheet();around(body,next,time)}
+    else body.innerHTML=sheet();
     F.mounted?.();
     drawBottom();
   }
@@ -214,7 +219,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   // ---------- pintar ----------
   // El foco vuelve al mismo control después de repintar.
   const mark=el=>el&&modal.contains(el)&&Object.keys(el.dataset).length+el.id.length?el.tagName+(el.id?'#'+el.id:'')+[...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join(''):'';
-  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-status','.nt-faces','.mp-modes','.mp-slot','.rm-legend'].find(s=>el?.closest(s))||'';
+  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-faces','.mp-modes','.mp-slot','.rm-legend'].find(s=>el?.closest(s))||'';
   function render(){
     if(!sel&&!aiming&&!F.holds?.())flow.pin(false);
     const place=flow.place,had=document.activeElement,key=mark(had),part=where(had);

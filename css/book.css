@@ -66,7 +66,7 @@
 .rm-set>span+span{display:flex;align-items:center;justify-content:flex-end;gap:4px}
 .rm-set>b{font:inherit;font-weight:680;text-align:right;color:var(--meteo);overflow-wrap:anywhere}
 .rm-set>b::after{content:'›';margin-left:8px}
-.rm-set i{font-style:normal;color:var(--meteo)}
+.rm-set i{flex:none;white-space:nowrap;font-style:normal;color:var(--meteo)}
 #race-mobile .rm-set :is(input,select){width:100%;min-width:0;min-height:var(--tv-hit);margin:0;padding:0;border:0;border-radius:0;background-color:transparent;color:var(--meteo);font:680 1rem/1.25 var(--font);text-align:right;text-align-last:right;cursor:pointer}
 #race-mobile .rm-set input[type=text]{cursor:text;text-overflow:ellipsis}
 #race-mobile .rm-set input[type=text]::placeholder{color:var(--meteo);opacity:1}

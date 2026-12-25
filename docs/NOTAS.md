@@ -1197,3 +1197,13 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **El rayo** siempre recalcula (`tacticaStart`): al día vuelve a pedir la previsión y dice qué cambia, sin perder el punto de «Deshacer». La ventana de información desapareció: estado, deshacer, detalles y ayuda están en Mis estrategias.
 - **«Actualizar estrategia»** queda pegado bajo la cabecera al bajar por el Planner (`watchStrategyButton`).
 - **Gráfica del Planner:** todas las marcas llevan su símbolo; las que se pisan bajan a otra fila.
+
+## v162 · Mis datos y Mi garaje
+
+- `garaje.js` sustituye a los tres formularios antiguos (`riderEdit`, `garageOpen`, `garageEdit`) por una ventana con dos pestañas. Cada cambio se guarda al momento, con los límites de `normalizeGarage`.
+- La bici marcada es la predeterminada en rutas nuevas. Al tocar una se despliegan todos sus campos.
+- Con el plan creado, cambiar el perfil no toca la ruta: «Usar los míos» y «Usarla en esta ruta» lo aplican. Al preparar una ruta nueva se aplica al momento, salvo que se quite la marca.
+- Desde una ventana del plan (`!mine-yo`, `!mine-bicis`), esa ventana se cierra y vuelve en la misma pestaña al terminar.
+- **Avisos en globos:** ya no hay franja encima de las cifras. Cada ventana da sus avisos en `notices()` y `sheet-view.js` pinta el globo de la pestaña (rojo si es crítico) y su línea dentro, salvo que la pestaña ya lo diga (`shown`).
+- **«Nueva ruta»** (`renderSetup`, `css/setup.css`): resumen con perfil arriba, filas, opciones plegadas y barra fija con la llegada y «Continuar a estrategia».
+- `css/sheet.css`: las ventanas sin gráfica (`data-comida`) ya no heredan el desplazamiento de las que la tienen; las pestañas tapaban el principio de la lista en el móvil.
