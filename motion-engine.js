@@ -160,7 +160,9 @@ function ramp(nodes,x) {
 /** Vatios de pedal en la pendiente g para los tres anclajes del ritmo. `exact`: sin pasar de los anclajes. */
 export function powerAtGrade(w,g,{limit=Infinity,exact=false}={}) {
   const share=g>=0?ramp(UP,g):ramp(DOWN,-g),anchor=g>=0?w.climb:w.down;
-  return clamp(w.flat+(anchor-w.flat)*(exact?Math.min(1,share):share),0,limit);
+  // `ref` es el llano con el que se calibraron las rampas fuertes: bajar el llano de montaña no las endurece.
+  const s=exact?Math.min(1,share):share,over=g>=0&&s>1;
+  return clamp(over?anchor+(anchor-(w.ref??w.flat))*(s-1):w.flat+(anchor-w.flat)*s,0,limit);
 }
 
 // ---------- Trazado ----------
@@ -451,6 +453,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   }
   const plan=paceWatts(pace),auto=pace.intent!=='custom'&&Object.hasOwn(INTENTS,pace.intent);
   const hard=1.2*clamp(finite(pace.ftp)?pace.ftp:250,80,600),shape=auto?{limit:hard}:{exact:true};
+  if(auto)plan.ref=Math.round(clamp(finite(pace.ftp)?pace.ftp:250,80,600)*INTENTS[pace.intent].flat);
   // Los vatios fijados en una subida son una decisión: ni se reparten por la rampa ni los cambian la fatiga o lo aprendido.
   const fixed=(pace.efforts||[]).filter(e=>e.w>0&&e.d1>e.d0);
   const chosen=fixed.length?Float64Array.from(track.effort,(_,i)=>{const d=(i+.5)*ds;return fixed.find(e=>d>=e.d0&&d<e.d1)?.w||0;}):null;
@@ -469,7 +472,7 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;
   if(learned){
     const {effort,time}=learned;
-    const mine={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down};
+    const mine={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down,ref:plan.ref&&plan.ref*effort.flat};
     run=simulate(track,{...base,watts:profile(mine),factor:timeFactor(track,time,bike)});
   }
   const timeline=stitch(points,track,run,list,{flat:plan.flat,air,coverage,codes});
@@ -503,7 +506,7 @@ export function motionSnapshot(study) {
     t[0]+=raw.T[i+1]-raw.T[i];t[1]+=more.T[i+1]-more.T[i];
   }
   const elasticity=Object.fromEntries(kinds.map(k=>[k,time[k][0]>0?clamp(Math.log(time[k][1]/time[k][0])/Math.log(1.1),-1.2,0):0]));
-  return {version:1,...(study.engine==='road'?{engine:'road'}:{}),elasticity,sectors:sectors.map(({kind,from,to})=>({kind,
+  return {version:1,preset:2,...(study.engine==='road'?{engine:'road'}:{}),elasticity,sectors:sectors.map(({kind,from,to})=>({kind,
     a:round(from*ds,1000),b:to===n?track.total:round(to*ds,1000),rawMs:round((raw.T[to]-raw.T[from])*1000,10),
     rawJ:Math.round(raw.J[to]-raw.J[from]),predictedMs:round((run.T[to]-run.T[from])*1000,10)}))};
 }

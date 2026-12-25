@@ -86,7 +86,7 @@ test('el aprendizaje no mezcla tiempos de otra configuración',()=>{
   assert.notEqual(timeCalibrationKey(p),timeCalibrationKey(q));
   assert.equal(mtbProfileKey(q),mtbProfileKey(p)+':t.fast:d.careful');
   assert.match(mtbProfileKey(q),/^[a-z0-9:.]{1,160}$/);
-  const ride=(at,realW)=>({at,end:at+1,m:{version:1,profile:'mtb',intent:'z2',ftp:250,kg:82,routeMs:3.6e6,
+  const ride=(at,realW)=>({at,end:at+1,m:{version:1,preset:2,profile:'mtb',intent:'z2',ftp:250,kg:82,routeMs:3.6e6,
     rows:[{kind:'flat',distance:9000,realMs:2e6,rawMs:1.8e6,predictedMs:1.8e6,baseMs:1.8e6,rawW:155,realW,elasticity:-.4}]}});
   const blind=[1,2,3,4,5].map(i=>ride(i,null)),power=[1,2,3,4,5].map(i=>ride(i,170));
   assert.ok(motionLearning(blind,p).time.flat>1);
@@ -94,6 +94,9 @@ test('el aprendizaje no mezcla tiempos de otra configuración',()=>{
   assert.ok(motionLearning(power,p).time.flat>1);
   const other=motionLearning(power,q);
   assert.equal(other.time.flat,1);assert.ok(other.effort.flat>1);
+  const old=list=>list.map(r=>({...r,m:{...r.m,preset:undefined}}));
+  assert.equal(motionLearning(old(blind),p).time.flat,1);
+  assert.equal(motionLearning(old(power),p).effort.flat,1);
 });
 test('las opciones de neumático dependen de la bici',()=>{
   assert.deepEqual(Object.keys(tyreOptions('mtb')),['','fast','slow']);

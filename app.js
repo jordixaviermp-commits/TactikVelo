@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v165';
+const APP_VERSION = 'v166';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2346,7 +2346,7 @@ function paceBase(){
   const p=S.pace;
   if(p.intent!=='custom'&&R.INTENTS[p.intent])return p.intent;
   if(PACE_BASE?.id===S.id&&PACE_BASE.intent!=='custom')return PACE_BASE.intent;
-  const far=k=>Math.abs(R.INTENTS[k].flat*p.ftp-watts().flat);
+  const far=k=>Math.abs(R.intentShares(p,k).flat*p.ftp-watts().flat);
   return ['z2','sweet','tempo','race'].reduce((a,b)=>far(b)<far(a)?b:a);
 }
 /** Otro tipo de bici: los neumáticos y la postura elegidos eran de la anterior. */
@@ -2851,7 +2851,7 @@ function cambiosView(){
   const w=watts(),base=paceBase(),pace=[],P=S.track.points;
   const names=[['flat','Llano'],['climb','Subida'],['down','Bajada']];
   if(S.pace.intent==='custom')for(const [zone,name] of names){
-    const plan=Math.round(S.pace.ftp*R.INTENTS[base][zone]);
+    const plan=Math.round(S.pace.ftp*R.intentShares(S.pace,base)[zone]);
     if(w[zone]!==plan)pace.push({name:'Vatios en '+name.toLowerCase(),mine:w[zone]+' W',motor:plan+' W, para '+R.INTENTS[base].short,to:'vatios',run:()=>RITMO_OPS.watts({zone,w:plan})});
   }
   S.climbs.forEach((c,i)=>{
@@ -3212,7 +3212,7 @@ function ritmoData(){
     return {name:S.name,points:P,hasEle:S.track.hasEle,pathKey:S.sources?.surface===false?null:surfKey(),line:stripLine(tl),clock:d=>hm(start+R.timeAt(P,tl.t,d)),at:ms=>hm(start+ms),
       day:dayShort(start),time:localInput(start).slice(11),total:tl.total,moving:tl.moving,seg:tl.seg,wind:!!tl.wind,arrive:{at,day:day?'el '+day.slice(0,-1):'',range:arrive.range},
       pauses:(tl.t.dw||[]).map(x=>({d:x.d,ms:x.ms,water:!S.wps.some(v=>v.stop>0&&Math.abs(v.d-x.d)<1)})),load:R.rideLoad(tl.seg,p.ftp),ftpShown:ftpShown(),limits:PACE_LIMITS,
-      pace:planCopy({...p,ok:R.paceOk(p.ok)}),watts:w,base,planned:Object.fromEntries(['flat','climb','down'].map(z=>[z,Math.round(p.ftp*R.INTENTS[base][z])])),climbs:climbsView(),
+      pace:planCopy({...p,ok:R.paceOk(p.ok)}),watts:w,base,planned:Object.fromEntries(['flat','climb','down'].map(z=>[z,Math.round(p.ftp*R.intentShares(p,base)[z])])),climbs:climbsView(),
       quality:paceQ(),unpaved:known>=S.track.distance*.5?100*sum('pista','sendero')/known:null,trail:['mtb','gravel'].includes(p.terrain)?{share:trail?.senderoShare,estimated:(trail?.coverage||0)<.999}:null,
       physics:{cda:bp.cda,crr:bp.crr,vmax:bp.vmax*(bp.ride?(bp.terrain==='road'?bp.ride.road:bp.ride.dirt):1)},gear:gearText(p),
       tyres:Object.entries(tyreOptions(p.profile)),positions:Object.entries(positionOptions()),descents:Object.entries(descentOptions()),
@@ -4436,7 +4436,8 @@ function ritmoHtml(setup=false) {
   const dnum = (k, label, unit, min, max, step = 1) => field('data-drift', k, p.drift[k], label, unit, min, max, step);
   const pc = (v) => `${Math.round(v * 100)} %`;
   const stopSel = (k, label, list) => `<label class="pf"><span class="pf-l">${label}</span><select data-stopsel="${k}" aria-label="${label}, minutos">${[...new Set([...list, p[k]])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${p[k] === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`;
-  const intentInfo = custom ? 'Tú pones los vatios de llano, subida y bajada.' : `${I.label}: llano al ${pc(I.flat)}, subida al ${pc(I.climb)} y bajada al ${pc(I.down)} del FTP.`;
+  const share = custom ? null : R.intentShares(p, p.intent);
+  const intentInfo = custom ? 'Tú pones los vatios de llano, subida y bajada.' : `${I.label}: llano al ${pc(share.flat)}, subida al ${pc(share.climb)} y bajada al ${pc(share.down)} del FTP.`;
   const driftInfo = p.drift.on ? ` La deriva baja los vatios un ${p.drift.pct} % pasadas ${p.drift.afterH} h pedaleando o el km ${p.drift.afterKm}, lo que ocurra antes.` : '';
   const additional=`<label class="check"><input type="checkbox" data-drift-on ${p.drift.on ? 'checked' : ''}> Deriva de fatiga: menos vatios al final</label>
     ${p.drift.on ? `<div class="pace-grid pace-3">${dnum('pct', 'Baja', '%', 1, 30)}${dnum('afterH', 'Desde', 'h', 0.5, 24, 0.5)}${dnum('afterKm', 'o km', 'km', 10, 1000)}</div>` : ''}
@@ -5486,7 +5487,8 @@ function pvPace(step,bpl,I,wt) {
   const bike=bpl;
   const intent=I.label;
   const cell=(title,n,ratio)=>'<span><small>'+title+'</small><strong>'+n+' <em>W</em></strong>'+(ratio?'<i>'+int(ratio*100)+' %</i>':'')+'</span>';
-  const power=jump('vatios',cell('Llano',wt.flat,I.flat)+cell('Subida',wt.climb,I.climb)+cell('Bajada',wt.down,I.down)+
+  const share = R.intentShares(S.pace, S.pace.intent);
+  const power=jump('vatios',cell('Llano',wt.flat,share.flat)+cell('Subida',wt.climb,share.climb)+cell('Bajada',wt.down,share.down)+
     (custom?'<span><small>Ritmo</small><strong class="pv-manual">Manual</strong></span>':cell('FTP',p.ftp)),'pv-power');
   const more=[];
   if(!custom && !p.ok?.ftp)more.push('FTP sin confirmar');

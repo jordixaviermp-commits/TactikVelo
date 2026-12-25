@@ -150,7 +150,7 @@ test('no aprende del mismo trayecto repetido, de un deterioro extremo ni de una 
 
 test('el ajuste MTB respeta la dificultad elegida y el automático mantiene las referencias anteriores',()=>{
   const previous=sample(0).mtb;
-  assert.equal(previous.key,'z2:70:12:305');
+  assert.equal(previous.key,'z2:w2:70:12:305');
   assert.equal(mtbTrailKey(pace),'');
   assert.equal(mtbTrailKey({...pace,mtbTrail:'auto'}),'');
   const variants=[['auto',1.08],['flow',.94],['technical',1.04],['veryTechnical',1.1]];

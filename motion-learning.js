@@ -70,7 +70,7 @@ export function motionComparison(plan,intervals,events=[],baseAt) {
     rawW:rawJ/g.rawMs*1000,realW:knownMs>=.9*g.realMs?realJ/knownMs*1000:null,elasticity:elasticity[g.kind]}));
   if(!rows.length)return null;
   const gear=gearKey(pace);
-  const m={version:1,...(gear?{gear}:{}),...(snapshot.engine==='road'?{engine:'road'}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
+  const m={version:1,...(gear?{gear}:{}),...(snapshot.engine==='road'?{engine:'road'}:{}),...(snapshot.preset?{preset:snapshot.preset}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
   return validMotionComparison(m)?m:null;
 }
 
@@ -129,7 +129,9 @@ export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
     past.forEach(({m},i)=>{
       const row=m.rows.find(r=>r.kind===kind);
       if(!row)return;
-      const value=readRow(row),minutes=row.realMs/60000,same=m.intent===pace.intent&&near(m.ftp,pace.ftp,.08);
+      // En montaña, una previsión con el reparto anterior (sin `preset`) no dice nada del esfuerzo con el nuevo.
+      const stale=family(pace.profile)==='mtb'&&pace.intent!=='custom'&&m.preset!==2;
+      const value=readRow(row),minutes=row.realMs/60000,same=!stale&&m.intent===pace.intent&&near(m.ftp,pace.ftp,.08);
       if(!(value.time>=.6&&value.time<=1.7))return;
       const alike=positive(ms)?Math.exp(-.5*(Math.log(ms/m.routeMs)/.4)**2):1;
       const weight=minutes/(minutes+15)*.95**(past.length-1-i)*alike;

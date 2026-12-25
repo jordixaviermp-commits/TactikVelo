@@ -1729,11 +1729,19 @@ export const INTENTS = {
   race: { label: 'Competición', short: 'Competición', flat: 0.80, climb: 0.96, down: 0.35 },
   custom: { label: 'Personalizado', short: 'Personalizado' },
 };
+// En montaña el llano y las bajadas se pedalean mucho menos que en carretera: medido en 21 salidas de MTB con
+// potenciómetro, el llano queda hacia el 61 % de los vatios de subida y la bajada hacia el 12 %. La subida no cambia.
+const MTB_SHARES = { z2: [0.45, 0.10], tempo: [0.52, 0.11], sweet: [0.55, 0.11], race: [0.59, 0.12] };
+/** Parte del FTP en llano, subida y bajada de una intención, según la bici. */
+export function intentShares(pace, k) {
+  const it = INTENTS[k] || INTENTS.custom, mtb = pace?.profile === 'mtb' && MTB_SHARES[k];
+  return mtb ? { flat: mtb[0], climb: it.climb, down: mtb[1] } : { flat: it.flat, climb: it.climb, down: it.down };
+}
 const clampN = (v, a, b, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 /** Vatios en llano, subida y bajada del ritmo elegido. Con una intención de FTP salen del FTP; con «Personalizado», de las casillas. */
 export function paceWatts(pace) {
   const p = pace || {}, it = INTENTS[p.intent] && p.intent !== 'custom' ? INTENTS[p.intent] : null;
-  if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
+  if (it) { const f = clampN(p.ftp, 80, 600, 250), s = intentShares(p, p.intent); return { flat: Math.round(f * s.flat), climb: Math.round(f * s.climb), down: Math.round(f * s.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Potencia elegida para subidas concretas (`pace.climbs`): `d0`/`d1` en metros de la ruta entera, en el sentido `rev`,

@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v166 · Reparto de vatios en bici de montaña
+
+- Con un ritmo preparado (Z2, Tempo, Sweet Spot, Competición) y bici MTB, la subida no cambia y el llano y la bajada bajan (`R.intentShares`): Z2 45/10 % del FTP, Tempo 52/11, Sweet Spot 55/11, Competición 59/12. Los vatios escritos a mano y las demás bicis no cambian.
+- En Opus 5.6 las rampas fuertes conservan los vatios de antes (`ref` en `powerAtGrade`).
+- Lo aprendido con el reparto anterior no se aplica (`w2` en `mtbProfileKey`, `preset:2` en la previsión de Opus).
+- Origen: 21 salidas de MTB con potenciómetro de **un solo ciclista**. Error mediano del tiempo en marcha en las 14 de montaña (28 m de desnivel por km o más), con Z2, antes → después: Opus 7,9 → 7,6 %, MTB 8,6 → 6,6 %, Central 12,5 → 10,5 %. En las 7 rodadoras, hechas más fuerte que Z2, Z2 empeora (Opus 9,4 → 14,6 %). Pendiente de comprobar con otros ciclistas.
+
 ## v156 · La portada, tus cambios y Ritmo más corto
 
 - La pestaña Ritmo empieza por el estado del plan, los datos por confirmar y quién decide. Siguen los **vatios** de llano, subida y bajada, con el FTP debajo, y después la **intensidad del día**, que es un desplegable: plegado enseña la elegida y la hora de llegada.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTrack, gradeAt, paceTimeline, predictScenarios, rideLoad, timeAt, distAtTime, timeline } from '../logic.js';
+import { buildTrack, gradeAt, paceTimeline, predictScenarios, rideLoad, timeAt, distAtTime, timeline,paceWatts} from '../logic.js';
 import { fitPlanSchedule } from '../fit.js';
 import { buildRacePlan } from '../race-plan.js';
 import { mtbReplay, mtbStudy } from '../mtb-engine.js';
@@ -99,7 +99,7 @@ test('Zigzag de 90° cada 25 m, frenadas y relanzamientos sin aplicar dos veces 
   assert.ok(result.timeline.moving<input.tl.moving*1.1);
   assert.ok(result.sectors.some(q=>q.kind==='ratonero'));
   assert.equal(Math.min(...result.timeline.seg.w),0);
-  assert.ok(Math.max(...result.timeline.seg.w)>189);
+  assert.ok(Math.max(...result.timeline.seg.w)>paceWatts(pace).flat);
   assert.ok(Math.max(...result.timeline.seg.w)<pace.ftp);
   const load=rideLoad(result.timeline.seg,pace.ftp);
   assert.ok(load.kJ<rideLoad(input.tl.seg).kJ && load.kJ>0);

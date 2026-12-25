@@ -2118,6 +2118,16 @@ test('paceWatts: Z2 al 62/74/25 % del FTP, cada intención con su tabla y «Pers
   assert.equal(R.paceWatts({ ftp: 9999, intent: 'z2' }).flat, Math.round(600 * 0.62), 'el FTP se acota a 600 W');
   assert.equal(R.paceWatts({}).flat, 200, 'sin datos, los de siempre');
 });
+test('paceWatts: en bici de montaña la subida no cambia y el llano y la bajada bajan', () => {
+  const mtb = (intent) => R.paceWatts({ ftp: 310, intent, profile: 'mtb' });
+  assert.deepEqual(mtb('z2'), { flat: 140, climb: 229, down: 31 });
+  assert.deepEqual(mtb('tempo'), { flat: 161, climb: 260, down: 34 });
+  assert.deepEqual(mtb('sweet'), { flat: 171, climb: 279, down: 34 });
+  assert.deepEqual(mtb('race'), { flat: 183, climb: 298, down: 37 });
+  assert.deepEqual(R.paceWatts({ ftp: 310, intent: 'z2', profile: 'gravel' }), { flat: 192, climb: 229, down: 78 });
+  assert.deepEqual(R.paceWatts({ profile: 'mtb', intent: 'custom', pFlat: 180, pClimb: 230, pDown: 90 }), { flat: 180, climb: 230, down: 90 });
+});
+
 test('paceTimeline: el perfil fija terreno, CdA, Crr y tope de bajada; la deriva solo si está encendida', () => {
   const o = R.paceTimeline({ ftp: 250, intent: 'z2', profile: 'road_aero', rider: 70, bike: 9 });
   assert.deepEqual([o.terrain, o.cda, o.crr, o.vmaxKmh, o.pFlat, o.pDown, o.drift], ['road', 0.28, 0.004, 60, 155, 63, null]);
