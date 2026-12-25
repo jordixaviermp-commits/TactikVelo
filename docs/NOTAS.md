@@ -1223,4 +1223,5 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Tipos de bici:** `road_endurance` se llama «Carretera» y `road_aero`, «Carretera aero». «Fondo» se confundía con la intensidad. Las claves y las cifras del motor no cambian. La postura es otro ajuste y también está ahí.
 - **«Personalizado»** enseña los tres vatios bajo Intensidad; antes quedaban dentro de «Ritmo avanzado».
 - **Altitud** ocupa una línea. Invertir el sentido está en Ruta › Datos y la explicación de la altitud, también.
-- **Gráfica del Planner:** igual en Sencilla, Rápida y Completa. Lleva las subidas en el perfil, tres franjas (viento, firme y agua) y todas las paradas, rellenos, bidones y tomas. Sin plan de comida lo dice y lleva a Nutrición.
+- **Gráfica del Planner:** es un recordatorio visual, sin leyenda e igual en las tres vistas. Arriba, una fila de símbolos por clase (paradas y agua, comida, muros con su pendiente). Bajo el perfil, una línea con el viento de cara y otra con los tragos y el tramo sin agua, escritos dentro. Lo demás se lee al pasar el dedo. Los tragos salen cada medio bidón si no se ha elegido otra porción.
+- **Historial:** un valor que aparece o desaparece entero (activar la comida, otra altitud) no se apunta. `normalizeHistory` limpia lo que se apuntó así hasta la v163.

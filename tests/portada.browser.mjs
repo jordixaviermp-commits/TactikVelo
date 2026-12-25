@@ -32,14 +32,13 @@ async function run(size){
   const pin=await top.locator('.pv-glance .gl-pin.rm-food').first().evaluate(e=>getComputedStyle(e).backgroundColor);
   assert.notEqual(pin,'rgb(255, 255, 255)');
   assert.equal(await top.locator('.gl-key .rm-food').evaluate(e=>getComputedStyle(e).backgroundColor),pin);
-  const meals=+/(\d+) tomas?/.exec(await top.locator('.gl-key').innerText())[1];
+  const meals=+/(\d+) tomas?/.exec(await top.locator('.gl-key [title*="toma"]').getAttribute('title'))[1];
   assert.equal(await top.locator('.gl-plot .rm-food').count(),meals,'todas las tomas se ven en la gráfica')
-  // La gráfica es igual en las tres vistas: subidas, viento, firme y agua, y todas las marcas.
-  {const all=await top.locator('.pv-glance .gl-pin').count(),strips=await top.locator('.pv-glance .gl-band').count();assert.ok(await top.locator('.pv-glance .gl-hill').count()>0);assert.ok(strips>=1);
-  assert.match(await top.locator('.pv-lanes').innerText(),/Viento[\s\S]*Agua/);
-  if(process.env.SHOTS)await top.locator('.pv-glance').screenshot({path:`${process.env.SHOTS}/glance-${await page.evaluate(()=>innerWidth)}.png`});
+  // Un recordatorio visual, sin leyenda, igual en las tres vistas: marcas, muros y viento de cara con su texto dentro.
+  {const G=top.locator('.pv-glance'),all=await G.locator('.gl-pin').count();assert.ok(await G.locator('.gl-lane.is-drink').count()===1);
+  assert.equal(await G.locator('.pv-lanes,.gl-band').count(),0);assert.ok((await G.locator('.pv-glance-end').boundingBox()).height<=64,'debajo, una sola línea');
   const was=await top.locator('#view .on').getAttribute('data-view');await top.locator('[data-view="sencilla"]').click();await page.waitForTimeout(250);
-  assert.equal(await top.locator('.pv-glance .gl-pin').count(),all,'Sencilla enseña lo mismo');assert.equal(await top.locator('.pv-glance .gl-band').count(),strips);
+  assert.equal(await G.locator('.gl-pin').count(),all,'Sencilla enseña lo mismo');
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await top.locator(`[data-view="${was}"]`).click();await page.waitForTimeout(250);}
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
   const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);

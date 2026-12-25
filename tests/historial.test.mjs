@@ -33,3 +33,14 @@ test('En la gráfica solo sale lo que sigue en el plan, donde está ahora',()=>{
   const l=[r('food:added','','Gel · km 10,0',10000),r('food:moved','Gel · km 10,0','Gel · km 20,0',20000),r('stop:added','','Bar · km 30,0',30000),r('stop:missing','Bar · km 30,0','',30000),r('w5000','Los del motor','200 W',5000),r('w5000','200 W','231 W',5000),r('ftp','250 W','260 W')];
   assert.deepEqual(historyPins(l).map(p=>[p.kind,p.d,p.i]),[['food',20000,1],['climb',5000,5]]);
 });
+
+test('Lo que trae la app al activar la comida no es un cambio del ciclista',()=>{
+  const a=st({FTP:'250 W'},{stop:[],food:null,bottle:[]}),b=st({FTP:'250 W',gph:'Los del motor','p-gel':'Lo llevas','p-mio-1':'Lo llevas'},{stop:[],food:null,bottle:[{d:1,label:'x'}]});
+  assert.deepEqual(historyDiff(a,b),[]);assert.deepEqual(historyDiff(b,a),[]);
+  // Con la comida ya activada, desmarcar un alimento o añadir uno propio sí es suyo.
+  const c=st({FTP:'250 W',gph:'Los del motor','p-gel':'No lo llevas','p-mio-1':'Lo llevas','p-mio-2':'Lo llevas'},{stop:[],food:null,bottle:[{d:1,label:'x'}]});
+  assert.deepEqual(historyDiff(b,c).map(r=>r.k),['p-gel','p-mio-2']);
+  // Y lo que ya se había apuntado mal se limpia al abrir la ruta.
+  const row=(k,was,now)=>({k,at:5e11,name:k,was,now});
+  assert.deepEqual(normalizeHistory([{k:'new',at:1,name:'n',was:'',now:''},row('p-gel','','No lo llevas'),row('p-mio-1','','Lo llevas'),row('gph','','Los del motor'),row('ftp','250','260'),row('stop:added','','Bar')]).map(r=>r.k),['new','ftp','stop:added']);
+});

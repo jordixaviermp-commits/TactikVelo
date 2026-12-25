@@ -5428,26 +5428,29 @@ function pvChanges(){
   const last=lastText(S.history||[]);
   return n||last?plannerButton('cambios','<b>'+(!n?'Historial':n===1?'1 cambio tuyo':n+' cambios tuyos')+'</b><span>'+(last?'Último: '+esc(last):groups.map(g=>g.name).join(' · '))+'</span>'+pvArrow,'pv-next is-mine'):'';
 }
-/** Toda la ruta en una gráfica: perfil con sus subidas, viento, firme, agua, tomas y paradas. Igual en las tres vistas; se recorre con el dedo. */
+/** Los puntos críticos de la ruta de un vistazo: muros, tomas, tragos, agua, paradas y viento de cara. Sin leyenda: cada cosa se explica en el dibujo. */
 function pvGlance(track,arrival){
-  const T=track.distance,P=track.points,tl=S.tl,kinds=pal(),feed=S.feeding&&!officialOnly();
+  const T=track.distance,P=track.points,tl=S.tl,feed=S.feeding&&!officialOnly(),K=x=>Number.isFinite(x.d)&&x.d<=T;
   const rows=plannerWeather().rows.filter(w=>!w.outsideForecast&&w.wind!==undefined).map(wxPoint);
-  const bands=rows.map((w,i)=>({from:w.d,to:rows[i+1]?.d??T,color:kinds[w.kind]||kinds.poco})).filter(c=>c.to>c.from);
-  const {marks,dry}=withPlan(()=>({
-    marks:[...stations().map(x=>({d:x.d,kind:'stop',label:x.name||'Parada'})),
-      ...(feed?[...refillsNow().map(x=>({d:x.d,kind:'water',label:'Rellenar bidones'})),...picksNow().map(x=>({d:x.d,kind:'bottle',label:'Coger un bidón'})),...feeding().map(x=>({d:x.d,kind:'food',label:tomaLabel(x)}))]:[])].filter(p=>Number.isFinite(p.d)&&p.d<=T),
-    dry:feed?R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)})):[]}));
-  const segs=surfSegs().filter(g=>g.cls&&g.d1>g.d0),firm=segs.length?surfaceCells():[],water=feed?[{from:0,to:T,color:'var(--k-lluvia)'},...dry.map(x=>({...x,color:'var(--bad)'}))]:[];
+  // Muros seguidos: un solo cartel, con la rampa más dura.
+  const walls=(S.walls||[]).map(w=>({from:w.start,to:w.end,avg:w.avg})),signs=[];
+  for(const w of walls){const last=signs.at(-1);if(last&&w.from-last.to<T*.05){last.to=w.to;if(w.avg>last.avg)Object.assign(last,{avg:w.avg,d:w.from});last.n++}else signs.push({...w,d:w.from,n:1})}
+  const {marks,sips,dry}=withPlan(()=>{
+    const places=[...stations(),...S.wps.filter(w=>w.type!=='oficial'&&(w.stop>0||w.water))];
+    return {marks:[...places.map(x=>({d:x.d,kind:x.stop||x.type===undefined?'stop':'water',label:x.name||'Parada'})),
+      ...(feed?[...refillsNow().filter(r=>!places.some(p=>p.water&&Math.abs(p.d-r.d)<300)).map(x=>({d:x.d,kind:'water',label:x.font?'Rellenar en '+x.font:'Rellenar bidones'})),...picksNow().map(x=>({d:x.d,kind:'bottle',label:'Coger un bidón'})),...feeding().map(x=>({d:x.d,kind:'food',label:tomaLabel(x)}))]:[]),
+      ...signs.map(w=>({d:w.d,kind:'wall',text:int(w.avg*100)+' %',label:w.n>1?w.n+' muros, hasta el '+int(w.avg*100)+' %':'Muro del '+int(w.avg*100)+' %'}))].filter(K),
+    sips:feed?drinkRemindersFor(S.tl,null,{...workConfig(),drinkPortion:workConfig().drinkPortion||2}).map(x=>({d:x.d,label:x.label})).filter(K):[],
+    dry:feed?R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)})):[]};
+  });
+  const segs=surfSegs();
   glanceRead('planner',d=>{
-    const w=rows.filter(w=>w.d<=d).at(-1),here=marks.filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to),g=segs.find(g=>d>=g.d0&&d<=g.d1);
+    const w=rows.filter(w=>w.d<=d).at(-1),here=[...marks,...sips].filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to),g=segs.find(g=>g.cls&&d>=g.d0&&d<=g.d1);
     return hm(S.start+R.timeAt(P,tl.t,d))+' · '+heightText(track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||''):'')+(g?' · '+SURF[g.cls].toLowerCase():'')+(here.length?' · <b>'+esc([...new Set(here)].join(', '))+'</b>':'')+(out?' · <b class="pv-out">sin agua</b>':'');
   });
-  const lane=(name,items)=>'<div><dt>'+name+'</dt><dd>'+(typeof items==='string'?items:items.map(([c,t])=>'<span><i style="background:'+c+'"></i>'+t+'</span>').join(''))+'</dd></div>';
-  const key=lane('Viento',rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']].filter(([c])=>bands.some(b=>b.color===c)):S.wxLoading?'Cargando…':'Sin previsión')
-    +(segs.length?lane('Firme',[...['carretera','pista','sendero'].filter(k=>segs.some(g=>g.cls===k)).map(k=>[surfColor(k),SURF[k]]),...(firm.some(c=>c.color===surfColor(''))?[[surfColor(''),'Sin datos']]:[])]):S.sLoading?lane('Firme','Buscando…'):'')
-    +(feed?lane('Agua',[...(dry.reduce((n,x)=>n+x.to-x.from,0)<T-1?[['var(--k-lluvia)','Con agua']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])]):'');
-  return '<section class="pv-glance">'+glanceHtml('planner',track,{bands,lanes:[firm,water],climbs:shown().map(c=>({from:c.start,to:c.end,color:catColor(c)})),pins:marks,label:'Perfil de la ruta con las subidas, el viento, el firme, el agua, las tomas y las paradas'})
-    +(S.feeding||officialOnly()?'':plannerButton('sec-avit','<span>Comida y agua sin calcular</span><b>Añadirlas</b>','pv-nofood'))+glanceKey(marks)+'<dl class="pv-lanes">'+key+'</dl><div class="pv-glance-end">'+arrival+'</div></section>';
+  const wind=headwinds(rows,T,4).map(s=>({from:s.from,to:s.to,text:'De cara '+int(s.wind)+' km/h',short:int(s.wind)}));
+  return '<section class="pv-glance">'+glanceHtml('planner',track,{walls,lanes:[...(wind.length?[{kind:'wind',cells:wind}]:[]),...(feed&&(sips.length||dry.length)?[{kind:'drink',dots:sips.filter(x=>!dry.some(s=>x.d>=s.from&&x.d<=s.to)).map(x=>x.d),cells:dry.map(x=>({...x,text:'Sin agua',short:x.to-x.from>T*.22?'Sin agua':''}))}]:[])],order:[['stop','water','bottle'],['food'],['wall']],pins:marks,label:'Perfil de la ruta con los muros, el viento de cara, las tomas, el agua y las paradas'})
+    +(S.feeding||officialOnly()?'':plannerButton('sec-avit','<span>Comida y agua sin calcular</span><b>Añadirlas</b>','pv-nofood'))+'<div class="pv-glance-end">'+glanceKey([...marks,...sips.map(x=>({...x,kind:'drink'}))],true)+arrival+'</div></section>';
 }
 /** Lo que se abre con el plan hecho, siempre a mano: no se va con el scroll. */
 function pvDock(flow){

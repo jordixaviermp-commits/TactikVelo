@@ -7,8 +7,10 @@ export const HISTORY_MAX=60;
 const JOIN=2*60000;
 /** El texto viaja en las copias, que no admiten comillas ni marcas. */
 export const plain=t=>String(t??'').replace(/'/g,'’').replace(/"/g,'”').replace(/[<>`]/g,'').slice(0,120);
+/** Hasta la v163 se apuntaba como cambio lo que aparecía al activar la comida: valores sin «antes». */
+const noise=(r,all)=>r.k!=='new'&&!r.k.includes(':')&&!/^n\d/.test(r.k)&&(!r.was||!r.now)&&!(r.k.startsWith('p-mio-')&&all.filter(x=>x.k.startsWith('p-')&&Math.abs(x.at-r.at)<1000).length===1);
 export function normalizeHistory(rows){
-  return (Array.isArray(rows)?rows:[]).filter(r=>r&&typeof r==='object'&&Number.isFinite(r.at)&&typeof r.name==='string'&&typeof r.k==='string').slice(-HISTORY_MAX)
+  return (Array.isArray(rows)?rows:[]).filter(r=>r&&typeof r==='object'&&Number.isFinite(r.at)&&typeof r.name==='string'&&typeof r.k==='string').filter((r,i,all)=>!noise(r,all)).slice(-HISTORY_MAX)
     .map(r=>({k:r.k.slice(0,60),at:r.at,name:plain(r.name),was:plain(r.was),now:plain(r.now),...(typeof r.to==='string'?{to:r.to.slice(0,60)}:{}),...(Number.isFinite(r.d)?{d:r.d}:{})}));
 }
 const KIND={food:['Toma','a','f-tomas'],water:['Relleno','o','f-agua'],bottle:['Bidón en ruta','o','f-bidones'],stop:['Parada','a','f-paradas'],mark:['Punto','o','puntos'],clock:['Control','o','!deadlines'],avoid:['Fuente descartada','a','f-agua']};
@@ -24,9 +26,13 @@ export function historyDiff(a,b){
   const out=[];
   for(const k of new Set([...Object.keys(a.facts),...Object.keys(b.facts)])){
     const x=a.facts[k],y=b.facts[k];if(x?.value===y?.value)continue;
+    // Lo que aparece o desaparece entero lo trae la app (activar la comida, otra altitud). Solo cuentan un nombre puesto o un alimento propio.
+    if((!x||!y)&&!/^n\d/.test(k)&&!(k.startsWith('p-mio-')&&a.facts.gph&&b.facts.gph))continue;
     const f=y||x;out.push({k,name:f.name,was:x?.value??'',now:y?.value??'',to:f.to,...(Number.isFinite(f.d)?{d:f.d}:{})});
   }
+  const fed=x=>!!x.facts.gph,turned=fed(a)!==fed(b);
   for(const [kind,[name,g,to]] of Object.entries(KIND)){
+    if(turned&&!['stop','mark','clock'].includes(kind))continue;
     let was=a.points[kind],now=b.points[kind];
     if(!was&&!now)continue;
     if(!now){out.push({k:kind,name:name+'s',was:'A mano',now:'Las del motor'.replace('Las',g==='a'?'Las':'Los'),to});continue}

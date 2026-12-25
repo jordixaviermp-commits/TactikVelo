@@ -408,8 +408,6 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .check.sec2 { font-size: .85rem; color: var(--muted); }
 
 /* Mejor hora: viento por hora de salida (el cian es solo para los datos de viento) */
-.rbadge { grid-column: 3 / 4; font: 700 .62rem/1 var(--mono); letter-spacing: var(--track); padding: .2rem .35rem; border-radius: 2px; justify-self: start; background: var(--amber); color: var(--navy); }
-.rbadge.bad { background: var(--bad); }
 
 /* Equipo para la salida: casillas cuadradas, motivo a la derecha en mono */
 .gear { list-style: none; margin: .2rem 0 .8rem; padding: 0; border: 1px solid var(--line); border-radius: 2px; }
