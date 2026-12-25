@@ -60,14 +60,18 @@ async function run(width,height){
   await P.locator('[data-rm-options]').click();assert.deepEqual(await P.locator('.rm-settings [data-nt-link^="wx-"],.rm-settings [data-nt-link="tiempo"]').evaluateAll(els=>els.map(e=>e.dataset.ntLink)),['tiempo','wx-chart','wx-table','wx-kit']);
   assert.deepEqual(errors,[]);await page.close();
 }
-/** Sin previsión hay una explicación y una salida; desactivada, se activa desde la propia ventana. */
+/** Sin previsión hay una explicación, las horas de luz y una salida; desactivada, se activa desde la propia ventana. */
 async function without(){
   const inject=`globalThis.TV={get S(){return S},update,retime,openTiempo:()=>openRitmo({face:'tiempo'})};`,{page,errors,saved,over}=await openPlan(browser,{inject}),P=page.locator('#race-mobile[open]');
   await page.evaluate(()=>{const {S}=TV;S.sources={...S.sources,weather:false};TV.retime();TV.update();TV.openTiempo()});await P.waitFor();
   await P.getByText('La previsión está desactivada para esta ruta.').waitFor();assert.deepEqual(await over(),[]);
-  assert.ok(await P.locator('[data-nt-tab="ropa"]').isDisabled());
+  await P.locator('[data-nt-tab="ropa"]').click();const light=await P.locator('.nt-body').innerText();
+  assert.match(light,/Amanece\s+\d\d:\d\d/,'amanecer y ocaso no dependen de la previsión');assert.match(light,/Se pone el sol\s+\d\d:\d\d/);
+  assert.equal(await P.locator('.nt-body [data-nt-link="f-equipo"]').count(),1);assert.deepEqual(await over(),[]);
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/tiempo-sin-prevision.png'});
   await P.locator('.nt-body [data-act="retry"]').click();await saved(p=>p.sources?.weather===true);
-  await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await P.locator('.wx-hour').first().waitFor();
+  await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await P.locator('.nt-body').getByText('Últimos 25 km').waitFor();
+  await P.locator('[data-nt-tab="horas"]').click();await P.locator('.wx-hour').first().waitFor();
   assert.deepEqual(errors,[]);await page.close();
 }
 try{await Promise.all([run(390,844),run(320,640),run(1280,800),without()])}finally{await browser.close()}

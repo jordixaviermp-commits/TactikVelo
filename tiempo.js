@@ -227,11 +227,14 @@ function make(api){
   // ---------- Ropa y luz ----------
   function wear(){
     const w=W(),sun=w.sun,dark=w.start<sun?.rise,late=sun&&w.end>sun.set;
+    const light=group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?'con luz de día':'','luz')
+      +edit(info('Amanece',sun?esc(w.hm(sun.rise)):'—'),info('Se pone el sol',sun?`${esc(w.hm(sun.set))}<small class="rt-sub">${esc(w.lightNote)}</small>`:'—',late));
+    const kit=edit(act('Lista de equipo','Abrir',{'data-nt-link':'f-equipo'},'Luces, ropa y lo de siempre, para ir marcando'));
+    // Amanecer y ocaso no dependen de la previsión: sin ella siguen aquí, y se explica lo que falta.
+    if(bare()||w.off)return light+group('Qué ponerte','necesita la previsión','ropa')+kit+none();
     return group('Qué ponerte',w.clothes.length?'según la sensación a cada hora':'','ropa')
       +(w.clothes.length?w.clothes.map(c=>`<button type="button" class="wx-why is-${c.level==='warn'?'warn':'info'}" data-wx-at="${c.d}">${badge('shirt')}<span><b>${esc(c.title)}</b><small>${c.d>0?'km '+numberKm(c.d)+' · ':''}${esc(c.t)}</small><span>${esc(c.text)}</span></span></button>`).join('')+'<p class="nt-why1">Orientativo: ajústalo a lo friolero o caluroso que seas.</p>':'<p class="nt-why1">Con esta previsión no hace falta nada especial.</p>')
-      +edit(act('Lista de equipo','Abrir',{'data-nt-link':'f-equipo'},'Luces, ropa y lo de siempre, para ir marcando'))
-      +group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?'con luz de día':'','luz')
-      +edit(info('Amanece',sun?esc(w.hm(sun.rise)):'—'),info('Se pone el sol',sun?`${esc(w.hm(sun.set))}<small class="rt-sub">${esc(w.lightNote)}</small>`:'—',late))
+      +kit+light
       +group('Cielo y suelo','','cielo')+edit(info('Cielo',`${esc(w.sky.main)}<small class="rt-sub">${esc(w.sky.sub)}</small>`),info('Lluvia',`${esc(w.rain.main)}<small class="rt-sub">${esc(w.rain.sub)}</small>`),info('Últimos 25 km',esc(w.final.text)),w.mud?`<div class="rm-set rm-info wx-mud"><span>Barro</span><strong>${w.mud}</strong></div>`:'')
       +group('De dónde sale','','fuente')+edit(info('Previsión',`Open-Meteo<small class="rt-sub">${esc(w.stale?.text||'al día')}</small>`,!!w.stale?.old),act('Actualizar la previsión','Actualizar',{'data-act':'retry'}));
   }
@@ -271,16 +274,16 @@ function make(api){
     layer:()=>({cells:cells().map(c=>({from:c.from,to:c.to,color:c.color,key:c.color})),order:mag==='viento'?KINDS.map(([k])=>W().kinds[k]):[]}),
     marks:()=>mag==='viento'?W().marks:[],
     flow:()=>mag==='viento'?W().flow:null,
-    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Ropa y luz',bare()]]},
+    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Ropa y luz']]},
     state(){
       const w=W();if(bare())return `<span><b>Previsión</b>${w.off?'Desactivada':w.loading?'Consultando Open-Meteo':'No disponible'}</span>`;
       const trying=sel!==null&&sel!==plan().wx.start;
       return `<span><b>${trying?'Probando las '+esc(w.hm(sel)):n0(w.head*100)+' % de cara'+(w.km.favor?` · ${n0(w.km.favor/total*100)} % a favor`:'')}</b>${trying?'El plan sigue a las '+esc(w.hm(plan().wx.start)):esc(w.stale?.text||'Horario '+w.name+', salida a las '+w.hm(w.start))}</span>${w.loading?'<span class="wx-load">Actualizando…</span>':''}`;
     },
     sheet(){
+      if(api.tab==='ropa')return wear();
       if(bare()&&api.tab!=='salida'||W().off)return none();
       if(api.tab==='salida')return departure();
-      if(api.tab==='ropa')return wear();
       return watch()+`<div class="nt-seg" role="group" aria-label="Cómo ver la previsión">${[['horas','Lista'],['graficas','Gráficas']].map(([k,t])=>`<button type="button" data-wx-view="${k}" aria-pressed="${view===k}">${t}</button>`).join('')}</div>`+(view==='horas'?hours():charts());
     },
     bottom(){

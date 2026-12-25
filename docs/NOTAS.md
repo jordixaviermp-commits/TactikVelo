@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v154 · Las horas de luz no dependen de la previsión
+
+- **«Ropa y luz» se abre siempre.** Sin previsión (sin conexión, fuera de plazo o desactivada) enseña amanecer, ocaso y la lista de equipo, y explica qué falta. La v153 desactivaba la pestaña y escondía la fila «Luz» que la pantalla antigua sí mantenía.
+- `tests/tiempo.browser.mjs` lo comprueba con la previsión desactivada.
+
 ## v153 · Tiempo y Avisos con la ventana de detalle
 
 - **Tiempo** (`tiempo.js`: Horas, Mejor hora, Ropa y luz) es la tercera cara de la ventana de Ruta y Ritmo. Viento, Aire y Lluvia colorean el mapa y la franja de la gráfica. Previsión, gráficas, tabla por km, ropa y el diálogo de la mejor hora están ahora en un solo sitio.
