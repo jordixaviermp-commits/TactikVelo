@@ -284,14 +284,12 @@ function make(api){
       if(api.tab==='ropa')return wear();
       if(bare()&&api.tab!=='salida'||W().off)return none();
       if(api.tab==='salida')return departure();
-      return watch()+`<div class="nt-seg" role="group" aria-label="Cómo ver la previsión">${[['horas','Lista'],['graficas','Gráficas']].map(([k,t])=>`<button type="button" data-wx-view="${k}" aria-pressed="${view===k}">${t}</button>`).join('')}</div>`+(view==='horas'?hours():charts());
+      return watch()+`<div class="nt-seg" role="group" aria-label="Cómo ver la previsión">${[['horas','Lista'],['graficas','Gráficas']].map(([k,t])=>`<button type="button" data-wx-view="${k}" aria-pressed="${view===k}">${t}</button>`).join('')}</div>`+(view==='horas'?hours():charts())
+        +`<details class="nt-adv" data-nt-open="read" ${opened.has('read')?'open':''}><summary><span><b>Cómo se lee</b><small>Viento, temperatura, lluvia y luz</small></span></summary><div class="nt-why1"><p><b>Viento.</b> Es el sostenido y la racha a la hora a la que pasas por cada punto, según tu dirección. «De cara» es menos de 45° respecto a tu frente; por debajo de 6 km/h cuenta como poco viento. Los porcentajes son de distancia, y el máximo de viento y el de racha pueden darse en puntos distintos.</p><p><b>Temperatura.</b> La del aire, a 2 m del suelo. La sensación de Open-Meteo suma viento, humedad y radiación.</p><p><b>Lluvia.</b> La cifra de arriba es la probabilidad más alta de toda la ruta.</p><p><b>Luz.</b> Se calcula ${esc(W().lightNote)}.</p></div></details>`;
     },
     bottom(){
       const w=plan().wx;if(api.tab!=='salida'||sel===null||sel===w.start)return '';
       return `<button type="button" data-wx-stay>Dejar las ${esc(w.hm(w.start))}</button><button type="button" class="wx-go" data-wx-go>Salir ${esc(w.dayOf(sel)===w.dayOf(w.start)?'':label(sel)+' ')}a las ${esc(w.hm(sel))}</button>`;
-    },
-    options(){
-      return '<h3 class="tv-section">Vista anterior</h3>'+edit(act('Previsión','Abrir',{'data-nt-link':'tiempo'}),act('Gráficas','Abrir',{'data-nt-link':'wx-chart'}),act('Tabla por km','Abrir',{'data-nt-link':'wx-table'}),act('Ropa','Abrir',{'data-nt-link':'wx-kit'}));
     },
     go(to){
       if(to==='salida'||to==='ropa')return api.show(to);

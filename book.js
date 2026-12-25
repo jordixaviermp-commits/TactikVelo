@@ -13,13 +13,15 @@ let layerChoice='wind';
 const isIntake=p=>p.kind==='food'||p.kind==='drink';
 /** Los puntos de En ruta más subidas, muros y viento. Cada toma conserva su posición en el plan para poder editarla. */
 export function bookEvents(route){
-  const meals=route.mobileMeals??route.meals??[],{climbs=[],walls=[],wind,setup}=route.book;
+  const meals=route.mobileMeals??route.meals??[],{climbs=[],walls=[],wind,setup,marks=[],kms=[]}=route.book,plan=mobilePlan({...route,mobileMeals:[]});
   return [
-    ...mobilePlan({...route,mobileMeals:[]}).map(p=>p.kind==='start'&&setup?{...p,note:setup.note}:p),
+    ...plan.map(p=>p.kind==='start'&&setup?{...p,note:setup.note}:p),
     ...meals.flatMap(m=>mobilePlan({points:route.points,mobileMeals:[m]}).filter(isIntake).map(p=>Number.isInteger(m.i)?{...p,i:m.i}:p)),
     ...climbs.map(c=>({kind:'climb',d:c.start,end:c.end,label:c.name,note:c.note,detail:c.detail,c:c.i})),
     ...walls.map(w=>({kind:'wall',d:w.start,end:w.end,label:w.name,note:w.note,detail:w.detail,c:w.i})),
     ...(route.book.layers?.surface.rows||[]).map(s=>({kind:'surf',d:s.from,end:s.to,label:s.label+' hasta km\u00a0'+numberKm(s.to),note:s.note,detail:s.detail})),
+    // Un punto que ya sale como parada o relleno no se repite.
+    ...marks.filter(m=>!['mark','left'].includes(m.kind)||!plan.some(p=>['stop','water'].includes(p.kind)&&Math.abs(p.d-m.d)<1)),...kms,
     ...(wind?.stretches||[]).map(s=>({kind:'wind',d:s.from,end:s.to,label:'Viento de cara hasta km\u00a0'+numberKm(s.to),note:s.note,detail:s.detail}))
   ].sort((a,b)=>a.d-b.d||(b.kind==='start')-(a.kind==='start')).map((e,i)=>({...e,id:e.kind+'-'+i}));
 }
@@ -54,7 +56,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
     if(kind==='active')fade=setTimeout(()=>{notice.dataset.state='preview'},8000);
   }
   // El filtro de la chuleta también elige los puntos del mapa y del perfil.
-  function shown(){return events.filter(p=>sheet.matches(p)&&(p.kind!=='wind'||sheet.filter()==='wind'))}
+  function shown(){return events.filter(p=>sheet.matches(p)&&p.kind!=='km'&&(p.kind!=='wind'||sheet.filter()==='wind'))}
   function layerData(name=layerChoice){
     if(name!=='grade')return route.book.layers[name]||{cells:[],order:[],note:''};
     if(!hasEle)return {cells:[],order:[],note:'Sin altitud: no se puede calcular la pendiente.'};
@@ -275,5 +277,5 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
   }
   message(route.book.wind.summary);
   setSettings(false);setExpanded(false);
-  return {refresh};
+  return {refresh,leave};
 }

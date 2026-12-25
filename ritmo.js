@@ -333,7 +333,7 @@ function make(api){
       return `<h3 class="tv-section">De dónde sale este tiempo</h3><ul class="nt-why"><li>${custom()?`Vatios puestos por ti: ${w.flat} en llano, ${w.climb} en subida y ${w.down} en bajada.`:`${esc(i.label)}: el ${pct(i.flat)} de tu FTP en llano, el ${pct(i.climb)} en subida y el ${pct(i.down)} en bajada.`}</li>
         <li>Bici ${BIKE_PROFILES[p.profile].label}, ${kilos(p.rider+p.bike)} en total${D.gear?', '+esc(D.gear):''}.</li><li>${D.unpaved==null?'Aún sin datos del firme: la hora puede cambiar cuando lleguen.':`Firme: ${n0(D.unpaved)} % de pista o sendero.`} Altitud del ${D.ele.src==='dem'?'terreno':'archivo'}.</li>
         <li>Motor ${esc(D.engine)}, ${D.wind?'con el viento previsto':'sin previsión de viento'}. Llegada: ${esc(D.arrive.at)}, ${esc(D.arrive.range)}.</li></ul>
-        <h3 class="tv-section">Relacionado</h3>`+edit(act('Mis datos','Perfil del ciclista',{'data-act':'rider-edit'},'FTP, peso y cómo bajas en las rutas nuevas'),act('Vista anterior de Ritmo','Abrir',{'data-nt-link':'pace'}));
+        <h3 class="tv-section">Relacionado</h3>`+edit(act('Mis datos','Perfil del ciclista',{'data-act':'rider-edit'},'FTP, peso y cómo bajas en las rutas nuevas'));
     },
     /** La fatiga se cambia en sus casillas o arrastrándola; no tiene editor en la lista. */
     pick(id){if(id!=='tired')return false;this.go('fatiga');return true},

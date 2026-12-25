@@ -326,5 +326,14 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   if(tab!==F.tabs()[0][0])flow.start(false);
   if(from?.go)F.go?.(from.go);else F.shown?.(tab);
   find('[data-rm-back]').focus({preventScroll:true});
-  return {refresh};
+  /** Va a un sitio de esta ventana. Devuelve false si es de otra. */
+  function jump(at){
+    if(!faces.some(f=>f.key===at.face))return false;
+    if(!settings.hidden)setOptions(false);
+    if(at.face!==F.key)swap(at.face);
+    if(at.tab)show(at.tab);
+    if(at.go)F.go?.(at.go);
+    return true;
+  }
+  return {refresh,leave,jump};
 }

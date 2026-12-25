@@ -69,7 +69,7 @@ function make(api){
     return `<div class="nt-guide"><div class="nt-duo"><div><span>El motor propone</span><strong>${c.proposal??'—'}<small> g/h</small></strong></div><div class="${own?'is-own':''}"><span>${own?'Tú decides':'Tu plan'}</span><label class="nt-type"><input type="number" data-nt-gph min="1" max="200" step="1" inputmode="numeric" value="${c.value}" aria-label="Hidratos por hora que decides"><small> g/h</small></label></div></div>
       <div class="nt-scale"><div class="nt-track">${c.bands.map(b=>`<i class="${b.mine?'is-mine':''}" style="left:${pos(b.lo)}%;width:${Math.max(1,pos(b.hi)-pos(b.lo))}%"></i>`).join('')}${c.proposal!=null?`<u style="left:${pos(c.proposal)}%"></u>`:''}</div><input type="range" data-nt-carbs min="20" max="120" step="1" value="${clamp(c.value,20,120)}" aria-label="Hidratos por hora"></div>
       <div class="nt-names">${names.map(b=>`<span class="${b.mine?'is-mine':''}" style="left:${pos((b.lo+b.hi)/2)}%"><b>${esc(b.short)}</b>${b.mine?'tu ritmo':b.lo+'–'+b.hi}</span>`).join('')}</div>
-      <p class="${own&&msg.off?'is-off':''}">${esc(msg.text)}</p>${own&&c.proposal!=null?`<button type="button" class="tv-action is-navy" data-nt-op="gph-auto">Usar los ${c.proposal} g/h del motor</button>`:''}
+      <p class="${own&&msg.off?'is-off':''}">${esc(msg.text)}</p>${api.D.drinkOver?`<p class="is-off">Solo con la bebida tomas unos ${n0(api.D.drinkOver)} g/h, más que tu objetivo: baja los gramos de los bidones o bebe más despacio.</p>`:''}${own&&c.proposal!=null?`<button type="button" class="tv-action is-navy" data-nt-op="gph-auto">Usar los ${c.proposal} g/h del motor</button>`:''}
       <div class="nt-chips" role="group" aria-label="Valores habituales">${PRESETS.map(([v,t])=>`<button type="button" data-nt-preset="${v}" aria-pressed="${c.value===v}"><b>${v}</b>${t}</button>`).join('')}</div>${c.note?`<p class="nt-why1">${esc(c.note)}</p>`:''}</div>`;
   }
   /** Una hora con sus tomas, que se repite toda la salida. */
@@ -83,6 +83,8 @@ function make(api){
       +H.slots.map(slot).join('')+edit(act(H.slots.length?'Otra toma en la hora':'Primera toma de la hora','Añadir',{'data-act':'hour-add-slot',disabled:H.slots.length>=12}),row('Apartarlas de rampas y bajadas',check({'data-hour':'terrain'},H.terrain),'Mueve cada toma hasta 8 min'))
       +`<p class="nt-why1">${H.slots.length?`Cada hora: ${n0(H.hc)} g de comida${H.drink?` y unos ${n0(H.drink)} g de bebida`:''}, ${n0(H.hc+H.drink)} g de tus ${api.D.gph} g/h. En la primera hora nada antes del minuto 10, ni en los últimos 10 de la ruta.`:'Pon lo que sueles tomar a cada minuto de la hora, por ejemplo 2 dátiles a los 15 min. Se repite toda la salida.'}</p>`+warn.map(t=>`<p class="rm-empty nt-bad">${t}</p>`).join('');
   }
+  /** Cómo reparte el motor las tomas, con los números de esta ruta. */
+  const how=()=>`<details class="nt-adv" data-nt-open="how" ${opened.has('how')?'open':''}><summary><span><b>Cómo se reparten</b><small>Primera toma, terreno y alimentos</small></span></summary><div class="nt-why1">${api.D.how.map(t=>`<p>${esc(t)}</p>`).join('')}</div></details>`;
   function settings(){
     const D=api.D;
     if(D.official)return group('Consumo',n0(D.target)+' g')+edit(row('Hidratos por hora',num({'data-official-rate':'officialGph'},D.gph,'g/h',0)),act('Líquido, capacidad y puestos','Avituallamiento',{'data-nt-cross':'agua:rates'}))+'<p class="rm-empty">Solo cuentan los avituallamientos oficiales. Tus ajustes de comida se conservan y vuelven al desactivar ese modo.</p>';
@@ -93,7 +95,7 @@ function make(api){
       decided('Cuándo comes',D.spread.own,pick({'data-nt-spread':true},D.spread.hour?'hour':D.spread.mode,[['smart','Inteligente'],['manual','Cada X minutos'],['hour','Mi hora tipo']]),{motor:'el reparto inteligente',back:{'data-nt-op':'spread-auto'}}),
       D.spread.hour||D.spread.mode==='smart'?'':row('Una toma cada',pick({id:'every'},D.spread.every,[20,30,40,45,60].map(m=>[m,m+' min']))),
       act('Hidratos de la bebida',n0(D.drinkHc)+' g',{'data-nt-cross':'agua:bottles'},'Los gramos de cada bidón se cambian en Avituallamiento'))
-    +(D.spread.hour?hourType():'')
+    +(D.spread.hour?hourType():how())
     +`<details class="nt-adv" data-nt-open="adv" ${opened.has('adv')?'open':''}><summary><span><b>Avanzado</b> ${W.own?tag(true):''}<small>Avisos de comida ${esc(W.text)} · ${W.total?n0(W.total)+' kJ':'sin potencia prevista'}</small></span></summary>`
       +group('Avisos de comida',esc(W.text),'avisos')+edit(
         decided('Modalidad',W.own,pick({'data-nt-work':'mode'},W.enabled?W.mode:'off',MODES),{note:W.enabled?(W.auto?'El motor calcula los intervalos':'Intervalos puestos por ti'):'Conserva las horas del reparto',motor:W.proposal,back:{'data-nt-op':'work-auto'}}),
@@ -152,7 +154,7 @@ function make(api){
     sheet(){
       const D=api.D;
       return (D.review&&!off()&&api.tab==='tomas'?`<div class="nt-who is-ask"><span><b>${esc(D.review)}</b>Comprueba ${D.official?'los consumos por tramo':'las horas y cantidades de las tomas'} con la nueva duración.</span><button type="button" data-nt-op="reviewed">Ya lo he revisado</button></div>`:'')
-        +(D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack());
+        +(D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(D.manual&&!off()&&!D.official&&api.tab==='ajustes'?'<p class="rm-empty">Has editado las tomas: lo que cambies aquí no las toca hasta que vuelvas a automático. Tampoco se mueven si cambia la duración de la ruta.</p>':'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack());
     },
     mounted(){
       const slot=body.querySelector('[data-nt-meal]'),p=points().find(p=>p.id===api.sel);
@@ -164,7 +166,6 @@ function make(api){
       const D=api.D;
       return (D.why.food.length?`<h3 class="tv-section">Qué ha decidido el plan</h3><ul class="nt-why">${D.why.food.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'')
         +'<h3 class="tv-section">Plan</h3>'+edit(row('Ver las tomas en el Planner',check({id:'feedmap'},D.feedOnMap),'En su perfil y su mapa'),
-          act('Vista anterior de Nutrición','Abrir',{'data-nt-link':'sec-avit'}),
           D.revert?act('Última estrategia creada','Deshacer',{'data-act':'smart-undo'},'Vuelve al plan que tenías antes de crearla'):'',D.feeding?act('Plan de nutrición','Quitar',{'data-act':'feed-off'},'Quita las tomas y el plan de agua'):'');
     },
     go(to){

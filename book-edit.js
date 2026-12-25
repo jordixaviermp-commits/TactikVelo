@@ -123,6 +123,7 @@ export function editorFor(p,book,change,open){
     const c=book.climbs.find(c=>c.i===book.walls.find(w=>w.i===p.c).climb);
     return c?climbEditor(c,x=>change({...x,wall:p.c}),c.name):null;
   }
+  if(p.link)return box(link(p.link[0],'mark',p.link[1],()=>open(p.link[2])));
   if(p.kind==='start')return box(...book.setup.rows.map(r=>setupRow(r,change,open)));
   if(p.kind==='food'){
     const m=book.meals.find(x=>x.i===p.i);

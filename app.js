@@ -126,7 +126,7 @@ async function refreshMtbHistory(){
   if((S.pace?.profile==='mtb'||learned||motionHistory.length)&&S.track&&!S.raceView){
     if(['mtb','road','motion'].includes(S.exp?.engine)&&['plan','strategy'].includes(S.stage)){
       WMEMO=null; BKEY=null; retime(); update();
-    }else if(S.stage==='plan'&&plannerPage==='ruta')renderTop();
+    }else bookRefresh();
   }
 }
 function mtbFor(){
@@ -1110,7 +1110,6 @@ async function fetchServices(force = false, parent = ROUTE_CTL.signal) {
   if (bad.length && !uniq.length) {
     S.svErr = `No se han podido buscar los servicios. ${lastErr}.`;
     // El fallo no cambia el agua ni el contenido de la despensa.
-    if(S.stage==='plan'&&['f-bidones','f-agua','f-despensa'].includes(plannerPage))return refreshDataNotices();
     return update();
   }
   S.services = { at: Date.now(), items: uniq, ...(bad.length ? { partial: true, miss: bad, n: qs.length } : {}) };
@@ -2340,8 +2339,20 @@ function climbsView(ride=rideTime,spent=workSpent()){
     const item={i:S.climbs.indexOf(c),start:c.start,end:c.end,name:climbName(c)||(c.kind==='puerto'?'Subida ':'Repecho ')+climbNo(c),named:climbName(c),
       length:c.end-c.start,gain:c.gain,grade:100*c.gain/Math.max(1,c.end-c.start),watts:R.climbWatts(S.track.points,S.tl.seg,c),
       ms:ride(c.start,c.end),ftp:ftpShown()?S.pace.ftp:0,own,plan,target,zone:own?.k?R.INTENTS[own.k].short:'',zones};
-    return {...item,note:climbNote(item),detail:[climbDetail(item),spent(c.start)].filter(Boolean).join(' · ')};
+    return {...item,note:climbNote(item),detail:[climbDetail(item),'Cima a las '+hm(at(c.end))+(S.track.hasEle?', a '+int(R.pointAt(S.track.points,c.end).es)+' m':''),spent(c.start)].filter(Boolean).join(' · ')};
   });
+}
+/** Lo demás que pasa en la ruta: objetivos, dónde se acaba el agua, giros y puntos, y cada km entero con su esfuerzo. */
+function bookMarks(goals,dry){
+  const P=S.track.points,T=S.track.distance,work=routeWork(S.tl),spent=workSpent(work),seg=S.tl.seg;
+  const marks=[...goals.map(g=>({kind:'clock',d:g.d,label:g.goal?'Objetivo de llegada':g.name||'Control',note:'Límite '+hm(g.at)+' · margen '+analyticsDelta(g.margin),late:g.margin<0,detail:g.margin<0?'Con este plan llegas tarde.':'Contado con el horario prudente.',link:['Objetivos de paso','Cambiar','!deadlines']})),
+    ...(dry===null?[]:[{kind:'dry',d:dry,label:'Se agota el agua',note:'Revisa los rellenos',late:true,detail:spent(dry),link:['Rellenos y bidones','Cambiar','f-bidones']}]),
+    ...S.wps.map(w=>({kind:confirmedTurn(w)?'left':'mark',d:w.d,label:w.name||wpType(w.type)[2],note:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],detail:spent(w.d),link:['Giros y puntos','Cambiar','puntos']}))];
+  const kms=Array.from({length:Math.max(0,Math.ceil(T/1000)-1)},(_,k)=>{
+    const d=(k+1)*1000,i=R.indexAt(P,d),w=seg?.w?.[Math.max(0,P[i]?.d===d?i:i-1)],kj=workAt(work,d);
+    return {kind:'km',d,label:S.track.hasEle?int(R.pointAt(P,d).es)+' m de altitud':'Paso',note:[Number.isFinite(w)?int(w)+' W':'',Number.isFinite(kj)?int(kj)+' kJ':''].filter(Boolean).join(' · '),detail:spent(d)};
+  });
+  return {marks,kms};
 }
 /** Lo que la pantalla necesita además de la ruta: subidas, viento y qué se puede cambiar. Todo sale del Planner, con su mismo reloj. */
 function bookData(tomas){
@@ -2475,9 +2486,11 @@ function bookSetup(){
 function bookRoute(){
   // Las tomas son las de la lista del Planner, en sus mismos km; la hora es la de paso.
   const feed=S.feeding&&!officialOnly(),tomas=feed?feeding():[],drinks=feed?drinkRemindersFor(mealTimeline()):[];
+  // Objetivos y agua se miden con el horario prudente, como en Ruta y en Avituallamiento.
+  const goals=cutoffResults(),out=feed?drinkObj().runOut:null,dry=Number.isFinite(out)&&out>=0&&out<planTotal()?R.distAtTime(S.track.points,planTime(),out):null;
   return withPlanner(()=>{
     const route=eventRoute({timeline:S.tl,plan:{rows:[]},analytics:{mtb:mtbSnapshot(mtbFor())}}),work=routeWork();
-    return {...route,drinkReminders:drinks,mobileMeals:tomas.map((t,i)=>({...mobileMeal(t,work),ms:R.timeAt(S.track.points,S.tl.t,t.d),i})),book:bookData(tomas)};
+    return {...route,drinkReminders:drinks,mobileMeals:tomas.map((t,i)=>({...mobileMeal(t,work),ms:R.timeAt(S.track.points,S.tl.t,t.d),i})),book:{...bookData(tomas),...bookMarks(goals,dry)}};
   });
 }
 const eleNow=()=>S.eleSrc==='dem'&&S.dem?'dem':'file';
@@ -2590,18 +2603,16 @@ function bookRefresh(extra={}){
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
 const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo',tiempo:'Tiempo'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
-/** Pantallas de detalle: su nombre, cómo se abren y las páginas de su vista anterior, desde las que no deben volver a abrirse. */
+/** Pantallas de detalle: su nombre y cómo se abren. */
 const SCREENS={
-  nutri:{name:'Nutrición',pages:()=>[...pvFood,...pvWater],open:(from,prev)=>openNutri(from,prev)},
-  ritmo:{name:'Ruta',pages:()=>['pace','ruta',...pvMaps,...pvWeather],open:(from,prev)=>openRitmo(from,prev)},
-  avisos:{name:'Avisos',pages:()=>[],open:(from,prev)=>openAvisos(from,prev)}
+  nutri:{name:'Nutrición',open:(from,prev)=>openNutri(from,prev)},
+  ritmo:{name:'Ruta',open:(from,prev)=>openRitmo(from,prev)},
+  avisos:{name:'Avisos',open:(from,prev)=>openAvisos(from,prev)}
 };
 /** Sale de una pantalla hacia otra página o diálogo. `prev` es de dónde se había llegado a ella. */
 function bookLeave(id,from,library,screen='',prev=null){
   RB.library=library;
-  if(id==='roadbook')return goTo(id);
   const page=plannerPage,mine=BOOK_BACK={id:S.id,library,from,screen,prev};
-  if(SCREENS[screen]?.pages().includes(id))return goTo(id);
   if(id==='!engine')stepPanel('scenarios');else if(id==='!surface')reviewSurface();else plannerLink(id);
   if(!dialog.open)return;
   // Un diálogo puede abrir otro: se vuelve cuando ya no queda ninguno.
@@ -2632,7 +2643,7 @@ function openBook(library=false,open=null){
         if(library)showRecent();
         else if(from)document.querySelector('#top [data-pv="'+from+'"]')?.focus({preventScroll:true});
       }});
-    if(!BOOK?.view){BOOK=null;goTo('roadbook');}
+    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir el rutómetro. Vuelve a cargar la app.',true);}
     else if(open)bookRefresh({open});
   }catch(e){BOOK=null;toast('No se pudo abrir el rutómetro. '+e.message,true);}
 }
@@ -2792,7 +2803,8 @@ function nutriPlan(P,clock){
   const trail=trailFuel(S.load?.movingMs),sg=R.carbSuggest(S.pace,S.load,trail),label=sg?R.INTENTS[sg.intent].short:'',short={z2:'Z2',tempo:'Tempo',sweet:'Carrera'};
   const bands=['z2','tempo','sweet'].map(k=>{const b=R.carbSuggest({...S.pace,intent:k},S.load,trail);return {lo:b.lo,hi:b.hi,label:R.INTENTS[k].short,short:short[k],mine:!!sg&&(sg.intent===k||k==='sweet'&&sg.intent==='race')};});
   const carb={value:S.gph,proposal:sg?.mid??null,lo:sg?.lo,hi:sg?.hi,label,hours:hrs,bands,own:!S.gphAuto&&!!sg&&S.gph!==sg.mid,
-    note:[S.load?int(S.load.kJ)+' kJ previstos.':'',sg?.lift?'Incluye +'+sg.lift+' g/h por salida larga fuera de asfalto.':'',sg&&!S.pace.ok?.ftp&&S.pace.intent!=='custom'?'FTP sin confirmar.':''].filter(Boolean).join(' ')};
+    note:[S.load?int(S.load.kJ)+' kJ previstos.':'',sg?.lift?'Incluye +'+sg.lift+' g/h por salida larga fuera de asfalto.':'',trail?'Manejar la bici en '+int(trail.share*total/1000)+' km sin asfalto gasta unas '+int(R.MTB_FUEL.kcal*S.pace.rider*trail.share*total/1000)+' kcal que los vatios no miden'+(S.tl.surface?.coverage<.5?', con el firme sin confirmar':'')+'.':'',
+      S.load?.movingMs<3600000?'En salidas de menos de una hora el plan apenas pone tomas.':'',sg&&!S.pace.ok?.ftp&&S.pace.intent!=='custom'?'FTP sin confirmar.':''].filter(Boolean).join(' ')};
   const temp=meanTemp(),fr=R.fluidRange(temp,fluidSweat()),nr=temp!==null?R.sodiumRange(temp,sweatKind(),T/60000,fluidSweat()):null;
   const fluid={value:Math.round(mlPerHour()),proposal:fr?.mid??500,range:fr?[fr.lo,fr.hi]:null,own:!!F.mlh};
   const na={value:naTargetNow(),proposal:nr&&!nr.skip?nr.mid:null,range:nr&&!nr.skip?[nr.lo,nr.hi]:null,skip:!!nr?.skip,own:!F.naAuto,parts:{drink:tot.naDrink,food:tot.naFood,salts:tot.naSalts}};
@@ -2825,12 +2837,26 @@ function nutriPlan(P,clock){
       foods:routePantry().filter(f=>f.kind!=='bebida'&&(f.on||!f.id.startsWith('habit-'))).map(f=>({id:f.id,name:f.name,on:!!f.on,habit:f.id.startsWith('habit-')?true:null,use:count[f.id]||0,stock:+F.stock?.[f.id]||0,
         note:[f.hc?int(f.hc)+' g de hidratos':f.kind==='sales'?int(f.na)+' mg de sodio':f.caf?'':'Sin gramos: no suma',f.caf?int(f.caf)+' mg de cafeína':''].filter(Boolean).join(' · ')}))};
   }
-  const why={food:[],water:[]};
+  // Solo con la bebida: más g/h que el objetivo mientras duran los bidones.
+  const mixed=F.bottles.filter(b=>!(b.pick&&b.pick.d>=total)).reduce((n,b)=>n+b.hc,0),drinkRate=drink.capacity>0?mixed*mlPerHour()/drink.capacity:0;
+  const why={food:[],water:[]},how=[];
   if(feed){
+    const smart=S.feedMode==='smart',every=smart&&S.fuelCad||S.every;
+    how.push('La primera toma a los 25 minutos y después cada '+every+(smart&&every!==S.every?', ajustado a lo que llevas para repartir unidades enteras':'')+'.'+(smart?' Cada toma va donde mejor sienta: en llano o en una bajada suave, y de 5 a 30 minutos antes de un puerto largo. Se mueve hasta unos 20 minutos para no caer en una bajada rápida ni en una rampa dura.':''),
+      'Cada toma lleva hasta dos alimentos distintos de tu despensa, y hasta cuatro unidades, para llegar a '+S.gph+' g/h contando lo que bebes. Lo que falte o sobre pasa a la siguiente.',
+      'Sólidos en los primeros dos tercios y en llano; geles en las subidas y al final; cafeína a partir de la mitad, como mucho '+int(cafMax())+' mg. No repite el mismo alimento dos tomas seguidas.',
+      'Las pastillas de sales se reparten para llegar a tu objetivo de sodio. Sin objetivo, una cada hora con calor y cada hora y media si no.',
+      'Los hidratos de bidones y recargas son los que te da tiempo a beber a tu ritmo.',
+      ...(c.enabled?['Este reparto decide las cantidades y lo que llevas. Los avisos de comida cambian cuándo te lo recuerda el Garmin, no cuánto comes.']:[]),
+      'Son valores orientativos: ajústalos a lo que toleras entrenando.');
     const dh=drink.hcAt(T)/hrs,all=tot.hc/hrs;
     why.food.push('Hidratos: '+(carb.own?'has puesto '+S.gph+' g/h y el motor propone '+sg.mid:'objetivo de '+S.gph+' g/h')+'. El plan da '+int(all)+' g/h: '+int(all-dh)+' de comida y '+int(dh)+' de bebida.');
     if(tomas.length)why.food.push('Tomas: '+tomas.length+', del km '+km(tomas[0].d)+' al km '+km(tomas.at(-1).d)+', '+(F.tomas?'editadas por ti':workView.text)+(plan?.tomas.some(f=>f.moved)?'. Algunas se mueven para no caer en una rampa o una bajada':'')+'.');
     why.water.push('Agua: '+nf1.format(drink.need/1000)+' l a '+int(mlPerHour())+' ml/h'+(fluid.own?' (los tuyos)':temp!==null?', con '+int(temp)+' °C de media y sudoración '+WATER_SWEAT[fluidSweat()].toLowerCase():', sin previsión de temperatura')+'. Sales con '+mix(F.bottles)+(bottles.refillCount?' y rellenas '+bottles.refillCount+(bottles.refillCount===1?' vez.':' veces.'):', sin rellenos.'));
+    if(!F.tomas){const on=routePantry().filter(f=>f.on&&f.kind!=='bebida').map(f=>f.name);why.food.push(on.length?'Montado solo con lo que llevas: '+on.join(', ')+(mixed?' y '+int(mixed)+' g en los bidones':'')+'.':'No has marcado ningún alimento: solo cuenta '+(mixed?'los '+int(mixed)+' g de los bidones':'la bebida')+'.');}
+    if(TAC_AT[S.id])why.food.push('Estrategia creada a las '+hm(TAC_AT[S.id])+'.');
+    if(!manualBottles&&BWHY)why.water.push('Un bidón de '+BWHY.ml+' ml dura '+durShort(BWHY.durMin*60000)+' a ese ritmo.');
+    if(climateAutoMode()){const w=waterProfileNow();if(w)why.water.push('Con la previsión por tramos necesitas unos '+nf1.format(w.need/1000)+' l.');}
     why.water.push('Sodio: '+int(tot.na)+' mg en total, '+int(tot.na/hrs)+' mg/h.');
     if(climateAutoMode()&&!waterProfileNow())why.water.push('Previsión incompleta: el agua y los rellenos son provisionales.');
     for(const l of [why.food,why.water])l.push('Las cantidades usan el horario '+(S.exp?.engine?'de '+engineName():'conservador')+', '+durShort(T)+'. Las horas son las de paso previstas.');
@@ -2841,13 +2867,13 @@ function nutriPlan(P,clock){
     meals:tomas.map((f,i)=>({i,time:clock(f.d),items:f.items.map(it=>({id:it.id,name:it.food?.name||'Toma',hc:it.food?.hc||0,n:it.n,editable:!!it.food&&it.food.kind!=='bebida'&&it.id!==R.AVIT_FOOD.id&&f.station===undefined}))})),
     foods:routePantry().filter(f=>f.kind!=='bebida').map(f=>({id:f.id,name:f.name,hc:f.hc})),
     water:{need:drink.need,over:drink.over>0?drink.over:0,state:status.state,text:waterStatusText(status),spans,dry,missing:Math.ceil(missing/10)*10,left,html:feed&&fills.length+stationRefills().length?failureHtml():'',
-      ack:F.waterAck===waterAckKey(status),points:[...new Map(status.points.filter(p=>p.key).map(p=>[p.key,p])).values()].map(p=>({d:p.d,confirmed:!!p.confirmed,local:!!p.local})),
+      ack:F.waterAck===waterAckKey(status),short:feed&&drinkMode()==='smart'?[...new Set(smartWaterNow().warnings.map(w=>w.kind))]:[],points:[...new Map(status.points.filter(p=>p.key).map(p=>[p.key,p])).values()].map(p=>({d:p.d,confirmed:!!p.confirmed,local:!!p.local})),
       bottles:on?R.bottleSpans(drink,T).map(s=>({from:dist(s.ms0),to:dist(s.ms1),dry:s.dry,ml:s.dry?0:s.ends==='vacío'?s.ml:Math.max(10,Math.round(s.used/10)*10),time:durShort(s.ms1-s.ms0)})):[],
       legs:feed?waterLegs(drink,dist):[]},
     ...placesView(fills,sts,dry[0]?.from),drinkHc:feed?drink.hcAt(T):0,hour:feed?hourView(tomas,drink,T,target):null,
     reminders:feed?drinkRemindersFor(mealTimeline()).map(q=>({d:q.d,label:q.label})):[],
     legs:legs.map((l,i)=>({from:l.fromD,to:l.toD,ml:l.ml,hc:l.hc,over:l.ml>cap,until:l.waterUntilD!==l.toD?l.waterUntilD:null,name:(i?l.fromName:'Salida')+' → '+l.toName})),capacity:cap,
-    carb,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,why,stale,feedOnMap:S.feedOnMap,
+    carb,how,drinkOver:feed&&drinkRate>S.gph*1.05?drinkRate:0,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,why,stale,feedOnMap:S.feedOnMap,
     pace:(R.INTENTS[S.pace.intent]||R.INTENTS.custom).label,weather:temp!==null?'Según '+nf1.format(temp)+' °C de media y tu sudoración.':S.wxLoading?'Cargando la previsión…':'Sin previsión de temperatura.'};
 }
 /** Agua que hace falta hasta cada punto de abastecimiento, con el horario del plan. */
@@ -2871,7 +2897,6 @@ function openNutri(from=null,prev=null){
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
   const key=document.activeElement?.dataset?.pv;
-  const old=from?.face==='agua'?'f-bidones':'sec-avit';
   try{
     BOOK={id:S.id,undo:[],data:nutriData,ops:NUTRI_OPS,name:'la pantalla'};nutriTrack();
     BOOK.view=openDetail({faces:[nutriFace,aguaFace],data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'nutri',back),
@@ -2882,10 +2907,10 @@ function openNutri(from=null,prev=null){
         if(back&&back.screen!=='nutri'){BOOK_BACK=back;return bookReturn();}
         if(key)document.querySelector('#top [data-pv="'+key+'"]')?.focus({preventScroll:true});
       }});
-    if(!BOOK?.view){BOOK=null;goTo(old);}
-  }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);goTo(old);}
+    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir la pantalla. Vuelve a cargar la app.',true);}
+  }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);}
 }
-/** Sitio de la ventana nueva para cada página antigua de Nutrición y de Avituallamientos. */
+/** Sitio de cada apartado de Nutrición y de Avituallamiento en su ventana. */
 const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar',
   'f-paradas':'agua','f-bidones':'agua:bidones','f-agua':'agua:fuentes','f-serv':'agua:services'}).map(([id,at])=>[id,{face:at.split(':')[0],go:at.split(':')[1]}]));
 
@@ -2950,7 +2975,8 @@ const RUTA_OPS={
   'wx-mode':c=>{if(!Object.hasOwn(REFERENCES,c.mode))return false;weatherTableMode=c.mode;},
   /** Otra salida, con su día. */
   depart:c=>{if(!(c.st>0)||c.st===S.start)return false;S.start=c.st;},
-  put:c=>{wpDialog(c.d,c.turn?'cruce':null,-1,[c.d]);return false;}
+  /** Un cruce por el que se pasa dos veces deja elegir en cuál de las dos va el giro. */
+  put:c=>{const p=R.pointAt(S.track.points,c.d);wpDialog(c.d,c.turn?'cruce':null,-1,c.turn?[...new Set([c.d,...R.junctionPasses(S.track.points,p.lat,p.lon).filter(d=>Math.abs(d-c.d)>50)])]:[c.d]);return false;}
 };
 /** Color de cada tramo del recorrido, con la misma regla y los mismos colores que el mapa completo. */
 function routeCells(){
@@ -2977,6 +3003,7 @@ function rutaView(){
     colors:{carretera:surfColor('carretera'),pista:surfColor('pista'),sendero:surfColor('sendero'),none:surfColor('')},view:S.climbView,counts:{todas:count('todas'),medianas:count('medianas'),grandes:count('grandes')},
     hardest:h?(climbName(h)?climbName(h)+', ':'')+km(h.length)+' km al '+pct(h.avg):'',
     climbs:shown().map(c=>{const i=S.climbs.indexOf(c);return {i,no:climbNo(c),name:climbName(c)||'',title:climbName(c)?climbName(c)+' · '+cat(c):cat(c),start:c.start,end:c.end,avg:c.avg,gain:c.gain,ms:at(c.end)-at(c.start),color:catColor(c),ink:catInk(c),watts:ownPower(c)?.w??watts().climb,card:()=>climbCard(i,true)};}),
+    climbed:S.climbs.reduce((n,c)=>n+c.gain,0),tech:S.pace.terrain==='road'?null:techGeometry(t),surfAt:S.surf?.at?new Date(S.surf.at).toLocaleDateString('es-ES'):'',
     walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,modes,cells:routeCells(),order:S.mode==='viento'?[kinds.cara,kinds.lateral,kinds.poco,kinds.favor]:[],legend,
     layers:LAYERS.map(([k,name])=>({k,name:k==='mapArrows'?'Flechas de viento':k==='mapWps'?'Giros y puntos':name,on:!!S[k],note:''})),arrows:S.mapArrows,arrowsKm:S.arrowsKm,anim:!!S.windAnim,flow:S.windAnim&&S.mapArrows?(S.along||[]).filter(w=>w.wind!==undefined):null,axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,marks,
     points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
@@ -3086,8 +3113,8 @@ function ritmoData(){
       preview:c=>{try{return withPace(()=>RITMO_OPS[c.type](c),ritmoData);}catch{return null;}}};
   });
 }
-/** Al tocar Ritmo en el Planner. Si no se puede abrir, queda la página de siempre. */
-const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
+/** Sitio de cada apartado de Ruta y de Tiempo. */
+const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{},puntos:{tab:'mapa',go:'puntos'},poner:{tab:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
@@ -3103,8 +3130,8 @@ function openRitmo(from=null,prev=null){
         if(key)document.querySelector('#top [data-pv="'+key+'"]')?.focus({preventScroll:true});
       }});
     // El garaje y el calendario se abren encima: al cerrarlos, la pantalla enseña lo que hayan cambiado.
-    if(!BOOK?.view){BOOK=null;goTo('pace');}else dialog.addEventListener('close',again);
-  }catch(e){BOOK=null;toast('No se pudo abrir Ritmo. '+e.message,true);goTo('pace');}
+    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir Ritmo. Vuelve a cargar la app.',true);}else dialog.addEventListener('close',again);
+  }catch(e){BOOK=null;toast('No se pudo abrir Ritmo. '+e.message,true);}
 }
 /** De Mis rutas a Rutómetro, sin pasar por la portada del Planner. */
 function openLibraryBook(id){
@@ -4586,7 +4613,7 @@ function profileComparisonRows(){
     stale:waterWeatherUnavailable()}));
 }
 /** ¿Está el agua en pantalla? En su página o en la ventana de Avituallamiento. */
-const waterOpen=()=>['f-bidones','f-agua'].includes(plannerPage)||BOOK?.ops===NUTRI_OPS;
+const waterOpen=()=>BOOK?.ops===NUTRI_OPS;
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
   if(!S.feeding||!waterOpen())return;
   const {data,view}=waterComparison();
@@ -5704,6 +5731,15 @@ function plannerGuide() {
     document.getElementById('pv-empty').hidden=!!dialog.querySelector('section:not([hidden])');
   });
 }
+/** Única puerta a cada apartado del plan: siempre su ventana. Si ya está abierta, va a su sitio sin cerrarla. */
+function openAt(id){
+  const [screen,at]=NUTRI_AT[id]?['nutri',NUTRI_AT[id]]:id==='pace'?['ritmo',{face:'ritmo'}]:RUTA_AT[id]?['ritmo',{face:'ruta',...RUTA_AT[id]}]:[];
+  if(!screen||S.stage!=='plan')return false;
+  if(BOOK?.view?.jump)BOOK.view.jump(at)||BOOK.view.leave(id);
+  else if(BOOK?.view)BOOK.view.leave(id);
+  else SCREENS[screen].open(at);
+  return true;
+}
 function plannerLink(id) {
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
@@ -5713,17 +5749,13 @@ function plannerLink(id) {
     else dialog.close();
   }
   if(id==='roadbook')return openBook();
-  // Dentro de la vista anterior, sus pestañas siguen llevando a sus páginas.
-  if(NUTRI_AT[id]&&![...pvFood,...pvWater].includes(plannerPage)&&S.stage==='plan')return openNutri(NUTRI_AT[id]);
-  if(id==='pace'&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo();
-  if(RUTA_AT[id]&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo({face:'ruta',...RUTA_AT[id]});
-  if(id==='!best')return openBest();
+  if(openAt(id))return;
   if(id==='guide')return plannerGuide();
   if(id==='!notices')return openAvisos();
   if(id==='!strategy')return strategyOpen();
   if(officialOnly()&&['!pantry-edit','!work-settings'].includes(id)){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
-    return goTo('f-paradas');
+    return void openAt('f-paradas');
   }
   if(id==='back'){
     const back=bookBack();
@@ -6354,7 +6386,8 @@ function renderZoom() {
 }
 // ---------- Animación del viento (partículas que se mueven con el viento previsto) ----------
 let FLOW=null,FLOW_MAP=null;
-const mapShown = () => !!S.enruta || (plannerPage==='mapcard' && !!document.getElementById('mapcard')?.open);
+/** El mapa de Leaflet del Planner solo se ve en En ruta. */
+const mapShown = () => !!S.enruta;
 function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded && mapShown()) windAnimStart(); else windAnimStop(); }
 function windAnimStop() { FLOW?.stop(); }
 /** Tras mover el mapa o cambiar la previsión, el viento vuelve a dibujarse donde toca. */
@@ -10144,19 +10177,14 @@ function planChrome(on) {
 function goTo(id) {
   if (S.enruta) enrutaExit();
   closeMenu();
-  const alias={top:'','sec-resumen':'ruta','sec-mapa':'mapcard','sec-tiempo':'tiempo',fountains:'f-bidones','f-agua':'f-bidones',ritmo3:'pace'};
-  let target=Object.hasOwn(alias,id)?alias[id]:id;
-  if(officialOnly() && target.startsWith('f-') && !pvExport.includes(target) && target!=='f-paradas'){
-    toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
-    target='f-paradas';
-  }
-  if(!S.feeding && pvFood.includes(target) && target!=='sec-avit')target='sec-avit';
+  if(id==='roadbook')return openBook();
+  if(openAt(id))return;
+  let target=id==='top'?'':id;
   if(!plannerPage && target){
     plannerScroll=window.scrollY;
     plannerFocus=document.activeElement?.dataset?.pv||id;
   }
-  if(!['','roadbook','ruta','pace','briefing','sec-compare',...pvMaps,...pvWeather,...pvWater,...pvFood,...pvExport].includes(target))target='';
-  if(target!=='wx-table')weatherTableMode='';
+  if(!['','briefing','sec-compare',...pvExport].includes(target))target='';
   if (plannerPage!==target) {
     closePfull();
     const full=document.querySelector('.map-wrap.full');
@@ -10165,17 +10193,10 @@ function goTo(id) {
   plannerPage=target;
   if(!target)BOOK_BACK=null;
   update();
-  // En las vistas breves las búsquedas de logística se inician al abrir su ficha.
-  if(target==='f-serv'&&!S.services&&!S.svErr)void fetchServices();
-  if(target==='f-bidones'&&!S.fountains&&!S.fErr)void fetchFountains();
   const focus=target ? document.querySelector('.pv-pagehead h2') :
     [...document.querySelectorAll('#top [data-pv]')].find(e=>e.dataset.pv===plannerFocus);
   focus?.focus({preventScroll:true});
   window.scrollTo({top:target?0:plannerScroll,behavior:'instant'});
-  if(target==='mapcard')requestAnimationFrame(()=>{
-    if(!map || !mapShown())return;
-    map.invalidateSize();if(!fitted)drawMap();windAnimToggle();windCanvasReset();
-  });
 }
 
 
@@ -10764,7 +10785,6 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'serv-reload') fetchServices(true);
   else if (act === 'serv-kind') { S.svKind = b.dataset.k; renderRest(); }
-  else if (act === 'fuente-go') { if(b.closest('.fuentes'))goTo('f-bidones');else {goTo('profbox'); focusAt(+b.dataset.d);} }
   else if (act === 'dem-reload') fetchDem();
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
@@ -10919,8 +10939,7 @@ document.addEventListener('click', async (e) => {
       hubOpenPlanner();
       if (S.raceView || !S.track) return;
     } else if (dialog.open) dialog.close();
-    goTo('mapcard');
-    setAdding(act === 'add-turn' ? 'turn' : true);
+    openAt('poner');
   }
   else if (act === 'edit-turn') {
     const i=+b.dataset.i, w=S.wps[i];
