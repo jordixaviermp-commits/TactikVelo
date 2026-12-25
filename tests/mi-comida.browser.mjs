@@ -29,7 +29,7 @@ async function run(width,height,touch){
   // «Actualizar estrategia» acompaña al bajar y desaparece arriba.
   const float=page.locator('.pv-float');assert.equal(await float.isVisible(),false);
   await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await float.waitFor();await shot('flotante');
-  const box=await float.boundingBox(),bar=await page.locator('.pv-end').boundingBox();assert.ok(box.y+box.height<=bar.y&&box.x>=0&&box.x+box.width<=width,'encima de la barra');
+  const box=await float.boundingBox(),head=await page.locator('.top').boundingBox();assert.ok(Math.abs(box.y-head.y-head.height)<=1&&box.x>=0&&box.x+box.width<=width,'pegado bajo la cabecera');
   await page.evaluate(()=>scrollTo(0,0));await float.waitFor({state:'hidden'});
 
   // La franja, cuando no hay nada que mirar, es una línea.

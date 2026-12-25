@@ -5237,7 +5237,7 @@ function dashboardTacticHtml() {
   const critical=valid&&recent.status.level==='conflict';
   const pending=data.some(r=>!r.loading&&r.required);
   const status=critical?'Avisos críticos · consulta la campana':loading?'Actualizando datos de la ruta…':pending?'Datos pendientes · consulta la campana':'';
-  // Al bajar por la página el botón se queda a mano encima de la barra fija; ver watchStrategyButton.
+  // Al bajar por la página el botón se queda a mano bajo la cabecera; ver watchStrategyButton.
   const floating=primary?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
   return `<div class="dash-tactic${primary?'':' is-ready'}">
     <div class="tv-ui tv-strategy-bar">${primary}<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button><button type="button" class="tv-action is-navy tv-strategy-info" data-act="tactica-info"  aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">${primary?'i':ic('bolt')}</button></div>

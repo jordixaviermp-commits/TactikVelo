@@ -1193,4 +1193,5 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Tomas y paradas:** al añadir, quitar o cambiar una parada, cada toma a mano se queda en su km (`holdMeals`, `placeMeals`, `settleMeals`). Solo cambia la toma de esa parada.
 - **Mi comida y bebida:** `comida.js` pinta bidón, geles, despensa, hora tipo y sudoración, igual en Mi perfil y en Nutrición.
 - **Varias estrategias:** `estrategias.js`. La que se usa es el plan de siempre; las demás van enteras en `versions`, dentro de la misma ficha, hasta 8, con sus cifras de cuando se guardaron. «Crear otra de cero» (`clearStrategy`) conserva recorrido, puestos del archivo (`file:true`), bici, intensidad, salida y nombres de subidas. «Usar esta» intercambia las dos y vuelve a abrir la ruta.
+- **«Actualizar estrategia»** queda pegado bajo la cabecera al bajar por el Planner (`watchStrategyButton`).
 - **Gráfica del Planner:** todas las marcas llevan su símbolo; las que se pisan bajan a otra fila.
