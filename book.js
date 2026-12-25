@@ -1,5 +1,6 @@
 // Rutómetro: la Consulta de En ruta con todo el plan resumido y editable. No usa GPS, sonido ni avisos.
 // Un cambio no se guarda aquí: `onChange` lo aplica al plan y el plan recalculado vuelve por `refresh`.
+import {scrollRail} from './scroll-rail.js';
 import {pointAt,timeAt,clockTime} from './logic.js';
 import {mobilePlan} from './en-ruta-plan.js';
 import {km,numberKm} from './en-ruta-view.js';
@@ -226,6 +227,7 @@ export function openRouteBook({route,focusD,onExit,onChange,onLink}){
 
   const observer=new ResizeObserver(()=>{redrawProfile();sheet.align()});
   observer.observe(profile);observer.observe(find('.rm-scroll'));
+  scrollRail(modal,signal,()=>find('.rm-scroll'));
   try{history.pushState({raceMobile:true},'');committed=true}catch{}
   window.addEventListener('popstate',()=>{committed=false;modal.close()},{signal});
   const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};

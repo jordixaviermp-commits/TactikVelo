@@ -14,10 +14,10 @@ async function run(width,height){
   const text=sel=>P.locator(sel).first().innerText(),begin=(await plan()).start,at=h=>new Date(begin).setHours(h,0,0,0);
   await page.locator('#top .pv-head[data-pv="tiempo"]').click();await P.waitFor();await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await fits('inicio');
   assert.ok(await P.getAttribute('data-tiempo')!==null);
-  assert.deepEqual(await P.locator('[data-nt-face]').evaluateAll(els=>els.map(e=>e.dataset.ntFace)),['ruta','ritmo','tiempo']);
+  assert.deepEqual(await P.locator('[data-nt-face]').evaluateAll(els=>els.map(e=>e.dataset.ntFace)),['ruta','ritmo','tiempo','mapa']);
 
-  // Cada cifra colorea el mapa y la gráfica, con su leyenda.
-  for(const [k,legend] of [['temp','°C'],['lluvia','%'],['viento','De cara']]){await P.locator(`[data-nt-tile="${k}"]`).click();await P.locator(`[data-nt-tile="${k}"][aria-pressed="true"]`).waitFor();assert.match(await text('.rm-legend'),new RegExp(legend),k)}
+  // Cada cifra colorea la gráfica, con su leyenda.
+  for(const [k,legend] of [['temp','°C'],['lluvia','%'],['viento','De cara']]){await P.locator(`[data-nt-tile="${k}"]`).click();await P.locator(`[data-nt-tile="${k}"][aria-pressed="true"]`).waitFor();assert.match(await text('.nt-key'),new RegExp(legend),k)}
 
   // Hora a hora: cada hora se abre con sus puntos de paso, y tocar uno lleva la línea hasta allí.
   await tab('horas');await o.settle();
@@ -25,7 +25,7 @@ async function run(width,height){
   await P.locator('.wx-hour').last().locator('summary').click();await P.locator('.wx-hour[open] button.wx-line').last().click();await fits('horas');
   await page.waitForFunction(was=>document.querySelector('#race-mobile .rm-read').innerText!==was,read);
   const modes=P.locator('[data-wx-mode]');
-  if(await modes.count()){const all=await modes.locator('option').evaluateAll(os=>os.map(x=>x.value));assert.ok(all.includes('slow'));const was=await text('.wx-hour:last-of-type');await modes.selectOption('slow');await page.waitForTimeout(80);assert.notEqual(await P.locator('.wx-hour').last().innerText(),was,'el conservador pasa más tarde')}
+  if(await modes.count()){const all=await modes.locator('option').evaluateAll(os=>os.map(x=>x.value));assert.ok(all.includes('slow'));const was=await P.locator('.wx-hour').last().innerText();await modes.selectOption('slow');await page.waitForTimeout(80);assert.notEqual(await P.locator('.wx-hour').last().innerText(),was,'el conservador pasa más tarde')}
 
   // Gráficas: quitar, añadir y añadirlas todas.
   await P.locator('[data-wx-view="graficas"]').click();await fits('graficas');
@@ -55,9 +55,9 @@ async function run(width,height){
   await tab('salida');const next=P.locator('.wx-days [data-wx-day]:not(.is-none)').nth(1);await next.click();await P.locator('.wx-days [aria-pressed="true"]').waitFor();
   assert.equal((await plan()).start,begin);await fits('otro-dia');
 
-  // Entrar en Ruta y volver, y las páginas de siempre siguen en Opciones.
+  // Entrar en Ruta y volver, y en Opciones no queda ninguna vista anterior.
   await P.locator('[data-nt-face="ruta"]').click();assert.ok(await P.getAttribute('data-ruta')!==null);await P.locator('[data-nt-face="tiempo"]').click();
-  await P.locator('[data-rm-options]').click();assert.deepEqual(await P.locator('.rm-settings [data-nt-link^="wx-"],.rm-settings [data-nt-link="tiempo"]').evaluateAll(els=>els.map(e=>e.dataset.ntLink)),['tiempo','wx-chart','wx-table','wx-kit']);
+  assert.equal(await P.locator('[data-rm-options]').isVisible(),false,'sin nada que elegir no hay Opciones');
   assert.deepEqual(errors,[]);await page.close();
 }
 /** Sin previsión hay una explicación, las horas de luz y una salida; desactivada, se activa desde la propia ventana. */
@@ -67,7 +67,7 @@ async function without(){
   await P.getByText('La previsión está desactivada para esta ruta.').waitFor();assert.deepEqual(await over(),[]);
   await P.locator('[data-nt-tab="ropa"]').click();const light=await P.locator('.nt-body').innerText();
   assert.match(light,/Amanece\s+\d\d:\d\d/,'amanecer y ocaso no dependen de la previsión');assert.match(light,/Se pone el sol\s+\d\d:\d\d/);
-  assert.equal(await P.locator('.nt-body [data-nt-link="f-equipo"]').count(),1);assert.deepEqual(await over(),[]);
+  assert.ok(await P.locator('.nt-body [data-gear]').count()>0,'el equipo se prepara aquí');assert.deepEqual(await over(),[]);
   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/tiempo-sin-prevision.png'});
   await P.locator('.nt-body [data-act="retry"]').click();await saved(p=>p.sources?.weather===true);
   await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await P.locator('.nt-body').getByText('Últimos 25 km').waitFor();

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {openOldNutrition} from './nutri-anterior.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -138,8 +137,7 @@ try {
 
     if(width===390){
       await page.locator('#tp-briefing [data-pv="sec-avit"]').click();
-      await openOldNutrition(page);
-      await page.locator('#sec-avit [data-pv="f-despensa"]').click();
+      await page.locator('#race-mobile[data-nutri] [data-nt-tab="llevar"]').click();
       await act('route-habits').click();
       assert.equal(await field('rememberHabits').count(),0);
       await field('gelOn').first().uncheck();

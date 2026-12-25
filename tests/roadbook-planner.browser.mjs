@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {openOldNutrition,closeNutrition} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 const root=resolve(import.meta.dirname,'..'),base='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 function forecast(q){
@@ -48,12 +48,11 @@ try{
       watts:await board.locator('.pv-power strong').allInnerTexts(),
       gph:await text(board.locator('[data-pv="f-hidratos"] strong')),
     };
-    // Las tomas, una por una, en la hoja del Planner.
+    // Las tomas, una por una, en Nutrición.
     await board.locator('[data-pv="f-tomas"]').first().click();
-    await openOldNutrition(page,'f-tomas');
-    const list=await page.evaluate(()=>document.querySelector('#top').parentElement.innerText);
-    await page.locator('#top [data-pv="back"]').click();
-    await closeNutrition(page);
+    await page.locator('#race-mobile[data-nutri] .nt-body .rm-food').first().waitFor();
+    const list=await page.locator('#race-mobile[data-nutri] .nt-body').innerText();
+    await closeSheet(page);
     await page.locator('.pv-book-launch').click();
     assert.equal(await text(book.locator('.rm-eta')),planner.arrival,engine+': llegada');
     const rows=await book.locator('.rm-point').evaluateAll(els=>els.map(el=>[el.className,el.querySelector('.rm-number').textContent,el.lastChild.textContent]));
@@ -79,11 +78,7 @@ try{
     assert.ok(faster<planner.arrival,engine+': '+faster+' con la subida a Sweet Spot');
     await zone.selectOption('plan');await climb.filter({hasNotText:'Sweet Spot'}).waitFor();
     assert.equal(await text(eta),planner.arrival,engine+': vuelve al plan');
-    // La hoja completa cuenta lo mismo.
-    await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
-    const sheet=await text(page.locator('.rb-clock'));
-    assert.ok(sheet.includes(planner.arrival)&&!/conservadora/i.test(sheet),engine+': '+sheet);
-    await page.locator('#top [data-pv="back"]').click();
+    await book.locator('[data-rm-back]').click();await book.waitFor({state:'detached'});
     arrivals.add(planner.arrival);
     console.log('Rutómetro = Planner · '+planner.motor.replace(/\s+/g,' ')+' · '+planner.arrival+' · subida a Sweet Spot '+faster);
   }

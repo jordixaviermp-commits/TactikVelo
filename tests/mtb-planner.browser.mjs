@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldRoute} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 import { decodeRacePlan } from '../race-plan.js';
 import { parseFIT } from '../lib/track.js';
 
@@ -32,8 +32,26 @@ try {
   const km = form.locator('#wpkm');
   const submit = form.locator('[type="submit"]');
   const full = page.locator('#top [data-view="completa"]');
-  const section = page.locator('#sec-export');
-  const edit = section.locator('[data-act="edit-turn"]');
+  const sheet = page.locator('#race-mobile[data-sheet][open]');
+  // Los giros se cambian en Ruta › Datos.
+  const openPoints = async () => {
+    if (!await sheet.count()) await page.locator('.pv-route-title [data-pv="ruta"]').click();
+    await sheet.locator('[data-nt-face="ruta"]').click();
+    await sheet.locator('[data-nt-tab="datos"]').click();
+  };
+  const edit = sheet.locator('.nt-body [data-act="edit-turn"]');
+  // En el mapa: tocar el recorrido y poner ahí el giro.
+  const putTurn = async () => {
+    const box = await sheet.locator('.rm-map').boundingBox();
+    const at = await sheet.locator('.rm-map .leaflet-overlay-pane path').first().evaluate(path => {
+      const map = document.querySelector('#race-mobile .rm-map').getBoundingClientRect(), m = path.getScreenCTM(), n = path.getTotalLength();
+      for (let k = 2; k < 19; k++) { const p = path.getPointAtLength(n * k / 20).matrixTransform(m); if (p.x > map.left + 60 && p.x < map.right - 70 && p.y > map.top + 90 && p.y < map.bottom - 130 && document.elementFromPoint(p.x, p.y)?.closest('.rm-map')) return { x: p.x, y: p.y }; }
+      return null;
+    });
+    assert.ok(at && box, 'hay recorrido a la vista');
+    await page.mouse.click(at.x, at.y);
+    await sheet.locator('[data-ru-put="turn"]').click();
+  };
   const preview = dialog.locator('#race-preview .studio-turn');
   const seek = meters => dialog.locator('#race-pos').evaluate((el, d) => {
     el.valueAsNumber = d;
@@ -87,10 +105,9 @@ try {
   await confirmStrategy(page);
   await full.click();
   await page.locator('.pv-tools [data-pv="mapcard"]').click();
-  await openOldRoute(page, 'mapcard');
-  await page.locator('#mapcard [data-act="add-turn"]').click();
-  await page.locator('#maphint').waitFor();
-  await page.locator('#map').click({ position: { x: 120, y: 133 } });
+  await sheet.waitFor();
+  assert.ok(await sheet.getAttribute('data-mapa') !== null);
+  await putTurn();
   await turn.waitFor();
   assert.equal(await turn.inputValue(), '');
   assert.deepEqual(await turn.locator('option').evaluateAll(nodes => nodes.map(n => n.value).sort()),
@@ -110,21 +127,14 @@ try {
   await page.reload();
   await page.locator('.welcome [data-act="resume"]').click();
   await full.click();
-  await page.locator('#menubtn').click();
-  await page.locator('#menu [data-pv="guide"]').click();
-  await dialog.locator('[data-pv="sec-export"]').click();
-  await section.waitFor({state:'visible'});
-  assert.equal(await section.locator('.mini-list > li').count(),1);
-  assert.equal(await section.locator('[data-sec="pv-waypoints"]').count(),0,'Un giro suelto se edita sin desplegar la lista');
-  assert.ok(await section.evaluate(el=>{
-    const button=el.querySelector('[data-act="fit"]'),list=el.querySelector('.mini-list');
-    return button.getBoundingClientRect().top < list.getBoundingClientRect().top;
-  }),'La descarga precede a la lista de puntos');
+  await openPoints();
+  assert.equal(await edit.count(), 1);
   await edit.click();
   assert.equal(await km.inputValue(), '1.237');
   assert.equal(await turn.inputValue(), 'IZQ');
   assert.equal(await form.locator('#wpname').inputValue(), 'Pino');
   await form.locator('[data-act="close"]').click();
+  await closeSheet(page);
 
   const plan = await openPreview();
   await seek(1036);
@@ -140,10 +150,12 @@ try {
   await dialog.locator('[data-act="close"]').click();
 
   // Un giro nuevo no cambia solo los códigos preparados; descargar el FIT sí los renueva.
+  await openPoints();
   await edit.click();
   await turn.selectOption('DER');
   await submit.click();
   await dialog.waitFor({ state: 'hidden' });
+  await closeSheet(page);
   const frozen = await openPreview();
   assert.equal(frozen.code, plan.code);
   assert.ok(await dialog.locator('.race-update').isVisible());
@@ -169,13 +181,14 @@ try {
   // El acceso directo de la guía lleva al mapa, también con un plan ya preparado.
   await dialog.locator('.race-navigation > summary').click();
   await dialog.locator('.race-navigation [data-act="add-turn"]').click();
-  await page.locator('#maphint').waitFor();
-  await page.locator('#map').click({ position: { x: 120, y: 133 } });
+  await sheet.waitFor();
+  await putTurn();
   await turn.selectOption('RECTO');
   await km.fill('1.237');
   await submit.click();
   assert.match(await form.locator('#wp-error').textContent(), /Ya hay un giro/);
   await form.locator('[data-act="close"]').click();
+  await closeSheet(page);
 
   // La preparación se recupera con sus giros, aunque TV1 sea idéntico al inicial.
   await page.locator('#homebtn').click();
@@ -190,7 +203,8 @@ try {
   // Desde Race Display, editar el giro vuelve a abrir Planner sobre la misma ruta.
   await dialog.locator('.race-navigation > summary').click();
   await dialog.locator('.race-navigation [data-act="add-turn"]').click();
-  await page.locator('#maphint').waitFor({ state: 'visible' });
+  await sheet.waitFor();
+  assert.ok(await sheet.getAttribute('data-mapa') !== null, 'el mapa es el nuevo');
   assert.ok(await dialog.isHidden());
   assert.deepEqual(errors, []);
   console.log('Giro MTB comprobado desde el mapa hasta el FIT vinculado, incluido el cambio de dirección.');

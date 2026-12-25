@@ -1,7 +1,7 @@
 // Bicicleta y ritmo: cada control de la ventana llega al plan guardado, se deshace y vuelve de donde se abrió.
 import assert from 'node:assert/strict';
 import {launch,openPlan} from './detalle.mjs';
-import {openOldPace,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 const browser=await launch(),relief=(lat,lon)=>300+200*Math.sin(lat*40)*Math.cos(lon*40);
 const ONE=()=>document.querySelectorAll('dialog[open]').length===1,TWO=()=>document.querySelectorAll('dialog[open]').length===2;
 async function screen(options){
@@ -60,11 +60,11 @@ async function run(width){
 
   // Calendario, mejor hora, motor y Mis datos se abren encima y devuelven aquí.
   const over=async(sel,name)=>{await P.locator(sel).click();await page.waitForFunction(TWO);await page.keyboard.press('Escape');await page.waitForFunction(ONE);assert.ok(await P.isVisible(),name)};
-  await over('[data-act="start-calendar"]','calendario');await over('[data-act="best"]','mejor hora');
+  await over('[data-act="start-calendar"]','calendario');
+  // «Mejor hora» está en Tiempo, que es otra cara de esta misma ventana.
+  await P.locator('[data-act="best"]').first().click();const W=page.locator('#race-mobile[data-tiempo][open]');await W.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();await W.locator('[data-nt-face="ritmo"]').click();await tab('ritmo');
   await adv();await P.locator('.nt-body [data-nt-link="!engine"]').click();await P.waitFor({state:'detached'});await page.locator('#dialog[open]').waitFor();await page.keyboard.press('Escape');await P.waitFor();
   await P.locator('[data-rm-options]').click();await fits('opciones');await over('.rm-settings [data-act="rider-edit"]','Mis datos');await P.locator('[data-rm-back]').click();
-  // Vista anterior, y vuelta.
-  await openOldPace(page);await page.locator('main [data-pace="ftp"]').waitFor();await page.locator('#top [data-pv="back"]').click();await P.waitFor();
   await closeSheet(page);assert.deepEqual(errors,[]);await page.close();
 }
 /** Se entra también desde Nutrición y desde el Rutómetro, y al cerrar se vuelve a ellos. */

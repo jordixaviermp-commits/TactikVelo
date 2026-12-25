@@ -2,7 +2,7 @@ import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {oldRoute} from './nutri-anterior.mjs';
+import {openAnalysis} from './ventanas.mjs';
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 const unit=180/Math.PI/6371008.8;
@@ -59,10 +59,9 @@ try{
     assert.equal(await chosen(),undefined);
     assert.match(await motor.innerText(),/Automático/i);
     // En Ruta solo está el motor del plan. Los demás se comparan en la configuración.
-    await oldRoute(page);
-    await page.locator('.precision-panel > summary').click();
-    assert.equal(await page.locator('.precision-panel [data-sec=mtb-study]').count(),0);
-    await page.locator('.precision-panel [data-act=step-compare]').click();
+    const route=await openAnalysis(page);
+    assert.equal(await route.locator('[data-sec=mtb-study]').count(),0);
+    await route.locator('[data-act=step-compare]').click();
     const panel=page.locator('.strategy-step [data-sec=mtb-study]');
     const summary=panel.locator(':scope > summary');
     await summary.waitFor();

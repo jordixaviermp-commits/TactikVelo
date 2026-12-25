@@ -75,6 +75,11 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
       return `<text class="${cls} ${t.cls||''}" x="${l.toFixed(1)}" y="${y}">${esc(t.text)}</text>`;
     }).join('');
   }
+  /** Dónde se bebe: una gota con la parte del bidón. Si se juntan queda la gota sola, y si ni así caben, un punto. */
+  function sipRow(list,y){
+    const near=list.reduce((n,s,i)=>i?Math.min(n,x(s.d)-x(list[i-1].d)):n,Infinity),full=near>=27,drop=near>=13;
+    return list.map(s=>{const px=x(s.d);return `<g class="nt-sipat"><title>${esc(s.label)}</title>${drop?`<path d="M${(px-(full?6:0)).toFixed(1)} ${y}c-1.5 3-4.5 5-4.5 8.5a4.5 4.5 0 0 0 9 0c0-3.5-3-5.5-4.5-8.5Z"/>`:`<circle cx="${px.toFixed(1)}" cy="${y+8}" r="2"/>`}${full?`<text x="${px.toFixed(1)}" y="${y+12}">${esc(s.text)}</text>`:''}</g>`}).join('');
+  }
   function ticks(){
     const items=[{x:SIDE,text:spec.axis==='time'?hhmm(spec.start):'0 km',anchor:'start'},{x:W-SIDE,text:spec.axis==='time'?hhmm(spec.start+spec.T):numberKm(total)+' km',anchor:'end'}],lines=[];
     if(spec.axis==='time'){
@@ -101,7 +106,7 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     x=spec.axis==='time'?d=>SIDE+(W-2*SIDE)*clamp(spec.at(d)/spec.T,0,1):d=>SIDE+(W-2*SIDE)*clamp(d/total,0,1);
     inv=px=>{const f=clamp((px-SIDE)/(W-2*SIDE),0,1);return spec.axis==='time'?clamp(spec.dAt(f*spec.T),0,total):f*total};
     ribbon.style.width=W+'px';host.classList.toggle('is-fit',W<=view);host.classList.toggle('is-sweep',!!spec.sweep);
-    const lanes=spec.lanes||[],low=lanes.reduce((n,l)=>n+l.h+3,0),tall=H-low>=150,towns=long()&&!fit&&tall?spec.towns||[]:[],base=H-low-16-(towns.length?14:0),top=17;
+    const lanes=spec.lanes||[],low=lanes.reduce((n,l)=>n+l.h+3,0),tall=H-low>=150,towns=long()&&!fit&&tall?spec.towns||[]:[],base=H-low-16-(towns.length?14:0),sips=spec.sips||[],top=sips.length?35:17;
     const gap=pins.length>1?(W-2*SIDE)/pins.length:PIN,named=tall&&gap>=PIN-1,size=named?34:clamp(gap-4,20,tall?30:26),pinH=!pins.length?0:named?size+27:size;
     const land=terrain(base,Math.max(tall?26:18,base-top-pinH-9)),places=spread(pins.map(p=>x(p.d)),named?PIN:size+2,SIDE+size/2-8,W-SIDE-size/2+8);
     const climbs=(spec.climbs||[]).map(c=>{
@@ -115,7 +120,7 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     art.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="${esc(spec.label)}">${climbs}
       ${axis.lines.map(px=>`<path class="nt-tick" d="M${px.toFixed(1)} ${top}V${base}"/>`).join('')}${land.svg}
       ${pins.map((p,i)=>`<path class="nt-stem" d="M${places[i].toFixed(1)} ${top+pinH-(named?1:0)}L${x(p.d).toFixed(1)} ${land.y(p.d).toFixed(1)}"/><circle class="nt-foot" cx="${x(p.d).toFixed(1)}" cy="${land.y(p.d).toFixed(1)}" r="3"/>`).join('')}
-      ${spec.over?spec.over(x,land.y,base):''}
+      ${spec.over?spec.over(x,land.y,base):''}${sipRow(sips,18)}
       ${lane(names,12,'nt-name')}${towns.length?lane(towns.map(t=>({x:x(t.d),text:t.name})),base+13,'nt-town'):''}${lane(axis.items,H-low-4,'nt-axis')}${rows}</svg>`
       +(spec.marks||[]).map(m=>`<span class="nt-mark rm-${m.kind}" style="left:${x(m.d).toFixed(1)}px;top:${base-1}px" title="${esc(m.label)}">${icon(m.kind)}</span>`).join('')
       +pins.map((p,i)=>`<button type="button" class="nt-chip rm-${p.kind}${p.on?' is-on':''}${p.own?' is-own':''}" data-nt-pick="${p.id}"${p.move?' data-nt-drag':''} style="left:${places[i].toFixed(1)}px;top:${top}px;--s:${size}px" aria-label="${esc(p.label)}, km ${numberKm(p.at??p.d)}, ${spec.clock(p.at??p.d)}${p.move?'. Flechas para moverlo':''}"><span>${icon(p.kind)}</span>${named?`<b>${spec.clock(p.at??p.d)}</b><small>${esc(p.small||'')}</small>`:''}</button>`).join('');

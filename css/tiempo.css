@@ -100,6 +100,7 @@
 /* El botón que aplica lo elegido es el único lima de la pantalla */
 #race-mobile[data-sheet] .rm-bottom .wx-go:not(:disabled){flex:1.4;background:var(--volt);border-color:var(--navy);color:var(--navy);font-weight:720}
 /* Tres caras en la barra de arriba */
+@media(max-width:340px){#race-mobile .nt-faces:has(button:nth-child(3)) button{letter-spacing:-.035em}}
 @media(max-width:430px){#race-mobile .nt-faces:has(button:nth-child(3)) button{padding:0 6px}#race-mobile .nt-faces:has(button:nth-child(3)) .ic{display:none}}
 /* En el mapa pequeño solo cabe un botón; el de tu posición sale al ampliarlo */
 

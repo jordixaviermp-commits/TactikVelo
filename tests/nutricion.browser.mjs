@@ -90,12 +90,9 @@ async function run(width){
   // Con otra duración pide revisar las tomas, hasta que se dice que está visto.
   await tab('tomas');const ask=N.locator('[data-nt-op="reviewed"]');await ask.click();await ask.waitFor({state:'detached'});
 
-  // Opciones, vista anterior y quitar el plan.
-  await N.locator('[data-rm-options]').click();await fits('opciones');
-  await N.locator('[data-nt-link="sec-avit"]').click();await N.waitFor({state:'detached'});
-  await page.locator('#top [data-pv="f-tomas"]').first().click();assert.equal(await N.count(),0,'las pestañas antiguas siguen siendo las antiguas');
-  await page.locator('.pv-back').first().click();await N.waitFor();
-  await N.locator('[data-rm-options]').click();await N.locator('[data-act="feed-off"]').click();
+  // Opciones y quitar el plan.
+  await N.locator('[data-rm-options]').click();await fits('opciones');assert.equal(await N.locator('.rm-settings [data-nt-link]').count(),0,'nada lleva a una vista anterior');
+  await N.locator('[data-act="feed-off"]').click();
   if(!await N.count())await page.locator('#top [data-pv="sec-avit"]').first().click();
   await N.waitFor();if(await N.locator('.rm-settings').isVisible())await N.locator('[data-rm-back]').click();
   await N.locator('.nt-empty').waitFor();await fits('vacio');

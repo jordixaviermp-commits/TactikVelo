@@ -81,7 +81,11 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(type==='click')el.click();else el.dispatchEvent(new Event('change',{bubbles:true}));
     el.remove();
   }
-  const reasons=new Set();
+  const reasons=new Set(),thoughts=[];
+  function decide(){
+    if(!thoughts.length)return;
+    acting=true;try{for(const fn of thoughts.splice(0))fn()}finally{busy('change',false);setTimeout(()=>{acting=false})}
+  }
   function busy(why,on){on?reasons.add(why):reasons.delete(why);const b=find('.nt-busy'),show=reasons.size>0,out=b.querySelector('span'),t=show?'Calculando…':'';b.classList.toggle('is-on',show);if(out.textContent!==t)out.textContent=t}
   const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},pickNone:(paint=true)=>{sel=null;if(paint)render()},trace,
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
@@ -92,8 +96,8 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     busy,
     /** Un cambio que tarda: primero sale el aviso y, ya pintado, se calcula. */
     think(fn){
-      busy('change',true);
-      requestAnimationFrame(()=>setTimeout(()=>{if(!modal.open)return;acting=true;try{fn()}finally{busy('change',false);setTimeout(()=>{acting=false})}}));
+      busy('change',true);thoughts.push(fn);
+      requestAnimationFrame(()=>setTimeout(()=>{if(modal.open)decide()}));
     },
     /** Prueba lo que se está arrastrando. El control sigue al dedo: si calcular cuesta, se espera a que pare un momento. */
     tryout(){
@@ -301,6 +305,9 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   modal.addEventListener('input',e=>{F.input?.(e.target,e.target.dataset)});
   // Desplegables propios: se recuerdan mientras la pantalla está abierta.
   body.addEventListener('click',e=>{const d=e.target.closest('summary')?.parentElement,k=d?.dataset.ntOpen;if(k)d.open?opened.delete(k):opened.add(k)});
+  // Lo que se toca a continuación va detrás de lo que aún se estaba pensando: así «Deshacer» sigue el orden. La pantalla espera
+  // a que acabe el toque para repintarse, y el control tocado no desaparece antes de responder.
+  for(const type of ['click','change'])modal.addEventListener(type,()=>{if(!thoughts.length)return;const was=pressing;pressing=true;try{decide()}finally{pressing=was;resume()}},true);
   for(const type of ['click','change'])modal.addEventListener(type,e=>{acting=e.target;setTimeout(()=>{acting=false})},true);
   const resume=()=>setTimeout(()=>{if(waiting&&modal.open){const {fresh,extra}=waiting;refresh(fresh,extra)}});
   modal.addEventListener('pointerdown',()=>{pressing=true},true);

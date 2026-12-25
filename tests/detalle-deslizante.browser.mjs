@@ -41,9 +41,7 @@ async function room(face,entry,tabs,width,height,share){
 }
 async function phone(width,height){
   const {page,N,errors,at,swipe,settle,box,shot,fold,tab}=await open('nutri','sec-avit',width,height),start=await at(),undo=N.locator('[data-nt-op="undo"]');
-  // Un dedo sobre el mapa pequeño o sobre la gráfica, hacia arriba, mueve la página. Ni el mapa ni el cursor se mueven solos.
-  const map=await box('.rm-mapbox');await swipe(width/2,map.y+map.height-25,-90);assert.ok((await at()).scroll>50,'el mapa deja pasar el dedo');
-  await swipe(width/2,height-150,400);
+  // Un dedo sobre la gráfica, hacia arriba, mueve la página. El cursor no se mueve solo.
   const plot=await box('.nt-plot'),cursor=N.locator('[data-nt-cursor]'),km=await cursor.inputValue();
   await swipe(60,plot.y+plot.height-12,-90);assert.ok((await at()).scroll>50);assert.equal(await cursor.inputValue(),km,'el cursor no se mueve al deslizar');
   await swipe(width/2,height-150,400);
@@ -82,9 +80,10 @@ async function phone(width,height){
   if(height>=600){near(now.plot,now.tilesEnd,'la gráfica sigue a la vista');near(now.bar,now.read,'las pestañas van bajo la gráfica')}
   await shot('toma');
   await N.locator('.nt-body .rm-point[aria-expanded="true"]').tap();await settle();now=await at();near(now.bar,now.tilesEnd,'sin toma elegida se recupera el sitio');
-  // El mapa ampliado ocupa la pantalla y vuelve al resumen.
-  await fold.tap();await settle();await N.locator('[data-rm-fit]').tap();assert.ok((await box('.rm-mapbox')).height>height*.75);
-  await N.locator('[data-rm-fit]').tap();await settle();near((await at()).tiles,start.tiles,'vuelve al resumen');
+  // La barrita lateral dice por dónde va la página: baja con ella y no sale si casi todo cabe.
+  await tab('ajustes');const rail=()=>N.locator('.tv-rail').evaluate(e=>{const r=e.getBoundingClientRect(),i=e.firstChild.getBoundingClientRect();return {hidden:e.hidden,top:r.top,right:r.right,bottom:r.bottom,y:i.top,end:i.bottom}});
+  await settle();const first=await rail();assert.equal(first.hidden,false,'Ajustes es largo: hay barrita');assert.ok(first.right<=width&&first.top>=(await at()).barEnd-1,'junto al borde y bajo las pestañas');
+  await N.locator('.rm-grid').evaluate(e=>{e.scrollTop=e.scrollHeight});await settle();const last=await rail();assert.ok(last.y>first.y+20);near(last.end,last.bottom,'al final, abajo del todo');await shot('barrita');
   assert.deepEqual(errors,[]);await page.close();
 }
 /** Con sitio a los lados, resumen y detalle van en dos columnas y no hay nada que ampliar. */

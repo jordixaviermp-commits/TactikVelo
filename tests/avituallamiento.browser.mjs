@@ -1,7 +1,7 @@
 // Avituallamiento, la otra cara de la ventana de Nutrición: bidones, rellenos, paradas, fuentes y modo «solo oficiales».
 import assert from 'node:assert/strict';
 import {launch,openPlan,springs} from './detalle.mjs';
-import {openOldWater,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 const browser=await launch(),water=await springs();
 async function run(width){
   const {page,errors,plan:F,saved,over,shot,box,settle}=await openPlan(browser,{width,water});
@@ -42,6 +42,10 @@ async function run(width){
   await A.locator('[data-water-sweat]').selectOption('high');await A.locator('[data-sweat-salt]').selectOption('high');
   await A.locator('[data-nt-work="drinkPortion"]').selectOption('1');await A.locator('[data-nt-open="sips"] summary').click();await A.locator('.nt-body .rm-point.rm-drink').first().waitFor();await fits('avisos');
   assert.equal((await F()).fuel.strategy.drinkPortion,1);
+  // Cada trago es una gota en la gráfica, con su parte del bidón, y un corte en la barra de ese bidón.
+  const sips=A.locator('.nt-plot .nt-sipat'),many=await sips.count();assert.ok(many>=4);assert.equal(await A.locator('.nt-plot .nt-cut').count(),many);
+  assert.match(await A.locator('.nt-key').textContent(),/Bebes ¼ de bidón/);assert.match(await sips.first().textContent(),/¼|1\/4/);
+  await A.locator('[data-nt-work="drinkPortion"]').selectOption('2');await page.waitForFunction(n=>{const k=document.querySelectorAll('#race-mobile .nt-sipat').length;return k>0&&k<n},many);await A.locator('[data-nt-work="drinkPortion"]').selectOption('1');
   await A.locator('[data-act="water-compare"]').click();await page.locator('dialog[open] .wm-compare').waitFor();await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelectorAll('dialog[open]').length===1);
   await type('[data-fuel="mlh"]',710);await A.locator('[data-nt-op="engine"]').click();await A.locator('.nt-who').filter({hasText:/Sigues al motor/}).waitFor();
 
@@ -69,9 +73,6 @@ async function run(width){
   await A.locator('[data-nt-state]').selectOption('unknown');await A.locator('[data-nt-avoid]').click();await src.nth(1).filter({hasText:/No usar/}).waitFor();await A.locator('[data-nt-avoid]').click();
   await A.locator('.nt-body [data-act="poi-edit"]').click();await page.waitForFunction(()=>document.querySelectorAll('dialog[open]').length===2);await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelectorAll('dialog[open]').length===1);
   await A.locator('[data-nt-what="service"]').click();await A.locator('.nt-who').filter({hasText:/de la ruta|consultar|buscar/i}).waitFor();await fits('servicios');
-
-  // Vista anterior, y vuelta a esta cara.
-  await openOldWater(page,'f-paradas');await page.locator('#stkm').waitFor();await page.locator('#top [data-pv="back"]').click();await A.waitFor();
 
   // Solo avituallamientos oficiales: puestos con km al metro, consumo y capacidad propios.
   await tab('paradas');await A.locator('[data-official-only]').check();await A.locator('.nt-leg').first().waitFor();await fits('oficial');

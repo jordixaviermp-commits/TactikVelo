@@ -39,7 +39,13 @@
 .nt-soil{stroke:none}.nt-soil.is-flat{fill:var(--faint);opacity:.45}.nt-soil.is-down{fill:var(--muted);opacity:.32}.nt-soil.is-stop{fill:var(--line-strong)}
 .nt-crest{fill:none;stroke:var(--navy);stroke-width:1.2;stroke-linejoin:round}
 .nt-stem{stroke:var(--line-strong);stroke-width:1.2;fill:none}.nt-foot{fill:var(--navy);stroke:var(--surface);stroke-width:1.5}
+.tv-rail{position:fixed;z-index:6;width:4px;pointer-events:none;border-radius:2px;background:color-mix(in srgb,var(--navy) 12%,transparent)}
+.tv-rail[hidden]{display:none}.tv-rail i{display:block;width:4px;border-radius:2px;background:var(--navy);box-shadow:0 0 0 1px var(--surface)}
+@media(pointer:coarse){#race-mobile[data-book] :is(.rm-grid,.rm-scroll){scrollbar-width:none}}
 .nt-void{fill:var(--bad);opacity:.13}
+/* Dónde se bebe: la gota arriba y su corte en la barra del bidón */
+.nt-sipat path,.nt-sipat circle{fill:var(--k-lluvia);stroke:var(--navy);stroke-width:1}.nt-sipat text{font-weight:720}.nt-sipkey svg{width:8px;height:14px;margin-right:5px;vertical-align:-2px}.nt-sipkey path{fill:var(--k-lluvia);stroke:var(--navy);stroke-width:1}
+.nt-cut{stroke:var(--surface);stroke-width:2}
 .nt-h{fill:var(--card-2)}.nt-f{fill:var(--amber)}.nt-d{fill:color-mix(in srgb,var(--meteo) 40%,var(--surface))}
 .nt-o{fill:none;stroke:var(--line-strong)}.nt-o.is-low{stroke:var(--bad);stroke-width:2}
 .nt-line{position:absolute;left:-1px;top:0;width:2px;height:var(--end);background:var(--navy);pointer-events:none;z-index:1}

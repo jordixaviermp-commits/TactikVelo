@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {oldRoute} from './nutri-anterior.mjs';
+import {openAnalysis,closeSheet} from './ventanas.mjs';
 import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
@@ -108,16 +108,16 @@ try{
     assert.equal(plan.exp.engine,best);
 
     // Ruta enseña solo el motor del plan y lleva al comparador. Volver descarta lo que se haya tocado.
-    await oldRoute(page);
-    const panel=page.locator('.precision-panel');
-    await panel.locator(':scope > summary').click();
+    const panel=await openAnalysis(page);
     assert.equal(await panel.locator('.engine-fold').count(),1);
-    await panel.locator('[data-act=step-compare]').click();
+    await panel.locator('[data-act=step-compare]').click();await engines.waitFor();
     assert.equal(await focused(),'step-scenarios');
     assert.ok(await engines.locator(':scope > summary').evaluate(el=>{const y=el.getBoundingClientRect();return y.top>=0&&y.bottom<=innerHeight;}));
     await radio('').check();
     assert.equal(await planTime(),auto);
     await act('step-back').click();
+    await panel.locator('.engine-fold').waitFor(); // Volver enseña otra vez Análisis
+    await closeSheet(page);
     assert.equal((await saved()).exp.engine,best);
     assert.deepEqual((await saved()).strategyRevision,plan.strategyRevision);
 
@@ -130,12 +130,10 @@ try{
     await act('step-back').click();
 
     // La confianza dice qué hay, qué aporta cada dato y qué falta. Cambia al confirmarlo y al incluir salidas.
-    await oldRoute(page);
-    const card=page.locator('#tp-ruta .confidence');
-    assert.match(await card.locator('summary').innerText(),/Confianza media/i);
-    await card.locator('summary').click();
+    const card=await openAnalysis(page,'confianza');
+    assert.match(await card.innerText(),/Confianza media/i);
     await fits(card,'Confianza en Ruta');
-    await card.locator('[data-act=step-trust]').click();
+    await card.locator('[data-act=step-trust]').first().click();await trust.waitFor();
     assert.equal(await focused(),'step-confidence');
     const state=key=>trust.locator('[data-confidence='+key+'] > strong').innerText();
     assert.equal(await trust.locator('.confidence-list > li').count(),5);

@@ -2,7 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {oldRoute} from './nutri-anterior.mjs';
+import {openAnalysis,closeSheet} from './ventanas.mjs';
 import {decodeRacePlan} from '../race-plan.js';
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
@@ -20,9 +20,7 @@ try{
     await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
     await page.locator('[data-act=go]').click();
     await confirmStrategy(page);
-    await oldRoute(page);
-    const panel=page.locator('.precision-panel');
-    await panel.locator(':scope > summary').click();
+    const panel=await openAnalysis(page);
     // Ruta explica el motor del plan. El automático usa dos: el Central y el margen del Conservador.
     const secs=()=>panel.locator('.engine-fold').evaluateAll(el=>el.map(x=>x.dataset.sec));
     assert.deepEqual(await secs(),['central-study','slow-study']);
@@ -31,7 +29,7 @@ try{
     const engines=page.locator('[data-sec="step-scenarios"]');
     const noteOf=async(box,sec)=>(await box.locator('[data-sec='+sec+'-study] > summary .planner-note').innerText()).split(' · ')[0];
     await panel.locator('[data-act=step-compare]').click();
-    const folds=engines.locator('.engine-fold');
+    const folds=engines.locator('.engine-fold');await folds.first().waitFor();
     assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['central-study','slow-study','precision-study','road-study','motion-study']);
     for(const fold of await folds.all()){
       await fold.locator(':scope > summary').click();
@@ -40,19 +38,19 @@ try{
     }
     const motorTime=await noteOf(engines,'precision');
     await act('step-back').click();
-    await oldRoute(page);
+    await openAnalysis(page);
     const pick=async value=>{
       await panel.locator('[data-act=step-compare]').click();
       await engines.locator('[name=engine][value="'+value+'"]').check();
       await act('step-create').click();
-      await oldRoute(page);
+      await openAnalysis(page);
     };
-    assert.match(await panel.innerText(),/Horquilla orientativa/i);
+    assert.match(await (await openAnalysis(page,'confianza')).innerText(),/Horquilla orientativa/i);await openAnalysis(page);
     await panel.locator('[data-act=precision-pin]').click();
-    assert.match(await panel.innerText(),/Plan A fijado/i);
+    await panel.locator('[data-act=precision-unpin]').waitFor();
     assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     await panel.locator('[data-act=precision-unpin]').click();
-    assert.doesNotMatch(await panel.innerText(),/Plan A fijado/i);
+    await panel.locator('[data-act=precision-unpin]').waitFor({state:'detached'});
     const dialog=page.locator('#dialog[open]');
     const choice=dialog.locator('[data-share-reference]'); // Compartir ya no elige motor
     const share=dialog.locator('.share-list');
@@ -64,6 +62,7 @@ try{
     assert.equal(await noteOf(panel,'precision'),motorTime);
     assert.match(await panel.locator('[data-sec=precision-study] > summary').innerText(),/Elegido/i);
     assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await closeSheet(page);
     await page.locator('#change').click();
     assert.equal(await choice.count(),0);
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -82,16 +81,17 @@ try{
     assert.equal(await choice.count(),0);
     assert.equal(await saved(),'precision');
     await dialog.locator('[data-act=close]').click();
-    await oldRoute(page);
-    if(!await panel.evaluate(el=>el.open))await panel.locator(':scope > summary').click();
+    await openAnalysis(page);
     await pick('');
     assert.equal(await saved(),undefined);
     assert.deepEqual(await secs(),['central-study','slow-study']);
     assert.equal(await page.evaluate(()=>localStorage.getItem('tv-fit-virtual-partner')),null);
-    await panel.locator('[data-act=precision-map]').click();
-    await page.locator('#modes [data-mode=precision].on').waitFor();
-    assert.match(await page.locator('#legend').innerText(),/Calidad de datos/i);
-    assert.ok(await page.locator('#modes').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    // El mapa de precisión es un color más de la pestaña Mapa.
+    await (await openAnalysis(page,'confianza')).locator('[data-act=precision-map]').click();
+    const map=page.locator('#race-mobile[data-mapa][open]');await map.waitFor();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).mode),'precision');
+    assert.match(await map.innerText(),/Precisión[\s\S]*Alta/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Precisión, comparador y capa del mapa verificados a '+width+' px');

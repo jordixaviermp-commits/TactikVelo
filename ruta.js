@@ -11,6 +11,7 @@ const signed=ms=>{const m=Math.round(ms/60000);return (m<0?'−':'+')+Math.abs(m
 const SURFACES=[['carretera','Carretera'],['pista','Pista'],['sendero','Sendero']];
 
 /** Lo que hay que mirar antes de nada, lo más grave primero. */
+let part='trabajo'; // qué parte del Análisis se lee: se recuerda, para volver del comparador al mismo sitio
 export function routeTodo(D){
   const r=D.ruta,out=[],late=r.goals.filter(g=>g.margin<0).sort((a,b)=>a.margin-b.margin)[0];
   if(late)out.push({tab:'datos',go:'horario',level:'bad',text:`${late.name}: llegas ${span(-late.margin)} tarde`});
@@ -30,7 +31,6 @@ export function joinCells(cells){
 function make(api){
   const {total,opened,body,change}=api,R=()=>api.D.ruta,todo=()=>routeTodo(api.D);
   let cut=null;   // tramo que se está eligiendo en la gráfica: [desde, hasta] en metros de lo que se ve
-  let part='trabajo';                                                 // qué parte del Análisis se lee
   const least=Math.min(1000,total/4),tab=()=>api.tab==='analisis';
   const A=()=>({...api.D.ruta.analysis(),opened});
   const points=()=>{

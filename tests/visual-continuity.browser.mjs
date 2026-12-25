@@ -2,7 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldNutrition,openOldWater,openOldPace,openOldRoute,openOldWeather,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 
 // Recorre la aplicación real, no el prototipo. Ruta ficticia, sin red ni GPS.
 const root=resolve(import.meta.dirname,'..');
@@ -64,20 +64,15 @@ try{
     await menu.locator('[data-act="menu-close"]').click();
     const back=async()=>{await page.locator('#top [data-pv="back"]').click();await board.waitFor();};
     const visited=new Set();
-    for(const dest of ['pace','ruta','profbox','tiempo','f-paradas','sec-avit','roadbook','briefing']){
+    for(const [dest,name] of [['pace','Bicicleta y ritmo'],['ruta','Ruta'],['profbox','Ruta'],['tiempo','Tiempo'],['mapcard','Mapa'],['f-paradas','Avituallamiento'],['sec-avit','Nutrición'],['roadbook','Rutómetro'],['briefing','']]){
       await board.locator('[data-pv="'+dest+'"]:visible').first().click();
-      if(dest==='roadbook'){
-        const book=page.locator('#race-mobile[open]');
-        await book.waitFor();
-        await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
-      }
-      const old={'sec-avit':openOldNutrition,'f-paradas':openOldWater,pace:openOldPace,ruta:openOldRoute,profbox:openOldRoute,tiempo:openOldWeather}[dest];
-      if(old)await old(page,dest);
-      await checkTitle(page.locator('.pv-pagehead h2'),dest);
+      if(!name){await checkTitle(page.locator('.pv-pagehead h2'),dest);await back();visited.add(dest);continue}
+      const sheet=page.locator('#race-mobile[open]');await sheet.waitFor();
+      assert.equal(await sheet.locator('#rm-title').textContent(),name,dest);
+      const s=await sheet.locator('#rm-title').evaluate(role);assert.equal(s.family,'Saira',dest);assert.equal(s.stretch,'78%',dest);
+      if(dest==='roadbook'){await sheet.locator('[data-rm-back]').click();await sheet.waitFor({state:'detached'})}
+      else{for(const tab of await sheet.locator('.nt-tabs [data-nt-tab]:visible').all()){await tab.click();assert.equal(await sheet.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,dest)}await closeSheet(page)}
       visited.add(dest);
-      const tabs=await page.locator('#top .pv-local [data-pv]:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
-      for(const tab of tabs){if(visited.has(tab))continue;await page.locator('#top .pv-local [data-pv="'+tab+'"]').click();await checkTitle(page.locator('.pv-pagehead h2'),tab);visited.add(tab);}
-      if(old){await page.locator('#top [data-pv="back"]').click();await closeSheet(page)}else await back();
     }
     await page.locator('#change').click();
     await checkTitle(dialog.locator('.dlg > h3'),'Compartir');

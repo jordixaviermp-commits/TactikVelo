@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {confirmStrategy} from './strategy-flow.mjs';
-import {openOldWeather,leaveOld,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet} from './ventanas.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const base='http://localhost/TactikVelo/';
@@ -45,34 +45,16 @@ async function offline(route){
   return route.abort();
 }
 
-async function checkTable(table,width){
-  await table.waitFor();
-  const {headers,rows,aligned}=await table.evaluate(el=>{
-    const headings=[...el.tHead.rows[0].cells];
-    const rows=[...el.tBodies[0].rows];
-    const text=cell=>cell.innerText.trim();
-    return {
-      headers:headings.map(text),rows:rows.map(row=>[...row.cells].map(text)),
-      aligned:rows.every(row=>row.cells.length===headings.length&&headings.every((th,i)=>{
-        const a=th.getBoundingClientRect(),b=row.cells[i].getBoundingClientRect();
-        return Math.abs(a.left-b.left)<=1&&Math.abs(a.right-b.right)<=1;
-      }))
-    };
-  });
-  assert.ok(aligned,'Columnas de Por km alineadas a '+width+'px');
+/** Las horas de la ventana Tiempo: cada una con su km, su aire, su viento y sus rachas. Devuelve los textos. */
+async function checkHours(sheet,width){
+  const hours=sheet.locator('details.wx-hour');await hours.first().waitFor();
+  await hours.evaluateAll(l=>l.forEach(d=>{d.open=true}));
+  const rows=await sheet.locator('button.wx-line[data-wx-at]').evaluateAll(l=>l.map(e=>({text:e.innerText.replace(/\s+/g,' '),x:[...e.children].map(c=>Math.round(c.getBoundingClientRect().left)),over:e.scrollWidth-e.clientWidth})));
   assert.ok(rows.length>1);
-  const fields=['Hora','Km','Cielo','Aire','Sensación','Lluvia','Viento','Rachas'];
-  assert.deepEqual(headers.map(h=>h.split(/\s/)[0].toLowerCase()),fields.map(h=>h.toLowerCase()));
-  assert.match(rows[0][3],/\b10\b/);
-  assert.match(rows.at(-1)[3],/\b12\b/);
-  for(const [hora,km,,,feels,,wind,gust] of rows){
-    assert.match(hora,/\d{1,2}:\d{2}/);
-    assert.match(km,/\d/);
-    assert.match(feels,/^1\b/);
-    assert.match(wind,/\b30\b/);
-    assert.match(gust,/\b56\b/);
-  }
-  return rows.at(-1)[0];
+  assert.ok(rows.every(r=>r.over<=1&&r.x.join()===rows[0].x.join()),'Columnas de las horas alineadas a '+width+'px');
+  assert.match(rows[0].text,/\b10°/);assert.match(rows.at(-1).text,/\b12°/);
+  for(const {text} of rows){assert.match(text,/\d{1,2}:\d{2}/);assert.match(text,/km \d/);assert.match(text,/sens\. 1°/);assert.match(text,/\b30 /);assert.match(text,/56/)}
+  return rows.map(r=>r.text).join('|');
 }
 
 const browser=await chromium.launch(process.env.CHROMIUM_PATH
@@ -140,34 +122,17 @@ try{
     assert.equal(await notices.locator('.av-theme.lv-bad[data-source="clima"]').count(),0);
     await closeSheet(page);
     await sky.locator('.pv-head[data-pv="tiempo"]').click();
-    await openOldWeather(page);
-    const facts=page.locator('#s1 .s1-weather > summary');
-    await facts.first().waitFor();
-    const columns=await facts.evaluateAll(rows=>rows.map(row=>({
-      value:row.querySelector('.s1-value').textContent,
-      x:row.querySelector('.s1-value').getBoundingClientRect().left,
-      overflow:row.scrollWidth-row.clientWidth
-    })));
-    assert.ok(columns.length>1&&columns.every(col=>Math.abs(col.x-columns[0].x)<=1&&col.overflow<=1),
-      'Valores alineados en Tiempo a '+width+'px');
-    const summary=columns.map(col=>col.value).join(' ');
-    for(const value of ['10–12 °C','1 °C','30 km/h','56 km/h'])assert.ok(summary.includes(value),value+' en Tiempo');
-
-    await top.locator('.pv-local [data-pv="wx-table"]').click();
-    const scenario=page.locator('select[data-weather-table]');
-    const table=page.locator('#sec-tiempo table.wx');
+    const sheet=page.locator('#race-mobile[data-tiempo][open]');await sheet.waitFor();
+    const summary=(await sheet.locator('.nt-tiles').innerText()).replace(/\s+/g,' ');
+    for(const value of [/10–12/,/\b1 ?°/,/\b30\b/,/\b56\b/])assert.match(summary,value,value+' en Tiempo');
+    const scenario=sheet.locator('select[data-wx-mode]');
     await scenario.selectOption('central');
-    const central=await checkTable(table,width);
-    if(await scenario.locator('option[value="precision"]').count()){
-      await scenario.selectOption('precision');
-      await checkTable(table,width);
-    }
+    const central=await checkHours(sheet,width);
+    if(await scenario.locator('option[value="precision"]').count()){await scenario.selectOption('precision');await checkHours(sheet,width)}
     await scenario.selectOption('slow');
-    const slow=await checkTable(table,width);
-    assert.notEqual(slow,central,'La hora de llegada refleja el cambio de escenario');
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
-      'El desplazamiento horizontal de Por km queda dentro de la tabla a '+width+'px');
-    await leaveOld(page);
+    assert.notEqual(await checkHours(sheet,width),central,'La hora de llegada refleja el cambio de escenario');
+    assert.ok(await sheet.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Tiempo sin desbordar a '+width+'px');
+    await closeSheet(page);
     await sky.waitFor();
     assert.match(await sky.locator('.pv-head small').textContent(),/Central/);
     const reference=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.reference);

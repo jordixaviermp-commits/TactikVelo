@@ -18,8 +18,10 @@ export const waterLane=D=>({h:20,draw:x=>D.water.bottles.map(b=>{
   const a=x(b.from),width=Math.max(0,x(b.to)-a-1),at=v=>v.toFixed(1);
   const label=(b.dry?['Sin agua']:[`${n0(b.ml)} ml · ${b.time}`,n0(b.ml)+' ml',n0(b.ml)]).find(t=>width>t.length*6.7+6)||'';
   return `<rect class="${b.dry?'nt-dry':'nt-wet'}" x="${at(a)}" width="${at(width)}" height="20"/>${label?`<text class="nt-on" x="${at(a+width/2)}" y="14" text-anchor="middle">${label}</text>`:''}`;
-}).join('')});
+}).join('')+D.reminders.map(q=>`<path class="nt-cut" d="M${x(q.d).toFixed(1)} 0v5"/>`).join('')});
 
+/** Parte de un bidón en cada trago. */
+const PART={1:'¼',2:'½'};
 /** Lo que falta se redondea hacia arriba, igual que en el aviso principal. */
 const tens=ml=>Math.ceil(ml/10-.01)*10;
 const CHECKED={dry:'Sin agua',working:'Con agua',expired:'Registro antiguo',unknown:'Sin comprobar'};
@@ -29,6 +31,8 @@ function make(api){
   let what='water',src=null,kind='todos',find='';
   const off=()=>!api.D.feeding&&!api.D.official;
   const points=()=>api.D.points2.filter(p=>p.kind!=='food');
+  /** Qué hay en cada punto donde se carga agua: una fuente, un puesto, una parada o un relleno sin sitio conocido. */
+  const spot=p=>p.kind==='water'?api.D.sources.list.some(f=>f.refill===p.i)?'fuente':'relleno':p.kind==='bottle'?p.ml+' ml':p.stop.water?'rellena':p.stop.min?p.stop.min+' min':'paso';
   const near=(kinds,d)=>points().filter(p=>kinds.includes(p.kind)).sort((a,b)=>Math.abs(a.d-d)-Math.abs(b.d-d))[0];
   const kmField=(at,d)=>num(at,(d/1000).toFixed(1),'km',.5,kmMax,.1);
 
@@ -68,7 +72,7 @@ function make(api){
       return `<div class="nt-hour" data-nt-leg="${i}"><span>Hasta km ${numberKm(l.to)}</span><i><u class="nt-sip" style="width:${100*(l.need-l.missing)/max}%"></u><s class="nt-lack" style="width:${100*l.missing/max}%"></s></i><b class="${l.missing>1?'is-bad':''}">${n0(Math.round(l.need/10)*10)} ml</b><small class="nt-calm">${esc(l.name)} · ${note}</small></div>`+inside(l.from,l.to,!i);
     }).join('')||list.map(line).join('');
     return ack+fixes+(legs||'<p class="rm-empty">Sin paradas. Elige un km en la gráfica y añade la primera, o búscala en Fuentes.</p>')
-      +(w.html?`<div class="nt-water">${w.html}</div>`:'')+typed+kinds+group('Carrera')+edit(official);
+      +(off()?'':group('Dónde bebes',D.reminders.length?plural(D.reminders.length,'trago','tragos'):'')+edit(act(D.reminders.length?`Cada ${PART[D.work.portion]} de bidón`:'Sin repartir en tragos',D.reminders.length?'Cambiar':'Elegir ¼ o ½',{'data-nt-go':'alerts'},D.reminders.length?'Cada gota de la gráfica es un trago':'Al elegirlo salen en la gráfica y como avisos en el Garmin')))+(w.html?`<div class="nt-water">${w.html}</div>`:'')+typed+kinds+group('Carrera')+edit(official);
   }
 
   // ---------- Bidones ----------
@@ -156,13 +160,17 @@ function make(api){
     legend:()=>api.D.water.spans.length?'<span><i class="nt-wet"></i>Con agua</span><span><i class="nt-dry"></i>Sin agua</span>':'',
     strip(){
       const D=api.D;
-      return {label:'Perfil de la ruta con los rellenos, las paradas y el agua de cada bidón',lanes:D.water.bottles.length?[waterLane(D)]:[],
-        pins:points().filter(p=>p.kind!=='dry').map(p=>({id:p.id,kind:p.kind,d:p.d,label:p.label,small:p.kind==='stop'?p.stop.min?p.stop.min+' min':'paso':p.kind==='bottle'?p.ml+' ml':'agua',move:p.move,own:p.own})),
+      return {label:'Perfil de la ruta con dónde bebes, los rellenos, las paradas y el agua de cada bidón',sips:D.reminders.map(q=>({d:q.d,text:PART[q.portion],label:q.label})),lanes:D.water.bottles.length?[waterLane(D)]:[],
+        pins:points().filter(p=>p.kind!=='dry').map(p=>({id:p.id,kind:p.kind,d:p.d,label:p.label,small:spot(p),move:p.move,own:p.own})),
         over:(x,y,base)=>D.water.dry.map(s=>`<rect class="nt-void" x="${x(s.from).toFixed(1)}" y="0" width="${Math.max(1,x(s.to)-x(s.from)).toFixed(1)}" height="${base}"/>`).join('')};
     },
+    legend(){
+      const D=api.D;
+      return D.reminders.length?`<span class="nt-sipkey"><svg viewBox="-5 0 10 18" aria-hidden="true"><path d="M0 0c-1.5 3-4.5 5-4.5 8.5a4.5 4.5 0 0 0 9 0c0-3.5-3-5.5-4.5-8.5Z"/></svg>Bebes ${PART[D.work.portion]} de bidón</span><span><i class="nt-wet"></i>Lo que dura cada bidón</span>`:'';
+    },
     read(d){
-      const w=api.D.water;
-      return !w.spans.length?'Sin plan de agua':w.dry.some(s=>d>=s.from&&d<s.to)?'<span class="is-bad">Sin agua</span>':'Quedan unos '+n0(Math.round(w.left(d)/10)*10)+' ml';
+      const w=api.D.water,sip=api.D.reminders.find(q=>Math.abs(q.d-d)<250);
+      return !w.spans.length?'Sin plan de agua':w.dry.some(s=>d>=s.from&&d<s.to)?'<span class="is-bad">Sin agua</span>':(sip?`Bebes ${PART[sip.portion]} de bidón · quedan `:'Quedan unos ')+n0(Math.round(w.left(d)/10)*10)+' ml';
     },
     drop:p=>p.kind==='water'?{'data-act':'refill-del','data-i':p.i}:p.kind==='bottle'?{'data-act':'bottle-del','data-i':p.i}:p.kind==='stop'&&!p.stop.plain?{'data-act':'del-wp','data-i':p.stop.i}:null,
     tabs:()=>[['paradas',api.D.official?'Puestos':'Paradas'],['bidones',api.D.official?'Consumo':'Bidones'],['fuentes','Fuentes']],

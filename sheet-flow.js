@@ -1,6 +1,7 @@
 // Detalle deslizante. En móvil la pantalla es una sola página: el detalle sube por encima del perfil, y las
 // cifras y las pestañas se quedan pegadas arriba. Con dos columnas la lista se desplaza sola y aquí no hay nada que mover.
 // Dónde se activa lo decide css/sheet.css; este archivo solo mide y desplaza.
+import {scrollRail} from './scroll-rail.js';
 export function makeSheetFlow(modal,signal){
   const find=s=>modal.querySelector(s),grid=find('.rm-grid'),top=find('.nt-status'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
     bar=find('.nt-bar'),state=find('.nt-state'),body=find('.nt-body'),bottom=find('.rm-bottom'),button=find('[data-nt-fold]');
@@ -48,6 +49,8 @@ export function makeSheetFlow(modal,signal){
   grid.addEventListener('scrollend',()=>{target=null});
   // Si el ciclista toca la pantalla, manda su dedo.
   for(const type of ['pointerdown','wheel','touchstart'])grid.addEventListener(type,()=>{target=null},{passive:true});
+  // Con dos columnas la lista ya tiene la barra del navegador.
+  scrollRail(modal,signal,()=>flows()?grid:null,()=>[stack(),bottom.hidden?0:bottom.offsetHeight]);
   button.onclick=()=>{if(folded())move(0,true);else{pin(false);move(fold(),true)}};
 
   return {

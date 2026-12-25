@@ -2602,7 +2602,7 @@ function bookRefresh(extra={}){
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
-const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo',tiempo:'Tiempo'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
+const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo',tiempo:'Tiempo',mapa:'Mapa'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
 /** Pantallas de detalle: su nombre y cómo se abren. */
 const SCREENS={
   nutri:{name:'Nutrición',open:(from,prev)=>openNutri(from,prev)},
@@ -2612,6 +2612,7 @@ const SCREENS={
 /** Sale de una pantalla hacia otra página o diálogo. `prev` es de dónde se había llegado a ella. */
 function bookLeave(id,from,library,screen='',prev=null){
   const page=plannerPage,mine=BOOK_BACK={id:S.id,library,from,screen,prev};
+  if(id.startsWith('!step-')){mine.step=true;return strategyStepAction(id.slice(6));}
   if(id==='!engine')stepPanel('scenarios');else if(id==='!surface')reviewSurface();else plannerLink(id);
   if(!dialog.open)return;
   // Un diálogo puede abrir otro: se vuelve cuando ya no queda ninguno.
@@ -2870,7 +2871,7 @@ function nutriPlan(P,clock){
       bottles:on?R.bottleSpans(drink,T).map(s=>({from:dist(s.ms0),to:dist(s.ms1),dry:s.dry,ml:s.dry?0:s.ends==='vacío'?s.ml:Math.max(10,Math.round(s.used/10)*10),time:durShort(s.ms1-s.ms0)})):[],
       legs:feed?waterLegs(drink,dist):[]},
     ...placesView(fills,sts,dry[0]?.from),drinkHc:feed?drink.hcAt(T):0,hour:feed?hourView(tomas,drink,T,target):null,
-    reminders:feed?drinkRemindersFor(mealTimeline()).map(q=>({d:q.d,label:q.label})):[],
+    reminders:feed?drinkRemindersFor(mealTimeline()).map(q=>({d:q.d,label:q.label,portion:q.portion})):[],
     legs:legs.map((l,i)=>({from:l.fromD,to:l.toD,ml:l.ml,hc:l.hc,over:l.ml>cap,until:l.waterUntilD!==l.toD?l.waterUntilD:null,name:(i?l.fromName:'Salida')+' → '+l.toName})),capacity:cap,
     carb,how,drinkOver:feed&&drinkRate>S.gph*1.05?drinkRate:0,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,why,stale,feedOnMap:S.feedOnMap,
     pace:(R.INTENTS[S.pace.intent]||R.INTENTS.custom).label,weather:temp!==null?'Según '+nf1.format(temp)+' °C de media y tu sudoración.':S.wxLoading?'Cargando la previsión…':'Sin previsión de temperatura.'};
@@ -4254,11 +4255,18 @@ function resolveSurface(apply){
 function strategyStepAction(action,button){
   if(action==='engine'&&S.stage==='plan'&&!S.raceView&&strategyBusy?.route!==S.id)return stepPanel('scenarios');
   if(action==='configure')return enterStrategyStep();
+  // Se abren en la página: la ventana de detalle se cierra antes, y «Volver» la abre donde estaba.
+  if(BOOK?.view&&['compare','trust','configure'].includes(action))return BOOK.view.leave('!step-'+action);
   if(action==='compare'||action==='trust')return openStepWindow(action==='compare'?'scenarios':'confidence');
   if(action==='review-data')return reviewSurface();
   if(action==='apply-data'||action==='keep-data')return resolveSurface(action==='apply-data');
   if(S.stage!=='strategy')return;
-  if(action==='back'||action==='create')return finishStep(action==='create');
+  if(action==='back'||action==='create'){
+    const from=BOOK_BACK?.step?BOOK_BACK:null;
+    finishStep(action==='create');BOOK_BACK=action==='back'?from:null;
+    if(from&&action==='back')bookReturn();
+    return;
+  }
   if(action==='start')return startPickerOpen();
   if(action==='auto'||action==='manual')return stepPlanning(action==='manual');
   if(action==='pick'){
@@ -4614,7 +4622,7 @@ function profileComparisonRows(){
     stale:waterWeatherUnavailable()}));
 }
 /** ¿Está el agua en pantalla? En su página o en la ventana de Avituallamiento. */
-const waterOpen=()=>BOOK?.ops===NUTRI_OPS;
+const waterOpen=()=>BOOK?.data===nutriData;
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
   if(!S.feeding||!waterOpen())return;
   const {data,view}=waterComparison();
@@ -8842,7 +8850,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-save') analyticsSavePicker();
   else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};bookRefresh();} }
   else if (act === 'precision-unpin') { precisionA=null;bookRefresh(); }
-  else if (act === 'precision-map') { S.mode='precision'; goTo('mapcard'); }
+  else if (act === 'precision-map') { if(BOOK?.view)bookChange({type:'view',key:'mode',value:'precision'});else S.mode='precision'; goTo('mapcard'); }
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan(plannerMode(),'reconstruido'));}catch(e){toast(e.message,true);} }
   else if (act === 'hub-new') { dialog.close(); document.getElementById('file')?.click(); }

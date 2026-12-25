@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {oldRoute} from './nutri-anterior.mjs';
+import {openAnalysis} from './ventanas.mjs';
 import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 import {buildTrack,predictScenarios} from '../logic.js';
 import {parallelMtb,withMtbTrail} from '../mtb-planner.js';
@@ -116,16 +116,14 @@ try{
     await trail.selectOption('auto');
     await action('step-back').click();
     assert.equal((await saved()).pace.mtbTrail,'technical');
-    await oldRoute(page);
-    const study=page.locator('[data-sec=mtb-study]');
-    await page.locator('.precision-panel > summary').click();
+    const route=await openAnalysis(page),study=route.locator('[data-sec=mtb-study]');
     await study.locator(':scope > summary').click();
     const terrain=await study.locator('[data-mtb-terrain]').innerText();
     assert.match(terrain,/Senderos · Técnico/);
     assert.match(terrain,/10 km/);
     assert.match(terrain,/Muros.*10 %/);
     assert.ok(await study.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await page.locator('.precision-panel [data-act=step-compare]').click();
+    await route.locator('[data-act=step-compare]').click();
     await trail.selectOption('auto');
     await action('step-create').click();
     assert.equal((await saved()).pace.mtbTrail,undefined);

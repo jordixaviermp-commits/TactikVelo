@@ -158,8 +158,7 @@ try {
     await book.locator('[data-rm-back]').click();await rows.first().waitFor();
     await act('close');
     await page.locator('.pv-board .pv-book-launch').click();await book.waitFor();
-    await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
-    await page.locator('#tp-roadbook .rb-book').waitFor();
+    await book.locator('.rm-point.rm-finish').first().waitFor({state:'attached'});
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('Mis rutas, copia directa y manual de TV1, TD1 y TD2 a '+width+' px');
