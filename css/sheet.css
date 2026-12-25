@@ -260,3 +260,11 @@
   #race-mobile[data-sheet]:not([data-mapa]) .rm-view{align-self:start}
   #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{height:clamp(204px,44vh,420px)}
 }
+/* Calculando: un aviso que no tapa nada que se toque. Gira con «transform», que no se para aunque el cálculo ocupe la página. */
+.nt-busy{position:relative;z-index:1200;flex:none;width:100%;height:0;pointer-events:none}
+.nt-busy p{position:absolute;top:calc(100dvh - 190px);left:50%;margin:0;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--navy);color:var(--surface);font:680 var(--tv-label)/1.2 var(--font);white-space:nowrap;visibility:hidden;opacity:0;transform:translateX(-50%)}
+.nt-busy.is-on p{visibility:visible;opacity:1;transition:opacity .12s .08s}
+.nt-busy i,.nt-wait i{flex:none;width:16px;height:16px;border:3px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:var(--volt);border-radius:50%;animation:nt-spin .8s linear infinite}
+.nt-wait{display:flex;align-items:center;gap:8px}.nt-wait i{border-top-color:var(--navy)}
+@keyframes nt-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.nt-busy i,.nt-wait i{animation-duration:2.4s}}

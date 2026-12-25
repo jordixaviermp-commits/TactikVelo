@@ -2452,3 +2452,4 @@ details.planner-detail.engine-fold { margin:0; }
 :is(.engine-fold > summary > b, .step-scenario > b) em { margin-left:.3rem; padding:.05rem .35rem; border:1px solid currentColor; border-radius:2px; font:600 .7rem/1.3 var(--font); font-stretch:normal; letter-spacing:0; text-transform:none; white-space:nowrap; }
 .engine-fold.is-active { border-color:var(--navy); }
 .engine-fold > summary > .engine-why { grid-column:1/-1; margin-top:.2rem; color:var(--text); font:500 .78rem/1.3 var(--font); letter-spacing:0; text-transform:none; }
+.share-group{margin:14px 0 6px;color:var(--muted);font:700 var(--tv-meta)/1.2 var(--font);text-transform:uppercase;letter-spacing:.04em}

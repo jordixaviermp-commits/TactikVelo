@@ -42,8 +42,8 @@ export function hourGroups(rows,hour=ms=>new Date(ms).getHours()){
 
 function make(api){
   const {opened,body,total,change,find}=api;
-  let mag='viento',view='horas',day=null,sel=null,base=null,frame=0,timer=0,asked=null,facts=null,plots=null;
-  api.signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);clearTimeout(timer)},{once:true});
+  let mag='viento',view='horas',day=null,sel=null,base=null,timer=0,facts=null,plots=null;
+  api.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
   /** La previsión que se enseña: la de la hora que se prueba o la del plan. Las alternativas se piden siempre al plan. */
   const W=()=>api.D.wx,plan=()=>base||api.D,seen=()=>W().rows.filter(r=>!r.out&&ok(r.wind));
   const memo=()=>{
@@ -56,11 +56,12 @@ function make(api){
 
   // ---------- probar otra hora ----------
   // La ventana entera enseña cómo sería salir a esa hora; el plan no cambia hasta que se elige.
-  function stop(){cancelAnimationFrame(frame);frame=0;sel=null;if(base){const D=base;base=null;api.live(D)}}
+  const trying=api.tryout();
+  function stop(){trying.stop();sel=null;if(base){const D=base;base=null;api.live(D)}}
   function trial(st,then){
-    sel=st;base||=api.D;asked={st,then};
-    if(!frame)frame=requestAnimationFrame(()=>{
-      frame=0;if(!asked||sel===null)return;const {st,then}=asked;asked=null;
+    sel=st;base||=api.D;
+    trying.ask(()=>{
+      if(sel===null||!base)return;
       const D=st===base.wx.start?base:base.wx.at(st);if(D)api.live(D);then?.();
     });
   }
@@ -147,12 +148,12 @@ function make(api){
   body.addEventListener('pointercancel',()=>{if(!rub)return;const d=rub.was;rub=null;api.explore(d);api.strip.show(d,false)},{signal:api.signal});
 
   // ---------- Mejor hora ----------
-  const WAIT={loading:'Calculando con la previsión…',out:'La previsión aún no llega a ese día',late:'Ese día no queda ninguna hora sin avisos',error:'Sin previsión para recomendar una hora'};
+  const WAIT={thinking:'Comparando las horas del día…',loading:'Calculando con la previsión…',out:'La previsión aún no llega a ese día',late:'Ese día no queda ninguna hora sin avisos',error:'Sin previsión para recomendar una hora'};
   const label=ms=>{const w=plan().wx,d=w.dayOf(ms),n=Math.round((d-w.today)/DAY);return n===0?'hoy':n===1?'mañana':'el '+w.dayName(d)};
   function days(){
     const w=plan().wx,wk=w.week();
     if(wk.error)return `<div class="nt-who is-ask"><span>${esc(wk.error)}</span><button type="button" data-act="week-retry">Reintentar</button></div>`;
-    if(!wk.days)return '<p class="nt-why1">Mirando los próximos días…</p>';
+    if(!wk.days)return '<p class="nt-why1 nt-wait"><i aria-hidden="true"></i>Mirando los próximos días…</p>';
     return `<div class="wx-days" role="group" aria-label="Día de la salida">${wk.days.map(d=>`<button type="button" data-wx-day="${d.day}" data-wx-st="${d.st||''}" aria-pressed="${day===d.day}" ${d.none?'class="is-none"':''}><b>${esc(d.label)}</b>${d.best?'<em>Mejor día</em>':''}${d.none?'<small>Sin hora libre de avisos</small>':`<span>${d.icon}<strong>${n0(d.tmin)}–${n0(d.tmax)}°</strong></span><small>${esc(d.sky)} · lluvia ${n0(d.rain)} %</small><small>De cara ${n0(d.head*100)} % · hasta ${n0(d.wind)} km/h</small>${d.dark>15?`<small class="nt-bad">${n0(d.dark)} min de noche</small>`:''}<small>${esc(d.reliability)}</small>`}</button>`).join('')}</div>`;
   }
   /** El día entero en el punto de salida, con tu ruta encima: se arrastra para probar otra hora. */
@@ -192,7 +193,7 @@ function make(api){
       }).join('')}</div>`:'<p class="nt-why1">Ninguna hora de este día tiene luz y previsión para toda la ruta.</p>';
     return duo+group('Qué día','la hora buena de cada uno','dia')+days()+edit(act('Otra fecha','Calendario',{'data-act':'start-calendar'},'Hasta 16 días hay previsión'))
       +group('A qué hora',esc(d.name),'hora')
-      +(d.ready?dayPlot(d,st??d.best??day+9*HOUR,api.D.total)+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora. El mapa y las cifras de arriba cambian contigo.</p><p class="wx-said" data-wx-said role="status">${said(st)}</p>`:`<p class="nt-why1">${esc(d.why)}</p>`)
+      +(d.ready?dayPlot(d,st??d.best??day+9*HOUR,api.D.total)+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora. El mapa y las cifras de arriba cambian contigo.</p><p class="wx-said" data-wx-said role="status">${said(st)}</p>`:`<p class="nt-why1 ${d.thinking?'nt-wait':''}">${d.thinking?'<i aria-hidden="true"></i>':''}${esc(d.why)}</p>`)
       +group('Comparado con tu hora','','comparar')+versus()+(d.insight?`<p class="nt-why1">Si sales a las ${esc(w.hm(d.insight.st))}, ${d.insight.saveKm>=1?`te ahorras ${n0(d.insight.saveKm)} km de viento en contra`:`baja ${n0(d.insight.savePenalty)} km/h la media de viento de cara`}.</p>`:'')
       +(list?group('Viento según la hora','con luz y previsión completa','viento')+list:'')
       +'<p class="nt-why1">El motor busca la hora con menos viento de cara, sin lluvia y con luz. No tiene en cuenta horarios de paso ni logística: compruébalos tú.</p>';
@@ -216,16 +217,26 @@ function make(api){
   }
 
   // ---------- Ropa y luz ----------
+  /** Lo que hay que llevar, para ir marcándolo. Lo que pide la previsión va primero, con su motivo. */
+  function gear(){
+    const g=W().gear,done=g.items.filter(x=>x.done).length;
+    const line=x=>`<div class="nt-pair wx-gear"><label class="${x.done?'is-done':''}"><input type="checkbox" data-gear="${esc(x.id)}" ${x.done?'checked':''}><span><b>${esc(x.label)}</b>${x.why?`<small>${esc(x.why)}</small>`:''}</span></label>${x.kind==='manual'?`<button type="button" data-act="gear-del" data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.label)}">Quitar</button>`:x.kind==='base'?`<button type="button" data-act="gear-hide" data-id="${esc(x.id)}" aria-label="Ocultar ${esc(x.label)}">Ocultar</button>`:''}</div>`;
+    const part=(title,k,note='')=>{const l=g.items.filter(x=>x.kind===k);return l.length?group(title,note)+l.map(line).join(''):''};
+    return group('Equipo',`${done} de ${g.items.length} listo`,'equipo')+`<div class="wx-ready" role="progressbar" aria-label="Equipo preparado" aria-valuemin="0" aria-valuemax="${g.items.length}" aria-valuenow="${done}"><i style="width:${g.items.length?done/g.items.length*100:0}%"></i></div>`
+      +(g.meteo?part('Por la previsión y la luz','meteo'):`<p class="nt-why1">${g.forecast?'Con la previsión de esta salida no hace falta nada extra.':'Sin previsión solo salen las luces y lo de siempre.'}</p>`)
+      +part('Lo de siempre','base')+part('Lo tuyo','manual')
+      +`<div class="wx-newgear"><input id="gearnew" maxlength="40" placeholder="Batería externa Garmin" aria-label="Añadir a la lista"><button type="button" class="tv-action" data-act="gear-add">Añadir</button></div>`
+      +edit(...(done?[act('Desmarcar todo','Empezar',{'data-act':'gear-clear'})]:[]),...(g.hidden?[act(plural(g.hidden,'oculto','ocultos'),'Mostrar',{'data-act':'gear-show'})]:[]));
+  }
   function wear(){
     const w=W(),sun=w.sun,dark=w.start<sun?.rise,late=sun&&w.end>sun.set;
     const light=group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?'con luz de día':'','luz')
       +edit(info('Amanece',sun?esc(w.hm(sun.rise)):'—'),info('Se pone el sol',sun?`${esc(w.hm(sun.set))}<small class="rt-sub">${esc(w.lightNote)}</small>`:'—',late));
-    const kit=edit(act('Lista de equipo','Abrir',{'data-nt-link':'f-equipo'},'Luces, ropa y lo de siempre, para ir marcando'));
     // Amanecer y ocaso no dependen de la previsión: sin ella siguen aquí, y se explica lo que falta.
-    if(bare()||w.off)return light+group('Qué ponerte','necesita la previsión','ropa')+kit+none();
-    return group('Qué ponerte',w.clothes.length?'según la sensación a cada hora':'','ropa')
+    if(bare()||w.off)return gear()+light+group('Por qué, km a km','necesita la previsión','ropa')+none();
+    return gear()+group('Por qué, km a km',w.clothes.length?'según la sensación a cada hora':'','ropa')
       +(w.clothes.length?w.clothes.map(c=>`<button type="button" class="wx-why is-${c.level==='warn'?'warn':'info'}" data-wx-at="${c.d}">${badge('shirt')}<span><b>${esc(c.title)}</b><small>${c.d>0?'km '+numberKm(c.d)+' · ':''}${esc(c.t)}</small><span>${esc(c.text)}</span></span></button>`).join('')+'<p class="nt-why1">Orientativo: ajústalo a lo friolero o caluroso que seas.</p>':'<p class="nt-why1">Con esta previsión no hace falta nada especial.</p>')
-      +kit+light
+      +light
       +group('Cielo y suelo','','cielo')+edit(info('Cielo',`${esc(w.sky.main)}<small class="rt-sub">${esc(w.sky.sub)}</small>`),info('Lluvia',`${esc(w.rain.main)}<small class="rt-sub">${esc(w.rain.sub)}</small>`),info('Últimos 25 km',esc(w.final.text)),w.mud?`<div class="rm-set rm-info wx-mud"><span>Barro</span><strong>${w.mud}</strong></div>`:'')
       +group('De dónde sale','','fuente')+edit(info('Previsión',`Open-Meteo<small class="rt-sub">${esc(w.stale?.text||'al día')}</small>`,!!w.stale?.old),act('Actualizar la previsión','Actualizar',{'data-act':'retry'}));
   }
@@ -238,7 +249,7 @@ function make(api){
   };
   const bare=()=>!memo().rows.length;
 
-  const AT={avisos:'horas',claves:'horas',horas:'horas',graficas:'horas',dia:'salida',hora:'salida',ropa:'ropa',luz:'ropa',cielo:'ropa',fuente:'ropa'};
+  const AT={avisos:'horas',claves:'horas',horas:'horas',graficas:'horas',dia:'salida',hora:'salida',equipo:'ropa',ropa:'ropa',luz:'ropa',cielo:'ropa',fuente:'ropa'};
   return {
     points,
     verdict(){
@@ -262,7 +273,7 @@ function make(api){
     },
     read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
-    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Ropa y luz']]},
+    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Equipo y luz']]},
     state(){
       const w=W();if(bare())return `<span><b>Previsión</b>${w.off?'Desactivada':w.loading?'Consultando Open-Meteo':'No disponible'}</span>`;
       const trying=sel!==null&&sel!==plan().wx.start;
@@ -288,10 +299,11 @@ function make(api){
     opens:()=>null,
     place:()=>false,
     // Salir de la pestaña o de la cara deja el resumen con el plan de verdad.
-    quit(){if(sel!==null||base)stop();day=null},
+    quit(){api.busy('best',false);if(sel!==null||base)stop();day=null},
     fresh(){base=null;facts=null;if(sel!==null&&sel===api.D.wx.start)sel=null;if(sel!==null)trial(sel)},
     shown(tab){if(tab==='salida')change({type:'load',what:'week'})},
     mounted(){
+      api.busy('best',api.tab==='salida'&&!!plan().wx.think());
       values();
       const days=body.querySelector('.wx-days'),on=days?.querySelector('[aria-pressed=true]');
       if(on)days.scrollLeft=on.offsetLeft-days.clientWidth/2+on.clientWidth/2;
@@ -307,7 +319,7 @@ function make(api){
       else if(s.wxTry)choose(+s.wxTry);
       else if(s.wxDay){day=+s.wxDay;const w=plan().wx;if(day===w.dayOf(w.start)){stop();day=+s.wxDay;api.render()}else if(s.wxSt)choose(+s.wxSt);else{stop();day=+s.wxDay;api.render()}}
       else if(s.wxStay!==undefined){stop();day=null;api.render()}
-      else if(s.wxGo!==undefined){const st=sel;stop();day=null;change({type:'depart',st})}
+      else if(s.wxGo!==undefined){const st=sel;stop();day=null;api.think(()=>change({type:'depart',st}))}
     },
     input(t,s){if(s.wxStart!==undefined)dragged(t)},
     change(t,s){

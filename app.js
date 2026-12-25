@@ -904,16 +904,10 @@ function gearItems() {
   return { items: [...meteo, ...base, ...manual], st, hidden, meteo };
 }
 const saveGear = (st) => store.set(K_GEAR(S.id), st);
-function gearHtml() {
+/** La lista de equipo que enseña Tiempo. */
+function gearView() {
   const { items, st, hidden, meteo } = gearItems();
-  if (!items.length && !hidden.length) return '';
-  const row = (x) => `<li class="grow${x.crit ? ' crit' : ''}"><label class="check"><input type="checkbox" data-gear="${esc(x.id)}" ${st.done[x.id] ? 'checked' : ''}><span class="gl">${esc(x.label)}</span></label>${x.why ? `<span class="gbadge num">${esc(x.why)}</span>` : ''}${x.kind === 'manual' ? `<button type="button" class="linkbtn" data-act="gear-del" data-id="${esc(x.id)}" aria-label="Quitar ${esc(x.label)}">Quitar</button>` : x.kind === 'base' ? `<button type="button" class="linkbtn" data-act="gear-hide" data-id="${esc(x.id)}" aria-label="Ocultar ${esc(x.label)}">Ocultar</button>` : ''}</li>`;
-  const grp = (t, k) => { const l = items.filter((x) => x.kind === k); return l.length ? `<div class="lbl">${t}</div><ul class="gear">${l.map(row).join('')}</ul>` : ''; };
-  const wxNote = S.along?.length ? '' : '<p class="hint">Sin previsión solo salen las luces y lo de siempre. Cuando llegue, se añade lo que pida el tiempo.</p>';
-  return `${wxNote}
-    <div class="row gearadd"><input id="gearnew" maxlength="40" placeholder="Batería externa Garmin" aria-label="Ítem nuevo"><button type="button" class="btn" data-act="gear-add">Añadir</button></div>
-    ${meteo.length ? grp('Por la previsión', 'meteo') : '<p class="hint">Con la previsión de esta salida no hace falta nada extra.</p>'}${grp('Lo de siempre', 'base')}${grp('Lo tuyo', 'manual')}
-    <div class="row"><button type="button" class="linkbtn" data-act="gear-clear">Desmarcar todo</button>${hidden.length ? `<button type="button" class="linkbtn" data-act="gear-show">Mostrar los ${hidden.length} ocultos</button>` : ''}</div>`;
+  return { items: items.map((x) => ({ ...x, done: !!st.done[x.id] })), hidden: hidden.length, meteo: meteo.length, forecast: !!S.along?.length };
 }
 function clothingHtml() {
   const t = clothTips();
@@ -1308,7 +1302,8 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
   const dark=sun?Math.max(0,sun.rise-st)/60000+Math.max(0,end-sun.set)/60000:0;
   return {st,total:tl.total,slow:schedule.total,schedule,wx,w:wx?.[0],verdict,valid,score:R.departureScore(wx||[],dark),dark};
 }
-function bestOfDay(day) {
+const bestOfDay=day=>R.drain(bestOfDaySteps(day));
+function* bestOfDaySteps(day) {
   if(S.sources?.weather===false||S.wxStale||S.wxErr||S.wxLoading||!S.wx||S.wxKey!==wxKeyNow())return null;
   const k=[day,S.id,S.start,S.tl.total,planTotal(),wxKeyNow(),S.stopsKey,S.wxStale,JSON.stringify(S.pace),JSON.stringify(activeCutoffs())].join('|');
   if(BOD.k===k&&BOD.wx===S.wx)return BOD.v;
@@ -1321,6 +1316,7 @@ function bestOfDay(day) {
     // La puntuación barata ordena las pruebas; nunca permite saltarse el veredicto.
     // Si las primeras horas no son GO, seguimos buscando.
     for(const c of pre.sort((a,b)=>a.score-b.score)){
+      yield;
       const v=departureCandidate(c.st);
       if(!v.valid||v.st+v.slow>last||v.verdict?.level!=='go')continue;
       if(!best||v.score<best.score||(v.score===best.score&&v.st<best.st))best=v;
@@ -1358,14 +1354,15 @@ async function fetchWeek() {
   } catch (e) { if (signal.aborted) return; WEEK.err = `No se ha podido cargar la previsión de los próximos días (${e.message}).`; }
   WEEK.loading = false; if (BEST.open && dialog.open) renderBest(); else bookRefresh();
 }
-function weekDays() {
+const weekDays=()=>R.drain(weekDaysSteps());
+function* weekDaysSteps() {
   if (S.sources?.weather===false || WEEK.err || WEEK.loading || !WEEK.json || WEEK.key !== weekKey()) return null;
   const k = WEEK.at;
   if (WEEK.memo?.k !== k || WEEK.memo?.timeline !== planTime()) {
     const P = S.track.points, offsets = WEEK.samples.map((q) => R.timeAt(P, planTime(), q.d));
     const base = new Date(); base.setHours(0, 0, 0, 0);
     const days = [...Array(8)].map((_, i) => { const d = new Date(base); d.setDate(d.getDate() + i); return d.getTime(); });
-    WEEK.memo = { k, timeline: planTime(), days: R.bestDays(WEEK.json, WEEK.samples, offsets, planTotal(), days, { step: 3600000, evaluate: st => departureCandidate(st,WEEK.samples,WEEK.json) }) };
+    WEEK.memo = { k, timeline: planTime(), days: yield* R.bestDaysSteps(WEEK.json, WEEK.samples, offsets, planTotal(), days, { step: 3600000, evaluate: st => departureCandidate(st,WEEK.samples,WEEK.json) }) };
   }
   return WEEK.memo.days;
 }
@@ -1431,13 +1428,45 @@ const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label=
  *  Estados: loading · better (hay una hora mejor) · best (ya sales a la mejor) · out (la previsión no llega a ese día) · late (ese día ya no cabe) · error.
  *  Se guarda entera por clave para no recalcular 96 salidas en cada repintado; la clave incluye los puntos (sentido y tramo), el ritmo y la previsión. */
 let BHS = { k: '', wx: null, v: null };
+const bestHourKey=()=>{const t=(Array.isArray(S.wx)?S.wx[0]:S.wx)?.hourly?.time;return t?.length&&S.samples&&S.tl?[S.id,S.start,S.tl.total,planTotal(),wxKeyNow(),t.length,t[0],S.along?1:0,S.wxStale].join('|'):null;};
+// Buscar la mejor hora repite el plan entero para muchas salidas. Con la ventana abierta se hace a trozos: entre uno y otro se
+// atiende al dedo, y mientras haya uno en la pantalla se espera. El resultado queda en las mismas memorias de siempre.
+let THINK=null;
+const bestHourReady=()=>{const k=bestHourKey();return !dayForecastReady()||k===null||BHS.k===k&&BHS.wx===S.wx;};
+const weekReady=()=>S.sources?.weather===false||!!WEEK.err||WEEK.loading||!WEEK.json||WEEK.key!==weekKey()||WEEK.memo?.k===WEEK.at&&WEEK.memo.timeline===planTime();
+const thinkKey=()=>[bestHourKey(),WEEK.at,WEEK.key].join('#');
+function* thinkSteps(){
+  if(dayForecastReady()){yield* bestOfDaySteps(startOfDay(S.start));yield;}
+  if(!bestHourReady()){bestHourState();yield;}
+  yield 'show';
+  if(!weekReady())yield* weekDaysSteps();
+}
+/** Empieza a buscar la mejor hora, si hace falta. Devuelve true si todavía está en ello. */
+function thinkBest(){
+  if(bestHourReady()&&weekReady())return false;
+  const key=thinkKey();
+  if(THINK?.key===key&&THINK.tl===S.tl)return !THINK.failed;
+  clearTimeout(THINK?.timer);
+  const job=THINK={key,tl:S.tl,steps:thinkSteps(),timer:0,failed:false};
+  const next=()=>{
+    if(THINK!==job)return;
+    if(!BOOK?.view||thinkKey()!==key||S.tl!==job.tl){THINK=null;BOOK?.view?.repaint();return;}
+    if(BOOK.view.pressing){job.timer=setTimeout(next,150);return;}
+    let r;try{r=job.steps.next();}catch{job.failed=true;return BOOK.view.repaint();}
+    if(r.done)THINK=null;
+    if(r.done||r.value==='show')BOOK.view.repaint();
+    if(!r.done)job.timer=setTimeout(next,16);
+  };
+  job.timer=setTimeout(next,60);
+  return true;
+}
 function bestHourState() {
   if (S.sources?.weather===false || S.wxErr || S.wxStale) return { s: 'error' };
   if (S.wxLoading) return { s: 'loading' };
   const first = Array.isArray(S.wx) ? S.wx[0] : S.wx;
   if (!first?.hourly?.time?.length || !S.samples || !S.tl) return { s: 'loading' };
   const times = first.hourly.time, last = times[times.length - 1] * 1000, day = startOfDay(S.start);
-  const k = [S.id, S.start, S.tl.total, planTotal(), wxKeyNow(), times.length, times[0], S.along ? 1 : 0, S.wxStale].join('|');
+  const k = bestHourKey();
   if (BHS.k === k && BHS.wx === S.wx) return BHS.v;
   let v;
   try {
@@ -2616,7 +2645,7 @@ function openBook(library=false,open=null){
     BOOK.view=openRouteBook({route:bookRoute(),focusD:Number.isFinite(S.cursorD)?S.cursorD:undefined,onChange:bookChange,
       onLink:(id,from)=>bookLeave(id,from,library),
       onExit:leaving=>{
-        BOOK=null;
+        BOOK=null;topLater();
         if(leaving)return;
         if(library)showRecent();
         else if(from)document.querySelector('#top [data-pv="'+from+'"]')?.focus({preventScroll:true});
@@ -2879,7 +2908,7 @@ function openNutri(from=null,prev=null){
     BOOK={id:S.id,undo:[],data:nutriData,ops:{...NUTRI_OPS,...MAP_OPS},name:'la pantalla'};nutriTrack();
     BOOK.view=openDetail({faces:[nutriFace,aguaFace,mapaFace],data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'nutri',back),
       onExit:leaving=>{
-        BOOK=null;
+        BOOK=null;topLater();
         if(leaving)return;
         // Se vuelve a la pantalla desde la que se entró.
         if(back&&back.screen!=='nutri'){BOOK_BACK=back;return bookReturn();}
@@ -2977,7 +3006,7 @@ function rutaView(){
     climbed:S.climbs.reduce((n,c)=>n+c.gain,0),tech:S.pace.terrain==='road'?null:techGeometry(t),surfAt:S.surf?.at?new Date(S.surf.at).toLocaleDateString('es-ES'):'',
     walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,cells:surfaceCells(),
     axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,
-    points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
+    kinds:wpKinds(),points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
     goals:cutoffResults().map(g=>({d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),
     read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [g?.cls?SURF[g.cls].toLowerCase():'',w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',w?.temp!=null?int(w.temp)+' °C':''].filter(Boolean).join(' · ');},
     analysis:lazy(analysisView)};
@@ -2999,14 +3028,18 @@ function wxPoint(w){
     clouds:w.clouds,code:w.code,hum:w.hum,dew:w.dew,uv:w.uv,day:w.isDay,sky,icon:glyph?ic(glyph):''};
 }
 /** Lo que se ve de un día al elegir la salida: la previsión en el punto de partida, las horas posibles y la que propone el motor. */
+let DEPART={};
 function departDay(day){
-  const own=day===startOfDay(S.start),response=own?S.wx:WEEK.json,h=(Array.isArray(response)?response[0]:response)?.hourly,row=own?null:weekDays()?.find(r=>r.day===day);
+  const own=day===startOfDay(S.start),response=own?S.wx:WEEK.json,h=(Array.isArray(response)?response[0]:response)?.hourly,row=own||!weekReady()?null:weekDays()?.find(r=>r.day===day);
   const name=dayName(day)+', '+new Date(day).toLocaleDateString('es-ES',{day:'numeric',month:'long'});
-  const ready=own?dayForecastReady():!!row&&!!h?.time?.length;
-  if(!ready)return {day,name,ready:false,why:own?S.wxErr||(S.wxLoading?'Cargando la previsión…':S.wxStale?'La previsión guardada no permite recomendar una hora. Actualízala en «Ropa y luz».':'Sin previsión para este día.'):WEEK.loading?'Mirando los próximos días…':'Todavía no hay previsión para este día.',cands:[]};
+  const ready=own?dayForecastReady():!weekReady()||!!row&&!!h?.time?.length;
+  if(!ready)return {day,name,ready:false,why:own?S.wxErr||(S.wxLoading?'Cargando la previsión…':S.wxStale?'La previsión guardada no permite recomendar una hora. Actualízala en «Equipo y luz».':'Sin previsión para este día.'):WEEK.loading?'Mirando los próximos días…':'Todavía no hay previsión para este día.',cands:[]};
+  if(own?!bestHourReady():!weekReady())return {day,name,ready:false,thinking:true,why:'Buscando la mejor hora…',cands:[]};
+  const memo=[day,S.start,WEEK.at,thinkKey()].join('|');if(DEPART.k===memo&&DEPART.tl===S.tl&&DEPART.wx===S.wx)return DEPART.v;
   const best=own?bestOfDay(day)?.st:row&&!row.none?row.st:null,limits=R.VERDICT_LIMITS;
   const base=own?windOfReal(S.start):null,pre=base&&best?R.windInsight([base,windOfReal(best)],base):null;
-  return {day,name,ready:true,why:'',best:best??null,sun:sunTimes(day+12*3600000),insight:pre?R.windInsight([base,windOfReal(pre.st)],base):null,
+  DEPART={k:memo,tl:S.tl,wx:S.wx};
+  return DEPART.v={day,name,ready:true,why:'',best:best??null,sun:sunTimes(day+12*3600000),insight:pre?R.windInsight([base,windOfReal(pre.st)],base):null,
     hours:h.time.map((t,i)=>({ms:t*1000,temp:h.temperature_2m?.[i],wind:h.wind_speed_10m?.[i],gust:h.wind_gusts_10m?.[i],pop:h.precipitation_probability?.[i]})).filter(r=>r.ms>=day&&r.ms<=day+86400000),
     cands:windCands(day,own?S.samples:WEEK.samples,response).map(c=>({...c,level:!Number.isFinite(c.gust)||c.gust<=limits.gustWarn?'':c.gust>limits.gustBad?'bad':'warn'}))};
 }
@@ -3020,6 +3053,7 @@ function departCheck(st){
 }
 function departWeek(){
   if(WEEK.err)return {error:WEEK.err};
+  if(!weekReady()||!bestHourReady())return {};
   const rows=weekRows();if(!rows)return {};
   const cand=rows.map((d,i)=>({d,i})).filter(x=>!x.d.none&&x.i<=4),best=cand.length?cand.reduce((b,x)=>x.d.score<b.d.score?x:b).i:-1;
   return {days:rows.map((d,i)=>({day:d.day,none:!!d.none,label:i===0?'Hoy':i===1?'Mañana':dayShort(d.day),best:i===best,...(d.none?{}:{st:d.st,tmin:d.tmin,tmax:d.tmax,head:d.headShare,wind:d.maxWind,rain:d.rain,dark:d.darkMin,reliability:d.reliability,sky:R.weatherLabel(d.code)[1]||'',icon:R.weatherLabel(d.code)[0]?ic(R.weatherLabel(d.code)[0]):''})}))};
@@ -3037,9 +3071,10 @@ function tiempoView(verdict){
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
     sky:{main:skyMain,sub:skySub},head:good.length?headShare(good):0,km:good.length?R.windKm(raw.map(w=>w.d),raw,T):{head:0,favor:0},dark:darkMinutes(S.start,end),sun:Number.isFinite(sun?.rise)&&Number.isFinite(sun?.set)?sun:null,lightNote:'con la llegada '+(S.exp?.engine?'de '+engineName():'conservadora'),
     final:{text:Number.isFinite(fw?.head)?Math.round(Math.abs(fw.head))?int(Math.abs(fw.head))+' km/h '+(fw.head>0?'de cara':'a favor'):'Sin viento neto':'Sin datos'},mud:mudChip(),
-    clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,
+    gear:gearView(),clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,
     legend:wxLegend,
-    best:off?{s:'error'}:bestHourState(),week:departWeek,day:departDay,check:departCheck,
+    /** `think` empieza a buscar la mejor hora; hasta que acaba, `best` dice que está en ello. */
+    get best(){return off?{s:'error'}:bestHourReady()?bestHourState():{s:'thinking'};},think:()=>!off&&thinkBest(),week:departWeek,day:departDay,check:departCheck,
     /** La ventana entera si se saliera a esa hora. Otro día usa la previsión de la semana, con menos puntos. */
     at:st=>{try{return withPace(()=>{
       const other=startOfDay(st)!==startOfDay(S.start);S.start=st;
@@ -3173,7 +3208,7 @@ function ritmoData(){
   });
 }
 /** Sitio de cada apartado de Ruta y de Tiempo. */
-const RUTA_AT={ruta:{},climbs:{},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
+const RUTA_AT={ruta:{},climbs:{},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
@@ -3183,7 +3218,7 @@ function openRitmo(from=null,prev=null){
     BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS},name:'Ruta',quiet:true};nutriTrack();
     BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace,mapaFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
       onExit:leaving=>{
-        BOOK=null;dialog.removeEventListener('close',again);
+        BOOK=null;topLater();dialog.removeEventListener('close',again);
         if(leaving)return;
         if(back&&back.screen!=='ritmo'){BOOK_BACK=back;return bookReturn();}
         if(key)document.querySelector('#top [data-pv="'+key+'"]')?.focus({preventScroll:true});
@@ -4974,7 +5009,7 @@ function openAvisos(from=null,prev=null){
     BOOK={id:S.id,undo:[],data:avisosData,ops:MAP_OPS,name:'Avisos',quiet:true};nutriTrack();
     BOOK.view=openDetail({faces:[avisosFace,mapaFace],face:'avisos',data:avisosData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'avisos',back),
       onExit:leaving=>{
-        BOOK=null;if(leaving)return;
+        BOOK=null;topLater();if(leaving)return;
         if(back&&back.screen!=='avisos'){BOOK_BACK=back;return bookReturn();}
         document.querySelector('#top [data-act="notice-open"]')?.focus({preventScroll:true});
       }});
@@ -5064,7 +5099,6 @@ function skyRain(rows=S.along||[]) {
 }
 // La navegación del Planner es local. No forma parte de la ruta ni de la sincronización.
 let plannerPage = '', plannerScroll = 0, plannerFocus = '';
-const pvExport = ['sec-export','f-pasa','f-equipo','f-enlace'];
 /** Celda de la rejilla: etiqueta, cifra grande (con la unidad aparte y pequeña) y una nota. */
 const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span class="eyebrow">${label}</span><b class="num">${main}${unit ? `<small class="u">${unit}</small>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 /** Ventana de Ruta y de la vista rápida. Solo se puede actuar desde el Planner. */
@@ -5507,7 +5541,7 @@ const plannerIndex = [
   ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
   ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones y fuentes','Capacidad, autonomía, sudoración, sales y mapa de agua']]],
   ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['!pantry-edit','Despensa','Productos y cantidades'],['f-despensa','Existencias','Unidades disponibles y selección'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales','Hidratos y cafeína'],['f-lista','Inventario de salida','Qué llevar']]],
-  ['Rutómetro y salida', [['roadbook','Rutómetro','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, FIT y chuleta'],['sec-export','Al ciclocomputador','Avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['f-pasa','Grupeta','Compartir una ficha'],['f-enlace','Enlace del plan','Compartir la ruta'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
+  ['Rutómetro y salida', [['roadbook','Rutómetro','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, grupeta, ficha y enlace'],['!fit','Al ciclocomputador','FIT, GPX y avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
 ];
 function plannerGuide() {
   const links=plannerIndex.map(([title,items])=>'<section><h4>'+title+'</h4>'+items.map(([dest,name,note])=>plannerButton(dest,'<span><b>'+name+'</b><small>'+note+'</small></span>'+pvArrow,'pv-dest')).join('')+'</section>').join('');
@@ -5565,6 +5599,7 @@ function plannerLink(id) {
   }
   if(id==='!start-calendar')return startPickerOpen();
   if(id==='!deadlines')return showDeadlines();
+  if(id==='!fit')return openFitMenu();
   if(id==='!llevar')return document.getElementById('change')?.click();
 
   if(id==='!work-settings')return workSettings();
@@ -5577,35 +5612,16 @@ function plannerIntro(notices) {
     noticeButton(notices)+'</div>';
 }
 
-const pvGroup=id=>pvExport.includes(id)?'export':id;
-// Un resumen por vista. Si el editor ya ofrece cifras, se reutilizan allí.
-// Los campos secundarios conservan el estado de apertura que el ciclista eligió.
-function pvMetrics(label,entries){
-  const cells=entries.map(([key,value])=>`<div><small>${esc(key)}</small><b>${esc(String(value??'—'))}</b></div>`).join('');
-  return `<section class="tv-ui tv-panel pv-priority" aria-label="${esc(label)}"><div class="pv-priority-metrics">${cells}</div></section>`;
-}
 function pvSecondary(key,title,html){
   return `<details class="pv-secondary" data-sec="${key}" ${isOpen(key)?'open':''}><summary>${esc(title)}${ic('chevdn')}</summary><div>${html}</div></details>`;
 }
-function pvDetailSummary(page){
-  const track=S.track, distance=km(track.distance)+' km', gain=track.hasEle?int(track.gain)+' m+':'—';
-  if(page==='f-equipo'){
-    const {items,st}=gearItems(),checked=items.filter(x=>st.done[x.id]).length;
-    return pvMetrics('Equipo de salida',[['Preparado',checked+' / '+items.length],['Pendiente',items.length-checked]]);
-  }
-  if(['f-pasa','f-enlace','sec-export','sec-compare'].includes(page)){
-    return pvMetrics('Ruta seleccionada',[['Distancia',distance],['Desnivel',gain],[S.exp?.engine?engineName():'Tiempo central',durShort(S.tl.total)]]);
-  }
-  return '';
-}
-
 function pvHeading(id) {
-  const jump=plannerButton, group=pvGroup(id);
-  const title={briefing:'Brífing',export:'Exportar y compartir','sec-compare':'Después de la salida'}[group];
-  const items=group==='export'?[['sec-export','Trayecto'],['f-equipo','Equipo'],['f-pasa','Grupeta'],['f-enlace','Enlace']]:null;
-  const nav=items?.length?'<nav class="pv-links pv-local" aria-label="'+title+'">'+items.map(([dest,label])=>jump(dest,label,dest===id?'pv-on':'').replace('type="button"',dest===id?'type="button" aria-current="page"':'type="button"')).join('')+'</nav>':'';
-  return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2>'+'</div>'+nav;
+  const jump=plannerButton;
+  const title={briefing:'Brífing','sec-compare':'Después de la salida'}[id];
+  return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>';
 }
+/** Al volver de una ventana, el resumen se completa con la mejor hora si aún no se había buscado. */
+const topLater=()=>{if(!bestHourReady())setTimeout(()=>{if(!BOOK&&S.track&&S.stage==='plan'&&!plannerPage)renderTop();},60);};
 function renderTop() {
   const t = S.track, end = S.start + Math.round(S.tl.total/60000)*60000, moving = S.tl.moving, tab = plannerPage;
   const forecast=plannerWeather();
@@ -5614,7 +5630,8 @@ function renderTop() {
   const v = !tab ? verdictData() : null;
   const durBig = clockDuration(S.tl.total), durU = 'h';
   const wt = watts(), I = R.INTENTS[S.pace.intent] || R.INTENTS.custom, bpl = (R.BIKE_PROFILES[S.pace.profile] || R.BIKE_PROFILES.road_endurance).label;
-  const bh = !tab ? bestHourState() : {s:'loading'};
+  // Con una ventana encima no se ve: se busca al cerrarla.
+  const bh = !tab && (!BOOK || bestHourReady()) ? bestHourState() : {s:'loading'};
   const BH_TXT = { loading: ['…', 'calculando con la previsión'], best: [hm(S.start), 'Ya sales a la mejor hora'], out: ['—', 'La previsión aún no llega a ese día'], late: ['—', 'Sin franja libre de avisos'], error: ['—', 'Sin previsión'] };
   const [bhMain, bhSub] = bh.s === 'better' ? [hm(bh.st), 'Alternativa según previsión'] : BH_TXT[bh.s];
   const vbtn = (k, l) => `<button type="button" data-view="${k}" class="${S.view === k ? 'on' : ''}" aria-pressed="${S.view === k}">${l}</button>`;
@@ -5632,7 +5649,7 @@ function renderTop() {
   else {
     let html='';
     if(tab==='briefing')html=briefingHtml();
-    content=pvHeading(tab)+pvDetailSummary(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
+    content=pvHeading(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
   if (keep && !dialog.open) (topEl.querySelector(keep) || (keep.includes('best-apply') ? topEl.querySelector('[data-act="best"]') : null))?.focus({preventScroll:true});
@@ -7234,9 +7251,6 @@ function chartPick(ev) {
 
 /** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
 /** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
-const FA_INFO = { hidratos:'tactica', paradas:'paradas-vacio paradas-modo', pasa:'ficha', enlace:'enlace' };
-const FA = (k, t, def, first = false, sum = '') => `${first ? '' : FZ}<details class="card2 sub fsub" data-sec="f-${k}" ${isOpen(`f-${k}`, def) ? 'open' : ''}><summary class="subhead"><h3>${t}${FA_INFO[k] ? `<span data-info-anchor="${FA_INFO[k]}"></span>` : ''}${sum ? `<small class="fsum">${sum}</small>` : ''}</h3>${detailTab}</summary><div class="subbody">`;
-const FZ = '</div></details>';
 /** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
 /** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
 function hojaRutaInput(tomas) {
@@ -7324,62 +7338,13 @@ function pantrySheet() {
 
 function renderRest() { renderRest0(); if (S.enruta) erFill(); }
 function renderRest0() {
-  const el=document.getElementById('rest'), page=plannerPage, group=pvGroup(page);
+  const el=document.getElementById('rest'), page=plannerPage;
   el.replaceChildren();
-  el.hidden=!['export','sec-compare'].includes(group);
+  el.hidden=page!=='sec-compare';
   if(el.hidden)return;
   // El modo controla el nivel de información en portada. Un editor pedido de
   // forma explícita siempre conserva todos sus campos, también en Sencilla.
   el.dataset.vista='completa';
-  if(group==='export'){
-  const tomas=S.feeding?feeding():[];
-  const exportName=S.exp.name || S.name.slice(0,15), usedF=usedFountains();
-  el.innerHTML=`<section class="pv-sheet" id="sec-export" data-sec="export">
-    <p>Descarga la ruta con tus waypoints para Garmin Connect, Wahoo, Karoo, iGPSport y otros.</p>
-    <div class="export" style="margin-top:1rem">
-      <label>Nombre de la ruta en el ciclocomputador<input id="expname" maxlength="40" value="${esc(exportName)}"></label>
-      ${fitVpHtml()}
-      <button class="btn primary" data-act="fit">Descargar .FIT (Garmin / Wahoo)</button>
-      <p class="hint" id="fitnote">${fitNote()}</p>
-      <button class="btn" data-act="gpx">Descargar .gpx</button>
-      <label class="check"><input type="checkbox" data-exp="wps" ${S.exp.wps ? 'checked' : ''}> Tus waypoints (${S.wps.length})</label>
-      <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs ? 'checked' : ''}> Inicio de cada subida (${exportClimbs().length})</label>
-      <label class="check"><input type="checkbox" data-exp="walls" ${S.exp.walls && !S.wallsWhy ? 'checked' : ''} ${S.wallsWhy ? 'disabled' : ''}> Avisos de muro: tramos de más del 12 % (${S.walls.length})</label>
-      ${S.wallsWhy ? `<p class="hint">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>` : ''}
-      <label class="check"><input type="checkbox" data-exp="tomas" ${S.exp.tomas ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Tus avisos de avituallamiento (${tomas.length})</label>
-      <label class="check"><input type="checkbox" data-exp="bebida" ${S.exp.bebida!==false ? 'checked' : ''} ${S.feeding ? '' : 'disabled'}> Recordatorios de bebida, junto con el avituallamiento</label>
-      <label class="check"><input type="checkbox" data-exp="fuentes" ${S.exp.fuentes && usedF.length ? 'checked' : ''} ${usedF.length ? '' : 'disabled'}> Fuentes marcadas para rellenar (${usedF.length})</label>
-      ${usedF.length ? '' : `<p class="hint">${S.feeding ? 'Ningún relleno del plan cae en una fuente.' : 'Con el plan de avituallamiento activo, aquí salen las fuentes en las que rellenas.'}</p>`}
-      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}> Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</label>
-      ${simpHtml()}
-    </div>
-    <button class="btn small" data-act="addwp">+ Añadir waypoint</button>
-    ${exportWaypointsHtml()}
-    <div class="export">
-      ${FA('equipo', 'Equipo para la salida', true, true, (() => { const g = gearItems(); const n = g.items.length, d = g.items.filter((x) => g.st.done[x.id]).length; return n ? `${d}/${n}` : ''; })())}
-      ${gearHtml()}
-      ${FA('pasa', 'Pásasela a tu grupeta', true)}
-      <button class="btn wa" data-act="card">${ic('image')} Crear la ficha para compartir</button>
-      <p class="hint info" data-info="ficha">Una ficha en imagen con el mapa del viento, el perfil con las subidas y el tiempo, lista para el grupo de WhatsApp.</p>
-      <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
-      <button class="btn" data-act="brief" style="margin-top:.5rem">${ic('clip')} Copiar resumen para la grupeta</button>
-      <button class="btn" data-act="chuleta" style="margin-top:.5rem">${ic('clip')} Chuleta: puertos y comida para llevar</button>
-      <button class="btn" data-act="tubo" style="margin-top:.5rem">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
-      <button class="btn whatsapp-summary-btn" data-act="wa-summary">${ic('image')} RESUMEN PARA WHATSAPP</button>
-      <button class="linkbtn" data-act="whatsapp">Enviar solo el texto por WhatsApp</button>
-      ${FA('enlace', 'Enlace del plan', true)}
-      <div class="row"><button class="btn" data-act="link-copy">${ic('link')} Copiar enlace</button><button class="btn" data-act="link-share">Compartir enlace</button></div>
-      <p class="hint info" data-info="enlace">Quien lo abra ve esta misma ruta con tu hora y tu ritmo, sin subir ningún archivo. No se guarda en ningún servidor: va todo dentro del enlace.</p>
-      ${FZ}
-    </div></section>`;
-  const host=el.firstElementChild;
-  if(page==='sec-export') host.querySelectorAll('details.fsub').forEach(n=>n.remove());
-  else {
-    const node=host.querySelector(`[data-sec="${page}"]`);
-    if(node){node.open=true; host.replaceChildren(node);}
-  }
-  return;
-  }
   el.innerHTML=`<section class="pv-sheet" id="sec-compare" data-sec="compare">
       <div class="an-planner-tools"><button class="btn primary" data-act="analytics-open">Abrir Analytics</button><button class="btn" data-act="analytics-save">Guardar referencia</button></div>
       <p class="hint">Analytics compara con la referencia guardada o exportada. Para una ruta antigua, puedes reconstruirla con los ajustes actuales.</p>
@@ -7400,19 +7365,11 @@ function simpHtml() {
   return `<label class="simp">Puntos del track en el archivo<select data-expn="simp"><option value="0" ${cur ? '' : 'selected'}>Todos (${f(n)})</option>${opts.map((m) => `<option value="${m}" ${cur === m ? 'selected' : ''}>Simplificar a ${f(m)} puntos</option>`).join('')}</select></label>
       <p class="hint">${idx ? `Referencia geométrica: ${f(idx.length)} de ${f(n)} puntos. El FIT con horario puede conservar puntos adicionales para limitar el error de tiempo.` : 'Un track con muchos puntos puede ir lento o no cargar en un Garmin o Wahoo antiguo.'}</p>`;
 }
-function exportWaypointsHtml() {
-  if(!S.wps.length)return '';
-  const list=`<ul class="mini-list">${S.wps.map((w, i) => `<li><div><b>${wpIc(w.type)} ${esc(w.name)}${turnSuffix(w)}</b><small class="muted">km ${wpKm(w)} · ${hm(at(w.d))}</small>${editTurnButton(w,i)}</div><button class="btn small ghost" data-act="del-wp" data-i="${i}" aria-label="Quitar">✕</button></li>`).join('')}</ul>${wpCleanHtml()}`;
-  return S.wps.length<=3 ? list : pvSecondary('pv-waypoints','Waypoints del recorrido · '+S.wps.length,list);
-}
-
-/** «Quitar todos los de…»: un botón por tipo de waypoint (sin las paradas oficiales, que son datos del plan: esas se quitan una a una). */
-function wpCleanHtml() {
+/** Tipos de punto con cuántos hay, para quitarlos de golpe (sin las paradas oficiales, que son datos del plan: esas se quitan una a una). */
+function wpKinds() {
   const by = new Map();
   S.wps.forEach((w) => { if (w.type !== 'oficial') by.set(w.type, (by.get(w.type) || 0) + 1); });
-  const total = [...by.values()].reduce((a, b) => a + b, 0);
-  if (total < 3) return '';
-  return `<div class="wpclean"><small class="muted">Quitar todos los de</small><div class="row">${[...by].map(([id, n]) => `<button class="btn small ghost" data-act="wp-clear-type" data-type="${id}">${wpIc(id)} ${esc(wpType(id)[2])} ×${n} ✕</button>`).join('')}</div></div>`;
+  return [...by.values()].reduce((a, b) => a + b, 0) < 3 ? [] : [...by].map(([id, n]) => ({ id, n, name: wpType(id)[2] }));
 }
 /** Puntos del track que van al archivo: la ruta entera o una versión simplificada (solo el archivo; el track de la pantalla no cambia). */
 function exportIdx() {
@@ -8089,7 +8046,7 @@ function fitAlertsHtml(open=false) {
     ${row('bebida','Recordatorios de bebida',drinks.length,S.exp.tomas)}
     ${row('fuentes','Fuentes marcadas para rellenar',usedF.length)}
     ${row('wps','Tus puntos y giros',S.wps.length)}
-    ${row('walls','Muros',walls)}
+    ${row('walls','Muros',walls)}${S.wallsWhy?`<p class="hint">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>`:''}
     <label class="check"><input type="checkbox" data-exp="climbs" ${S.exp.climbs&&S.climbs.length?'checked':''} ${S.climbs.length?'':'disabled'}> Inicio de subidas (${exportClimbs().length})</label>
     ${S.exp.climbs&&cats.length>1?`<label>Qué subidas avisar<select data-exp-cat>${cats.map(([v,label])=>`<option value="${v}" ${v===max?'selected':''}>${label} (${exportClimbs(v).length})</option>`).join('')}</select></label>`:''}
     <p class="hint" role="status"><b>${total} de ${MAX_COURSE_POINTS} avisos</b>${every?` · uno cada ${every} min de media`:''}. Los giros que añada Garmin también cuentan para el límite.</p></div></details></div>`;
@@ -8105,7 +8062,7 @@ function fitPendingHtml(snap) {
   const water=snap.displayData?.waterSummary, state=snap.strategyReview?.state, nav=snap.fit.navigation, items=[];
   if(water&&(water.state==='deficit'||water.state==='pending'||water.points.some(p=>p.status!=='confirmed')))items.push(['agua','f-bidones']);
   if(state==='conflict'||state==='review')items.push(['estrategia','!strategy']);
-  if(nav?.enabled&&nav.excluded)items.push([nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir','sec-export']);
+  if(nav?.enabled&&nav.excluded)items.push([nav.excluded===1?'1 giro sin incluir':nav.excluded+' giros sin incluir','puntos']);
   return items.length?`<button type="button" class="linkbtn fit-pending" data-act="planner-link" data-pv="${items[0][1]}">${ic('warn')} Por revisar en el Planner: ${items.map(x=>x[0]).join(', ')}</button>`:'';
 }
 /** Un solo archivo: el vinculado sirve con y sin Race Display y lleva los mismos avisos. */
@@ -8117,11 +8074,17 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     files=raceSnapshot.files;pending=fitPendingHtml(raceSnapshot);
   } catch(e) { raceSnapshot=null;pending=`<p class="hint">Este FIT no se puede vincular a Race Display: ${esc(e.message)}</p>`; }
   dialog.innerHTML=`<div class="dlg fit-dlg" data-fit-planner><h3>Trayecto FIT <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    <label class="fit-name">Nombre en el ciclocomputador<input id="expname" maxlength="40" value="${esc(S.exp.name || S.name.slice(0,15))}"></label>
     ${fitVpHtml()}${fitAlertsHtml()}
     <p data-rd-storage class="warn" role="status" hidden></p>
     <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los dos códigos después de descargar.</p>
     <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
     ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
+    <details class="race-install tv-ui" data-gpx ${isOpen('fit-gpx')?'open':''} data-sec="fit-gpx"><summary><b>Archivo GPX y puntos del track</b>${ic('chevronright')}</summary><div class="race-guide-body">
+      <p class="hint">Para Wahoo, Karoo, iGPSPORT y otros, o para otra aplicación.</p>
+      <label class="check"><input type="checkbox" data-exp="times" ${S.exp.times ? 'checked' : ''}><span>Incluir horas de paso en el GPX (<span data-gpx-reference>${referenceLabel(S.exp.reference||(S.tlSlow?'slow':'central'))}</span>)</span></label>
+      ${simpHtml()}
+      <button class="btn block" data-act="gpx">Descargar .gpx</button></div></details>
     ${pending}${fitInstructions()}<button class="btn block ghost" data-act="llevar">Volver a compartir</button></div>`;
   if(!dialog.open)dialog.showModal();
   refreshRaceStatus();dialog.scrollTop=0;
@@ -8772,7 +8735,8 @@ async function openCard() {
     dialog.innerHTML = `<div class="dlg cardlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
       ${tiles ? '' : '<p class="hint">No se ha podido cargar el fondo del mapa (sin conexión con OpenStreetMap): la ruta sale sobre fondo liso.</p>'}
       <div class="cardprev"><img src="${CARD.url}" alt="Ficha de la ruta: mapa con el viento, perfil y tiempo"></div>
-      <button class="btn primary block" data-act="card-share">Compartir${S.exp.cardgpx ? ' con el .gpx' : ''}</button>
+      <label class="check"><input type="checkbox" data-exp="cardgpx" ${S.exp.cardgpx ? 'checked' : ''}> Adjuntar también el .gpx</label>
+      <button class="btn primary block" data-act="card-share">Compartir</button>
       <button class="btn block" data-act="card-save">Descargar la imagen</button>
       <button class="btn block" data-act="chuleta">${ic('clip')} Chuleta: puertos y comida para llevar</button>
       <button class="btn block" data-act="tubo">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
@@ -8948,7 +8912,7 @@ function goTo(id) {
     plannerScroll=window.scrollY;
     plannerFocus=document.activeElement?.dataset?.pv||id;
   }
-  if(!['','briefing','sec-compare',...pvExport].includes(target))target='';
+  if(!['','briefing','sec-compare'].includes(target))target='';
   if (plannerPage!==target) {
     closePfull();
     const full=document.querySelector('.map-wrap.full');
@@ -9600,22 +9564,27 @@ document.addEventListener('click', async (e) => {
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
     dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-      <div class="sheetgrid share-list">
-        <button class="sheetbtn go" data-act="fit-menu">${ic('downloadmenu')}<span class="share-text"><b>Trayecto FIT</b><small>Descargar o enviar al Garmin</small></span>${ic('chevronright')}</button>
+      <h4 class="share-group">Al ciclocomputador</h4><div class="sheetgrid share-list">
+        <button class="sheetbtn go" data-act="fit-menu">${ic('downloadmenu')}<span class="share-text"><b>Trayecto FIT o GPX</b><small>Descargar o enviar, con sus avisos</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Race Display</b><small>Elegir pantalla · Personalizar · Compartir</small></span>${ic('chevronright')}</button>
+      </div><h4 class="share-group">Para llevar encima</h4><div class="sheetgrid share-list">
         <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
         <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen para compartir</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('link')}<span class="share-text"><b>Enlace</b><small>El plan, sin archivo</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Texto para WhatsApp</small></span>${ic('chevronright')}</button>
+      </div><h4 class="share-group">A la grupeta</h4><div class="sheetgrid share-list">
+        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen con mapa, perfil y tiempo; puede llevar el .gpx</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="wa-summary">${ic('image')}<span class="share-text"><b>Resumen para WhatsApp</b><small>Imagen del plan</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="whatsapp">${ic('share')}<span class="share-text"><b>Texto por WhatsApp</b><small>Abre WhatsApp con el resumen escrito</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Copiar el texto</small></span>${ic('chevronright')}</button>
+      </div><h4 class="share-group">Enlace del plan</h4><div class="sheetgrid share-list">
+        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('share')}<span class="share-text"><b>Compartir enlace</b><small>Tu ruta, hora y ritmo, sin archivo</small></span>${ic('chevronright')}</button>
+        <button class="sheetbtn" data-act="link-copy">${ic('link')}<span class="share-text"><b>Copiar enlace</b><small>No se guarda en ningún servidor: va todo dentro</small></span>${ic('chevronright')}</button>
       </div></div>`;
     if(!dialog.open)dialog.showModal();
     dialog.scrollTop=0;
   }
   else if (act === 'llevar-go') {
     const what = b.dataset.do; dialog.close();
-    if (what === 'export') goTo('sec-export');
-    else if (what === 'card') openCard();
+    if (what === 'card') openCard();
     else if (what === 'chuleta') openChuleta();
     else if (what === 'tubo') openTubo();
     else if (what === 'link') linkAction(true);
@@ -9665,7 +9634,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'gear-hide') { const h = store.get(K_GEARB, {}).hidden || []; store.set(K_GEARB, { hidden: [...new Set([...h, b.dataset.id])] }); update(); }
   else if (act === 'gear-show') { store.set(K_GEARB, { hidden: [] }); update(); }
   else if (act === 'gear-clear') { const { st } = gearItems(); st.done = {}; saveGear(st); update(); }
-  else if (act === 'gear-go') { document.getElementById('qv')?.close(); goTo('f-equipo'); }
+  else if (act === 'gear-go') { document.getElementById('qv')?.close(); plannerLink('f-equipo'); }
   else if (act === 'link-copy') linkAction(false);
   else if (act === 'link-share') linkAction(true);
   else if (act === 'shared-open') openShared();
@@ -10090,7 +10059,7 @@ document.addEventListener('change', (e) => {
     if (t.closest('[data-fit-alerts]')) refreshFitAlerts(`[data-exp="${t.dataset.exp}"]`);
   }
   else if (t.hasAttribute('data-exp-cat')) { S.exp.climbCat = +t.value; saveLast(); refreshFitAlerts('[data-exp-cat]'); }
-  else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); }
+  else if (t.dataset.expn) { S.exp[t.dataset.expn] = +t.value; update(); if(dialog.querySelector('[data-fit-planner]')){S.open['fit-gpx']=true;openFitMenu();dialog.querySelector('[data-expn]')?.focus();} }
   else if (t.dataset.layer) { S[t.dataset.layer] = t.checked; layersApplied(); }
   else if (t.id === 'windanim') { S.windAnim = t.checked; t.closest('.lchip')?.classList.toggle('on', t.checked); saveLast(); windAnimToggle(); }
   else if (t.dataset.chart !== undefined) { S.charts[+t.dataset.chart] = t.value; saveLast(); renderCharts(); }

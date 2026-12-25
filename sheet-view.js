@@ -20,6 +20,7 @@ function makeView(faces,name){
       <div class="nt-title"><h2 class="tv-title" id="rm-title"></h2><small>${esc(name)}</small></div>
       ${many?`<nav class="nt-faces" aria-label="Cambiar de apartado">${faces.map(f=>`<button type="button" data-nt-face="${f.key}">${icon(f.glyph)}<span>${f.label}</span></button>`).join('')}</nav>`:''}
       ${control('options','Opciones','options')}${control('back','Volver','close')}</header>
+    <div class="nt-busy" role="status"><p><i aria-hidden="true"></i><span></span></p></div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Resumen">
         <div class="nt-status" role="status"></div>
@@ -80,11 +81,27 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(type==='click')el.click();else el.dispatchEvent(new Event('change',{bubbles:true}));
     el.remove();
   }
+  const reasons=new Set();
+  function busy(why,on){on?reasons.add(why):reasons.delete(why);const b=find('.nt-busy'),show=reasons.size>0,out=b.querySelector('span'),t=show?'Calculando…':'';b.classList.toggle('is-on',show);if(out.textContent!==t)out.textContent=t}
   const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},pickNone:(paint=true)=>{sel=null;if(paint)render()},trace,
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
     leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,under:d=>terrain(d),
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
+    /** Aviso de que se está calculando, mientras quede algún motivo. */
+    busy,
+    /** Un cambio que tarda: primero sale el aviso y, ya pintado, se calcula. */
+    think(fn){
+      busy('change',true);
+      requestAnimationFrame(()=>setTimeout(()=>{if(!modal.open)return;acting=true;try{fn()}finally{busy('change',false);setTimeout(()=>{acting=false})}}));
+    },
+    /** Prueba lo que se está arrastrando. El control sigue al dedo: si calcular cuesta, se espera a que pare un momento. */
+    tryout(){
+      let timer=0,job=null,cost=99;
+      const run=()=>{timer=0;const fn=job;job=null;if(!fn||!modal.open)return;const a=performance.now();try{fn()}finally{cost=performance.now()-a;busy('try',false)}};
+      signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+      return {ask(fn){job=fn;if(cost<20){timer||=setTimeout(run,16);return}busy('try',true);clearTimeout(timer);timer=setTimeout(run,140)},stop(){clearTimeout(timer);timer=0;job=null;busy('try',false)}};
+    },
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */
     live(data){const place=flow.place;D=data;copy();drawTop();drawStrip();drawRead();flow.measure();flow.restore(place)}};
   const made=faces.map(f=>({...f,...f.make(api)}));
@@ -344,5 +361,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(at.pick)land(at.pick);
     return true;
   }
-  return {refresh,leave,jump};
+  return {refresh,leave,jump,get pressing(){return pressing},
+    /** Repinta con el mismo plan: ha terminado algo que se calculaba aparte. No interrumpe un gesto ni a quien escribe. */
+    repaint(){if(modal.open&&!pressing&&!document.activeElement?.matches?.('.nt-body :is(input:not([type=checkbox]),select)'))render();else if(modal.open)setTimeout(()=>this.repaint(),250)}};
 }

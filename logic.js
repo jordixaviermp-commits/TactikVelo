@@ -1310,12 +1310,17 @@ export const reliability = (daysAhead) => (daysAhead <= 2 ? 'fiable' : daysAhead
  * (ms desde la salida hasta cada punto). Devuelve por día { day, st, score, tmin, tmax, headShare, meanHead,
  * maxWind, rain, code, reliability } o { day, none: true } si no hay previsión para ese día.
  */
-export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.now(), step = 1800000, evaluate = null } = {}) {
+export function bestDays(...args) { return drain(bestDaysSteps(...args)); }
+/** Hace de una vez un cálculo que se puede repartir en trozos. */
+export function drain(steps) { for (;;) { const r = steps.next(); if (r.done) return r.value; } }
+/** Lo mismo que `bestDays`, con una pausa posible tras cada día y cada salida evaluada: así la pantalla no se queda parada. */
+export function* bestDaysSteps(json, samples, offsets, total, dayStarts, { now = Date.now(), step = 1800000, evaluate = null } = {}) {
   const list = Array.isArray(json) ? json : [json];
   const h0 = list[0]?.hourly, daily = list[0]?.daily;
   if (!h0?.time?.length) return dayStarts.map((day) => ({ day, none: true }));
   const last = h0.time[h0.time.length - 1] * 1000, first = h0.time[0] * 1000;
-  return dayStarts.map((day, k) => {
+  const out = [];
+  for (const [k, day] of dayStarts.entries()) {
     const rise = daily?.sunrise?.map((t) => t * 1000).find((t) => t >= day && t < day + 86400000);
     const set = daily?.sunset?.map((t) => t * 1000).find((t) => t >= day && t < day + 86400000);
     let best = null; const candidates=[];
@@ -1332,6 +1337,7 @@ export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.
     if(evaluate){
       let accepted=0;
       for(const c of candidates.sort((a,b)=>a.score-b.score)){
+        yield;
         const v=evaluate(c.st);
         if(!v?.valid||v.verdict?.level!=='go'||c.st+v.slow>last||!v.wx?.length)continue;
         const wx=v.wx,tmin=Math.min(...wx.map(w=>w.temp)),tmax=Math.max(...wx.map(w=>w.temp)),dark=v.dark;
@@ -1340,8 +1346,10 @@ export function bestDays(json, samples, offsets, total, dayStarts, { now = Date.
         if(++accepted>=3)break;
       }
     }
-    return best ? daySummary(day, best.st, best.wx, best.dark, k) : { day, none: true };
-  });
+    out.push(best ? daySummary(day, best.st, best.wx, best.dark, k) : { day, none: true });
+    yield;
+  }
+  return out;
 }
 /** Resumen de salir a `st` ese día (`wx`: tiempo en cada punto; `dark`: minutos sin luz; `daysAhead`: días que faltan). */
 export function daySummary(day, st, wx, dark, daysAhead) {

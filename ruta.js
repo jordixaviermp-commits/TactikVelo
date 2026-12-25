@@ -85,7 +85,7 @@ function make(api){
     return group('Giros y puntos',list.length?String(list.length):'','puntos')+list.map(p=>{
       const id='p'+p.i,on=api.sel===id;
       return `<div class="nt-pair"><button type="button" class="rm-point rm-${p.turn?'left':'stop'}" data-nt-pick="${id}" aria-expanded="${on}"><span class="rm-number">${numberKm(p.d)}</span><span class="rm-label">${badge(p.turn?'left':'stop')}<span><b>${esc(p.name)}</b><span class="rm-water-note">${esc(p.kind)}</span></span></span><strong>${esc(api.D.clock(p.d))}</strong></button>${remove('Quitar '+p.name,{'data-act':'del-wp','data-i':p.i})}</div>${on&&p.edit?`<div class="rm-detail nt-detail">${edit(act('Giro',p.kind,{'data-act':'edit-turn','data-i':p.i}))}</div>`:''}`;
-    }).join('')+edit(act(list.length?'Poner otro':'Poner un giro o un punto','En el mapa',{'data-nt-cross':'mapa:poner'},'Toca la ruta donde lo quieras'));
+    }).join('')+edit(act(list.length?'Poner otro':'Poner un giro o un punto','En el mapa',{'data-nt-cross':'mapa:poner'},'Toca la ruta donde lo quieras'),...R().kinds.map(k=>act(`Quitar todos: ${esc(k.name)}`,String(k.n),{'data-act':'wp-clear-type','data-type':k.id})));
   }
 
   // ---------- Datos ----------

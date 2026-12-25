@@ -88,9 +88,11 @@ export function paceSections(points,climbs){
 }
 
 function make(api){
-  const {change,opened,body,find,total}=api;
-  let layer='power',memo=null,jobs=[],timer=0,wait=0,due=null,frame=0,shot=null,drag=null,base=null;
-  api.signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(wait);cancelAnimationFrame(frame)},{once:true});
+  const {opened,body,find,total}=api,trying=api.tryout();
+  // Cambiar el ritmo rehace el plan entero: antes de empezar sale el aviso.
+  const change=c=>api.think(()=>api.change(c));
+  let layer='power',memo=null,jobs=[],timer=0,wait=0,due=null,drag=null,base=null;
+  api.signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(wait);clearTimeout(bump?.t)},{once:true});
   /** Lo que se deduce del plan, una sola vez por plan. */
   const facts=()=>{
     const D=api.D;
@@ -134,15 +136,18 @@ function make(api){
   const gap=c=>r=>later(r.total-api.D.total);
   /** Enseña el efecto mientras se arrastra, sin guardar nada. */
   function preview(c,then){
-    shot={c,then};base||=api.D;
-    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!shot)return;const s=shot;shot=null;const D=api.D.preview(s.c);if(D){api.live(D);s.then?.()}});
+    base||=api.D;
+    trying.ask(()=>{const D=(base||api.D).preview(c);if(D&&base){api.live(D);then?.()}});
   }
   // El selector de hora avisa con cada cifra: se aplica al parar un momento, al salir del campo o antes de lo siguiente que se toque.
   const flush=()=>{clearTimeout(wait);const min=due;due=null;if(min!==null)change({type:'start',min})};
   body.addEventListener('focusout',e=>{if(e.target.dataset.rtStart===undefined)return;clearTimeout(wait);if(due!==null)wait=setTimeout(flush);else if(!e.target.value)wait=setTimeout(api.render)},{signal:api.signal});
   // Va después de que la ventana sepa que hay un dedo puesto: así no se repinta debajo y el toque no se pierde.
-  body.closest('dialog').addEventListener('pointerdown',e=>{if(due!==null&&!e.target.closest('[data-rt-start]'))flush()},{signal:api.signal});
-  const settle=()=>{cancelAnimationFrame(frame);frame=0;shot=null;base=null};
+  body.closest('dialog').addEventListener('pointerdown',e=>{if(bump&&!e.target.closest('[data-rt-bump]'))bumped();if(due!==null&&!e.target.closest('[data-rt-start]'))flush()},{signal:api.signal});
+  const settle=()=>{trying.stop();base=null};
+  // Tocar varias veces «5 W» suma: se calcula una sola vez, al parar.
+  let bump=null;
+  const bumped=()=>{if(!bump)return;clearTimeout(bump.t);const b=bump;bump=null;if(b.x.c)change({type:'climb',i:b.x.c.i,w:b.w});else setWatts(b.x.kind,b.w)};
 
   // ---------- gráfica ----------
   const height=()=>find('.nt-plot').clientHeight>=170?46:32;
@@ -360,7 +365,11 @@ function make(api){
       else if(s.rtOk)change({type:'confirm',what:s.rtOk});
       else if(s.rtBack)setWatts(s.rtBack,api.D.planned[s.rtBack]);
       else if(s.rtPlan)change({type:'climb',i:+s.rtPlan});
-      else if(s.rtBump){const x=secAt(api.cur),w=Math.round(wattsOf(x))+ +s.rtBump;if(x.c)change({type:'climb',i:x.c.i,w:clamp(w,60,600)});else setWatts(x.kind,w)}
+      else if(s.rtBump){
+        const x=bump?.x||secAt(api.cur),[min,max]=x.c?[60,600]:api.D.limits[ZONES.find(z=>z[0]===x.kind)[1]],w=clamp((bump?.w??Math.round(wattsOf(x)))+ +s.rtBump,min,max);
+        clearTimeout(bump?.t);bump={x,w,t:setTimeout(bumped,350)};
+        const out=find('.rt-target b');if(out)out.textContent=n0(w)+' W';
+      }
     },
     change(t,s){
       if(s.rtSlide){const w=five(t.valueAsNumber);settle();setWatts(s.rtSlide,w)}

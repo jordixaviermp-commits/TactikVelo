@@ -108,3 +108,12 @@
 @media(max-width:350px){.wx-head,#race-mobile .wx-line{grid-template-columns:68px 22px minmax(48px,1fr) minmax(80px,1.4fr) 44px;gap:6px}.wx-head,#race-mobile .wx-line{padding-left:10px;padding-right:28px}#race-mobile .wx-deps button{grid-template-columns:54px minmax(0,1fr) 54px 48px;padding-inline:10px}}
 /* La lectura de las gráficas se queda bajo las pestañas mientras se recorren */
 @media(max-width:860px) and (min-height:561px),(max-width:600px){#race-mobile[data-sheet]:not(.rm-bigmap) .wx-now{top:calc(var(--nt-cifras,70px) + var(--nt-barra,47px))}#race-mobile[data-sheet].nt-pin:not(.rm-bigmap) .wx-now{position:static}}
+/* Lista de equipo: cada fila se marca entera */
+.wx-gear{align-items:stretch;border-bottom:1px solid var(--line);background:var(--surface)}
+#race-mobile .wx-gear label{flex:1;min-width:0;min-height:52px;margin:0;padding:8px 12px;display:flex;align-items:center;gap:12px;cursor:pointer}
+#race-mobile .wx-gear input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--navy)}
+.wx-gear b{display:block;color:var(--navy);font:680 1rem/1.25 var(--font);overflow-wrap:anywhere}.wx-gear small{display:block;margin-top:2px;color:var(--meteo);font:600 var(--tv-meta)/1.3 var(--font)}
+.wx-gear .is-done b{color:var(--muted);text-decoration:line-through}
+#race-mobile .wx-gear button{flex:none;min-height:44px;margin:0;padding:0 12px;border:0;background:none;color:var(--muted);font:620 var(--tv-label) var(--font);text-decoration:underline}
+.wx-ready{height:6px;margin:8px 12px;background:var(--line)}.wx-ready i{display:block;height:100%;background:var(--navy)}
+.wx-newgear{display:flex;gap:8px;padding:10px 12px}#race-mobile .wx-newgear input{flex:1;min-width:0;min-height:44px;margin:0;font-size:16px}#race-mobile .wx-newgear button{flex:none;width:auto;min-height:44px;margin:0;padding:0 16px}
