@@ -29,7 +29,7 @@ async function run(width,height){
   await P.locator('[data-an="trabajo"]').click();assert.ok(await P.locator('.nt-plot .ax-kj').count()>2,'los kJ de cada tramo están en la gráfica');
 
   // Mapa: una pestaña propia, sin repetirse en las demás. Los ajustes se abren encima del mapa y todo se guarda.
-  assert.equal(await P.locator('.rm-mapbox:visible').count(),0,'Ruta no repite el mapa');
+  assert.equal(await P.locator('.rm-mapbox:visible').count(),width>860?1:0,'el mapa acompaña solo en pantallas grandes');
   await P.locator('[data-nt-face="mapa"]').click();await P.locator('.rm-mapbox').waitFor();await fits('mapa');
   const settings=async k=>{if(!await P.evaluate(e=>e.classList.contains('mp-open')))if(await P.locator('.mp-set').isVisible())await P.locator('.mp-set').click();await P.locator(`[data-nt-tab="${k}"]`).click();await o.settle()},done=async()=>{if(await P.locator('.mp-done').isVisible())await P.locator('.mp-done').click()};
   await settings('color');
@@ -47,7 +47,7 @@ async function run(width,height){
 
   // Un giro y un punto donde está la línea; en Ruta se quitan y se deshace.
   await page.evaluate(()=>{const e=document.querySelector('#race-mobile [data-nt-cursor]');e.value=20000;e.dispatchEvent(new Event('input',{bubbles:true}))});
-  await P.locator('[data-ru-put="point"]').click();
+  await P.locator('[data-mp-add]').click();await P.locator('[data-mp-put="point"]').click();
   const form=page.locator('dialog[open]:not(#race-mobile)').last();await form.waitFor();await o.shot('ruta-punto');
   await form.locator('#wpname').fill('Mirador');await form.locator('[type=submit]').click();
   await saved(p=>p.wps.some(w=>w.name==='Mirador'));await P.locator('[data-nt-face="ruta"]').click();await tab('datos');await P.locator('.nt-pair',{hasText:'Mirador'}).waitFor();await fits('puntos');

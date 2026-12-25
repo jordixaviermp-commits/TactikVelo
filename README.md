@@ -12,7 +12,7 @@ Antes de cambiar una pantalla consulta [la guía visual](docs/SISTEMA-VISUAL.md)
 ```
 python3 -m http.server 8000
 ```
-Abre http://localhost:8000/ y pulsa «Probar con una ruta de ejemplo».
+Abre http://localhost:8000/ y pulsa «Nueva ruta» y elige `ejemplo.gpx`.
 
 ## Pruebas
 ```

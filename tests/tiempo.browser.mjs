@@ -43,6 +43,10 @@ async function run(width,height){
   assert.match(await text('.wx-vs'),/Probando/);assert.equal((await plan()).start,begin,'probar no cambia el plan');await fits('probando');
   assert.equal(await P.locator('.is-primary:visible,.wx-go:visible').count(),1,'un solo botón principal');
   await tab('ropa');assert.equal(await gust(),calm,'al salir vuelven las cifras del plan');await fits('ropa');
+  // «Luz»: primero los motivos y después lo que hay que llevar.
+  const parts=(await P.locator('.nt-body').textContent());
+  const order=['Por qué, km a km','Amanece','Cielo y suelo','Equipo','Lo de siempre'].map(t=>parts.indexOf(t));
+  assert.ok(order.every((x,i)=>x>=0&&(!i||x>order[i-1])),'orden de Luz: '+order);
   assert.match(await text('.nt-body'),/Amanece/i);
   await tab('salida');await slide.evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},at(11));
   await P.locator('[data-wx-stay]').click();await P.locator('[data-wx-go]').waitFor({state:'detached'});assert.equal((await plan()).start,begin);

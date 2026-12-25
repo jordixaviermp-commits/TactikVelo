@@ -102,7 +102,7 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 - La barra inferior reúne el aviso, la duración, la llegada y una acción principal. En pantallas de poca altura la barra se desplaza con el contenido. El botón de regreso permite volver a Nueva ruta o cancelar la edición.
 - En la portada del Planner, el control de ajustes junto a la acción principal reabre la configuración. Los cambios de horario por nuevos datos de firme requieren una decisión del ciclista.
 
-Para comprobar este paso, abre la ruta de ejemplo en la aplicación, continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Personalizada y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
+Para comprobar este paso, carga `ejemplo.gpx` con «Nueva ruta», continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Personalizada y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
 
 ## Las seis vistas de referencia
 
@@ -137,7 +137,7 @@ Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar deb
 - **Al editar un punto elegido en el mapa o en el perfil**, el perfil se queda a la vista.
 - **Un solo desplazamiento:** ninguna lista se mueve dentro de otra. El dedo vertical mueve siempre la página, también sobre el perfil.
 - **Con sitio a los lados** (horizontal, tableta ancha y escritorio) hay dos columnas y no se pega nada.
-- **Mapa a pantalla completa:** ninguna ventana lleva mapa pequeño; es una cara propia, junto a Ruta, Ritmo y Tiempo. Todo lo que cambia cómo se ve está en su botón Ajustes, sin salir del mapa.
+- **Mapa, dos maneras según la pantalla:** en el móvil (también tumbado) ninguna ventana lleva mapa pequeño, solo la gráfica; el mapa es una cara propia, junto a Ruta, Ritmo y Tiempo. Desde 861 × 561 px el mapa acompaña además a todas las caras, encima de la gráfica y con sus mismos colores, y va hasta el punto que se elige o se mueve. Todo lo que cambia cómo se ve está en su botón Ajustes, sin salir del mapa.
 - **Orden fijo:** aviso principal, tres cifras, gráfica, lectura de la línea y tres pestañas. El número de una pestaña cuenta lo que falta por mirar en ella.
 - **Varias caras:** si dos o tres temas comparten mapa y gráfica, van en la misma ventana con un selector en la cabecera. Un ajuste vive en una sola cara; la otra lo enlaza.
 - **Gráfica:** subidas, pendiente y pueblos siempre; debajo, una franja propia de cada cara. Lo que se puede mover lleva icono redondo de 44 px y también se edita en su fila.

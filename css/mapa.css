@@ -1,5 +1,7 @@
 /* Mapa (mapa.js): una pestaña a pantalla completa. Los colores van arriba, el perfil abajo y los ajustes se abren sin tapar el mapa. */
-#race-mobile[data-sheet]:not([data-mapa]) :is(.rm-mapbox,.mp-modes){display:none}
+#race-mobile[data-sheet]:not([data-mapa]) :is(.mp-modes,.mp-set,.mp-slot,.rm-foot){display:none}
+@media(max-width:860px),(max-height:560px){#race-mobile[data-sheet]:not([data-mapa]) .rm-mapbox{display:none}}
+#race-mobile[data-mapa] .mp-wide{display:none}
 #race-mobile[data-mapa] :is(.nt-tiles,.nt-key,.nt-tool.nt-fold){display:none}
 .mp-modes{flex:none;display:flex;gap:6px;padding:7px 10px;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none;background:var(--surface);border-bottom:1px solid var(--line)}
 .mp-modes::-webkit-scrollbar{display:none}
@@ -21,6 +23,12 @@
 .mp-card>div{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:4px 4px 0 0}
 #race-mobile .mp-card .tv-action{flex:1 1 auto;width:auto;min-height:44px;margin:0;padding:0 10px;font:660 var(--tv-label) var(--font)}
 #race-mobile .mp-card .tv-action:first-child{background:var(--navy);color:var(--surface)}
+#race-mobile .mp-put[aria-expanded=true]{background:var(--navy);color:var(--surface)}
+.mp-card.mp-adding{grid-template-columns:minmax(0,1fr) 44px;gap:0 6px;padding:2px 4px 8px 10px}
+.mp-card .mp-puts{flex-wrap:nowrap;gap:5px;padding:0 6px 0 0;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none}.mp-puts::-webkit-scrollbar{display:none}
+#race-mobile .mp-puts button{display:grid;justify-items:center;align-content:center;gap:2px;flex:1 0 48px;min-height:48px;margin:0;padding:3px 2px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:640 var(--tv-meta)/1.1 var(--font)}
+#race-mobile .mp-puts button:disabled{opacity:.45}
+.mp-puts .ic{width:20px;height:20px}.mp-card .mp-why{grid-column:1/-1;padding:2px 4px 4px 0}
 .mp-n{color:var(--muted);font:600 var(--tv-meta) var(--mono)}
 #race-mobile[data-mapa] .rm-set .mp-n{display:inline}
 @media(max-width:860px){

@@ -27,7 +27,7 @@ function makeView(faces,name){
         <div class="mp-modes" role="group" aria-label="Color del recorrido"></div>
         <div class="rm-mapbox"><div class="rm-map" aria-label="Mapa del recorrido"></div>
           <div class="rm-guidance"><button type="button" class="tv-action mp-set" data-mp-panel>${icon('options')}Ajustes</button></div>
-          <div class="rm-map-tools">${control('fit','Ver toda la ruta','fit')}${control('me','Dónde estoy','locate')}</div>
+          <div class="rm-map-tools">${control('fit','Ver toda la ruta','fit')}${control('me','Dónde estoy','locate')}${faces.some(f=>f.key==='mapa')?`<button type="button" class="tv-action mp-wide" data-nt-cross="mapa:" aria-label="Abrir el mapa con todos sus colores y ajustes" title="Abrir el mapa">${icon('map')}</button>`:''}</div>
           <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
           <div class="rm-foot"><div class="rm-legend" aria-label="Leyenda del mapa"></div><div class="mp-slot"></div></div><input type="checkbox" data-rm-local hidden></div>
         <div class="rm-metrics rm-glance nt-tiles"></div>
@@ -116,8 +116,11 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   const chosen=()=>F.points().find(p=>p.id===sel)||null;
 
   // El mapa se crea al abrir su cara. Tocar un punto abre su ficha sin mover el encuadre.
-  let map=null;
-  const openMap=()=>map||=window.L?makeBookMap(modal,D,points,p=>p.id===undefined?null:choose(p.id),(d,passes,poi)=>{if(poi)return F.poi(poi);explore(d);strip.show(cur)},signal,{past:true,snap:.25,calm:true}):null;
+  let map=null,looked=false;
+  // En una pantalla grande el mapa acompaña a todas las caras, encima de la gráfica. En el móvil solo está en la suya.
+  const roomy=window.matchMedia('(min-width:861px) and (min-height:561px)'),mapped=()=>!!F.map||roomy.matches;
+  roomy.addEventListener('change',()=>{if(modal.open)render()},{signal});
+  const openMap=()=>map||=window.L?makeBookMap(modal,D,points,p=>p.id===undefined?null:choose(p.id),(d,passes,poi)=>{if(poi&&F.poi)return F.poi(poi);explore(d);strip.show(cur)},signal,{past:true,snap:.25,calm:()=>!!F.map}):null;
   const strip=makeStrip(plot,signal,{points,total,explore,
     moving:(id,d)=>{const p=F.points().find(p=>p.id===id);cur=d;if(F.moving?.(p,d))return;drawRead(d,p)},
     move:(id,d)=>{
@@ -164,13 +167,15 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     box.hidden=!html;box.innerHTML=html;
   }
   function drawMap(){
-    if(!F.map)return;
+    if(!mapped())return;
     const first=!map;if(!openMap()){find('.rm-map').innerHTML='<p class="rm-empty">El mapa no se ha podido cargar. Comprueba la conexión y vuelve a abrir la app.</p>';return}
     map.setEvents(F.points());
-    const l=F.layer();map.setLayer(l.cells,l.order);
-    map.setPois(F.pois());map.setMarks(F.marks());map.setFlow(F.flow());
-    map.inspect(chosen());if(first)map.fit();
-    find('.mp-slot').innerHTML=F.card();
+    const l=F.layer?.();map.setLayer(l?.cells||[],l?.order||[]);
+    map.setPois(F.pois?.()||[]);map.setMarks(F.marks?.()||[]);map.setFlow(F.flow?.()||null);
+    // Acompañando, lleva hasta el punto elegido o cambiado y, al soltarlo, vuelve a verse toda la ruta.
+    const p=chosen();if(F.map||p)map.inspect(p);if(first&&!p||!F.map&&!p&&looked)map.fit();
+    looked=!!p;
+    find('.mp-slot').innerHTML=F.card?.()||'';if(F.map)map.settle();
   }
   /** Repinta la gráfica y lo que se lee en ella, sin tocar el detalle: mientras un gesto está en marcha. */
   function trace(){drawStrip();drawRead();drawBottom()}
@@ -228,7 +233,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   /** Pone el cursor en mitad de la ruta, con el perfil a la vista, para elegir dónde añadir. */
   function aim(){aiming=true;flow.pin(true);if(!flow.seen())flow.home();explore(total/2);strip.show(cur);strip.focus()}
   /** Mueve la línea y lo que depende de ella. */
-  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();if(F.map)map?.update(cur,true);F.explored?.()}
+  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();if(mapped())map?.update(cur,true);F.explored?.()}
   /** Pasa a otra cara. La línea y la gráfica se quedan donde estaban. */
   function swap(key,paint=true){
     const f=made.find(f=>f.key===key);if(!f||f===F)return;

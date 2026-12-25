@@ -1,3 +1,4 @@
+import {openExample} from './ventanas.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -44,7 +45,7 @@ try{
   const a=await context.newPage();
   await a.goto(base);
   await a.waitForFunction(()=>navigator.serviceWorker.controller);
-  await a.locator('[data-act=example]').click();
+  await openExample(a);
   await a.locator('[data-act=go]').click();
   await confirmStrategy(a,{mode:'completa'});
   await a.locator('.pv-board [data-act="er-open"]').click();

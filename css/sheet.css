@@ -266,6 +266,12 @@
   #race-mobile[data-sheet]:not([data-mapa]) .rm-view{align-self:start}
   #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{height:clamp(204px,44vh,420px)}
 }
+/* Con sitio, el mapa acompaña a la gráfica en todas las caras. */
+@media(min-width:861px) and (min-height:561px){
+  #race-mobile[data-sheet]:not([data-mapa]) .rm-view{align-self:stretch}
+  #race-mobile[data-sheet]:not([data-mapa]) .rm-mapbox{min-height:140px}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{height:clamp(150px,27vh,260px)}
+}
 /* Calculando: un aviso que no tapa nada que se toque. Gira con «transform», que no se para aunque el cálculo ocupe la página. */
 .nt-busy{position:relative;z-index:1200;flex:none;width:100%;height:0;pointer-events:none}
 .nt-busy p{position:absolute;top:calc(100dvh - 190px);left:50%;margin:0;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--navy);color:var(--surface);font:680 var(--tv-label)/1.2 var(--font);white-space:nowrap;visibility:hidden;opacity:0;transform:translateX(-50%)}

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {closeSheet,openAnalysis,unfold} from './ventanas.mjs';
+import {closeSheet,openAnalysis,unfold,openExample} from './ventanas.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -53,7 +53,7 @@ try {
     }
     await page.locator('#dialog [data-act="close"]').click();
     await page.reload();
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     const setup=page.locator('.setup-page');
     await setup.waitFor();
     assert.equal(await setup.locator('[data-act="shift"]').count(),0);
@@ -155,7 +155,7 @@ try {
     await page.locator('#dialog [data-act="close"]').click();
     await page.evaluate(()=>localStorage.removeItem('tv-recientes'));
 
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     await page.locator('[data-act="go"]').click();
     await confirmStrategy(page,{mode:'completa',undo:true});
     const top=page.locator('#top'), create=top.locator('.dash-tac-btn');
@@ -920,7 +920,7 @@ try {
     return route.abort();
   });
   await page.goto(origin);
-  await page.locator('[data-act="example"]').click();
+  await openExample(page);
   await page.locator('[data-act="go"]').click();
   await confirmStrategy(page,{mode:'completa',undo:true});
   const top=page.locator('#top');
@@ -1011,7 +1011,7 @@ try {
   assert.equal((await readPlan()).fuel.officialOnly,false);
   await closeSheet(page);
   await page.locator('#homebtn').click();
-  await page.locator('[data-act="example"]').click();
+  await openExample(page);
   await page.locator('[data-act="go"]').click();
   await confirmStrategy(page,{mode:'completa',undo:true});
   const newOptions=(await readPlan()).exp;
@@ -1091,7 +1091,7 @@ try {
   await bike.locator('#homebtn').click();
   assert.ok(await bike.evaluate(()=>window.pending.every(item=>item.signal?.aborted)));
   await bike.evaluate(()=>window.pending.splice(0).forEach(item=>item.reject(Error('Petición anterior'))));
-  await bike.locator('[data-act="example"]').click();
+  await openExample(bike);
   await bike.locator('[data-act="go"]').click();
   await confirmStrategy(bike);
   await bike.locator('#change').click();
@@ -1159,7 +1159,7 @@ try {
   const src=await sourceCtx.newPage();
   await src.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   await src.goto(origin);
-  await src.locator('[data-act="example"]').click();
+  await openExample(src);
   await src.locator('[data-act="go"]').click();
   await confirmStrategy(src);
   await src.locator('#menubtn').click();
@@ -1310,6 +1310,7 @@ try {
     await p.getByRole('status').filter({hasText:'Biblioteca sincronizada.'}).waitFor();
   }
   const ca=await cloudPage(390);
+  // El piloto conserva el botón: su ruta de ejemplo lleva un identificador propio.
   await ca.p.locator('[data-act="example"]').click();
   await ca.p.locator('[data-act="go"]').click();
   await confirmStrategy(ca.p);
@@ -1412,7 +1413,7 @@ try {
   await ca.ctx.close();await cb.ctx.close();
   // La beta no limita a la ruta de ejemplo y comprueba la lista del servidor.
   const beta=await cloudPage(390,{beta:true});
-  await beta.p.locator('[data-act="example"]').click();
+  await openExample(beta.p);
   await beta.p.locator('[data-act="go"]').click();
   await confirmStrategy(beta.p);
   await beta.p.locator('#homebtn').click();
@@ -1511,7 +1512,7 @@ try {
   const closeAccount=()=>publicUser.p.locator('.cloud-dlg [data-act="close"]').click();
   await closeAccount();
   assert.ok(await publicUser.p.locator('#dialog').isHidden());
-  await publicUser.p.locator('[data-act="example"]').click();
+  await openExample(publicUser.p);
   await publicUser.p.locator('[data-act="go"]').click();
   await confirmStrategy(publicUser.p);
   await publicUser.p.locator('#homebtn').waitFor();

@@ -69,6 +69,8 @@ function make(api){
       if(api.tab==='reglas'&&only)return api.show('pendiente');
       api.render();
     },
+    /** Para el mapa que acompaña en pantallas grandes: lo mismo que cuenta la gráfica. */
+    layer:()=>({cells:A().cells.map(c=>({from:c.from,to:c.to,color:c.color,key:c.level})),order:[]}),
     strip:()=>({label:'Perfil de la ruta con los avisos en su km',lanes:A().cells.length?[{h:10,draw:x=>`<rect class="av-lane" x="${x(0)}" width="${x(total)-x(0)}" height="10"/>`+A().cells.map(c=>`<rect class="av-${c.level}" x="${x(c.from).toFixed(1)}" width="${Math.max(2,x(c.to)-x(c.from)).toFixed(1)}" height="10"/>`).join('')}]:[],pins:points()}),
     read(d){const c=A().cells.find(c=>d>=c.from&&d<c.to);return c?esc(c.text):A().cells.length?'Sin avisos en este punto':''},
     legend:()=>A().cells.length?`<span><i class="av-bad"></i>Crítico</span><span><i class="av-warn"></i>Aviso</span>`:'',

@@ -1,4 +1,5 @@
 // Atajos a las ventanas de detalle para las pruebas de navegador.
+import {fileURLToPath} from 'node:url';
 const opened=page=>page.locator('#race-mobile[data-sheet][open]');
 /** Cierra la ventana de detalle que esté abierta, sea cual sea su cara. */
 export async function closeSheet(page){
@@ -18,3 +19,6 @@ export async function openAnalysis(page,part='motor'){
 }
 /** Abre todos los plegables de un trozo de pantalla. */
 export const unfold=box=>box.evaluate(el=>el.querySelectorAll('details:not([open])').forEach(d=>{d.open=true}));
+
+/** La ruta de ejemplo, cargada como cualquier GPX del ciclista. */
+export const openExample=page=>page.locator('#file').setInputFiles(fileURLToPath(new URL('../ejemplo.gpx',import.meta.url)));

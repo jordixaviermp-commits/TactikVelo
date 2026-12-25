@@ -217,7 +217,7 @@ function make(api){
     clearTimeout(timer);timer=setTimeout(()=>{const el=body.querySelector('[data-wx-said]');if(el&&sel!==null)el.innerHTML=said(sel)},120);
   }
 
-  // ---------- Ropa y luz ----------
+  // ---------- Luz ----------
   /** Lo que hay que llevar, para ir marcándolo. Lo que pide la previsión va primero, con su motivo. */
   function gear(){
     const g=W().gear,done=g.items.filter(x=>x.done).length;
@@ -229,16 +229,18 @@ function make(api){
       +`<div class="wx-newgear"><input id="gearnew" maxlength="40" placeholder="Batería externa Garmin" aria-label="Añadir a la lista"><button type="button" class="tv-action" data-act="gear-add">Añadir</button></div>`
       +edit(...(done?[act('Desmarcar todo','Empezar',{'data-act':'gear-clear'})]:[]),...(g.hidden?[act(plural(g.hidden,'oculto','ocultos'),'Mostrar',{'data-act':'gear-show'})]:[]));
   }
+  /** Primero los motivos (ropa por km, luz, cielo y suelo); después lo que hay que llevar por ellos y lo de siempre. */
   function wear(){
     const w=W(),sun=w.sun,dark=w.start<sun?.rise,late=sun&&w.end>sun.set;
     const light=group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?'con luz de día':'','luz')
       +edit(info('Amanece',sun?esc(w.hm(sun.rise)):'—'),info('Se pone el sol',sun?`${esc(w.hm(sun.set))}<small class="rt-sub">${esc(w.lightNote)}</small>`:'—',late));
-    // Amanecer y ocaso no dependen de la previsión: sin ella siguen aquí, y se explica lo que falta.
-    if(bare()||w.off)return gear()+light+group('Por qué, km a km','necesita la previsión','ropa')+none();
-    return gear()+group('Por qué, km a km',w.clothes.length?'según la sensación a cada hora':'','ropa')
+    // Amanecer y ocaso no dependen de la previsión: sin ella van delante, y se explica lo que falta.
+    if(bare()||w.off)return light+group('Por qué, km a km','necesita la previsión','ropa')+none()+gear();
+    return group('Por qué, km a km',w.clothes.length?'según la sensación a cada hora':'','ropa')
       +(w.clothes.length?w.clothes.map(c=>`<button type="button" class="wx-why is-${c.level==='warn'?'warn':'info'}" data-wx-at="${c.d}">${badge('shirt')}<span><b>${esc(c.title)}</b><small>${c.d>0?'km '+numberKm(c.d)+' · ':''}${esc(c.t)}</small><span>${esc(c.text)}</span></span></button>`).join('')+'<p class="nt-why1">Orientativo: ajústalo a lo friolero o caluroso que seas.</p>':'<p class="nt-why1">Con esta previsión no hace falta nada especial.</p>')
       +light
       +group('Cielo y suelo','','cielo')+edit(info('Cielo',`${esc(w.sky.main)}<small class="rt-sub">${esc(w.sky.sub)}</small>`),info('Lluvia',`${esc(w.rain.main)}<small class="rt-sub">${esc(w.rain.sub)}</small>`),info('Últimos 25 km',esc(w.final.text)),w.mud?`<div class="rm-set rm-info wx-mud"><span>Barro</span><strong>${w.mud}</strong></div>`:'')
+      +gear()
       +group('De dónde sale','','fuente')+edit(info('Previsión',`Open-Meteo<small class="rt-sub">${esc(w.stale?.text||'al día')}</small>`,!!w.stale?.old),act('Actualizar la previsión','Actualizar',{'data-act':'retry'}));
   }
 
@@ -269,6 +271,9 @@ function make(api){
       return [tile('viento','wind','Viento',val(s.wind,' <i>km/h</i>'),'rachas '+val(s.gust,'')),tile('temp','temp','Aire',s.air+' <i>°C</i>','sensación '+val(s.feels,'°')),tile('lluvia','rain','Lluvia',val(s.pop,' <i>%</i>'),esc(W().rain.when))];
     },
     tile(k){mag=k;api.render()},
+    /** Para el mapa que acompaña en pantallas grandes: lo mismo que cuenta la gráfica. */
+    layer:()=>({cells:cells().map(c=>({from:c.from,to:c.to,color:c.color,key:c.color})),order:mag==='viento'?KINDS.map(([k])=>W().kinds[k]):[]}),
+    marks:()=>mag==='viento'?api.D.mapa().marks.filter(m=>!m.html.startsWith('<b>')):[],
     strip(){
       const s=SERIES[mag],big=roomy(),h=big?48:30,some=!bare();
       return {label:'Perfil de la ruta y, debajo, '+s.name.toLowerCase()+' a cada hora de paso',lanes:some?[{h,draw:x=>wave(mag,x,h)},{h:6,draw:sky}]:[],
@@ -276,7 +281,7 @@ function make(api){
     },
     read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
-    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Equipo y luz']]},
+    tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Luz']]},
     state(){
       const w=W();if(bare())return `<span><b>Previsión</b>${w.off?'Desactivada':w.loading?'Consultando Open-Meteo':'No disponible'}</span>`;
       const trying=sel!==null&&sel!==plan().wx.start;

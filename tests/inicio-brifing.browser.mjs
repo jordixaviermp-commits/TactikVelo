@@ -22,6 +22,9 @@ async function run(width,height){
   assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
   assert.match(await tile('wind').innerText(),/Viento de cara[\s\S]*(min|h|Nada)/);assert.match(await tile('stop').innerText(),/Parar[\s\S]*km 30,0[\s\S]*Bar de la plaza/);
   await wide('brífing');await o.shot('brifing');
+  // Después de la gráfica, por este orden: bebida de salida, maillot, sol y ropa; luego, lo que pasa a cada hora.
+  const tops=await page.evaluate(()=>['.bf-sheet','.bf-sky','.br-start','.briefing-pack','.bf-sun','.bf-list'].map(s=>document.querySelector('.briefing '+s).getBoundingClientRect().top));
+  assert.deepEqual(tops,[...tops].sort((a,b)=>a-b),`${width}: orden del brífing`);
   // El desglose sigue debajo: horas, inventario que se marca y perfil que se recorre con el dedo.
   const out=page.locator('[data-glance-out="briefing"]'),was=await out.innerText();await page.locator('[data-glance="briefing"]').scrollIntoViewIfNeeded();
   await drag(await box('[data-glance="briefing"]'),.2,.7,30);assert.notEqual(await out.innerText(),was);assert.match(await out.innerText(),/km \d/);
@@ -51,6 +54,7 @@ async function run(width,height){
   const said=page.locator('[data-glance-out="home"]'),empty=await said.innerText();await drag(await box('[data-glance="home"]'),.2,.6,30);assert.notEqual(await said.innerText(),empty);await o.shot('inicio');
   await card.locator('[data-to="ruta"]').tap();await page.locator('#race-mobile[data-ruta][open]').waitFor();
   await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});
+  assert.equal(await page.locator('[data-act="example"]').count(),0,'Inicio ya no ofrece la ruta de ejemplo');
   // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
   await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');

@@ -312,6 +312,15 @@ function make(api){
         {k:'speed',glyph:'speed',name:'Velocidad',value:D.moving>0?n1(total/D.moving*3600)+' <i>km/h</i>':'—',small:L?n0(L.kJ)+' kJ':'',on:layer==='speed'}];
     },
     tile(k){if(k==='arrive')return this.go('llegada');layer=k;api.render()},
+    /** Para el mapa que acompaña en pantallas grandes: lo mismo que cuenta la gráfica. */
+    layer(){
+      const {means}=facts(),n=clamp(Math.round(total/250),40,400),cells=[];
+      for(let i=0;i<n;i++){
+        const a=total*i/n,b=total*(i+1)/n,m=means(a,b),key=String(band(layer,layer==='power'?m.w/api.D.pace.ftp:m.v)),last=cells.at(-1);
+        if(last?.key===key)last.to=b;else cells.push({from:a,to:b,key,color:`var(--k-esf-${key})`});
+      }
+      return {cells,order:['4','3','2','1','0']};
+    },
     strip(){
       const D=api.D,p=points().find(p=>p.id===api.sel),t=tired();
       return {label:'Perfil de la ruta y, debajo, '+(layer==='power'?'los vatios':'la velocidad')+' de cada tramo',lanes:[lane()],after:placeGrip,

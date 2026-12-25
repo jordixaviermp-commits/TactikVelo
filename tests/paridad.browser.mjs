@@ -17,7 +17,7 @@ const SAME={
   'act:source-check':'ntState','act:fuente-avoid':'ntAvoid','act:bottle-all':'ntAll','#refill-km':'ntKms','act:refill-pick':'ntOp:refills',
   'act:drinkmode':['act:drinkmode','ntAdd:water'],'#stkm':'ntKms','act:st-add':'ntOp:stops','act:serv-reload':['act:serv-reload','ntWhat'],'#servq':['ntFind','ntWhat'],
   'act:feed-on':['ntOp:start-own','ntOp:start'],'act:water-preview':'act:water-compare','act:water-apply':'act:water-compare',
-  'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'act:deadlines','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':['ruPut:turn','ntAim'],'act:addwp':['ruPut:point','ntAim'],
+  'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'act:deadlines','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':'mpPut:turn','act:addwp':'mpPut:point',
   'act:prof-axis':'ruSet:profAxis','act:prof-full':'ntLink:profbox','act:climb-go':'ntPick','act:climb-rename':'ruName','act:layers-none':'ruAll:0','act:layers-all':'ruAll:1','#arrows':'ruSet:arrowsKm','#windanim':'ruAnim','chip:surface':'ruMode:superficie',
   'profcolor:subidas':'ruSet:profColor=subidas','profcolor:pendiente':'ruSet:profColor=pendiente',
   // Tiempo: cada gráfica se añade o se quita por su nombre, y la salida se elige por día, por hora o arrastrando.
@@ -37,7 +37,7 @@ const ONCE=['fuel:mlh','fuel:naTarget','fuel:holders','fuel:bottleSize','fuel:re
 const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),update,retime,fuel,get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
 const reader=()=>{
   const plain=/^(i|s|d|n|id|name|lat|lon|to|v|key|rmS|ntKms|refill|pv|g|ntOpen)$/;
-  const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','ruPut','ruAll','wxView','chart'];
+  const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','mpPut','ruAll','wxView','chart'];
   const read=el=>{
     const d=el.dataset;let k='';
     for(const x of Object.keys(d))if(!plain.test(x)||x==='ntKms'){k=x+(byValue.includes(x)&&d[x]&&d[x]!=='true'?':'+d[x]:'');break}
@@ -67,7 +67,7 @@ const after=(page,open)=>page.evaluate(async open=>{
   const faces=[...M.querySelectorAll('[data-nt-face]')].map(b=>b.dataset.ntFace);
   for(const f of faces.length?faces:['']){
     if(f){q('[data-nt-face="'+f+'"]').click();await wait(50)}
-    if(q('.mp-set')?.getClientRects().length){const c=q('[data-nt-cursor]');c.value=c.max/2;c.dispatchEvent(new Event('input',{bubbles:true}));await wait(40);take(M,out,f+'/mapa');q('.mp-set').click();await wait(30)}
+    if(q('.mp-set')?.getClientRects().length){const c=q('[data-nt-cursor]');c.value=c.max/2;c.dispatchEvent(new Event('input',{bubbles:true}));await wait(40);take(M,out,f+'/mapa');q('[data-mp-add]').click();await wait(30);take(M,out,f+'/añadir');q('[data-mp-close]').click();q('.mp-set').click();await wait(30)}
     for(const t of [...M.querySelectorAll('[data-nt-tab]:not(:disabled)')].map(b=>b.dataset.ntTab)){
       where=f+'/'+t;q('[data-nt-tab="'+t+'"]').click();await wait(40);
       // La mejor hora se busca sin bloquear la pantalla: aquí hay que esperarla.

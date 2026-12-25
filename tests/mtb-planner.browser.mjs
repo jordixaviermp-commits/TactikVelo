@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {closeSheet} from './ventanas.mjs';
+import {closeSheet,openExample} from './ventanas.mjs';
 import { decodeRacePlan } from '../race-plan.js';
 import { parseFIT } from '../lib/track.js';
 
@@ -53,7 +53,8 @@ try {
     });
     assert.ok(at && box, 'hay recorrido a la vista');
     await page.mouse.click(at.x, at.y);
-    await sheet.locator('[data-ru-put="turn"]').click();
+    if (!await sheet.locator('.mp-adding').count()) await sheet.locator('[data-mp-add]').click();
+    await sheet.locator('[data-mp-put="turn"]').click();
   };
   const preview = dialog.locator('#race-preview .studio-turn');
   const seek = meters => dialog.locator('#race-pos').evaluate((el, d) => {
@@ -103,7 +104,7 @@ try {
     return bytes;
   }
 
-  await page.locator('[data-act="example"]').click();
+  await openExample(page);
   await page.locator('[data-act="go"]').click();
   await confirmStrategy(page);
   await full.click();

@@ -1,3 +1,4 @@
+import {openExample} from './ventanas.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
@@ -31,7 +32,7 @@ try{
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Prueba');}}});
     });
     await page.goto(base);
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     await page.locator('[data-act="go"]').click();
     const created=await confirmStrategy(page,{undo:width===320});
     await page.locator('#change').click();

@@ -1,3 +1,4 @@
+import {openExample} from './ventanas.mjs';
 import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
@@ -102,7 +103,7 @@ try {
     await page.clock.resume();
 
     // Desde la ruta guardada, la reproducción debe usar el mismo TV1 que se copiaría.
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     await page.locator('[data-act="go"]').click();
     await confirmStrategy(page);
     await chooseEngine(page,'slow');

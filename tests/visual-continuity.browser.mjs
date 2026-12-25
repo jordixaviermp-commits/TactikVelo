@@ -2,7 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {closeSheet} from './ventanas.mjs';
+import {closeSheet,openExample} from './ventanas.mjs';
 
 // Recorre la aplicación real, no el prototipo. Ruta ficticia, sin red ni GPS.
 const root=resolve(import.meta.dirname,'..');
@@ -51,7 +51,7 @@ try{
       await checkTitle(dialog.locator(':is(.dlg,.setup-dialog) > h3'),action);
       await checkClose();
     }
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     await checkTitle(page.locator('.setup-title h2'),'Nueva ruta');
     await page.locator('[data-act="go"]').click();
     await checkTitle(page.locator('#strategy-step-title'),'Vamos a crear tu TactikVelo');

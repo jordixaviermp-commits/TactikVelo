@@ -1,3 +1,4 @@
+import {openExample} from './ventanas.mjs';
 import assert from 'node:assert/strict';
 import {resolve, sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -186,7 +187,7 @@ async function checkModes(page,width) {
 }
 
 async function checkEntries(page) {
-  await page.locator('[data-act="example"]').click();
+  await openExample(page);
   await page.locator('[data-act="go"]').click();
   const plan = await confirmStrategy(page,{mode:'completa'});
   const hub = page.locator('#dialog[open]');

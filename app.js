@@ -838,7 +838,7 @@ function briefingRouteHtml(inv,m,st) {
   return `<div class="br-more">${review}${briefingTotalsHtml(inv)}${work}
     ${S.climbs.length?`<details class="planner-detail"><summary><b>Última subida</b><span>Detalles</span></summary>${climbWork(S.climbs.at(-1))}</details>`:''}</div>`;
 }
-/** Lo primero del Brífing: el día, lo crítico, la ruta con su viento y lo que pasa a cada hora. */
+/** Lo primero del Brífing (`top`): el día, lo crítico, la chuleta y la ruta con su viento. Lo que pasa a cada hora (`hours`) va después de lo que se lleva. */
 function briefingDay(m,inv=null){
   return withPlanner(()=>{
     const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
@@ -865,22 +865,23 @@ function briefingDay(m,inv=null){
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
     const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label:'Perfil de la ruta con el viento y las paradas',ends:'Llegada '+hm(end)});
-    return dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:hm(end),time:clockDuration(planTotal()),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+skyHtml(facts,plot,[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])])+momentsHtml(list);
+    return {top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:hm(end),time:clockDuration(planTotal()),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
+      sheetHtml(tiles)+skyHtml(facts,plot,[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])]),hours:momentsHtml(list)};
   });
 }
 function briefingWear(){
-  const {items,st,meteo}=gearItems(),ids=new Set(meteo.map(x=>x.id));
-  return wearHtml(clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text})),items.filter(x=>ids.has(x.id)).map(x=>({...x,done:!!st.done[x.id]})));
+  const {items,st,meteo}=gearItems(),ids=new Set(meteo.map(x=>x.id)),sun=sunTimes();
+  return wearHtml(clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text})),items.filter(x=>ids.has(x.id)).map(x=>({...x,done:!!st.done[x.id]})),
+    sun?[['Amanece',hm(sun.rise)],['Se pone el sol',hm(sun.set)]]:[]);
 }
 function briefingHtml() {
-  if(!S.feeding&&!officialOnly())return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${briefingDay(null)}</div><div class="bf-col"><div class="briefing-empty pv-priority"><b>Inventario de salida</b>
+  if(!S.feeding&&!officialOnly()){const day=briefingDay(null);return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col"><div class="briefing-empty pv-priority"><b>Inventario de salida</b>
     <p class="hint">Crea tu TactikVelo en modo Rápida o Completa para ver los bidones y la comida de esta ruta.</p>
-    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear()}</div></section>`;
+    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear()}${day.hours}</div></section>`;}
   const inv=officialOnly()?null:invData(), m=briefingWater(inv);
   const day=briefingDay(m,inv),top=briefingWaterHtml(m,inv);
-  if(m.official)return `<section class="briefing br-official" aria-label="Brífing"><div class="bf-top">${day}</div><div class="bf-col">${top}<div class="tv-panel br-official-plan">
-    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear()}</div></section>`;
+  if(m.official)return `<section class="briefing br-official" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col">${top}<div class="tv-panel br-official-plan">
+    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear()}${day.hours}</div></section>`;
   const rows=invRows(inv), st=inventoryState(rows), p=briefingProgress(rows,st.done);
   const t=inv.totals, sodium=inv.bike.bottles.reduce((n,b)=>n+b.n*b.na,0)+inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n*i.na,0),0);
   const units=inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n,0),0);
@@ -889,9 +890,9 @@ function briefingHtml() {
     <div><span>Hidratos al salir</span><strong>${int(t.bikeLoaded+t.pocketHc)} <small>g</small></strong></div>
     <div><span>Sodio al salir</span><strong>${int(sodium)} <small>mg</small></strong></div>
   </div>`;
-  return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day}</div>
+  return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div>
     <div class="bf-col"><div class="br-start">${top}${summary}${inv.warn?`<p class="br-notice">${esc(inv.warn)}</p>`:''}</div>
-    ${briefingPackHtml(inv,st,p)}</div><div class="bf-col">${briefingWear()}${briefingRouteHtml(inv,m,st)}</div></section>`;
+    ${briefingPackHtml(inv,st,p)}</div><div class="bf-col">${briefingWear()}${day.hours}${briefingRouteHtml(inv,m,st)}</div></section>`;
 }
 
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
@@ -1640,8 +1641,8 @@ function renderHome() {
     </nav>
     ${othersHtml(rec.filter(r=>r.id!==lastRoute?.id).slice(0,8).map(r=>({id:r.id,name:r.name,trace:libraryTrace(r),note:recentPlan(r.id)?.stage==='plan'?'Con plan':'Sin plan'})))}
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
-    ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
-    <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
+    ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>
+    <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>`:''}
     ${installRow()}${foot()}
   </div>`;
   refreshAnalyticsHome();
@@ -2658,7 +2659,6 @@ const NUTRI_OPS={
     if(!fuel().strategy)applyWorkPreference();
     fuel().tomas=c.own?[]:null;
   },
-  station:c=>addStops([c.d]),
   /** Varios km escritos a la vez, como en la página Paradas. */
   stations:c=>{
     const ds=officialOnly()?R.parseOfficialKmList(c.text,S.track.distance):R.parseKmList(c.text,S.track.distance);
@@ -2670,11 +2670,6 @@ const NUTRI_OPS={
     if(!ds.length){toast('Escribe los km, por ejemplo «42, 85, 131»',true);return false;}
     const undo=manualTry();
     if(!ds.filter(d=>addRefillAt(d)).length){undo();toast('Ahí ya tienes un relleno, una parada o un bidón',true);return false;}
-  },
-  pick:c=>{
-    const F=fuel(),l=F.bottles.at(-1)||{ml:F.bottleSize||600,hc:0,na:0,auto:true};
-    if(F.bottles.length>=6){toast('Como mucho, seis bidones',true);return false;}
-    bottlesManual();F.bottles.push({ml:l.ml,hc:l.hc,na:l.na??R.autoNa(l.hc),auto:l.auto,pick:{d:Math.round(c.d)}});
   },
   /** Los mismos campos y límites que «Estrategia nutricional». Tocar un intervalo lo deja en manos del ciclista. */
   work:c=>{
@@ -2871,7 +2866,13 @@ function addStops(ds){
   S.wps.sort((a,b)=>a.d-b.d);
 }
 /** Al tocar Nutrición o Avituallamientos en el Planner. Si no se puede abrir, queda la vista de siempre. */
+/** Una ventana que se está cerrando tarda un instante en quitarse: la siguiente espera a que termine. */
+function afterClose(open){
+  const old=document.querySelector('#race-mobile:not([open])');if(!old)return false;
+  old.addEventListener('close',()=>setTimeout(open),{once:true});return true;
+}
 function openNutri(from=null,prev=null){
+  if(afterClose(()=>openNutri(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
@@ -2942,6 +2943,15 @@ const RITMO_OPS={
 };
 /** Cómo se mira el mapa y dónde se ponen sus puntos. No es parte del plan y vale en las tres ventanas que lo enseñan. */
 const MAP_OPS={
+  station:c=>addStops([c.d]),
+  /** Coger un bidón más en ruta, como el último que llevas. */
+  pick:c=>{
+    const F=fuel(),l=F.bottles.at(-1)||{ml:F.bottleSize||600,hc:0,na:0,auto:true};
+    if(F.bottles.length>=6){toast('Como mucho, seis bidones',true);return false;}
+    bottlesManual();F.bottles.push({ml:l.ml,hc:l.hc,na:l.na??R.autoNa(l.hc),auto:l.auto,pick:{d:Math.round(c.d)}});
+  },
+  /** Un punto propio a otro km. Los giros no: su dirección es la del cruce donde se marcaron. */
+  'wp-move':c=>{const w=S.wps[c.i];if(!w||w.type==='cruce'||w.type==='oficial')return false;w.d=c.d;S.wps.sort((a,b)=>a.d-b.d);},
   view:c=>{
     if(!['mode','profAxis','profColor','arrowsKm'].includes(c.key)&&!LAYERS.some(([k])=>k===c.key))return false;
     S[c.key]=c.value;if(c.key==='mode'&&c.value==='superficie'&&!S.surf&&!S.sLoading)void fetchSurface();
@@ -2950,7 +2960,7 @@ const MAP_OPS={
   layers:c=>{for(const [k] of LAYERS)S[k]=!!c.on;if(!c.on)S.windAnim=false;},
   anim:c=>{S.windAnim=!!c.on;if(c.on)S.mapArrows=true;},
   /** Un cruce por el que se pasa dos veces deja elegir en cuál de las dos va el giro. */
-  put:c=>{const p=R.pointAt(S.track.points,c.d);wpDialog(c.d,c.turn?'cruce':null,-1,c.turn?[...new Set([c.d,...R.junctionPasses(S.track.points,p.lat,p.lon).filter(d=>Math.abs(d-c.d)>50)])]:[c.d]);return false;}
+  put:c=>{const p=R.pointAt(S.track.points,c.d);S.mapWps=true;wpDialog(c.d,c.turn?'cruce':null,-1,c.turn?[...new Set([c.d,...R.junctionPasses(S.track.points,p.lat,p.lon).filter(d=>Math.abs(d-c.d)>50)])]:[c.d]);if(c.as)dialog.querySelector(`[data-type="${c.as}"]`)?.click();return false;}
 };
 const RUTA_OPS={
   ...MAP_OPS,
@@ -3005,7 +3015,7 @@ function departDay(day){
   const own=day===startOfDay(S.start),response=own?S.wx:WEEK.json,h=(Array.isArray(response)?response[0]:response)?.hourly,row=own||!weekReady()?null:weekDays()?.find(r=>r.day===day);
   const name=dayName(day)+', '+new Date(day).toLocaleDateString('es-ES',{day:'numeric',month:'long'});
   const ready=own?dayForecastReady():!weekReady()||!!row&&!!h?.time?.length;
-  if(!ready)return {day,name,ready:false,why:own?S.wxErr||(S.wxLoading?'Cargando la previsión…':S.wxStale?'La previsión guardada no permite recomendar una hora. Actualízala en «Equipo y luz».':'Sin previsión para este día.'):WEEK.loading?'Mirando los próximos días…':'Todavía no hay previsión para este día.',cands:[]};
+  if(!ready)return {day,name,ready:false,why:own?S.wxErr||(S.wxLoading?'Cargando la previsión…':S.wxStale?'La previsión guardada no permite recomendar una hora. Actualízala en «Luz».':'Sin previsión para este día.'):WEEK.loading?'Mirando los próximos días…':'Todavía no hay previsión para este día.',cands:[]};
   if(own?!bestHourReady():!weekReady())return {day,name,ready:false,thinking:true,why:'Buscando la mejor hora…',cands:[]};
   const memo=[day,S.start,WEEK.at,thinkKey()].join('|');if(DEPART.k===memo&&DEPART.tl===S.tl&&DEPART.wx===S.wx)return DEPART.v;
   const best=own?bestOfDay(day)?.st:row&&!row.none?row.st:null,limits=R.VERDICT_LIMITS;
@@ -3100,11 +3110,12 @@ function mapaView(plan,notes,load){
   if(S.mapWps)S.wps.forEach((w,i)=>{
     if(w.type==='oficial'||w.stop>0)return;
     const turn=w.type==='cruce',del=['Quitar',{'data-act':'del-wp','data-i':i}];
-    points.push({id:'p'+i,kind:turn?'left':'mark',d:w.d,w:i,label:w.name||wpType(w.type)[2],note:turn&&confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],links:[turn?['Cambiar el giro',{'data-act':'edit-turn','data-i':i}]:['Ver en la lista',go('ruta',turn?'left':'stop',r(w.d))],del]});
+    points.push({id:'p'+i,kind:turn?'left':'mark',d:w.d,w:i,label:w.name||wpType(w.type)[2],note:turn&&confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],move:!turn,links:[turn?['Cambiar el giro',{'data-act':'edit-turn','data-i':i}]:['Ver en la lista',go('ruta',turn?'left':'stop',r(w.d))],del]});
   });
   for(const p of plan.points2){
     if(p.kind==='food'?!(S.feeding&&S.mapFood):!S.mapStops)continue;
-    points.push({id:p.id,kind:p.kind,d:p.d,end:p.end,label:p.label,note:p.kind==='food'?'':p.note,links:[[p.kind==='food'?'Cambiar la toma':p.kind==='dry'?'Arreglarlo':'Cambiarlo',go(p.kind==='food'?'nutri':'agua',p.kind,r(p.d))]]});
+    points.push({id:p.id,kind:p.kind,d:p.d,end:p.end,label:p.label,note:p.kind==='food'?'':p.note,i:p.kind==='stop'?p.stop.i:p.i,move:!!p.move&&!p.station,
+      drop:p.kind==='food'?p.station?null:{'data-mp-drop':p.i}:p.kind==='water'?{'data-act':'refill-del','data-i':p.i}:p.kind==='bottle'?{'data-act':'bottle-del','data-i':p.i}:p.kind==='stop'&&!p.stop.plain?{'data-act':'del-wp','data-i':p.stop.i}:null,links:[[p.kind==='food'?'Cambiar la toma':p.kind==='dry'?'Arreglarlo':'Cambiarlo',go(p.kind==='food'?'nutri':'agua',p.kind,r(p.d))]]});
   }
   if(S.mapGoals)cutoffResults().forEach((g,i)=>{if(g.d<T-1)points.push({id:'g'+i,kind:'clock',d:g.d,label:g.goal?'Llegada':g.name,note:'límite '+hm(g.at)+', '+(g.margin<0?'llegas '+lateBy(-g.margin)+' tarde':'te sobran '+lateBy(g.margin)),links:[['Cambiar la hora límite',{'data-act':'deadlines'}]]});});
   if(S.mapNotes)for(const x of notes.rows.filter(x=>x.level==='bad'||x.badge))(x.parts||[x]).forEach((p,i)=>{if(Number.isFinite(p.d)&&p.d>0&&p.d<=T&&p.kind!=='dry')points.push({id:'n'+x.id+i,kind:p.kind,d:p.d,label:p.text,note:p.hint,links:x.link?[[esc(x.link[1]),{'data-nt-link':x.link[0]}],['Ver los avisos',{'data-nt-link':'!notices'}]]:[['Ver los avisos',{'data-nt-link':'!notices'}]]});});
@@ -3115,7 +3126,7 @@ function mapaView(plan,notes,load){
   if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:windSign(w)});}
   const meals=plan.points2.filter(p=>p.kind==='food').length,stops=plan.points2.length-meals,N=S.wps.filter(w=>w.type!=='oficial'&&!(w.stop>0)).length;
   const layer=(x,name,count,note='')=>({k:x,name,on:!!S[x],count:count||'',note});
-  return {groups:MAP_THEMES.map(([t,list])=>[t,list.map(mode)]),quick:MAP_QUICK,mode:mode(INFO[k]?k:'track'),cells,legend,order,need,points:points.sort((a,b)=>a.d-b.d),marks,flow:S.windAnim&&S.mapArrows?wx:null,
+  return {fed:!!S.feeding,official:!!plan.official,groups:MAP_THEMES.map(([t,list])=>[t,list.map(mode)]),quick:MAP_QUICK,mode:mode(INFO[k]?k:'track'),cells,legend,order,need,points:points.sort((a,b)=>a.d-b.d),marks,flow:S.windAnim&&S.mapArrows?wx:null,
     pois:[...(S.showFont?plan.sources.list.map(x=>place('agua',x,'water')):[]),...(S.showServ?plan.services.list.map(x=>place('agua',x,'service')):[])].filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)),
     layers:[['Tu ruta',[layer('mapClimbs','Subidas',shown().length),layer('mapWps','Giros y puntos',N),layer('showKm','Kilómetros','','Cada 5 km')]],['Tu plan',[layer('mapFood','Tomas',meals,S.feeding?'':'Sin plan de nutrición'),layer('mapStops','Paradas, rellenos y bidones',stops),layer('mapGoals','Horas límite',cutoffResults().filter(g=>g.d<T-1).length),layer('mapNotes','Avisos',notes.count)]],
       ['Cerca de la ruta',[layer('showFont','Fuentes',plan.sources.list.length,plan.sources.loading?'Buscando…':plan.sources.at?'':'Se buscan al encenderlas'),layer('showServ','Servicios',plan.services.list.length,plan.services.loading?'Buscando…':plan.services.at?'Bares, tiendas, talleres…':'Se buscan al encenderlos')]],['Viento',[layer('mapArrows','Flechas de viento','')]]],
@@ -3182,6 +3193,7 @@ function ritmoData(){
 /** Sitio de cada apartado de Ruta y de Tiempo. */
 const RUTA_AT={ruta:{},climbs:{},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
+  if(afterClose(()=>openRitmo(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
@@ -4536,7 +4548,6 @@ function update() {
   pruneNoticeReads();
   saveLast();
   if (BEST.open && dialog.open) renderBest();
-  else if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
   refreshRaceStatus();
   bookRefresh();
   if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
@@ -4829,7 +4840,6 @@ function refreshDataNotices(){
   if(S.stage==='strategy')return renderStrategyStep();
   if(S.stage!=='plan')return;
   renderTop();
-  if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
   bookRefresh();
 }
 const NOTICE_PREF='tv-notice-prefs-v1';
@@ -4948,8 +4958,9 @@ function avisosView(){
 const avisosData=()=>({...ritmoData(),avisos:withPlanner(avisosView),mapa:mapaOnce()});
 /** Al tocar la campana. Sin mapa o fuera del Planner queda la lista de siempre. */
 function openAvisos(from=null,prev=null){
+  if(afterClose(()=>openAvisos(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
-  if(!S.track||!S.tl||S.stage!=='plan'||!window.L)return noticeOpen();
+  if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
   try{
     BOOK={id:S.id,undo:[],data:avisosData,ops:MAP_OPS,name:'Avisos',quiet:true};nutriTrack();
@@ -4959,28 +4970,8 @@ function openAvisos(from=null,prev=null){
         if(back&&back.screen!=='avisos'){BOOK_BACK=back;return bookReturn();}
         document.querySelector('#top [data-act="notice-open"]')?.focus({preventScroll:true});
       }});
-    if(!BOOK?.view){BOOK=null;noticeOpen();}
-  }catch(e){BOOK=null;document.getElementById('race-mobile')?.remove();noticeOpen();toast('No se pudo abrir el mapa de avisos. '+e.message,true);}
-}
-function noticeOpen(){
-  const settingsOpen=dialog.open&&dialog.querySelector('.notice-settings')?.open;
-  const L=noticeEntries(),prefs=store.get(NOTICE_PREF,{})||{};
-  const row=r=>{
-    const [target,action]=noticeDestination(r);
-    return `<li class="notice-item ${r.level}" data-source="${r.source}"${r.weatherEvent?' data-weather-event="'+esc(r.weatherEvent)+'"':''}>
-      <div class="notice-line"><b>${NOTICE_SOURCES[r.source]} · ${r.level==='bad'?'Crítico':r.level==='warn'?'Aviso':'Información'}</b><small>${r.read?'Leído · vigente':'Pendiente de leer'}</small></div>
-      <p>${esc(r.text)}</p>${r.hint?'<small>'+esc(r.hint)+'</small>':''}
-      ${r.weatherDetails?`<details class="notice-weather"><summary>Ver tramos y horas</summary>${r.weatherDetails.map(x=>`<div data-weather-event="${esc(x.weatherEvent||'other')}"><b>${esc(x.text)}</b>${x.hint?`<small class="wx-evidence">${esc(x.hint)}</small>`:''}</div>`).join('')}</details>`:''}
-      <div class="row"><button class="btn small" data-act="notice-go" data-to="${target}">${action}</button><button class="btn small" data-act="notice-read" data-key="${esc(r.key)}" ${r.read?'disabled':''}>${r.read?'Leído':'Marcar leído'}</button></div>
-    </li>`;
-  };
-  const critical=L.filter(r=>r.level==='bad').length,unread=L.filter(r=>!r.read).length;
-  dialog.innerHTML=`<div class="dlg notice-center"><h3>Centro de avisos <button class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
-    <div class="notice-summary"><b>${critical} ${critical===1?'crítico':'críticos'}</b><span>${unread} sin leer · ${L.length} ${L.length===1?'vigente':'vigentes'}</span></div>
-    <p class="hint">Leer un aviso no resuelve el riesgo. Los críticos siguen destacados y las alertas vuelven a activarse si cambian.</p>
-    ${L.length?'<ul class="notice-list">'+L.map(row).join('')+'</ul>':'<p class="hint">No hay avisos vigentes con los datos disponibles.</p>'}
-    <details class="notice-settings"${settingsOpen?' open':''}><summary>Preferencias de avisos</summary><p class="hint">Elige qué avisos no críticos aparecen en el contador. Todos siguen disponibles aquí. Agua y riesgos críticos no se pueden desactivar.</p>${Object.entries(NOTICE_CATEGORIES).map(([k,label])=>`<label class="check"><input type="checkbox" data-act="notice-toggle" data-category="${k}" ${k==='agua'||prefs[k]!==false?'checked':''} ${k==='agua'?'disabled':''}> ${label}</label>`).join('')}</details></div>`;
-  if(!dialog.open)dialog.showModal();
+    if(!BOOK?.view){BOOK=null;toast('No se pudieron abrir los avisos. Vuelve a cargar la app.',true);}
+  }catch(e){BOOK=null;toast('No se pudieron abrir los avisos. '+e.message,true);}
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
 const infoOpen = new Set();
@@ -8537,8 +8528,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
   else if (act === 'notice-open') openAvisos();
-  else if (act === 'notice-go') plannerLink(b.dataset.to);
-  else if (act === 'notice-read') { if(noticeMark([b.dataset.key],true))noticeOpen(); }
   else if (act === 'notice-toggle') {
     const k=b.dataset.category;if(k==='agua'||!Object.hasOwn(NOTICE_CATEGORIES,k))return;
     const prefs=store.get(NOTICE_PREF,{})||{};prefs[k]=!!b.checked;store.set(NOTICE_PREF,prefs);renderTop();bookRefresh();

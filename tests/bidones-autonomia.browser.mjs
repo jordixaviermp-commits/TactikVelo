@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve, sep} from 'node:path';
 import {chromium} from 'playwright';
-import {closeSheet,unfold} from './ventanas.mjs';
+import {closeSheet,unfold,openExample} from './ventanas.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -41,7 +41,7 @@ try {
     const weather=width!==320;
     await installRoutes(page,weather);
     await page.goto(base);
-    await page.locator('[data-act="example"]').click();
+    await openExample(page);
     await page.locator('[data-act="go"]').click();
     const disabled=width===768;
     if(disabled){

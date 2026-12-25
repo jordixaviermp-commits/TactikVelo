@@ -6,14 +6,16 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 - **Fuera las vistas antiguas.** Ruta, Ritmo, Tiempo, Nutrición, Avituallamiento, la lista antigua de avisos, Vista rápida y «Exportar y compartir» ya no existen como páginas. Lo anterior al rediseño (v147) está en la rama `archivo/v147-antes-del-rediseno`. `goTo` solo abre el Brífing y «Después de la salida»; lo demás pasa por `openAt`.
 - `tests/controles-v154.json` guarda los controles que tenían las páginas antiguas y `tests/paridad.browser.mjs` exige que sigan todos en las ventanas.
-- **Mapa** (`mapa.js`) es una cara más, junto a Ruta, Ritmo y Tiempo, a pantalla completa. Colores, capas y datos se cambian en su botón Ajustes, con el mapa a la vista. Las demás caras ya no llevan mapa y ganan ese alto. El botón «Mapa» del Planner lo abre directamente.
+- **Mapa** (`mapa.js`) es una cara más, junto a Ruta, Ritmo y Tiempo, a pantalla completa. Colores, capas y datos se cambian en su botón Ajustes, con el mapa a la vista. En el móvil las demás caras no llevan mapa y ganan ese alto; desde 861 × 561 px el mapa acompaña a todas (`mapped` en `sheet-view.js`), cada una con su `layer`. El botón «Mapa» del Planner lo abre directamente.
+- **Añadir desde el Mapa:** «Añadir» pone en el km de la línea una parada, un relleno, un bidón, una toma, un giro, un peligro u otro punto. Se elige el sitio tocando el mapa o la gráfica. Lo elegido se puede mover y quitar en su ficha. Los giros no se mueven: su dirección es la del cruce donde se marcaron. Sin plan de nutrición no salen relleno, bidón ni toma. Prueba: `tests/mapa-anadir.browser.mjs`.
 - **Análisis** (`analisis.js`) es la segunda pestaña de Ruta: kJ e intensidad, motor, confianza y porqués.
-- **Brífing** (`briefing.js`): la primera pantalla es una chuleta con Beber, Comer, Viento de cara y Parar. Debajo, el perfil con el viento, lo que pasa y a qué hora, y el inventario.
-- **Inicio** (`home.js`): la última ruta es una tarjeta con perfil que se recorre y accesos a Brífing, Ruta, Tiempo y Nutrición. `glance.js` es ese perfil, compartido con el Brífing.
-- **Llevar y compartir** reúne el ciclocomputador, las chuletas, la grupeta y el enlace. El equipo está en Tiempo, «Equipo y luz».
+- **Brífing** (`briefing.js`): la primera pantalla es una chuleta con Beber, Comer, Viento de cara y Parar. Debajo, por este orden: el perfil con el viento, la bebida de salida, lo que va en el maillot, el sol con la ropa y el equipo y, después, lo que pasa a cada hora y el resto.
+- **Inicio** (`home.js`): la última ruta es una tarjeta con perfil que se recorre y accesos a Brífing, Ruta, Tiempo y Nutrición. «Probar una ruta de ejemplo» ya no sale, salvo en el piloto cerrado; `ejemplo.gpx` se conserva para las pruebas (`openExample`). `glance.js` es ese perfil, compartido con el Brífing.
+- **Llevar y compartir** reúne el ciclocomputador, las chuletas, la grupeta y el enlace. El equipo está en Tiempo, en la pestaña «Luz»: primero la ropa km a km, la luz, y el cielo y el suelo; después lo que hay que llevar por la previsión y la luz, y lo de siempre.
 - **Bebida en la gráfica de Avituallamiento:** gotas donde se bebe (con ¼ o ½ de bidón elegido) y marcas donde se rellena.
 - **Gráficas de Tiempo** (`wx-charts.js`): una por dato, y el dedo mueve la línea. En «Mejor hora» temperatura, viento y lluvia van en franjas separadas.
 - **Calculando:** los cálculos largos van por partes, no bloquean el gesto y enseñan un aviso (`busy` en `sheet-view.js`).
+- **La lista antigua de avisos ya no existe ni como reserva.** Salía si se abrían los avisos mientras otra ventana se estaba cerrando. `afterClose` espera a que termine.
 - **Barrita de posición** (`scroll-rail.js`) en las listas largas.
 - **Corregido:** el tramo se marca pasando el dedo por el perfil; un aviso crítico de luz ya no queda tapado por «Sin previsión»; volver a Inicio justo después de cerrar una ventana ya no da error.
 - Pruebas: `tests/inicio-brifing.browser.mjs` con toques reales. `tests/ventanas.mjs` tiene las ayudas para abrir ventanas.

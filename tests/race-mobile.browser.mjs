@@ -1,3 +1,4 @@
+import {openExample} from './ventanas.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
@@ -92,7 +93,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.calls),['start',0,'start',0,'back']);
     if (width===390) {
       // Acceso desde la estrategia de la aplicación y desde una cima de su rutómetro.
-      await page.locator('[data-act="example"]').click();
+      await openExample(page);
       await page.locator('[data-act="go"]').click();
       await confirmStrategy(page);
       await page.locator('#homebtn').click();

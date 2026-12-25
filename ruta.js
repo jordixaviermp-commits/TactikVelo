@@ -121,6 +121,8 @@ function make(api){
         {k:'horario',glyph:'finish',name:'Llegada',value:esc(D.arrive.at),small:span(D.total)}];
     },
     tile(k){this.go(k)},
+    /** Para el mapa que acompaña en pantallas grandes: lo mismo que cuenta la gráfica. */
+    layer:()=>({cells:R().cells.map(c=>({...c,key:c.color})),order:[]}),
     strip(){
       const r=R(),D=api.D,p=points().find(p=>p.id===api.sel);
       if(cut)return {axis:'km',label:'Perfil de la ruta para elegir un tramo',lanes:[lane()],climbs:D.line.climbs,pins:points().map(p=>({...p,small:numberKm(p.d)})),
