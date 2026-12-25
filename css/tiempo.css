@@ -102,7 +102,7 @@
 /* Tres caras en la barra de arriba */
 @media(max-width:430px){#race-mobile .nt-faces:has(button:nth-child(3)) button{padding:0 6px}#race-mobile .nt-faces:has(button:nth-child(3)) .ic{display:none}}
 /* En el mapa pequeño solo cabe un botón; el de tu posición sale al ampliarlo */
-@media(max-width:860px){#race-mobile[data-sheet]:not(.rm-bigmap) [data-rm-me]{display:none}}
+
 /* La leyenda, en fila: en columna taparía el aviso */
 @media(max-width:380px){#race-mobile[data-sheet]:is([data-tiempo],[data-ruta],[data-avisos]) .rm-legend{flex-direction:row;max-width:230px}}
 @media(max-width:350px){.wx-head,#race-mobile .wx-line{grid-template-columns:68px 22px minmax(48px,1fr) minmax(80px,1.4fr) 44px;gap:6px}.wx-head,#race-mobile .wx-line{padding-left:10px;padding-right:28px}#race-mobile .wx-deps button{grid-template-columns:54px minmax(0,1fr) 54px 48px;padding-inline:10px}}

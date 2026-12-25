@@ -1370,6 +1370,9 @@ details:is(.tv-work,[data-sec="briefing-work"]) > summary > b .num { font:700 .8
 .br-more .briefing-totals b { margin-top:3px; }
 .br-more details > summary { min-height:var(--tv-hit); gap:2px 6px; }
 .br-more details > summary > .planner-note { font-size:var(--tv-meta); }
+.br-work { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 10px; padding:6px 12px; border:1px solid var(--line); background:var(--surface); }
+.br-work small { color:var(--muted); font-size:var(--tv-meta); }
+.br-work .br-text { grid-area:1/2/3/3; }
 .br-stops { padding:0; margin:0; list-style:none; }
 .br-stops li { padding:7px 0; border-bottom:1px solid var(--line); }
 .br-stops b { display:block; }

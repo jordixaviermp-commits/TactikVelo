@@ -262,9 +262,6 @@ function make(api){
     },
     read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
-    layer:()=>({cells:cells().map(c=>({from:c.from,to:c.to,color:c.color,key:c.color})),order:mag==='viento'?KINDS.map(([k])=>W().kinds[k]):[]}),
-    marks:()=>mag==='viento'?W().marks:[],
-    flow:()=>mag==='viento'?W().flow:null,
     tabs(){const n=W().verdict?.reasons.length||0;return [['horas','Horas'+(n?`<em aria-label="${plural(n,'aviso','avisos')}">${n}</em>`:'')],['salida','Mejor hora',W().off],['ropa','Ropa y luz']]},
     state(){
       const w=W();if(bare())return `<span><b>Previsión</b>${w.off?'Desactivada':w.loading?'Consultando Open-Meteo':'No disponible'}</span>`;

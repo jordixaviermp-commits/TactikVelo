@@ -134,9 +134,16 @@ function analyse({points, tl, slow, pace, options = {}, climbs = [], engine}) {
 
 // El presupuesto es un techo elegido por el ciclista. La reserva es la parte
 // de ese techo apartada para el último puerto, nunca se suma el puerto dos veces.
+// Cada recálculo de ritmo genera otra línea de tiempos: mientras sea la misma, la simulación se reutiliza aunque cambie el objetivo.
+const cache = new WeakMap();
 export function workStudy(input) {
-  const study = analyse(input);
-  return study && withBudget(study, input.config);
+  const {points, tl, slow, climbs, engine, pace} = input;
+  let known = tl && cache.get(tl);
+  if (!known || known.points !== points || known.slow !== slow || known.climbs !== climbs || known.engine !== engine || known.ftp !== pace?.ftp) {
+    known = {points, slow, climbs, engine, ftp:pace?.ftp, study:analyse(input)};
+    if (tl) cache.set(tl, known);
+  }
+  return known.study && withBudget(known.study, input.config);
 }
 
 function withBudget(study, config = {}) {
@@ -150,142 +157,4 @@ function withBudget(study, config = {}) {
   const slowProtection = last && study.long ? Math.max(0,positive(config.reserve)-slowFinalCost) : 0;
   const atFoot = last ? budget - workAt(curve, last.start) : null;
   return { ...study, finalCost, reserve, budget, margin, protection, slowProtection, atFoot };
-}
-
-const num = new Intl.NumberFormat('es-ES', { maximumFractionDigits:1 });
-const number = n => num.format(n);
-const km = d => number(d/1000);
-const kj = n => (n > 0 && n < .1 ? '&lt;0,1' : number(n)) + ' kJ';
-const interval = s => 'km ' + km(s.a) + '–' + km(s.b);
-const duration = ms => {
-  const sec = Math.round(ms / 1000), h = Math.floor(sec / 3600);
-  if (sec < 60) return sec + ' s';
-  return (h ? h + ' h ' : '') + Math.floor(sec / 60) % 60 + ' min' + (sec % 60 ? ' ' + sec % 60 + ' s' : '');
-};
-const signed = (n, fmt) => (n < 0 ? '−' : n > 0 ? '+' : '') + fmt(Math.abs(n));
-const cost = delta => signed(delta.ms, duration) + ' · ' + signed(delta.kj, kj);
-const places = n => Number(n.toFixed(2));
-
-// Remuestreo uniforme en distancia. Limitar el SVG aunque el GPX tenga muchos puntos.
-function workChart({curve, long, budget, last, label}, points) {
-  const length = points.at(-1).d, high = Math.max(curve.total, long?.total || 0, budget, 1);
-  const x = d => places(400 * d / length), y = k => places(110 - k * 104 / high);
-  function path(c) {
-    return Array.from({length:161}, (_,i) => {
-      const d = length * i / 160;
-      return (i ? 'L' : 'M') + x(d) + ' ' + y(workAt(c,d));
-    }).join('');
-  }
-  const route = path(curve);
-  return `<figure class="tv-work-chart">
-    <figcaption><b>Trabajo acumulado</b><span>${kj(high)}</span></figcaption>
-    <svg role="img" aria-label="Trabajo acumulado por distancia. ${label} de ${number(curve.total)} kJ${long ? ' y conservador de ' + number(long.total) + ' kJ' : ''}." viewBox="0 0 400 112" preserveAspectRatio="none">
-      <path d="M0 6H400M0 58H400M0 110H400M100 6V110M200 6V110M300 6V110" fill="none" stroke="var(--line)"/>
-      ${last ? `<rect x="${x(last.start)}" width="${x(last.end-last.start)}" y="6" height="104" fill="var(--accent-2)"/>` : ''}
-      <path d="${route}L400 110H0Z" fill="var(--volt)" fill-opacity=".4"/>
-      <path d="${route}" fill="none" stroke="var(--navy)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
-      ${long ? `<path d="${path(long)}" fill="none" stroke="var(--meteo)" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"/>` : ''}
-      <path d="M0 ${y(budget)}H400" stroke="var(--warn)" stroke-width="2" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="tv-work-axis"><span>0 km</span><span>${km(length/2)} km</span><span>${km(length)} km</span></div>
-    <div class="tv-work-key"><span>${label}</span>${long ? '<span class="tv-work-key-long">Conservador</span>' : ''}<span class="tv-work-key-budget">Objetivo</span>${last ? '<span class="tv-work-key-last">Última subida</span>' : ''}</div>
-  </figure>`;
-}
-
-function budgetText({ budget, margin, slowProtection, long, finalCost, reserve, last, atFoot, plan }, config) {
-  const exceeds = margin < -.001;
-  const slowOver = long && long.total + slowProtection > budget + .001;
-  return `<div class="tv-work-note${exceeds ? ' tv-work-warning' : ''}">
-    <b>${positive(config.budget) ? 'Objetivo' : 'Objetivo automático'} · ${kj(budget)}</b>
-    <p>${exceeds ? 'Faltan ' + kj(-margin) + ' para cubrir el ' + plan + ' y su reserva.' : margin > .001 ? 'Quedan ' + kj(margin) + ' de margen en el ' + plan + '.' : 'El ' + plan + ' encaja sin margen adicional.'}
-    ${long ? (slowOver ? 'El conservador supera el objetivo en ' + kj(long.total + slowProtection - budget) + '.' : 'El conservador también encaja.') : ''}</p>
-    ${last ? `<b>Última subida · km ${km(last.start)}–${km(last.end)}</b>
-      <p>Coste previsto de ${kj(finalCost)}. ${atFoot >= 0 ? 'Al pie quedan ' + kj(atFoot) + ' del objetivo.' : 'El objetivo se supera antes del pie.'}
-      ${positive(config.reserve) ? 'Reserva elegida de ' + kj(reserve) + '. ' + (reserve < finalCost ? 'Se mantiene el coste completo de la subida.' : 'El exceso se aparta como margen.') : 'La reserva automática cubre la subida.'}</p>`
-       : positive(config.reserve) ? '<p>Sin subida final detectada, la reserva queda sin aplicar.</p>' : ''}
-  </div>`;
-}
-
-function variants(study, total) {
-  const { curve, best, faster, saving, margin } = study;
-  const row = (alt,label) => {
-    if (!alt) return '';
-    const delta = { ms:alt.total - total, kj:alt.curve.total - curve.total };
-    if (Math.abs(delta.ms) < 500 && Math.abs(delta.kj) < .5) return '';
-    const over = delta.kj - margin;
-    return `<div class="tv-work-case">
-      <span><b>${label}</b><small>${alt.pFlat} W en llano · ${alt.pClimb} W en subida</small></span>
-      <span><b>${duration(alt.total)} · ${kj(alt.curve.total)}</b><small>${cost(delta)}</small></span>
-      <span>${over > .001 ? 'Faltan ' + kj(over) : 'Dentro del objetivo'}</span>
-    </div>`;
-  };
-  const rows = row(saving,'Menos potencia') + row(faster,'Más potencia');
-  if (!rows) return '<p>Sin tramos ajustables con los límites de este perfil.</p>';
-  return `<details class="tv-work-fold">
-    <summary><b>Comparar ritmos</b><small class="planner-note">Hasta un 5 % de variación</small><span>Detalles</span></summary>
-    <p>Variación de hasta un 5 % en llano y subida. Se mantiene el ritmo de las bajadas, los senderos identificados y el tramo desde el último puerto. El aumento se limita al FTP.</p>
-    ${rows}
-    ${best ? `<p><b>Mayor ahorro de tiempo por kJ · ${interval(best)}</b><br>
-      Con más potencia en ese sector se ganan ${duration(-best.faster.ms)} por ${kj(best.faster.kj)} extra.
-      ${best.faster.kj > margin + .001 ? 'Supera el margen disponible.' : 'Cabe en el objetivo.'}</p>` : ''}
-    <p>Estimación con el modelo de la ruta y las mismas paradas. Los cambios se comparan con el ${study.plan}, que se conserva.</p>
-  </details>`;
-}
-
-function breakdown({sectors, peak}) {
-  const change = (delta, text) => delta && (Math.abs(delta.ms) >= 500 || Math.abs(delta.kj) >= .5) ? `<p>${text} · ${cost(delta)}</p>` : '';
-  return `<details class="tv-work-fold">
-    <summary><b>Trabajo por sectores (${sectors.length})</b><small class="planner-note">Máximo de ${number(peak.perKm)} kJ/km</small><span>Detalles</span></summary>
-    <p>Abre cada tramo para ver su coste y el efecto de variar la potencia.</p>
-    ${sectors.map(s => `<details class="tv-work-sector">
-      <summary><span>${s.climb ? 'Subida ' + s.climb + ' · ' : ''}${interval(s)}<small>${number(s.perKm)} kJ/km</small></span>
-        <span>${kj(s.kj)}<small>${duration(s.ms)}</small></span>
-        <span aria-hidden="true" class="tv-work-bar"><i style="width:${places(100 * s.perKm / (peak.perKm || 1))}%"></i></span>
-      </summary>
-      <div><p>Acumulado de ${kj(s.accumulated)} al terminar el tramo.${s.slow != null ? ' Con el ritmo conservador este sector cuesta ' + kj(s.slow) + '.' : ''}</p>
-        ${s.protected ? '<p>Ritmo protegido hasta meta.</p>' : change(s.saving,'Menos potencia') + change(s.faster,'Más potencia') || '<p>Se mantiene el ritmo del plan.</p>'}
-      </div>
-    </details>`).join('')}
-  </details>`;
-}
-
-// Cada recálculo de ritmo genera otra línea de tiempos. Reutilizar la simulación
-// al cambiar solo el objetivo de kJ o volver a desplegar la misma pantalla.
-const cache = new WeakMap();
-export function workPlanHtml(input = {}) {
-  const { points, tl, slow, config = {}, open = false, controls = '' } = input;
-  const panel = (title, note, body) => `<details class="tv-work planner-detail" data-sec="work-plan" ${open ? 'open' : ''}>
-    <summary><b>${title}</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
-    ${controls}
-    ${body}
-  </details>`;
-  if (!points?.length || !tl) return '';
-  let study = cache.get(tl);
-  if (!study || study.points !== points || study.slow !== slow || study.climbs !== input.climbs || study.engine !== input.engine) {
-    const data = analyse(input);
-    if (!data) return panel('Trabajo sin estimar', 'Faltan datos de potencia', '<p>Se necesita la potencia por tramo para calcular los kJ.</p>');
-    study = { ...data, points, slow, climbs:input.climbs, engine:input.engine };
-    cache.set(tl, study);
-  }
-  const view = withBudget(study, config);
-  const { curve, long, peak, margin } = view;
-  const note = !positive(config.budget) ? number(curve.total * 1000 / points.at(-1).d) + ' kJ/km de media'
-    : margin < -.001 ? 'Faltan ' + kj(-margin)
-    : margin > .001 ? kj(margin) + ' de margen' : 'Sin margen adicional';
-  return panel('<span class="num">' + number(Math.round(curve.total)) + ' kJ</span> previstos', note, `
-    <p><b>Estrategia por trabajo</b> · ${number(curve.total * 1000 / points.at(-1).d)} kJ/km</p>
-    <div class="tv-work-stats">
-      <div>${view.label}<strong>${kj(curve.total)}</strong>${duration(tl.total)}</div>
-      ${long ? `<div>Conservador<strong>${kj(long.total)}</strong>${duration(slow.total)}</div>` : ''}
-    </div>
-    ${workChart(view, points)}
-    ${curve.total ? `<p><b>Mayor concentración · ${interval(peak)}</b><br>${number(peak.perKm)} kJ/km · ${number(100 * peak.kj / curve.total)} % del trabajo total.</p>` : ''}
-    ${budgetText(view, config)}
-    ${variants(view,tl.total)}
-    ${breakdown(view)}
-    <details class="tv-work-fold">
-      <summary><b>¿Cómo se calculan los kJ?</b><small class="planner-note">Potencia × tiempo por tramo</small><span>Detalles</span></summary>
-      <p>Planner estima el trabajo al pedalear a partir de la potencia y el tiempo de cada tramo. Tiene en cuenta el ritmo, el perfil, el firme y el viento disponible. Un minuto a 300 W suma 18 kJ.</p>
-      <p>El Garmin usa el potenciómetro. Las paradas y las bajadas a 0 W no suman kJ, aunque el pulso siga alto. Si se pierde la señal, el trabajo se muestra como parcial.</p>
-    </details>`);
 }

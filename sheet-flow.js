@@ -1,8 +1,8 @@
-// Detalle deslizante. En móvil la pantalla es una sola página: el detalle sube por encima del mapa y del perfil, y las
+// Detalle deslizante. En móvil la pantalla es una sola página: el detalle sube por encima del perfil, y las
 // cifras y las pestañas se quedan pegadas arriba. Con dos columnas la lista se desplaza sola y aquí no hay nada que mover.
 // Dónde se activa lo decide css/sheet.css; este archivo solo mide y desplaza.
 export function makeSheetFlow(modal,signal){
-  const find=s=>modal.querySelector(s),grid=find('.rm-grid'),map=find('.rm-mapbox'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
+  const find=s=>modal.querySelector(s),grid=find('.rm-grid'),top=find('.nt-status'),tiles=find('.nt-tiles'),plot=find('.nt-plot'),read=find('.rm-read'),
     bar=find('.nt-bar'),state=find('.nt-state'),body=find('.nt-body'),bottom=find('.rm-bottom'),button=find('[data-nt-fold]');
   const calm=matchMedia('(prefers-reduced-motion: reduce)');
   let target=null,open=null;
@@ -17,9 +17,9 @@ export function makeSheetFlow(modal,signal){
 
   function paint(){
     const now=folded();if(now===open)return;
-    open=now;map.inert=now;
+    open=now;top.inert=now;
     button.setAttribute('aria-expanded',String(now));
-    button.title=now?'Ver mapa y perfil':'Ampliar el detalle';button.setAttribute('aria-label',button.title);
+    button.title=now?'Volver al resumen':'Ampliar el detalle';button.setAttribute('aria-label',button.title);
   }
   function measure(){
     modal.style.setProperty('--nt-cifras',tiles.offsetHeight+'px');

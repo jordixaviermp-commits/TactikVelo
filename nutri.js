@@ -103,7 +103,7 @@ function make(api){
           row((kj?'Primera, por tiempo ':'Primera ')+tag(auto),set('firstMin',W.firstMin,'min'),kj?'Si falla el potenciómetro':''),row((kj?'Después, por tiempo ':'Después, cada ')+tag(auto),set('everyMin',W.everyMin,'min')),
           kj?row('Tiempo máximo entre avisos '+tag(auto),set('backupMin',W.backupMin,'min')):'']:[]))
         +W.schedules.map(t=>`<p class="nt-why1">${esc(t)}</p>`).join('')+'<p class="nt-why1">En carrera, los avisos avanzan solos: no hay que confirmarlos ni acreditan lo que has comido.</p>'
-      +group('Trabajo',W.total?n0(W.total)+' kJ previstos':'Sin potencia prevista')+edit(row('Objetivo total '+tag(!!W.budget),set('budget',W.budget,'kJ'),'Vacío: lo calcula el motor'),W.climb?row('Reserva para la última subida '+tag(!!W.reserve),set('reserve',W.reserve,'kJ'),'Vacío: la calcula el motor'):'',
+      +group('Trabajo',W.total?n0(W.total)+' kJ previstos':'Sin potencia prevista','trabajo')+edit(row('Objetivo total '+tag(!!W.budget),set('budget',W.budget,'kJ'),'Vacío: lo calcula el motor'),W.climb?row('Reserva para la última subida '+tag(!!W.reserve),set('reserve',W.reserve,'kJ'),'Vacío: la calcula el motor'):'',
         row('Llevar los kJ a Race Display',check({'data-nt-work':'live'},W.live),'Requiere v53 o posterior'),act('Recordar para rutas nuevas','Guardar',{'data-nt-op':'work-remember'},'Avisos de comida y bebida, y versión del Garmin'))+'</details>';
   }
 
@@ -171,7 +171,7 @@ function make(api){
     go(to){
       if(to==='food'){api.show('tomas');const low=api.D.hours.find(h=>h.low);if(low)api.reveal(body.querySelector(`[data-nt-hour="${low.h}"]`));return}
       if(['tomas','ajustes','llevar'].includes(to))return api.show(to);
-      if(['carbs','reparto','hora','avisos'].includes(to)){if(to==='avisos')opened.add('adv');api.show('ajustes');return api.reveal(api.group(to)||api.group('reparto'))}
+      if(['carbs','reparto','hora','avisos','trabajo'].includes(to)){if(['avisos','trabajo'].includes(to))opened.add('adv');api.show('ajustes');return api.reveal(api.group(to)||api.group('reparto'))}
       if(to==='despensa'){api.show('llevar');api.reveal(api.group(to))}
     },
     place:(p,d)=>change({type:'toma',i:p.i,op:'at',d}),

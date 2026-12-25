@@ -51,6 +51,20 @@ export function paceMeans(points,seg){
   };
   return (a,b)=>{const t=at(ms,b)-at(ms,a);return {ms:t,w:t>0?(at(work,b)-at(work,a))/t:0,v:t>0?(b-a)/t*3600:0}};
 }
+/** Toda la ruta coloreada por esfuerzo (`power`) o velocidad (`speed`), con los mismos cortes que la gráfica de Ritmo. */
+export function paceCells(points,seg,kind,ftp){
+  const total=points.at(-1).d,means=paceMeans(points,seg),n=clamp(Math.round(total/250),40,400),cells=[];
+  for(let i=0;i<n;i++){
+    const a=total*i/n,b=total*(i+1)/n,m=means(a,b),k=band(kind,kind==='power'?m.w/ftp:m.v),color=`var(--k-esf-${k})`,last=cells.at(-1);
+    if(last?.color===color)last.to=b;else cells.push({from:a,to:b,color});
+  }
+  return cells;
+}
+/** Leyenda de esos colores. Sin FTP se dan vatios. */
+export const paceScale=(kind,ftp,shown)=>{
+  const cut=i=>kind==='speed'?BANDS.speed[i]:shown?Math.round(BANDS.power[i]*100):n0(BANDS.power[i]*ftp),unit=kind==='speed'?'km/h':shown?'% FTP':'W';
+  return [0,1,2,3,4].map(i=>[`var(--k-esf-${i})`,i===4?`más de ${cut(3)} ${unit}`:i?`${cut(i-1)}–${cut(i)}`:'<'+cut(0)]);
+};
 /** La ruta entera en tramos seguidos: cada subida del plan y, entre ellas, llano o bajada. Lo que mide menos de 900 m se une al de al lado. */
 export function paceSections(points,climbs){
   const total=points.at(-1).d,STEP=300,ele=d=>{const i=indexAt(points,d),b=points[i],a=points[i-1]||b,len=b.d-a.d;return len>0?a.es+(b.es-a.es)*(d-a.d)/len:b.es};
@@ -305,15 +319,6 @@ function make(api){
     legend(){
       const D=api.D,watts=layer==='power'&&!D.ftpShown,edge=i=>layer==='power'?(watts?n0(BANDS.power[i]*D.pace.ftp):Math.round(BANDS.power[i]*100)):BANDS.speed[i];
       return `<span>${layer==='power'?(watts?'W':'% FTP'):'km/h'}</span><span>&lt;${edge(0)}</span><span class="rt-ramp" aria-hidden="true">${[0,1,2,3,4].map(i=>`<i class="rt-${i}"></i>`).join('')}</span><span>&gt;${edge(3)}</span>`;
-    },
-    /** Todo el recorrido, coloreado por esfuerzo o velocidad. */
-    layer(){
-      const {means}=facts(),n=clamp(Math.round(total/250),40,400),cells=[];
-      for(let i=0;i<n;i++){
-        const a=total*i/n,b=total*(i+1)/n,m=means(a,b),key=String(band(layer,layer==='power'?m.w/api.D.pace.ftp:m.v)),last=cells.at(-1);
-        if(last?.key===key)last.to=b;else cells.push({from:a,to:b,key,color:`var(--k-esf-${key})`});
-      }
-      return {cells,order:['4','3','2','1','0']};
     },
     tabs:()=>[['ritmo','Ritmo'],['tramos','Tramos'],['bici','Bici']].map(([k,t])=>{const n=facts().todo.filter(x=>x.tab===k).length;return [k,t+(n?`<em aria-label="${n} por confirmar">${n}</em>`:'')]}),
     state(){const D=api.D,w=D.watts;return `<span><b>${esc(INTENTS[D.pace.intent].label)} · ${span(D.total)}</b>${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada</span>`},

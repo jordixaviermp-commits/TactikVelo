@@ -102,7 +102,7 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     inv=px=>{const f=clamp((px-SIDE)/(W-2*SIDE),0,1);return spec.axis==='time'?clamp(spec.dAt(f*spec.T),0,total):f*total};
     ribbon.style.width=W+'px';host.classList.toggle('is-fit',W<=view);host.classList.toggle('is-sweep',!!spec.sweep);
     const lanes=spec.lanes||[],low=lanes.reduce((n,l)=>n+l.h+3,0),tall=H-low>=150,towns=long()&&!fit&&tall?spec.towns||[]:[],base=H-low-16-(towns.length?14:0),top=17;
-    const gap=pins.length>1?(W-2*SIDE)/pins.length:PIN,named=tall&&gap>=PIN-1,size=named?34:clamp(gap-4,20,tall?30:26),pinH=named?size+27:size;
+    const gap=pins.length>1?(W-2*SIDE)/pins.length:PIN,named=tall&&gap>=PIN-1,size=named?34:clamp(gap-4,20,tall?30:26),pinH=!pins.length?0:named?size+27:size;
     const land=terrain(base,Math.max(tall?26:18,base-top-pinH-9)),places=spread(pins.map(p=>x(p.d)),named?PIN:size+2,SIDE+size/2-8,W-SIDE-size/2+8);
     const climbs=(spec.climbs||[]).map(c=>{
       const a=x(c.d0),b=x(c.d1);
@@ -229,14 +229,15 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     const px=e.clientX-ribbon.getBoundingClientRect().left;
     if(!swept.on&&Math.abs(px-swept.px)<6)return;
     swept.on=true;
-    const d=inv(px),from=swept.fixed??inv(swept.px);place(d);spec.sweep.set([Math.min(from,d),Math.max(from,d)],false);
+    const d=inv(px),from=swept.fixed??inv(swept.px);place(d);explore(cur);
+    cancelAnimationFrame(swept.frame);swept.frame=requestAnimationFrame(()=>{if(swept)spec.sweep.set([Math.min(from,d),Math.max(from,d)],false)});swept.last=[Math.min(from,d),Math.max(from,d)];
   });
   const lift=cancel=>{
     if(!swept)return;
-    const {on,px,was}=swept;swept=null;
+    const {on,px,was,last,frame}=swept;cancelAnimationFrame(frame);swept=null;
     if(cancel)return spec.sweep.set(was,true);
-    if(on)return spec.sweep.set(spec.sweep.range,true);
-    const d=inv(px),near=Math.abs(d-was[0])<=Math.abs(d-was[1])?0:1;place(d);spec.sweep.set(near?[was[0],d]:[d,was[1]],true);
+    if(on)return spec.sweep.set(last,true);
+    const d=inv(px),near=Math.abs(d-was[0])<=Math.abs(d-was[1])?0:1;place(d);explore(cur);spec.sweep.set(near?[was[0],d]:[d,was[1]],true);
   };
   host.addEventListener('pointerup',()=>lift(false));
   host.addEventListener('pointercancel',()=>lift(true));

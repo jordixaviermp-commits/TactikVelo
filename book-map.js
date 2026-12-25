@@ -7,7 +7,7 @@ import {icon} from './book-view.js';
 import {windFlow} from './wind-flow.js';
 const ll=p=>[p.lat,p.lon];
 
-export function makeBookMap(modal,route,points,select,explore,signal,{past=false,snap=1}={}){
+export function makeBookMap(modal,route,points,select,explore,signal,{past=false,snap=1,calm=false}={}){
   const find=s=>modal.querySelector(s),box=find('.rm-mapbox');
   const map=L.map(find('.rm-map'),{attributionControl:false,zoomControl:false,zoomAnimation:false,fadeAnimation:false,maxZoom:18,zoomSnap:snap});
   const local=find('[data-rm-local]'),coords=points.map(ll);
@@ -57,7 +57,7 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   const fit=()=>{const [top,bottom]=edge();map.fitBounds(outer.getBounds(),{paddingTopLeft:[26,top],paddingBottomRight:[26,bottom],maxZoom:16,animate:false})};
   function showPins(){
     const wanted=new Set(),boxes=[];
-    if(find('[data-rm-points]').checked){
+    if(find('[data-rm-points]')?.checked!==false){
       const bounds=map.getBounds().pad(.1);
       const put=p=>{
         const pt=ll(pointAt(points,p.d));if(!bounds.contains(pt))return;
@@ -102,6 +102,7 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   function setMarks(list){marks=list;showMarks()}
   function camera(){
     if(!box.clientHeight)return;
+    if(calm&&look){showPins();return}
     if(look?.end>look?.d)map.fitBounds(span.getBounds(),{paddingTopLeft:[24,edge()[0]],paddingBottomRight:[62,edge()[1]],maxZoom:16,animate:false});
     else if(look)map.setView(ll(pointAt(points,look.d)),Math.max(15,map.getZoom()),{animate:false});
     else if(whole)fit();
@@ -113,8 +114,8 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   function update(at,keep=false){d=at;spot=keep;if(keep){free=true;whole=false}here.setLatLng(ll(pointAt(points,d)));camera()}
   function locate(){free=false;whole=false;clearLook();camera()}
   function inspect(p){
-    if(!p){locate();return}
-    look=p;free=true;whole=false;
+    if(!p){if(calm){clearLook();showPins()}else locate();return}
+    look=p;if(!calm){free=true;whole=false}
     if(p.end>p.d){span.setLatLngs(between(p.d,p.end)).addTo(map);track.bringToFront();paint?.eachLayer(l=>l.bringToFront());here.bringToFront()}else span.remove();
     preview.setLatLng(ll(pointAt(points,p.d))).addTo(map);camera();
   }

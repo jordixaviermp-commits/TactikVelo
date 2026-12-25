@@ -72,7 +72,6 @@ function make(api){
     strip:()=>({label:'Perfil de la ruta con los avisos en su km',lanes:A().cells.length?[{h:10,draw:x=>`<rect class="av-lane" x="${x(0)}" width="${x(total)-x(0)}" height="10"/>`+A().cells.map(c=>`<rect class="av-${c.level}" x="${x(c.from).toFixed(1)}" width="${Math.max(2,x(c.to)-x(c.from)).toFixed(1)}" height="10"/>`).join('')}]:[],pins:points()}),
     read(d){const c=A().cells.find(c=>d>=c.from&&d<c.to);return c?esc(c.text):A().cells.length?'Sin avisos en este punto':''},
     legend:()=>A().cells.length?`<span><i class="av-bad"></i>Crítico</span><span><i class="av-warn"></i>Aviso</span>`:'',
-    layer:()=>({cells:A().cells.map(c=>({from:c.from,to:c.to,color:c.color,key:c.level})),order:[]}),
     tabs(){const n=A().count,m=seenRows().length;return [['pendiente','Revisar'+(n?`<em aria-label="${n} por revisar">${n}</em>`:'')],['vistos','Vistos'+(m?' '+m:'')],['reglas','Qué avisa']]},
     state(){const own=live().filter(r=>!r.data),bad=own.filter(r=>r.level==='bad').length,n=own.length-bad;return `<span><b>${only?'Solo '+{bad:'los críticos',warn:'los avisos',datos:'los datos'}[only]:own.length?[bad&&plural(bad,'crítico','críticos'),n&&plural(n,'aviso','avisos')].filter(Boolean).join(' y ')+' por revisar':'Nada pendiente'}</b>${only?'Toca otra vez la cifra para verlo todo':'Leer un aviso no lo resuelve'}</span>`},
     sheet(){

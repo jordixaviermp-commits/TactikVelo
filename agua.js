@@ -154,9 +154,6 @@ function make(api){
     },
     tile(k){if(k==='sodio'){api.show('bidones');api.reveal(api.group('sodium'))}else api.show(k)},
     legend:()=>api.D.water.spans.length?'<span><i class="nt-wet"></i>Con agua</span><span><i class="nt-dry"></i>Sin agua</span>':'',
-    layer:()=>({cells:api.D.water.spans.map(s=>({from:s.from,to:s.to,key:s.dry?'dry':'wet',color:s.dry?'var(--bad)':'var(--k-lluvia)'})),order:['dry','wet']}),
-    pois:()=>api.tab==='fuentes'?places().map(p=>({id:p.id,lat:p.lat,lon:p.lon,d:p.d,name:p.name,kind:what==='water'?'water':'service'})):[],
-    poi(p){if(src!==p.id)open(p.id)},
     strip(){
       const D=api.D;
       return {label:'Perfil de la ruta con los rellenos, las paradas y el agua de cada bidón',lanes:D.water.bottles.length?[waterLane(D)]:[],

@@ -1,0 +1,45 @@
+/* Mapa (mapa.js): una pestaña a pantalla completa. Los colores van arriba, el perfil abajo y los ajustes se abren sin tapar el mapa. */
+#race-mobile[data-sheet]:not([data-mapa]) :is(.rm-mapbox,.mp-modes){display:none}
+#race-mobile[data-mapa] :is(.nt-tiles,.nt-key,.nt-tool.nt-fold){display:none}
+.mp-modes{flex:none;display:flex;gap:6px;padding:7px 10px;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none;background:var(--surface);border-bottom:1px solid var(--line)}
+.mp-modes::-webkit-scrollbar{display:none}
+#race-mobile .mp-modes button{flex:none;min-height:44px;margin:0;padding:0 13px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:640 var(--tv-label)/1.1 var(--font);white-space:nowrap}
+#race-mobile .mp-modes [aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:var(--surface);box-shadow:inset 0 -4px var(--volt)}
+#race-mobile[data-mapa] .rm-mapbox{flex:1;min-height:0}
+#race-mobile[data-mapa] .rm-map-tools{justify-content:flex-start;gap:8px}
+#race-mobile .mp-set{gap:6px;width:auto;padding:0 12px;font:680 var(--tv-label) var(--font)}
+#race-mobile[data-mapa] .nt-plot{height:104px}
+#race-mobile .mp-put{flex:none;display:grid;justify-items:center;align-content:center;gap:1px;min-width:48px;height:44px;min-height:44px;margin:0;padding:0 6px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:640 .75rem/1 var(--font)}
+#race-mobile .mp-put .ic{width:17px;height:17px}
+#race-mobile[data-mapa] .rm-legend{pointer-events:auto}
+#race-mobile .rm-legend button{min-height:32px;margin:0;padding:0 8px;border:0;background:none;color:var(--meteo);font:680 var(--tv-meta) var(--font);text-decoration:underline}
+/* Ficha de lo que se toca: qué es, cuándo pasas y adónde ir */
+.mp-slot{width:100%}
+.mp-card{pointer-events:auto;display:grid;grid-template-columns:auto minmax(0,1fr) 44px;gap:4px 10px;align-items:center;max-width:430px;padding:8px 6px 8px 10px;background:var(--surface);border:2px solid var(--navy);border-radius:var(--tv-radius);font:500 var(--tv-meta)/1.35 var(--font);color:var(--navy)}
+.mp-card b{display:block;font:700 1rem/1.25 var(--font);overflow-wrap:anywhere}.mp-card small{color:var(--muted);font-size:var(--tv-meta)}
+#race-mobile .mp-x{width:44px;height:44px;min-height:44px;margin:0;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--navy)}
+.mp-card>div{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:4px 4px 0 0}
+#race-mobile .mp-card .tv-action{flex:1 1 auto;width:auto;min-height:44px;margin:0;padding:0 10px;font:660 var(--tv-label) var(--font)}
+#race-mobile .mp-card .tv-action:first-child{background:var(--navy);color:var(--surface)}
+.mp-n{color:var(--muted);font:600 var(--tv-meta) var(--mono)}
+#race-mobile[data-mapa] .rm-set .mp-n{display:inline}
+@media(max-width:860px){
+  #race-mobile[data-mapa] .rm-grid{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0;gap:0;overflow:hidden}
+  #race-mobile[data-mapa]:not(.mp-open) .rm-sheet{display:none}
+  #race-mobile[data-mapa] .rm-view{min-height:0}
+}
+@media(max-width:860px) and (min-height:561px),(max-width:600px){
+  /* Con los ajustes abiertos, el mapa sigue a la vista: cada cambio se ve al momento. */
+  #race-mobile[data-mapa].mp-open .rm-grid{grid-template-rows:minmax(0,42fr) minmax(0,58fr)}
+  #race-mobile[data-mapa].mp-open .rm-sheet{border-top:2px solid var(--navy)}
+  #race-mobile[data-mapa].mp-open :is(.nt-plot,.rm-read,.mp-modes){display:none}
+}
+@media(max-height:560px) and (min-width:601px){
+  #race-mobile[data-mapa].mp-open .rm-grid{grid-template-columns:minmax(0,1fr) minmax(300px,42%)}
+  #race-mobile[data-mapa].mp-open .rm-sheet{border-left:2px solid var(--navy)}
+  #race-mobile[data-mapa] .nt-plot{height:70px}
+}
+@media(min-width:861px){
+  #race-mobile[data-mapa] .rm-grid{grid-template-columns:minmax(0,1fr) 390px}
+  #race-mobile[data-mapa] :is(.mp-set,.mp-done,[data-mp-more]){display:none}
+}

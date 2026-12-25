@@ -24,7 +24,7 @@ import { setRouteHabits, routeFoods, habitsSummary, renderHabits } from './nutri
 import { tyreOptions, positionOptions, descentOptions, riderDescent, gearText } from './bike-setup.js';
 import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, OUTINGS, PRIORITIES, PREFERRED_PRIORITY, normalizeGarage, decideGarageSync, snapshotBike, routeProfile, outingConfig } from './rider-profile.js';
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
-import { workCurve, workAt, workPlanHtml } from './work-plan.js';
+import { workCurve, workAt, workStudy } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig, autoCadence } from './work-fuel.js';
 import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
 import { strategyFor, firstChoice, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
@@ -35,12 +35,13 @@ import { openRouteBook } from './book.js';
 import { openSheet as openDetail } from './sheet-view.js';
 import { nutriFace } from './nutri.js';
 import { aguaFace } from './agua.js';
-import { ritmoFace } from './ritmo.js';
+import { ritmoFace, paceCells, paceScale, paceMeans } from './ritmo.js';
+import { mapaFace } from './mapa.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
 import { windFlow } from './wind-flow.js';
-import { fillCells, longCells } from './book-layers.js';
+import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, CP_RANK, MAX_COURSE_POINTS, plannerCoursePoints, confirmedTurn } from './fit.js';
@@ -319,7 +320,7 @@ const initialRouteState=()=>({
   exp: exportSettings(), walls: [], wallsWhy: '', cursorD: null, riskOff: {},
   charts: ['viento', 'temp', 'lluvia'], tCursor: null,
   profAxis: 'km', showFont: true, showKm: false,
-  mapFood: true, mapWps: true, mapClimbs: true, mapArrows: true, windAnim: false, open: {},
+  mapFood: true, mapWps: true, mapClimbs: true, mapStops: true, mapGoals: true, mapNotes: true, mapArrows: true, windAnim: false, open: {},
 });
 let S=initialRouteState();
 let meMarker = null;
@@ -374,7 +375,7 @@ function saveLast() {
   if(!S.id)return;
   const timeline=S.track&&S.tl?stepTimeline():null;
   const plan = { id: S.id, sources:S.sources, routeFormat:S.routeFormat, exp: S.exp, workKj: routeWork(timeline)?.total ?? null, start: S.start, strategyLock:!!S.strategyLock, strategyRevision:S.strategyRevision||null, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, demFrom:S.demFrom||null, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, gain: S.track.hasEle ? S.track.gain : null } : null };
+    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapStops: S.mapStops, mapGoals: S.mapGoals, mapNotes: S.mapNotes, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
   LIB_PLANS.set(S.id,plan);
@@ -863,7 +864,8 @@ function briefingRouteHtml(inv,m,st) {
     ${served?`<p class="hint">En las paradas se cuentan aparte ${int(served)} g de hidratos.</p>`:''}
     ${plannerButton('f-paradas','Revisar paradas','br-text')}
   </details>`:'';
-  const work=workSummary(true);
+  const curve=routeWork(),n=S.feeding?foodSchedule().count:0;
+  const work=curve?`<div class="br-work"><b><span class="num">${int(curve.total)} kJ</span> previstos</b><small>${n?n+(n===1?' toma prevista':' tomas previstas'):'Sin tomas previstas'}</small>${plannerButton('trabajo','Ver análisis','br-text')}</div>`:'';
   return `<div class="br-more">${review}${briefingTotalsHtml(inv)}${work}
     ${S.climbs.length?`<details class="planner-detail"><summary><b>Última subida</b><span>Detalles</span></summary>${climbWork(S.climbs.at(-1))}</details>`:''}</div>`;
 }
@@ -2099,7 +2101,7 @@ function loadRouteInputs(name,points,settings,preserveStart,raceView) {
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
     dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, custom: null, fuel: null, cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
-    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'mapFood', 'mapWps', 'mapClimbs', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
+    for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'mapFood', 'mapWps', 'mapClimbs', 'mapStops', 'mapGoals', 'mapNotes', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     if(S.dem&&['ign','om'].includes(settings.demFrom))S.demFrom=settings.demFrom;
     S.strategyLock=settings.strategyLock===true;
     if(typeof settings.strategyRevision?.stamp==='string' && /^[a-f0-9]{16}$/.test(settings.strategyRevision.stamp)&&Number.isFinite(settings.strategyRevision.at)&&['ready','review','conflict'].includes(settings.strategyRevision.state))S.strategyRevision={...settings.strategyRevision};
@@ -2696,7 +2698,7 @@ const NUTRI_OPS={
 /** Todo lo que enseña Nutrición. Las cantidades salen del horario conservador; las horas son las de paso, como en Rutómetro. */
 function nutriData(){
   const tl=plannerTimeline(),P=S.track.points,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),line=stripLine(tl);
-  return {...withPlan(()=>nutriPlan(P,clock)),line,review:pvChanged()||'',
+  return {...withPlan(()=>nutriPlan(P,clock)),line,mapa:mapaOnce(),review:pvChanged()||'',
     // La copia de antes de crear la estrategia solo vale mientras no se haya cambiado nada más.
     revert:undoOk()&&(SMART_UNDO.what!=='strategy'||SMART_UNDO.applied===strategyUndoStamp())};
 }
@@ -2874,8 +2876,8 @@ function openNutri(from=null,prev=null){
   closeMenu();
   const key=document.activeElement?.dataset?.pv;
   try{
-    BOOK={id:S.id,undo:[],data:nutriData,ops:NUTRI_OPS,name:'la pantalla'};nutriTrack();
-    BOOK.view=openDetail({faces:[nutriFace,aguaFace],data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'nutri',back),
+    BOOK={id:S.id,undo:[],data:nutriData,ops:{...NUTRI_OPS,...MAP_OPS},name:'la pantalla'};nutriTrack();
+    BOOK.view=openDetail({faces:[nutriFace,aguaFace,mapaFace],data:nutriData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'nutri',back),
       onExit:leaving=>{
         BOOK=null;
         if(leaving)return;
@@ -2887,7 +2889,7 @@ function openNutri(from=null,prev=null){
   }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);}
 }
 /** Sitio de cada apartado de Nutrición y de Avituallamiento en su ventana. */
-const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar',
+const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar','f-trabajo':'nutri:trabajo',
   'f-paradas':'agua','f-bidones':'agua:bidones','f-agua':'agua:fuentes','f-serv':'agua:services'}).map(([id,at])=>[id,{face:at.split(':')[0],go:at.split(':')[1]}]));
 
 // ---------- Bicicleta y ritmo (ritmo.js) ----------
@@ -2937,8 +2939,8 @@ const RITMO_OPS={
   /** Arrastrada en la gráfica, la fatiga empieza en ese km: las horas quedan en su tope para que no se adelante. */
   tired:c=>{S.pace.drift={...S.pace.drift,on:true,afterKm:Math.max(10,Math.min(1000,c.km)),afterH:24};}
 };
-/** Lo propio de la cara Ruta: cómo se mira el recorrido, que no es parte del plan, y sus puntos. */
-const RUTA_OPS={
+/** Cómo se mira el mapa y dónde se ponen sus puntos. No es parte del plan y vale en las tres ventanas que lo enseñan. */
+const MAP_OPS={
   view:c=>{
     if(!['mode','profAxis','profColor','arrowsKm'].includes(c.key)&&!LAYERS.some(([k])=>k===c.key))return false;
     S[c.key]=c.value;if(c.key==='mode'&&c.value==='superficie'&&!S.surf&&!S.sLoading)void fetchSurface();
@@ -2946,51 +2948,49 @@ const RUTA_OPS={
   },
   layers:c=>{for(const [k] of LAYERS)S[k]=!!c.on;if(!c.on)S.windAnim=false;},
   anim:c=>{S.windAnim=!!c.on;if(c.on)S.mapArrows=true;},
+  /** Un cruce por el que se pasa dos veces deja elegir en cuál de las dos va el giro. */
+  put:c=>{const p=R.pointAt(S.track.points,c.d);wpDialog(c.d,c.turn?'cruce':null,-1,c.turn?[...new Set([c.d,...R.junctionPasses(S.track.points,p.lat,p.lon).filter(d=>Math.abs(d-c.d)>50)])]:[c.d]);return false;}
+};
+const RUTA_OPS={
+  ...MAP_OPS,
   // Tiempo: las gráficas elegidas son las mismas que salen en ruta.
   charts:c=>{S.charts=c.list.filter(k=>Object.hasOwn(CHARTS,k));},
   'wx-mode':c=>{if(!Object.hasOwn(REFERENCES,c.mode))return false;weatherTableMode=c.mode;},
   /** Otra salida, con su día. */
-  depart:c=>{if(!(c.st>0)||c.st===S.start)return false;S.start=c.st;},
-  /** Un cruce por el que se pasa dos veces deja elegir en cuál de las dos va el giro. */
-  put:c=>{const p=R.pointAt(S.track.points,c.d);wpDialog(c.d,c.turn?'cruce':null,-1,c.turn?[...new Set([c.d,...R.junctionPasses(S.track.points,p.lat,p.lon).filter(d=>Math.abs(d-c.d)>50)])]:[c.d]);return false;}
+  depart:c=>{if(!(c.st>0)||c.st===S.start)return false;S.start=c.st;}
 };
-/** Color de cada tramo del recorrido, con la misma regla y los mismos colores que el mapa completo. */
-function routeCells(){
-  const T=S.track.distance,cells=[],put=(from,to,color)=>{if(to>from)cells.push({from,to,color});};
-  if(S.mode==='precision')for(const q of precisionFor()?.sectors||[])put(q.a,q.b,precisionColors[q.level]);
-  else if(S.mode==='superficie'){const segs=surfSegs();for(const g of segs)put(g.d0,g.d1,surfColor(g.cls));put(segs.at(-1)?.d1||0,T,surfColor(''));}
-  else if(S.mode!=='track'){const cuts=S.samples.map(s=>s.d);for(let k=0;k<cuts.length-1;k++)put(cuts[k],cuts[k+1],segColor(S.along?.[k]));}
+/** El recorrido por firme; lo que aún no se sabe, en gris. */
+function surfaceCells(){
+  const T=S.track.distance,segs=surfSegs(),cells=segs.filter(g=>g.d1>g.d0).map(g=>({from:g.d0,to:g.d1,color:surfColor(g.cls)})),end=segs.at(-1)?.d1||0;
+  if(end<T)cells.push({from:end,to:T,color:surfColor('')});
   return joinCells(cells);
 }
 function rutaView(){
-  const t=S.track,P=t.points,T=t.distance,r1=(xs,f)=>{const v=xs.map(f).filter(Number.isFinite);return v.length?[Math.min(...v),Math.max(...v)]:null;};
-  const wx=(S.along||[]).filter(w=>w.wind!==undefined),sh=R.surfaceShare(surfSegs(),T),known=sh.carretera+sh.pista+sh.sendero,q=precisionFor(),kinds=pal(),temp=r1(wx,w=>w.temp),gust=r1(wx,w=>w.gust),h=hardest();
-  const cat=c=>catOf(c)?(catOf(c)==='HC'?'Puerto especial':'Puerto de '+catOf(c)+'ª'):c.kind==='puerto'||c.gain>=100?'Puerto':'Repecho',mix=['carretera','pista','sendero'].filter(k=>sh[k]>=.005).sort((a,b)=>sh[b]-sh[a]);
-  const modes=[['track','Recorrido','Solo la línea de la ruta',''],['viento','Viento','De cara, lateral o a favor',wx.length?int(headShare()*100)+' % de cara':'Sin previsión'],['rachas','Rachas','A tu hora de paso',gust?'hasta '+int(gust[1])+' km/h':'Sin previsión'],
-    ['temp','Temperatura','A tu hora de paso',temp?(int(temp[0])===int(temp[1])?int(temp[0]):int(temp[0])+'–'+int(temp[1]))+' °C':'Sin previsión'],['superficie','Firme','Carretera, pista o sendero',mix.length?int(sh[mix[0]]*100)+' % '+mix[0]:S.sLoading?'Buscando…':'Sin datos'],
-    ['precision','Precisión','Calidad de los datos',q?int(q.highCoverage*100)+' % alta':'—']].map(([k,name,what,value])=>({k,name,what,value,on:S.mode===k}));
-  const legend={track:[],viento:[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']],rachas:[[gustColor(0),'0'],[gustColor(30),'30'],[gustColor(60),'60+ km/h']],
-    temp:temp?(()=>{const [lo,hi]=tempRange();return [[tempColor(lo),int(lo)+' °C'],[tempColor(hi),int(hi)+' °C']];})():[],superficie:['carretera','pista','sendero',''].map(k=>[surfColor(k),SURF[k]]),precision:Object.entries(precisionColors).map(([k,c])=>[c,k])}[S.mode]||[];
-  const marks=[];
-  if(S.showKm)for(let d=5000;d<T;d+=5000)marks.push({d,gap:46,html:'<b>'+d/1000+'</b>'});
-  if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:windSign(w)});}
+  const t=S.track,T=t.distance;
+  const sh=R.surfaceShare(surfSegs(),T),known=sh.carretera+sh.pista+sh.sendero,h=hardest();
+  const cat=c=>catOf(c)?(catOf(c)==='HC'?'Puerto especial':'Puerto de '+catOf(c)+'ª'):c.kind==='puerto'||c.gain>=100?'Puerto':'Repecho';
   const count=v=>R.climbFilter(S.climbs,v).length;
   return {range:S.range,full:S.full.distance,gain:t.gain,loss:t.loss,hard:R.difficulty(t),noisy:S.eleSrc==='file'&&S.full?.quality?.noise>=4,known,searching:!!S.sLoading,surfErr:S.sErr||'',share:sh,
     colors:{carretera:surfColor('carretera'),pista:surfColor('pista'),sendero:surfColor('sendero'),none:surfColor('')},view:S.climbView,counts:{todas:count('todas'),medianas:count('medianas'),grandes:count('grandes')},
     hardest:h?(climbName(h)?climbName(h)+', ':'')+km(h.length)+' km al '+pct(h.avg):'',
     climbs:shown().map(c=>{const i=S.climbs.indexOf(c);return {i,no:climbNo(c),name:climbName(c)||'',title:climbName(c)?climbName(c)+' · '+cat(c):cat(c),start:c.start,end:c.end,avg:c.avg,gain:c.gain,ms:at(c.end)-at(c.start),color:catColor(c),ink:catInk(c),watts:ownPower(c)?.w??watts().climb,card:()=>climbCard(i,true)};}),
     climbed:S.climbs.reduce((n,c)=>n+c.gain,0),tech:S.pace.terrain==='road'?null:techGeometry(t),surfAt:S.surf?.at?new Date(S.surf.at).toLocaleDateString('es-ES'):'',
-    walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,modes,cells:routeCells(),order:S.mode==='viento'?[kinds.cara,kinds.lateral,kinds.poco,kinds.favor]:[],legend,
-    layers:LAYERS.map(([k,name])=>({k,name:k==='mapArrows'?'Flechas de viento':k==='mapWps'?'Giros y puntos':name,on:!!S[k],note:''})),arrows:S.mapArrows,arrowsKm:S.arrowsKm,anim:!!S.windAnim,flow:S.windAnim&&S.mapArrows?(S.along||[]).filter(w=>w.wind!==undefined):null,axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,marks,
+    walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,cells:surfaceCells(),
+    axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,
     points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
     goals:cutoffResults().map(g=>({d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),
-    pois:[...(S.showFont?fountains().map(f=>({lat:f.lat,lon:f.lon,d:f.d,name:f.name||'Fuente',kind:'water'})):[]),...(S.showServ?services().map(v=>({lat:v.lat,lon:v.lon,d:v.d,name:v.name||'Servicio',kind:'service'})):[])],
-    read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',S.mode==='rachas'&&w?.gust!=null?'rachas '+int(w.gust):'',w?.temp!=null?int(w.temp)+' °C':'',g?.cls?SURF[g.cls].toLowerCase():''].filter(Boolean).join(' · ');},
-    folds:confidenceHtml(true)+precisionHtml()+workSummary()+fitStatusHtml()};
+    read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [g?.cls?SURF[g.cls].toLowerCase():'',w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',w?.temp!=null?int(w.temp)+' °C':''].filter(Boolean).join(' · ');},
+    analysis:lazy(analysisView)};
 }
+const lazy=fn=>{let made=null;return ()=>made||=fn();};
 /** Colores de Tiempo para lo que no tenía uno en el mapa: un solo tono, más oscuro cuanto más. */
 const shadeOf=(h,sat,f)=>`hsl(${h} ${sat}% ${Math.round(90-46*Math.max(0,Math.min(1,f)))}%)`;
 const WX_COLOR={viento:w=>w.kind?pal()[w.kind]:pal().poco,temp:w=>tempColor(w.temp),lluvia:w=>shadeOf(221,61,w.pop/80),mm:w=>shadeOf(221,61,w.mm/4),humedad:w=>shadeOf(192,60,w.hum/100),uv:w=>shadeOf(46,80,w.uv/8)};
+/** Leyenda de esos colores. */
+function wxLegend(k){
+  const kinds=pal(),temps=tempRange();
+  return k==='viento'?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:k==='temp'?[[tempColor(temps[0]),int(temps[0])+' °C'],[tempColor(temps[1]),int(temps[1])+' °C']]:({lluvia:[[0,'0 %'],[40,'40 %'],[80,'80 %']].map(([v,t])=>[WX_COLOR.lluvia({pop:v}),t]),mm:[[0,'0'],[2,'2'],[4,'4 mm']].map(([v,t])=>[WX_COLOR.mm({mm:v}),t]),humedad:[[20,'20 %'],[60,'60 %'],[100,'100 %']].map(([v,t])=>[WX_COLOR.humedad({hum:v}),t]),uv:[[0,'UV 0'],[4,'4'],[8,'8']].map(([v,t])=>[WX_COLOR.uv({uv:v}),t])})[k]||[];
+}
 const windSign=w=>'<svg viewBox="0 0 24 24" style="transform:rotate('+(w.windFrom+180)%360+'deg);color:'+pal()[w.rel.kind]+'"><path d="M12 20.5V4M6 10l6-6 6 6"/><path d="M12 20.5V4M6 10l6-6 6 6"/></svg>';
 /** Un punto de la previsión, con lo que enseña Tiempo. */
 function wxPoint(w){
@@ -3029,17 +3029,16 @@ const WX_BLANK={wind:undefined,gust:undefined,feels:undefined,air:'—',pop:unde
 function tiempoView(verdict){
   const off=S.sources?.weather===false,f=plannerWeather(),raw=f.rows,good=raw.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,end=S.start+planTotal(),sun=sunTimes(),kinds=pal();
   const max=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.max(...v):undefined;},min=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.min(...v):undefined;};
-  const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start),temps=tempRange();
-  const mode=Object.hasOwn(REFERENCES,weatherTableMode)&&referenceTimeline(weatherTableMode)?weatherTableMode:f.key,marks=[];
-  for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=good.reduce((b,q)=>!b||Math.abs(q.d-d)<Math.abs(b.d-d)?q:b,null);if(w?.windFrom!=null&&w.rel)marks.push({d,gap:52,html:windSign(w)});}
+  const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start);
+  const mode=Object.hasOwn(REFERENCES,weatherTableMode)&&referenceTimeline(weatherTableMode)?weatherTableMode:f.key;
   return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
     stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
     rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
     sky:{main:skyMain,sub:skySub},head:good.length?headShare(good):0,km:good.length?R.windKm(raw.map(w=>w.d),raw,T):{head:0,favor:0},dark:darkMinutes(S.start,end),sun:Number.isFinite(sun?.rise)&&Number.isFinite(sun?.set)?sun:null,lightNote:'con la llegada '+(S.exp?.engine?'de '+engineName():'conservadora'),
     final:{text:Number.isFinite(fw?.head)?Math.round(Math.abs(fw.head))?int(Math.abs(fw.head))+' km/h '+(fw.head>0?'de cara':'a favor'):'Sin viento neto':'Sin datos'},mud:mudChip(),
-    clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,marks:S.mapArrows?marks:[],flow:S.windAnim&&S.mapArrows?good:null,
-    legend:k=>k==='viento'?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:k==='temp'?[[tempColor(temps[0]),int(temps[0])+' °C'],[tempColor(temps[1]),int(temps[1])+' °C']]:({lluvia:[[0,'0 %'],[40,'40 %'],[80,'80 %']].map(([v,t])=>[WX_COLOR.lluvia({pop:v}),t]),mm:[[0,'0'],[2,'2'],[4,'4 mm']].map(([v,t])=>[WX_COLOR.mm({mm:v}),t]),humedad:[[20,'20 %'],[60,'60 %'],[100,'100 %']].map(([v,t])=>[WX_COLOR.humedad({hum:v}),t]),uv:[[0,'UV 0'],[4,'4'],[8,'8']].map(([v,t])=>[WX_COLOR.uv({uv:v}),t])})[k]||[],
+    clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,
+    legend:wxLegend,
     best:off?{s:'error'}:bestHourState(),week:departWeek,day:departDay,check:departCheck,
     /** La ventana entera si se saliera a esa hora. Otro día usa la previsión de la semana, con menos puntos. */
     at:st=>{try{return withPace(()=>{
@@ -3051,11 +3050,95 @@ function tiempoData(){
   const v=S.sources?.weather===false?null:weatherVerdict(riskList());
   return withPlanner(()=>tiempoView(v&&{level:v.level,reasons:v.reasons.map(r=>({level:r.level==='bad'?'bad':'warn',text:r.text,hint:r.hint||'',d:r.d}))}));
 }
+/** Los colores con los que se puede mirar la ruta, por lo que preguntan. */
+const MAP_THEMES=[['Terreno',['track','pendiente','superficie','precision']],['Tiempo a tu hora de paso',['viento','rachas','temp','lluvia','mm','humedad','uv']],['Tu plan',['esfuerzo','velocidad','agua','avisos']]];
+const MAP_QUICK=['viento','esfuerzo','superficie','pendiente','temp','lluvia','agua','avisos','track'];
+const WX_FIELD={rachas:'gust',temp:'temp',lluvia:'rainProb',mm:'rain',humedad:'hum',uv:'uv'};
+const wxTheme=k=>k==='viento'||!!WX_FIELD[k];
+/** Color de un punto de la previsión según lo que se mire, igual que en Tiempo. */
+const wxPaint=(k,w)=>k==='viento'?w?.rel?pal()[w.rel.kind]:'':!Number.isFinite(w?.[WX_FIELD[k]])?'':k==='rachas'?gustColor(w.gust):WX_COLOR[k]({temp:w.temp,pop:w.rainProb,mm:w.rain,hum:w.hum,uv:w.uv});
+/** Lo que enseña la pestaña Mapa. `plan` son los datos de Nutrición y Avituallamiento; `notes`, los de Avisos. */
+function mapaView(plan,notes,load){
+  const T=S.track.distance,P=S.track.points,wx=(S.along||[]).filter(w=>w.wind!==undefined),q=precisionFor(),kinds=pal(),k=S.mode;
+  const top=f=>{const v=wx.map(w=>w[f]).filter(Number.isFinite);return v.length?Math.max(...v):null;},low=f=>{const v=wx.map(w=>w[f]).filter(Number.isFinite);return v.length?Math.min(...v):null;};
+  const sh=R.surfaceShare(surfSegs(),T),best=['carretera','pista','sendero'].sort((a,b)=>sh[b]-sh[a])[0],known=sh.carretera+sh.pista+sh.sendero;
+  const slopes=S.track.hasEle?gradeCells(P):[],steep=slopes.filter(c=>['g3','g4','g5'].includes(c.key)).reduce((n,c)=>n+c.to-c.from,0),fed=plan.feeding||plan.official,dry=plan.water.spans.filter(x=>x.dry).reduce((n,x)=>n+x.to-x.from,0);
+  const wxv=(f,t)=>S.sources?.weather===false?'Apagada':top(f)===null?S.wxLoading?'Cargando…':'Sin previsión':t(top(f)),range=()=>int(low('temp'))===int(top('temp'))?int(low('temp')):int(low('temp'))+'–'+int(top('temp'));
+  const INFO={track:['Recorrido','Solo la línea de la ruta',km(T)+' km'],pendiente:['Pendiente','Lo que sube y lo que baja',S.track.hasEle?steep>=100?km(steep)+' km al 6 % o más':'Nada al 6 % o más':'Sin altitud'],superficie:['Firme','Carretera, pista o sendero',known>=.005?int(sh[best]*100)+' % '+best:S.sLoading?'Buscando…':'Sin datos'],
+    precision:['Precisión','Calidad de los datos de cada tramo',q?int(q.highCoverage*100)+' % alta':'—'],viento:['Viento','De cara, lateral o a favor',wxv('wind',()=>int(headShare()*100)+' % de cara')],rachas:['Rachas','Las más fuertes',wxv('gust',v=>'hasta '+int(v)+' km/h')],
+    temp:['Temperatura','Del aire',wxv('temp',()=>range()+' °C')],lluvia:['Lluvia','Probabilidad',wxv('rainProb',v=>'hasta '+int(v)+' %')],mm:['Agua que cae','Milímetros por hora',wxv('rain',v=>'hasta '+nf1.format(v)+' mm')],humedad:['Humedad','Del aire',wxv('hum',v=>'hasta '+int(v)+' %')],uv:['Radiación UV','Desde 3, protección',wxv('uv',v=>'hasta '+int(v))],
+    esfuerzo:['Esfuerzo','Los vatios que pide el plan',load?.avgW?int(load.avgW)+' W de media':'—'],velocidad:['Velocidad','La que sale con esos vatios',load?.movingMs?nf1.format(T/load.movingMs*3600)+' km/h de media':'—'],
+    agua:['Agua','Dónde llevas y dónde no',!fed?'Sin plan':dry>50?km(dry)+' km sin agua':'Con agua hasta la meta'],avisos:['Avisos','Lo que puede estropear la salida',notes.count?notes.count+(notes.count===1?' aviso':' avisos'):'Nada que revisar']};
+  const mode=x=>({k:x,name:INFO[x][0],what:INFO[x][1],value:INFO[x][2],on:x===k});
+  let cells=[],legend=[],order=[];
+  if(wxTheme(k)){
+    const cuts=S.samples.map(x=>x.d);
+    for(let i=0;i<cuts.length-1;i++){const c=wxPaint(k,S.along?.[i]);if(c&&cuts[i+1]>cuts[i])cells.push({from:cuts[i],to:cuts[i+1],color:c});}
+    cells=joinCells(cells);legend=k==='rachas'?[[gustColor(0),'0'],[gustColor(30),'30'],[gustColor(60),'60+ km/h']]:wxLegend(k);
+    if(k==='viento')order=[kinds.cara,kinds.lateral,kinds.poco,kinds.favor];
+  }else if(k==='superficie'){cells=surfaceCells();legend=['carretera','pista','sendero',''].map(x=>[surfColor(x),SURF[x]]);}
+  else if(k==='precision'){cells=joinCells((q?.sectors||[]).map(x=>({from:x.a,to:x.b,color:precisionColors[x.level]})));legend=Object.entries(precisionColors).map(([x,c])=>[c,x[0].toUpperCase()+x.slice(1)]);}
+  else if(k==='pendiente'){
+    const said=new Map(slopes.map(c=>[c.key,c]));cells=slopes.map(c=>({...c,color:css(c.color.slice(4,-1))}));
+    order=['g5','g4','g3','g2','g1','down'].filter(x=>said.has(x)).map(x=>css(said.get(x).color.slice(4,-1)));legend=['down','g1','g2','g3','g4','g5'].filter(x=>said.has(x)).map(x=>[css(said.get(x).color.slice(4,-1)),said.get(x).label]);
+  }else if(k==='esfuerzo'||k==='velocidad'){
+    const kind=k==='esfuerzo'?'power':'speed';cells=paceCells(P,plannerTimeline().seg,kind,S.pace.ftp);legend=paceScale(kind,S.pace.ftp,ftpShown());order=legend.map(([c])=>c).reverse();
+  }else if(k==='agua'){cells=plan.water.spans.map(x=>({from:x.from,to:x.to,color:css(x.dry?'--bad':'--k-lluvia')}));order=[css('--bad')];legend=fed?[[css('--k-lluvia'),'Con agua'],[css('--bad'),'Sin agua']]:[];}
+  else if(k==='avisos'){cells=notes.cells.map(c=>({from:c.from,to:c.to,color:c.color}));order=[css('--bad')];legend=cells.length?[[css('--bad'),'Crítico'],[css('--amber'),'Aviso']]:[];}
+  const need=wxTheme(k)&&!cells.length?S.sources?.weather===false?{text:'La previsión está apagada en tus preferencias'}:{text:S.wxLoading?'Cargando la previsión…':'Sin previsión',what:S.wxLoading?'':'weather'}
+    :k==='superficie'&&known<.005?{text:S.sLoading?'Buscando el firme…':'Firme sin buscar',what:S.sLoading?'':'surface'}:k==='pendiente'&&!slopes.length?{text:'El archivo no trae altitud'}:k==='agua'&&!fed?{text:'Sin plan de agua'}:k==='avisos'&&!cells.length?{text:'Ningún tramo con avisos'}:null;
+  // Lo que se ve encima, con su sitio en las demás pestañas. `go:` elige allí ese mismo punto.
+  const go=(face,kind,at)=>({'data-nt-link':'go:'+face+':'+kind+':'+at}),r=Math.round,points=[];
+  if(S.mapClimbs)for(const c of shown())points.push({id:'c'+S.climbs.indexOf(c),kind:'climb',d:c.start,end:c.end,label:climbName(c)||'Subida '+climbNo(c),note:km(c.length)+' km al '+pct(c.avg)+' · '+int(c.gain)+' m',links:[['Ver la subida',go('ruta','climb',r(c.start))],['Sus vatios',go('ritmo','climb',r(c.start))]]});
+  if(S.mapWps)S.wps.forEach((w,i)=>{
+    if(w.type==='oficial'||w.stop>0)return;
+    const turn=w.type==='cruce',del=['Quitar',{'data-act':'del-wp','data-i':i}];
+    points.push({id:'p'+i,kind:turn?'left':'mark',d:w.d,w:i,label:w.name||wpType(w.type)[2],note:turn&&confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],links:[turn?['Cambiar el giro',{'data-act':'edit-turn','data-i':i}]:['Ver en la lista',go('ruta',turn?'left':'stop',r(w.d))],del]});
+  });
+  for(const p of plan.points2){
+    if(p.kind==='food'?!(S.feeding&&S.mapFood):!S.mapStops)continue;
+    points.push({id:p.id,kind:p.kind,d:p.d,end:p.end,label:p.label,note:p.kind==='food'?'':p.note,links:[[p.kind==='food'?'Cambiar la toma':p.kind==='dry'?'Arreglarlo':'Cambiarlo',go(p.kind==='food'?'nutri':'agua',p.kind,r(p.d))]]});
+  }
+  if(S.mapGoals)cutoffResults().forEach((g,i)=>{if(g.d<T-1)points.push({id:'g'+i,kind:'clock',d:g.d,label:g.goal?'Llegada':g.name,note:'límite '+hm(g.at)+', '+(g.margin<0?'llegas '+lateBy(-g.margin)+' tarde':'te sobran '+lateBy(g.margin)),links:[['Cambiar la hora límite',{'data-act':'deadlines'}]]});});
+  if(S.mapNotes)for(const x of notes.rows.filter(x=>x.level==='bad'||x.badge))(x.parts||[x]).forEach((p,i)=>{if(Number.isFinite(p.d)&&p.d>0&&p.d<=T&&p.kind!=='dry')points.push({id:'n'+x.id+i,kind:p.kind,d:p.d,label:p.text,note:p.hint,links:x.link?[[esc(x.link[1]),{'data-nt-link':x.link[0]}],['Ver los avisos',{'data-nt-link':'!notices'}]]:[['Ver los avisos',{'data-nt-link':'!notices'}]]});});
+  const place=(face,x,kind)=>({id:kind+x.id,lat:x.lat,lon:x.lon,d:x.d,name:x.name,label:x.name,kind,note:[x.off<30?'en la ruta':'a '+int(x.off)+' m',x.status==='dry'?'marcada sin agua':x.status==='working'?'con agua':'',x.type?.toLowerCase()].filter(Boolean).join(' · '),
+    links:[...(kind==='water'&&S.feeding&&!plan.official&&x.refill<0&&!x.station&&x.status!=='dry'&&!x.avoid?[['Rellenar aquí',{'data-act':'refill-add','data-d':x.d,'data-name':x.name}]]:[]),[x.saved?'Editar la parada':'Parar aquí',{'data-act':'poi-edit','data-kind':kind==='water'?'water':'service','data-id':x.id}],['Ver su ficha',go('agua',kind,x.id)]]});
+  const marks=[];
+  if(S.showKm)for(let d=5000;d<T;d+=5000)marks.push({d,gap:46,html:'<b>'+d/1000+'</b>'});
+  if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:windSign(w)});}
+  const meals=plan.points2.filter(p=>p.kind==='food').length,stops=plan.points2.length-meals,N=S.wps.filter(w=>w.type!=='oficial'&&!(w.stop>0)).length;
+  const layer=(x,name,count,note='')=>({k:x,name,on:!!S[x],count:count||'',note});
+  return {groups:MAP_THEMES.map(([t,list])=>[t,list.map(mode)]),quick:MAP_QUICK,mode:mode(INFO[k]?k:'track'),cells,legend,order,need,points:points.sort((a,b)=>a.d-b.d),marks,flow:S.windAnim&&S.mapArrows?wx:null,
+    pois:[...(S.showFont?plan.sources.list.map(x=>place('agua',x,'water')):[]),...(S.showServ?plan.services.list.map(x=>place('agua',x,'service')):[])].filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)),
+    layers:[['Tu ruta',[layer('mapClimbs','Subidas',shown().length),layer('mapWps','Giros y puntos',N),layer('showKm','Kilómetros','','Cada 5 km')]],['Tu plan',[layer('mapFood','Tomas',meals,S.feeding?'':'Sin plan de nutrición'),layer('mapStops','Paradas, rellenos y bidones',stops),layer('mapGoals','Horas límite',cutoffResults().filter(g=>g.d<T-1).length),layer('mapNotes','Avisos',notes.count)]],
+      ['Cerca de la ruta',[layer('showFont','Fuentes',plan.sources.list.length,plan.sources.loading?'Buscando…':plan.sources.at?'':'Se buscan al encenderlas'),layer('showServ','Servicios',plan.services.list.length,plan.services.loading?'Buscando…':plan.services.at?'Bares, tiendas, talleres…':'Se buscan al encenderlos')]],['Viento',[layer('mapArrows','Flechas de viento','')]]],
+    missing:{showFont:!plan.sources.at&&!plan.sources.loading&&'water',showServ:!plan.services.at&&!plan.services.loading&&'services'},
+    arrows:S.mapArrows,arrowsKm:S.arrowsKm,anim:!!S.windAnim,axis:S.profAxis==='horas'?'horas':'km',
+    read:d=>{
+      const w=wxAt(d),wind=w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',has=f=>Number.isFinite(w?.[f]);
+      if(k==='rachas')return has('gust')?'rachas de '+int(w.gust)+' km/h':'';
+      if(k==='temp')return has('temp')?int(w.temp)+' °C'+(has('feels')?' · sensación '+int(w.feels)+' °C':''):'';
+      if(k==='lluvia'||k==='mm')return has('rainProb')?'lluvia al '+int(w.rainProb)+' %'+(w.rain>=.1?' · '+nf1.format(w.rain)+' mm':''):'';
+      if(k==='humedad')return has('hum')?'humedad del '+int(w.hum)+' %':'';
+      if(k==='uv')return has('uv')?'UV '+int(w.uv):'';
+      if(k==='superficie'||k==='track'){const g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [g?.cls?SURF[g.cls].toLowerCase():'',wind].filter(Boolean).join(' · ');}
+      if(k==='precision'){const x=(q?.sectors||[]).find(x=>d>=x.a&&d<=x.b);return x?'precisión '+x.level:'';}
+      if(k==='esfuerzo'||k==='velocidad'){const m=MAP_MEANS(P,plannerTimeline().seg)(Math.max(0,d-60),Math.min(T,d+60));return m.ms?int(m.w)+' W · '+int(m.v)+' km/h':'';}
+      if(k==='agua'){const x=plan.water.spans.find(x=>d>=x.from&&d<=x.to);return x?x.dry?'sin agua':'con agua':'';}
+      if(k==='avisos')return esc(cellAt(notes.cells,d)?.text||'sin avisos aquí');
+      return wind;
+    }};
+}
+let MEANS=null;
+/** Las sumas de vatios y tiempo valen mientras no cambie el plan: mover la línea las consulta a cada paso. */
+function MAP_MEANS(P,seg){if(MEANS?.seg!==seg)MEANS={seg,at:paceMeans(P,seg)};return MEANS.at;}
+/** Datos del Mapa, calculados una sola vez y solo si se abre esa pestaña. */
+const mapaOnce=()=>lazy(()=>{const plan=nutriData(),notes=withPlanner(avisosView),load=withPlanner(()=>R.rideLoad(S.tl.seg,S.pace.ftp));return withPlanner(()=>mapaView(plan,notes,load));});
 /** Ruta, Ritmo y Tiempo son caras de la misma ventana: comparten los datos del plan. */
 function rutaData(){
   const ruta=withPlanner(rutaView),wx=tiempoData();
   // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de Ruta y la de Tiempo.
-  const both=D=>D&&{...D,ruta,wx,preview:c=>both(D.preview(c))};
+  const mapa=mapaOnce(),both=D=>D&&{...D,ruta,wx,mapa,preview:c=>both(D.preview(c))};
   return both(ritmoData());
 }
 /** Cambiar el tramo o el sentido rehace el recorrido: la ventana se vuelve a abrir en el mismo sitio. */
@@ -3090,7 +3173,7 @@ function ritmoData(){
   });
 }
 /** Sitio de cada apartado de Ruta y de Tiempo. */
-const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{},puntos:{tab:'mapa',go:'puntos'},poner:{tab:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
+const RUTA_AT={ruta:{},climbs:{},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
@@ -3098,7 +3181,7 @@ function openRitmo(from=null,prev=null){
   const key=document.activeElement?.dataset?.pv,again=()=>bookRefresh();
   try{
     BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS},name:'Ruta',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
+    BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace,mapaFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
       onExit:leaving=>{
         BOOK=null;dialog.removeEventListener('close',again);
         if(leaving)return;
@@ -4881,15 +4964,15 @@ function avisosView(){
     check:last&&last.route===S.id&&last.status.level!=='ready'&&last.stamp===strategyStamp()?['Tiene '+last.status.details.length+(last.status.details.length===1?' punto':' puntos')+' por revisar','Abrir']:null,
     limits:[['Rachas','más de '+L.gustWarn+' km/h <small class="rt-sub">crítico en un puerto con más de '+L.gustBad+'</small>'],['Sensación','menos de '+L.feelsWarn+' °C'],['Lluvia','más del '+L.rainWarn+' %'],['Luz','llegar con menos de '+L.sunMarginMin+' min de día <small class="rt-sub">crítico si llegas de noche</small>'],['Agua','si no llega al siguiente relleno <small class="rt-sub">siempre crítico</small>'],['Horarios','si pasas un control fuera de hora <small class="rt-sub">siempre crítico</small>']]};
 }
-const avisosData=()=>({...ritmoData(),avisos:withPlanner(avisosView)});
+const avisosData=()=>({...ritmoData(),avisos:withPlanner(avisosView),mapa:mapaOnce()});
 /** Al tocar la campana. Sin mapa o fuera del Planner queda la lista de siempre. */
 function openAvisos(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan'||!window.L)return noticeOpen();
   closeMenu();
   try{
-    BOOK={id:S.id,undo:[],data:avisosData,ops:{},name:'Avisos',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[avisosFace],face:'avisos',data:avisosData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'avisos',back),
+    BOOK={id:S.id,undo:[],data:avisosData,ops:MAP_OPS,name:'Avisos',quiet:true};nutriTrack();
+    BOOK.view=openDetail({faces:[avisosFace,mapaFace],face:'avisos',data:avisosData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'avisos',back),
       onExit:leaving=>{
         BOOK=null;if(leaving)return;
         if(back&&back.screen!=='avisos'){BOOK_BACK=back;return bookReturn();}
@@ -5449,7 +5532,9 @@ function plannerGuide() {
 }
 /** Única puerta a cada apartado del plan: siempre su ventana. Si ya está abierta, va a su sitio sin cerrarla. */
 function openAt(id){
-  const [screen,at]=NUTRI_AT[id]?['nutri',NUTRI_AT[id]]:id==='pace'?['ritmo',{face:'ritmo'}]:RUTA_AT[id]?['ritmo',{face:'ruta',...RUTA_AT[id]}]:[];
+  // «go:cara:tipo:sitio» elige ese mismo punto en su pestaña.
+  const to=/^go:(\w+):(\w+):(.+)$/.exec(id),windows={nutri:'nutri',agua:'nutri',avisos:'avisos'};
+  const [screen,at]=to?[windows[to[1]]||'ritmo',{face:to[1],pick:{kind:to[2],at:to[3]}}]:NUTRI_AT[id]?['nutri',NUTRI_AT[id]]:id==='pace'?['ritmo',{face:'ritmo'}]:RUTA_AT[id]?['ritmo',{face:'ruta',...RUTA_AT[id]}]:[];
   if(!screen||S.stage!=='plan')return false;
   if(BOOK?.view?.jump)BOOK.view.jump(at)||BOOK.view.leave(id);
   else if(BOOK?.view)BOOK.view.leave(id);
@@ -6004,7 +6089,7 @@ const CHIPS = [['showFont', 'Fuentes'], ['showServ', 'Servicios'], ['mapArrows',
 const chipRowHtml = (enruta = false) => CHIPS.map(([k, l]) => enruta && k === 'mapArrows'
   ? `<button type="button" data-chip="surface" aria-pressed="${S.mode === 'superficie'}">Firme</button>`
   : `<button type="button" data-chip="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
-const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas']];
+const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas'], ['mapStops', 'Paradas y rellenos'], ['mapGoals', 'Horas límite'], ['mapNotes', 'Avisos']];
 function layersUi() {
   const lp = document.getElementById('layerpanel');
   if (lp) {
@@ -6848,25 +6933,24 @@ function climbWork(c) {
   const a=workAt(curve,c.start), b=workAt(curve,c.end);
   return `<p class="hint">Entrada ${int(a)} kJ · <b>Subida +${int(b-a)} kJ</b> · Cima ${int(b)} kJ · Hasta meta ${int(curve.total-b)} kJ</p>`;
 }
-function workSummary(briefing = false) {
-  const config = workConfig(), schedule = S.feeding ? foodSchedule() : null;
-  const cadence = schedule?.dynamic ? cadenceText({...config, mode:schedule.mode}) : schedule ? 'Horario del plan' : '';
-  const meals = schedule?.count ? schedule.count + (schedule.count===1 ? ' toma prevista' : ' tomas previstas') : 'Sin tomas previstas';
-  const summary = [config.budget ? 'Objetivo ' + config.budget + ' kJ' : '', cadence,
-    schedule && !briefing ? meals : ''].filter(Boolean).join(' · ');
-  const controls = `<div class="work-controls">
-    ${summary ? '<p>' + esc(summary) + '</p>' : ''}
-    <div class="wk-actions"><button class="btn small" type="button" data-act="work-settings">Nutrición</button>
-    ${schedule && !officialOnly() ? '<button class="btn small" type="button" data-act="tactica-review-tomas">Ver tomas</button>' : ''}</div>
-  </div>`;
-  if (briefing) {
-    const curve = routeWork();
-    return `<details class="planner-detail" data-sec="briefing-work" ${isOpen('briefing-work') ? 'open' : ''}>
-      <summary><b>${curve ? '<span class="num">' + int(curve.total) + ' kJ</span> previstos' : 'Trabajo y avisos'}</b><small class="planner-note">${meals}</small><span>Detalles</span></summary>
-      ${controls}</details>`;
-  }
-  return workPlanHtml({points:S.track.points,tl:S.tl,slow:S.tlSlow,engine:S.exp?.engine,pace:paceNow(),climbs:S.climbs,config,controls,open:isOpen('work-plan'),
-    options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
+/** El estudio de trabajo del plan, con las mismas condiciones con las que se ha calculado el horario. */
+const workNow=()=>workStudy({points:S.track.points,tl:S.tl,slow:S.tlSlow,engine:S.exp?.engine,pace:paceNow(),climbs:S.climbs,config:workConfig(),
+  options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
+/** Trabajo, motor y confianza de la salida (analisis.js). Se calcula al abrir esa pestaña. */
+function analysisView(){
+  const p=precisionFor(),config=workConfig(),schedule=S.feeding&&!officialOnly()?foodSchedule():null,models=S.exp?.engine?[S.exp.engine]:['central','slow'];
+  const frozen=p&&precisionA?.key===precisionRouteKey()?precisionA:null,work=n=>n==null?'sin potencia':int(n)+' kJ',c=p?.calibration.global,name={alta:'Alta',media:'Media',baja:'Baja'};
+  const doubts=(p?.sectors||[]).filter(q=>q.level!=='alta').map(q=>({a:q.a,b:q.b,why:q.reasons.join(' · ')}));
+  return {total:S.tl.total,load:R.rideLoad(S.tl.seg,S.pace.ftp),study:workNow(),config:{budget:config.budget,reserve:config.reserve},ftp:ftpShown()?S.pace.ftp:null,ftpSure:!!R.paceOk(S.pace.ok).ftp,
+    meals:schedule?.count?schedule.count+(schedule.count===1?' prevista':' previstas'):'',engine:engineName(),auto:!S.exp?.engine,engines:models.map((k,i)=>engineRow(k,i?{}:{reference:'tu plan'})).join(''),
+    pinned:frozen&&{total:raceClock(frozen.total/1000),work:work(frozen.work),now:raceClock(p.central/1000),change:analyticsDelta(p.central-frozen.total)+' · '+work(p.work)},fit:fitStatusHtml(),trust:confidenceNow(),
+    quality:p&&{high:p.highCoverage,n:p.sectors.length,doubts,lower:dur(p.lower),upper:dur(p.upper),
+      levels:Object.entries(precisionColors).map(([k,color])=>{const list=p.sectors.filter(q=>q.level===k);return {name:name[k]||k,color,n:list.length,share:list.reduce((n,q)=>n+q.b-q.a,0)/S.track.distance};}),
+      checked:c.validated?'Contrastada con tus salidas':'Sin contrastar aún con tus salidas',
+      notes:['Es una estimación, no un intervalo estadístico.',
+        p.physics?`Sensibilidad física en asfalto confirmado: ${dur(p.physics.ms)} analizados, de los que ${dur(p.physics.passive)} no requieren empuje en el modelo. Trabajo mecánico estimado en esa parte: ${work(p.physics.work)}. No extrapolado al resto.`:'',
+        p.work!=null&&p.slowWork!=null?'El trabajo del escenario lento supone su potencia prevista durante el tiempo adicional. Parte de esa diferencia puede ser incertidumbre del terreno; no se considera trabajo medido.':'',
+        `Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.`].filter(Boolean)}};
 }
 // El estudio de precisión no cambia el horario fijado, las tomas ni los códigos.
 let precisionMemo=null, precisionA=null;
@@ -6922,40 +7006,6 @@ function engineRow(key,row={}){
         <small>Viento lateral en asfalto: ${p.windMs>=1000?'+'+dur(p.windMs):'sin efecto'}</small></div>`:'';
   return engineFold({...shared,sec:key+'-study',tag,why:engineWhy(key,S.pace),open:isOpen(key+'-study'),...row,
     body:(row.lead??(key==='central'?'':engineTable({...shared,load:load(tl),baseLoad:load(base)})))+effects+'<p class="hint">'+info+'</p>'});
-}
-function precisionHtml(){
-  const p=precisionFor();if(!p)return '';
-  const count=p.sectors.reduce((a,q)=>(a[q.level]=(a[q.level]||0)+1,a),{});
-  const formatK=n=>n==null?'—':int(n)+' kJ';
-  const row=(name,total,work)=>`<tr><th scope="row">${name}</th><td class="num">${total==null?'—':raceClock(total/1000)}</td><td class="num">${formatK(work)}</td></tr>`;
-  const c=p.calibration.global;
-  const routeKey=precisionRouteKey();
-  const frozen=precisionA?.key===routeKey?precisionA:null;
-  // El plan automático usa dos horarios: el Central para la hora y el Conservador para agua y comida.
-  const models=S.exp?.engine?[S.exp.engine]:['central','slow'];
-  const times=models.map(k=>referenceTimeline(k)?.total).filter(x=>x>0).map(ms=>clockDuration(ms));
-  const note=engineName()+' · '+(times.length>1&&times[0]!==times[1]?'de '+times[0]+' a '+times[1]:times[0]||'—')+' h';
-  return `<details class="planner-detail precision-panel" data-sec="precision-engine" ${isOpen('precision-engine')?'open':''}>
-    <summary><b>Motor y precisión</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
-    <div class="precision-body">
-      ${models.map((k,i)=>engineRow(k,i?{}:{reference:'tu plan'})).join('')}
-      <button type="button" class="btn block" data-act="step-compare">Comparar motores</button>
-      <h3 class="eyebrow">Calidad de los datos</h3>
-      ${frozen?`<table class="precision-table"><thead><tr><th>Referencia</th><th>Tiempo</th><th>Trabajo</th></tr></thead><tbody>
-      ${row('Central',p.central,p.work)}${row('Plan A fijado',frozen.total,frozen.work)}
-      </tbody></table>`:''}
-      <div class="row"><button class="btn small" data-act="precision-pin">Fijar plan A</button>${frozen?'<button class="btn small" data-act="precision-unpin">Quitar comparación</button>':''}</div>
-      ${frozen?`<p class="hint">Cambio del plan actual respecto a A: <b class="num">${analyticsDelta(p.central-frozen.total)}</b>. A permanece en esta sesión; no sobrescribe la ruta.</p>`:''}
-      <details class="planner-detail"><summary><b>Horquilla orientativa</b><small class="planner-note">${dur(p.lower)} – ${dur(p.upper)}</small><span>Detalles</span></summary>
-      <p class="hint">El ${int(p.highCoverage*100)} % del recorrido tiene datos de calidad alta. La horquilla es una estimación, no un intervalo estadístico.</p>
-      ${p.physics?`<p class="hint">Sensibilidad física en asfalto confirmado: ${dur(p.physics.ms)} analizados, de los que ${dur(p.physics.passive)} no requieren empuje en el modelo. Trabajo mecánico estimado en esa parte: ${formatK(p.physics.work)}. No extrapolado al resto.</p>`:''}
-      ${p.work!=null && p.slowWork!=null?`<p class="hint">El trabajo del escenario lento supone su potencia prevista durante el tiempo adicional. Parte de esa diferencia puede corresponder a incertidumbre del terreno; no se considera trabajo medido.</p>`:''}
-      <p class="hint">Validación histórica: ${c.validated?'ajuste experimental con mejora observada en '+c.evaluated+' pruebas cronológicas':c.n<4?'faltan actividades comparables (mínimo 4)':'sin mejora en las pruebas; se conserva el ajuste actual'}.</p>
-      </details>
-      <div class="legend">${Object.entries(precisionColors).map(([k,color])=>sw(color,k+' · '+(count[k]||0)+' tramos')).join('')}</div>
-      <button class="btn small" data-act="precision-map">Ver mapa de precisión</button>
-      <details class="planner-detail"><summary><b>Tramos con incertidumbre</b><small class="planner-note">${p.sectors.filter(q=>q.level!=='alta').length} de ${p.sectors.length} tramos</small><span>Detalles</span></summary><ul class="precision-sectors">${p.sectors.filter(q=>q.level!=='alta').slice(0,20).map(q=>`<li><b>km ${km(q.a)}–${km(q.b)}</b> · ${esc(q.reasons.join(' · '))}</li>`).join('')||'<li>Sin incidencias de calidad detectadas.</li>'}</ul></details>
-    </div></details>`;
 }
 // Generar una sola cesta según la previsión de avituallamiento. Para preparar
 // cada escenario, repartir esa misma cesta sobre su línea de tiempo.
@@ -9429,8 +9479,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'analytics-report') analyticsUi?.openReport(b.dataset.id);
   else if (act === 'analytics-open') analyticsUi?.open();
   else if (act === 'analytics-save') analyticsSavePicker();
-  else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};S.open['precision-engine']=true;renderTop();} }
-  else if (act === 'precision-unpin') { precisionA=null;S.open['precision-engine']=true;renderTop(); }
+  else if (act === 'precision-pin') { const p=precisionFor();if(p){precisionA={key:precisionRouteKey(),total:p.central,work:p.work};bookRefresh();} }
+  else if (act === 'precision-unpin') { precisionA=null;bookRefresh(); }
   else if (act === 'precision-map') { S.mode='precision'; goTo('mapcard'); }
   else if (act === 'analytics-save-mode') { try{const p=analyticsPlan(b.dataset.mode); if(await keepAnalyticsPlan(p.mode,p.source,null,p)){toast('Referencia guardada');analyticsUi.open(p.id);}}catch(e){toast(e.message,true);} }
   else if (act === 'analytics-legacy') { try{await analyticsUi?.legacy(analyticsPlan(plannerMode(),'reconstruido'));}catch(e){toast(e.message,true);} }

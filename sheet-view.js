@@ -1,4 +1,5 @@
-// Pantalla de detalle del Planner: resumen fijo (aviso, mapa, tres cifras y gráfica corrediza) y pestañas que suben por encima.
+// Pantalla de detalle del Planner: resumen fijo (aviso, tres cifras y gráfica corrediza) y pestañas que suben por encima. El mapa
+// tiene su propia cara (mapa.js), que ocupa toda la pantalla y se crea la primera vez que se abre.
 // Aquí está lo común a Nutrición, Avituallamiento y Bicicleta y ritmo: abrir y cerrar, elegir un punto, moverlo, repintar sin
 // perder el foco, deshacer y pasar de una cara a otra. Cada cara solo dice qué enseña. El plan lo cambia app.js por `onChange`;
 // los controles que ya existían llevan sus mismos atributos `data-*` y los atiende él directamente.
@@ -21,13 +22,16 @@ function makeView(faces,name){
       ${control('options','Opciones','options')}${control('back','Volver','close')}</header>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Resumen">
+        <div class="nt-status" role="status"></div>
+        <div class="mp-modes" role="group" aria-label="Color del recorrido"></div>
         <div class="rm-mapbox"><div class="rm-map" aria-label="Mapa del recorrido"></div>
-          <div class="rm-guidance"><div class="nt-status" role="status"></div></div>
-          <div class="rm-map-tools">${control('fit','Ampliar mapa','fit')}${control('me','Dónde estoy','locate')}</div>
+          <div class="rm-guidance"><button type="button" class="tv-action mp-set" data-mp-panel>${icon('options')}Ajustes</button></div>
+          <div class="rm-map-tools">${control('fit','Ver toda la ruta','fit')}${control('me','Dónde estoy','locate')}</div>
           <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
-          <div class="rm-foot"><div class="rm-legend" aria-label="Leyenda del mapa"></div></div></div>
+          <div class="rm-foot"><div class="rm-legend" aria-label="Leyenda del mapa"></div><div class="mp-slot"></div></div><input type="checkbox" data-rm-local hidden></div>
         <div class="rm-metrics rm-glance nt-tiles"></div>
         <div class="nt-plot"></div>
+        <div class="nt-key" aria-label="Leyenda de la gráfica"></div>
         <div class="rm-read"></div>
       </section>
       <section class="rm-sheet" aria-label="Detalle">
@@ -39,30 +43,28 @@ function makeView(faces,name){
       </section>
     </div>
     <section class="rm-settings" aria-label="Opciones" hidden><div class="nt-options"></div>
-      <h3 class="tv-section">Mapa</h3>
-      <label class="rm-set"><span>Usar solo el mapa local<small>Con el mapa en línea, OpenStreetMap recibe solicitudes de la zona visible.</small></span><span class="nt-check"><input type="checkbox" data-rm-local></span></label>
-      <label class="rm-set"><span>Puntos del plan en el mapa</span><span class="nt-check"><input type="checkbox" checked data-rm-points></span></label>
       <button type="button" class="tv-action is-navy" data-rm-done></button></section>`;
   return el;
 }
 
 /**
  * Cada cara: `{key,label,glyph,title,list,make(api)}`, y `make` devuelve qué enseña:
- * `points` elegibles, `verdict`, `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `layer`, `pois`, `read`,
+ * `points` elegibles, `verdict`, `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `read`, `tools`,
  * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `pick`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
  * Una cara que enseña un plan de prueba usa `quit` (se deja la pestaña), `fresh` (ha llegado otro plan) `explored` (se mueve la línea) y
  * `holds` (la gráfica no se esconde aunque no haya nada elegido).
- * Un punto con `quiet` se elige en la lista y se resalta en el mapa, pero no tiene icono propio.
+ * La que lleva `map` enseña además el mapa, con `layer`, `pois`, `poi`, `marks`, `flow`, `modes` (los colores) y `card` (la ficha del
+ * punto tocado), y `back` cierra lo que tenga encima. `land` elige lo que otra cara le pide y no es uno de sus puntos.
  */
 export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,onExit}){
-  if(document.getElementById('race-mobile')||!window.L)return;
+  if(document.getElementById('race-mobile'))return;
   let D=data;
   const total=D.points?.at(-1)?.d;
   if(!Number.isFinite(total)||total<=0)return;
   const points=D.points.map(p=>({lat:p.lat,lon:p.lon,d:p.d,es:p.es??p.ele}));
   const life=new AbortController(),{signal}=life,modal=makeView(faces,D.name||''),find=s=>modal.querySelector(s);
   const origin=document.activeElement,note=document.getElementById('toast'),home=note?.parentElement,body=find('.nt-body'),plot=find('.nt-plot'),settings=find('.rm-settings');
-  let F=null,cur=0,sel=null,tab='',big=false,undo=0,next=null,committed=false,pressing=false,acting=false,aiming=false,waiting=null,wanted=null;
+  let F=null,cur=0,sel=null,tab='',undo=0,next=null,committed=false,pressing=false,acting=false,aiming=false,waiting=null,wanted=null;
   const kept={},opened=new Set();
   document.body.append(modal);
   // El aviso inferior tiene que verse encima de esta pantalla.
@@ -78,13 +80,13 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(type==='click')el.click();else el.dispatchEvent(new Event('change',{bubbles:true}));
     el.remove();
   }
-  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},
+  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},pickNone:(paint=true)=>{sel=null;if(paint)render()},trace,
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
     leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,under:d=>terrain(d),
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */
-    live(data){const place=flow.place;D=data;copy();drawTop();drawStrip();drawMap();drawRead();flow.measure();flow.restore(place)}};
+    live(data){const place=flow.place;D=data;copy();drawTop();drawStrip();drawRead();flow.measure();flow.restore(place)}};
   const made=faces.map(f=>({...f,...f.make(api)}));
   F=made.find(f=>f.key===(from?.face||face))||made[0];
 
@@ -92,8 +94,9 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   const copy=()=>D.points.forEach((p,i)=>{points[i].es=p.es??p.ele});
   const chosen=()=>F.points().find(p=>p.id===sel)||null;
 
-  const map=makeBookMap(modal,D,points,p=>p.id===undefined?null:choose(p.id),(d,passes,poi)=>{if(poi&&F.poi)return F.poi(poi);explore(d);strip.show(cur)},signal,{past:true,snap:.25});
-  map.setInitial(NaN);
+  // El mapa se crea al abrir su cara. Tocar un punto abre su ficha sin mover el encuadre.
+  let map=null;
+  const openMap=()=>map||=window.L?makeBookMap(modal,D,points,p=>p.id===undefined?null:choose(p.id),(d,passes,poi)=>{if(poi)return F.poi(poi);explore(d);strip.show(cur)},signal,{past:true,snap:.25,calm:true}):null;
   const strip=makeStrip(plot,signal,{points,total,explore,
     moving:(id,d)=>{const p=F.points().find(p=>p.id===id);cur=d;if(F.moving?.(p,d))return;drawRead(d,p)},
     move:(id,d)=>{
@@ -102,15 +105,15 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
       acting=true;place(p,d);setTimeout(()=>{acting=false});
     }});
   const flow=makeSheetFlow(modal,signal);
-  // En la página deslizante, un dedo sobre el mapa pequeño la mueve. Para recorrer el mapa está «Ampliar mapa».
-  const touchMap=()=>map.setDrag(big||!flow.flows());
 
   // ---------- resumen fijo ----------
   function drawTop(){
     const v=F.verdict();
-    find('.nt-status').innerHTML=`<button type="button" class="nt-verdict is-${v.level}" data-nt-go="${v.go||''}">${esc(v.text)}${v.go?' ›':''}</button>`;
+    find('.nt-status').innerHTML=!v.text?'':`<button type="button" class="nt-verdict is-${v.level}" data-nt-go="${v.go||''}">${esc(v.text)}${v.go?' ›':''}</button>`;
     find('.nt-tiles').innerHTML=F.tiles().map(t=>`<button type="button" data-nt-tile="${t.k}" aria-pressed="${!!t.on}" ${t.off?'disabled':''}><span>${icon(t.glyph)}${t.name}</span><strong class="${t.cls||''}">${t.value}</strong><small>${t.small}</small></button>`).join('');
-    const legend=F.legend?.()||'';find('.rm-legend').hidden=!legend;find('.rm-legend').innerHTML=legend;
+    const legend=F.legend?.()||'',key=find(F.map?'.rm-legend':'.nt-key');key.hidden=!legend;key.innerHTML=legend;
+    // Los colores se deslizan de lado: el elegido queda siempre a la vista.
+    if(F.map){const bar=find('.mp-modes'),x=bar.scrollLeft;bar.innerHTML=F.modes();bar.scrollLeft=x;const on=bar.querySelector('[aria-pressed=true]');if(on&&(on.offsetLeft<bar.scrollLeft||on.offsetLeft+on.offsetWidth>bar.scrollLeft+bar.clientWidth))bar.scrollLeft=on.offsetLeft-12}
     for(const f of made){
       const b=find(`[data-nt-face="${f.key}"]`);if(!b)continue;
       const w=f===F?null:f.verdict(),alert=w&&w.level==='bad';
@@ -133,20 +136,23 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     const zoom=strip.long()?`<button type="button" class="nt-zoom" data-nt-zoom aria-pressed="${strip.fit}" aria-label="${strip.fit?'Ver la gráfica en detalle':'Ver toda la ruta en la gráfica'}" title="${strip.fit?'Ver en detalle':'Ver toda la ruta'}">${icon(strip.fit?'zoom':'wide')}</button>`:'';
     // El punto elegido se puede quitar desde aquí, sin buscarlo en la lista.
     const p=chosen(),drop=p&&!moving&&Math.abs(p.d-d)<1?F.drop?.(p):null;
-    find('.rm-read').innerHTML=`<div><p><strong>${numberKm(d)} km</strong><span>${D.clock(d)}</span>${D.hasEle?`<span>${n0(ele(d))} m</span>`:''}</p><p><b>${moving?'Suelta para mover · ':''}${esc(terrain(d))}</b>${F.read?`<span class="nt-extra">${F.read(d)}</span>`:''}</p></div>${drop?remove('Quitar '+p.label,drop):''}${zoom}`;
+    find('.rm-read').innerHTML=`<div><p><strong>${numberKm(d)} km</strong><span>${D.clock(d)}</span>${D.hasEle?`<span>${n0(ele(d))} m</span>`:''}</p><p><b>${moving?'Suelta para mover · ':''}${esc(terrain(d))}</b>${F.read?`<span class="nt-extra">${F.read(d)}</span>`:''}</p></div>${drop?remove('Quitar '+p.label,drop):''}${F.tools?.()||''}${zoom}`;
   }
   function drawBottom(){
     const box=find('.rm-bottom'),html=F.bottom?.({at:cur>=300&&cur<=total-300,k:`km <i>${numberKm(cur)}</i>`})||'';
     box.hidden=!html;box.innerHTML=html;
   }
   function drawMap(){
-    map.setEvents(F.points().filter(p=>!p.quiet));
-    const l=F.layer?.();map.setLayer(l?.cells||[],l?.order||[]);
-    map.setPois(F.pois?.()||[]);
-    map.setMarks(F.marks?.()||[]);map.setFlow(F.flow?.()||null);
-    const p=chosen();
-    if(p)map.inspect(p);else map.fit();
+    if(!F.map)return;
+    const first=!map;if(!openMap()){find('.rm-map').innerHTML='<p class="rm-empty">El mapa no se ha podido cargar. Comprueba la conexión y vuelve a abrir la app.</p>';return}
+    map.setEvents(F.points());
+    const l=F.layer();map.setLayer(l.cells,l.order);
+    map.setPois(F.pois());map.setMarks(F.marks());map.setFlow(F.flow());
+    map.inspect(chosen());if(first)map.fit();
+    find('.mp-slot').innerHTML=F.card();
   }
+  /** Repinta la gráfica y lo que se lee en ella, sin tocar el detalle: mientras un gesto está en marcha. */
+  function trace(){drawStrip();drawRead();drawBottom()}
 
   // ---------- detalle ----------
   /** Cambia todo menos el control que se está usando: volver a crear el selector de hora de un móvil lo cerraría. */
@@ -171,14 +177,14 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   // ---------- pintar ----------
   // El foco vuelve al mismo control después de repintar.
   const mark=el=>el&&modal.contains(el)&&Object.keys(el.dataset).length+el.id.length?el.tagName+(el.id?'#'+el.id:'')+[...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join(''):'';
-  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-status','.nt-faces'].find(s=>el?.closest(s))||'';
+  const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-status','.nt-faces','.mp-modes','.mp-slot','.rm-legend'].find(s=>el?.closest(s))||'';
   function render(){
     if(!sel&&!aiming&&!F.holds?.())flow.pin(false);
     const place=flow.place,had=document.activeElement,key=mark(had),part=where(had);
     // Lo que se acaba de tocar, o la fila elegida, no se mueve de debajo del dedo aunque lo de encima cambie de alto.
     const used=mark(acting?.closest?.('button,input,select')),still=[()=>used&&body.querySelector(used),()=>sel&&rowOf(sel)].map(get=>({get,y:get()?.getBoundingClientRect?.().top})).filter(a=>a.y!==undefined);
     drawTop();drawStrip();drawRead();drawSheet();
-    find('.nt-options').innerHTML=F.options?.()||'';
+    find('.nt-options').innerHTML=F.options?.()||'';find('[data-rm-options]').hidden=!F.options||!settings.hidden;
     drawMap();
     flow.measure();flow.restore(place);
     const kept=still.find(a=>a.get());if(kept)flow.hold(kept.y,kept.get().getBoundingClientRect().top);
@@ -192,7 +198,6 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     aiming=false;sel=sel===id?null:id;
     const p=chosen();
     if(p){cur=p.d;tab=F.listOf?.(p)||F.list}
-    if(big)setBig(false);
     flow.pin(!!p&&seen);
     render();
     if(p){strip.show(p.d);const el=rowOf(p.id);flow.reveal(el,!listed,el?.nextElementSibling)}
@@ -202,12 +207,13 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   /** Pone el cursor en mitad de la ruta, con el perfil a la vista, para elegir dónde añadir. */
   function aim(){aiming=true;flow.pin(true);if(!flow.seen())flow.home();explore(total/2);strip.show(cur);strip.focus()}
   /** Mueve la línea y lo que depende de ella. */
-  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();map.update(cur);F.explored?.()}
-  /** Pasa a la otra cara. El mapa, la línea y la gráfica se quedan donde estaban. */
+  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();if(F.map)map?.update(cur,true);F.explored?.()}
+  /** Pasa a otra cara. La línea y la gráfica se quedan donde estaban. */
   function swap(key,paint=true){
     const f=made.find(f=>f.key===key);if(!f||f===F)return;
     if(F){F.quit?.();kept[F.key]=tab}
     for(const x of made)delete modal.dataset[x.key];
+    modal.classList.remove('mp-open');
     F=f;sel=null;aiming=false;tab=kept[key]||F.tabs()[0][0];
     modal.dataset[key]='';find('#rm-title').textContent=F.title;find('[data-rm-done]').textContent='Volver a '+F.title;
     settings.setAttribute('aria-label','Opciones de '+F.title);
@@ -215,15 +221,15 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   }
   /** «cara:sitio»: un dato que se cambia en la otra cara lleva hasta allí sin salir de la ventana. */
   function cross(at){const [key,...to]=at.split(':');swap(key);F.go?.(to.join(':'))}
-  function setBig(on){
-    big=on;modal.classList.toggle('rm-bigmap',on);
-    const b=find('[data-rm-fit]');b.title=on?'Volver a '+F.title:'Ampliar mapa';b.setAttribute('aria-label',b.title);b.innerHTML=icon(on?'close':'fit');
-    if(!on)drawStrip();
-    touchMap();map.fit();
+  /** Llega desde otra cara, u otra ventana, a un punto concreto. */
+  function land({kind,at}){
+    if(F.land?.(kind,at))return;
+    const p=F.points().filter(p=>p.kind===kind).sort((a,b)=>Math.abs(a.d-at)-Math.abs(b.d-at))[0];
+    if(p&&Math.abs(p.d-at)<2000){sel=null;choose(p.id)}
   }
   function setOptions(on){
     settings.hidden=!on;find('.rm-grid').inert=on;
-    const b=find('[data-rm-options]');b.setAttribute('aria-expanded',String(on));b.hidden=on;
+    const b=find('[data-rm-options]');b.setAttribute('aria-expanded',String(on));b.hidden=on||!F.options;
     if(on){settings.scrollTop=0;find('[data-rm-back]').focus({preventScroll:true})}else if(settings.contains(document.activeElement))b.focus({preventScroll:true});
   }
   /** Mueve un punto al soltarlo en la gráfica. Un km no válido no recalcula nada: el punto vuelve a su sitio. */
@@ -288,21 +294,22 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     e.preventDefault();acting=true;const p=F.points().find(p=>p.id===b.dataset.ntPick);if(p)place(p,p.d+step);setTimeout(()=>{acting=false});
     plot.querySelector(`[data-nt-pick="${sel}"]`)?.focus({preventScroll:true});
   });
-  find('[data-rm-points]').onchange=render;
-  find('[data-rm-fit]').onclick=()=>setBig(!big);
-  find('[data-rm-me]').onclick=()=>map.me(text=>{const s=find('.rm-offline');s.hidden=!text;s.textContent=text});
+  find('[data-rm-fit]').onclick=()=>map?.fit();
+  find('[data-rm-me]').onclick=()=>map?.me(text=>{const s=find('.rm-offline');s.hidden=!text;s.textContent=text});
   find('[data-rm-options]').onclick=()=>setOptions(true);
   find('[data-rm-done]').onclick=()=>setOptions(false);
-  find('[data-rm-back]').onclick=()=>settings.hidden?back():setOptions(false);
+  find('[data-rm-back]').onclick=()=>settings.hidden?F.back?.()?render():back():setOptions(false);
 
   // ---------- salir ----------
-  const observer=new ResizeObserver(()=>{drawRead();touchMap()});observer.observe(plot);
+  const observer=new ResizeObserver(()=>drawRead());observer.observe(plot);
   const push=()=>{try{history.pushState({raceMobile:true},'');committed=true}catch{}};
   push();
   window.addEventListener('popstate',()=>{
     // «Atrás» cierra primero el editor que esté encima.
     const over=[...document.querySelectorAll('dialog[open]')].find(x=>x!==modal);
     if(over){over.close();push();return}
+    if(!settings.hidden){setOptions(false);push();return}
+    if(F.back?.()){render();push();return}
     committed=false;modal.close();
   },{signal});
   function back(){if(committed&&history.state?.raceMobile)history.back();else modal.close()}
@@ -310,7 +317,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   modal.addEventListener('cancel',e=>{
     if(e.target!==modal)return;
     e.preventDefault();
-    if(!settings.hidden)setOptions(false);else if(big)setBig(false);else back();
+    if(!settings.hidden)setOptions(false);else if(F.back?.())render();else back();
   });
   modal.addEventListener('close',e=>{
     if(e.target!==modal)return;
@@ -321,10 +328,11 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   });
   const start=F.key;F=null;settings.hidden=true;
   swap(start,false);
-  tab=from?.tab||first||tab;touchMap();render();
+  tab=from?.tab||first||tab;render();
   // Quien llega directo a una pestaña que no es la primera la encuentra ya ampliada.
   if(tab!==F.tabs()[0][0])flow.start(false);
   if(from?.go)F.go?.(from.go);else F.shown?.(tab);
+  if(from?.pick)land(from.pick);
   find('[data-rm-back]').focus({preventScroll:true});
   /** Va a un sitio de esta ventana. Devuelve false si es de otra. */
   function jump(at){
@@ -333,6 +341,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(at.face!==F.key)swap(at.face);
     if(at.tab)show(at.tab);
     if(at.go)F.go?.(at.go);
+    if(at.pick)land(at.pick);
     return true;
   }
   return {refresh,leave,jump};

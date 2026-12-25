@@ -13,6 +13,13 @@
 .nt-tiles strong.is-bad{color:color-mix(in srgb,var(--bad) 35%,var(--surface))}
 .nt-tiles strong.is-warn{color:color-mix(in srgb,var(--amber) 75%,var(--surface))}
 /* Gráfica corrediza (strip.js): terreno por pendiente, subidas con nombre, pueblos, horas y los puntos del plan */
+/* Lo primero que hay que mirar, a todo lo ancho, y la leyenda de la gráfica justo debajo de ella */
+.nt-status{flex:none;padding:8px 10px;background:var(--surface)}
+.nt-status:empty,.nt-tiles:empty{display:none!important}
+#race-mobile .nt-status .nt-verdict{width:100%;margin:0}
+.nt-key{flex:none;display:flex;flex-wrap:wrap;gap:1px 12px;padding:3px 14px 5px;background:var(--surface);font:600 var(--tv-meta)/1.35 var(--font);color:var(--navy)}
+.nt-key[hidden]{display:none}
+.nt-key i{display:inline-block;width:10px;height:10px;margin-right:5px}
 .nt-plot{flex:none;position:relative;height:var(--nt-alto,204px);margin:0;background:var(--surface);overflow:hidden;-webkit-user-select:none;user-select:none}
 .nt-strip{height:100%;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .nt-strip::-webkit-scrollbar{display:none}
@@ -82,7 +89,7 @@
 /* Hoja de detalle: tres pestañas y una línea de estado */
 #race-mobile[data-sheet] .rm-sheet{grid-template-rows:auto auto minmax(0,1fr) auto}
 .nt-bar{display:flex;border-bottom:1px solid var(--line);background:var(--surface)}
-.nt-tabs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.nt-tabs{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 #race-mobile .nt-tool{width:46px;height:46px;padding:0;display:grid;place-items:center;border:0;border-left:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy)}
 #race-mobile .nt-tool.nt-fold{display:none}
 #race-mobile .nt-tabs button{min-height:46px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy);font:680 var(--tv-label)/1.2 var(--font)}
@@ -105,10 +112,8 @@
 #race-mobile .nt-step button{width:44px;height:44px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);display:grid;place-items:center;padding:0}
 #race-mobile .nt-step button:disabled{opacity:.35}
 #race-mobile[data-sheet] .rm-bottom button:first-child:not(:disabled){color:var(--navy)!important}
-#race-mobile[data-sheet].rm-bigmap .rm-sheet{display:none!important}
 
 .nt-tabs em{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;border-radius:50%;background:var(--amber);color:var(--navy);font:720 var(--tv-meta) var(--mono)}
-@media(max-width:380px){#race-mobile[data-sheet] .rm-legend{flex-direction:column}}
 #race-mobile .nt-tabs button:disabled{color:var(--faint);background:var(--bg)}
 .nt-legs,.nt-leg{grid-template-columns:minmax(0,1fr) 96px!important}
 .nt-legs span+span,.nt-leg strong{text-align:right}
@@ -183,38 +188,34 @@
 #race-mobile[data-sheet] .rm-bottom{gap:10px}
 #race-mobile[data-sheet] .rm-bottom button:not(:disabled){color:var(--navy)}
 #race-mobile>.toast{z-index:1100;bottom:calc(54px + env(safe-area-inset-bottom))}
-/* Móvil · una sola página que se desliza (sheet-flow.js). El mapa se queda detrás, el detalle sube por encima
-   y se van pegando arriba las cifras y las pestañas. Con un punto elegido, también el perfil. */
+/* Móvil · una sola página que se desliza (sheet-flow.js). El detalle sube por encima del perfil y se van pegando
+   arriba las cifras y las pestañas. Con un punto elegido, también el perfil. */
 @media(max-width:860px) and (min-height:561px),(max-width:600px){
-  #race-mobile[data-sheet]:not(.rm-bigmap) .rm-grid{display:block;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;background:var(--surface)}
-  #race-mobile[data-sheet]:not(.rm-bigmap) :is(.rm-view,.rm-sheet){display:contents}
-  #race-mobile[data-sheet]:not(.rm-bigmap) .rm-mapbox{position:sticky;top:0;z-index:0;height:calc(54% - 231px);min-height:120px}
-  #race-mobile[data-sheet]:not(.rm-bigmap) :is(.nt-plot,.rm-read,.nt-state,.nt-body){position:relative;z-index:1}
-  #race-mobile[data-sheet]:not(.rm-bigmap) :is(.nt-plot,.rm-read,.nt-body){background:var(--surface)}
-  /* El borde hace de margen, para que el mapa no asome por los lados. */
-  #race-mobile[data-sheet]:not(.rm-bigmap) .nt-plot{margin:0;border:solid var(--surface);border-width:2px 6px 0}
-  #race-mobile[data-sheet]:not(.rm-bigmap) :is(.nt-tiles,.nt-bar){position:sticky;top:0;z-index:3}
-  #race-mobile[data-sheet]:not(.rm-bigmap) .nt-bar{top:var(--nt-cifras,70px)}
-  #race-mobile[data-sheet]:not(.rm-bigmap) .nt-body{overflow:visible;min-height:calc(100% - var(--nt-cifras,70px) - 95px)}
+  #race-mobile[data-sheet]:not([data-mapa]) .rm-grid{display:block;overflow-y:auto;overflow-anchor:none;overscroll-behavior:contain;background:var(--surface)}
+  #race-mobile[data-sheet]:not([data-mapa]) :is(.rm-view,.rm-sheet){display:contents}
+  #race-mobile[data-sheet]:not([data-mapa]) :is(.nt-plot,.rm-read,.nt-state,.nt-body){position:relative;z-index:1}
+  #race-mobile[data-sheet]:not([data-mapa]) :is(.nt-plot,.rm-read,.nt-body){background:var(--surface)}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{margin:0;border:solid var(--surface);border-width:2px 6px 0}
+  #race-mobile[data-sheet]:not([data-mapa]) :is(.nt-tiles,.nt-bar){position:sticky;top:0;z-index:3}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-bar{top:var(--nt-cifras,70px)}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-body{overflow:visible;min-height:calc(100% - var(--nt-cifras,70px) - 95px)}
   /* Al recorrer la lista con el teclado, ningún control queda debajo de lo que está pegado. */
-  #race-mobile[data-sheet]:not(.rm-bigmap) .nt-body :is(button,input,select,summary){scroll-margin:calc(var(--nt-cifras,70px) + 54px) 0 52px}
-  #race-mobile[data-sheet]:not(.rm-bigmap) .rm-bottom{position:sticky;bottom:0;z-index:3;background:var(--surface)}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-body :is(button,input,select,summary){scroll-margin:calc(var(--nt-cifras,70px) + 54px) 0 52px}
+  #race-mobile[data-sheet]:not([data-mapa]) .rm-bottom{position:sticky;bottom:0;z-index:3;background:var(--surface)}
   #race-mobile .nt-tool.nt-fold{display:grid}
   .nt-fold[aria-expanded=true] .ic{transform:rotate(180deg)}
 }
 @media(max-width:860px) and (min-height:600px){
-  #race-mobile[data-sheet].nt-pin:not(.rm-bigmap) :is(.nt-plot,.rm-read){position:sticky;top:var(--nt-cifras,70px);z-index:2}
-  #race-mobile[data-sheet].nt-pin:not(.rm-bigmap) .rm-read{top:calc(var(--nt-cifras,70px) + var(--nt-perfil,136px))}
-  #race-mobile[data-sheet].nt-pin:not(.rm-bigmap) .nt-bar{top:calc(var(--nt-cifras,70px) + var(--nt-perfil,136px) + var(--nt-lectura,21px))}
+  #race-mobile[data-sheet].nt-pin:not([data-mapa]) :is(.nt-plot,.rm-read){position:sticky;top:var(--nt-cifras,70px);z-index:2}
+  #race-mobile[data-sheet].nt-pin:not([data-mapa]) .rm-read{top:calc(var(--nt-cifras,70px) + var(--nt-perfil,136px))}
+  #race-mobile[data-sheet].nt-pin:not([data-mapa]) .nt-bar{top:calc(var(--nt-cifras,70px) + var(--nt-perfil,136px) + var(--nt-lectura,21px))}
 }
 @media(max-height:700px) and (max-width:860px){
-  .nt-plot{height:122px}
-  #race-mobile[data-sheet]:not(.rm-bigmap) .rm-mapbox{height:calc(58% - 211px)}
+  .nt-plot{height:156px}
 }
 /* Móvil en horizontal: resumen y detalle, uno al lado del otro. */
 @media(max-height:560px) and (min-width:601px){
-  #race-mobile[data-sheet] .rm-mapbox{height:auto}
-  .nt-plot{height:112px}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{flex:1;height:auto;min-height:104px}
 }
 #race-mobile[data-sheet] .rm-set:has(small){padding-block:6px}
 #race-mobile[data-sheet] .nt-plot .rm-pin.is-on{z-index:4}
@@ -255,3 +256,7 @@
 #race-mobile .nt-chips button:first-child{margin-left:0}
 .nt-chips b{display:block;color:var(--navy);font:720 1.05rem/1.25 var(--mono)}
 #race-mobile .nt-chips [aria-pressed=true]{position:relative;border-color:var(--navy);box-shadow:inset 0 -3px var(--navy);color:var(--navy)}
+@media(min-width:861px){
+  #race-mobile[data-sheet]:not([data-mapa]) .rm-view{align-self:start}
+  #race-mobile[data-sheet]:not([data-mapa]) .nt-plot{height:clamp(204px,44vh,420px)}
+}
