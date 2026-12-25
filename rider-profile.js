@@ -2,8 +2,8 @@
 import { bikeGear, riderDescent } from './bike-setup.js';
 export const RIDER_KEY='tv-rider-garage-v1';
 export const BIKE_TYPES={
-  road_aero:{label:'Carretera · Aero',mode:'Carretera'},
-  road_endurance:{label:'Carretera · Escaladora / endurance',mode:'Carretera'},
+  road_aero:{label:'Carretera aero',mode:'Carretera'},
+  road_endurance:{label:'Carretera',mode:'Carretera'},
   gravel:{label:'Gravel',mode:'Gravel'},
   mtb:{label:'MTB',mode:'MTB'}
 };

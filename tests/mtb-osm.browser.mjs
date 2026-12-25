@@ -38,7 +38,7 @@ try{
     await page.locator('#file').setInputFiles({name:'Baixada.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
     const advanced=page.locator('[data-sec="setup-advanced"]');
     await advanced.locator('summary').first().click();
-    await advanced.locator('[data-profile=mtb]').click();
+    await page.locator('.setup-page [data-profile=mtb]').click();
     await action('go').click();
     await page.waitForFunction(()=>Object.values(JSON.parse(localStorage['tv-superficie']||'{}'))[0]?.quality?.length===2);
     await (await openWindow(page,'scenarios')).locator('[name=engine][value=mtb]').check();

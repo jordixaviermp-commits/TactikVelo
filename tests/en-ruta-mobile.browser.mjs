@@ -226,7 +226,7 @@ async function checkMtbEntries(page) {
   await page.locator('#file').setInputFiles({name:'MTB.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(xml)});
   const advanced=page.locator('[data-sec="setup-advanced"]');
   await advanced.locator('summary').first().click();
-  await advanced.locator('[data-profile=mtb]').click();
+  await page.locator('.setup-page [data-profile=mtb]').click();
   await page.locator('[data-act=go]').click();
   const plan=await confirmStrategy(page,{mode:'completa'});
   const modal=page.locator('#race-mobile[open]');

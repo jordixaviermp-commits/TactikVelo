@@ -90,7 +90,8 @@ function routePower(html,view){
   assert.doesNotMatch(cards[0],/data-pv="pace"/);
   assert.match(cards[2],/data-pv="tiempo"/);
   if(view==='sencilla'){
-    assert.doesNotMatch(html,/data-pv="(?:f-bidones|f-paradas|f-serv|sec-avit)"/);
+    // En Sencilla lo único de comida es el aviso de la gráfica cuando no está calculada.
+    assert.doesNotMatch(html.replace(/<button[^>]*pv-nofood[\s\S]*?<\/button>/,''),/data-pv="(?:f-bidones|f-paradas|f-serv|sec-avit)"/);
   }else{
     assert.match(cards[3],/data-pv="f-bidones"/);
     assert.match(cards[3],/Bidones/);

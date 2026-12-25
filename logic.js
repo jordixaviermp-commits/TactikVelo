@@ -1716,8 +1716,8 @@ export function compareRide(points, tl0, ride, climbs = []) {
 /** Perfil de bici: aerodinámica (CdA), rodadura (Crr), tope de velocidad bajando y terreno de la tabla de `TERRAIN`.
  *  El tope de carretera es 60 km/h, no 65: en bajadas que no se conocen, una llegada optimista falsea el margen de ocaso. */
 export const BIKE_PROFILES = {
-  road_aero: { label: 'Aero', cda: 0.28, crr: 0.0040, vmax: 60, terrain: 'road' },
-  road_endurance: { label: 'Fondo', cda: 0.32, crr: 0.0045, vmax: 60, terrain: 'road' },
+  road_aero: { label: 'Carretera aero', cda: 0.28, crr: 0.0040, vmax: 60, terrain: 'road' },
+  road_endurance: { label: 'Carretera', cda: 0.32, crr: 0.0045, vmax: 60, terrain: 'road' },
   gravel: { label: 'Gravel', cda: 0.36, crr: 0.0065, vmax: 48, terrain: 'gravel' },
   mtb: { label: 'MTB', cda: 0.42, crr: 0.0090, vmax: 40, terrain: 'mtb' },
 };

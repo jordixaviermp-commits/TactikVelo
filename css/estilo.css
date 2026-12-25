@@ -39,7 +39,7 @@ header.top h1 .word b { font-weight: 800; color: var(--tick); }
 .btn.ghost { border-color: transparent; }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--text); }
 /* tarjetas */
-.panel, .chosen, .resume, .facts, details.fact, .daycard { background: var(--card); }
+.panel, .chosen, .resume, .facts, details.fact { background: var(--card); }
 .pick h3, .pick b { color: var(--text); }
 .step h2 { font: 700 1.2rem/1.15 var(--font-display); font-stretch: 78%; letter-spacing: .04em; text-transform: uppercase; color: var(--text); }
 .facts b { font-family: var(--mono); font-stretch: normal; font-size: 1.15rem; letter-spacing: .01em; }
@@ -197,7 +197,7 @@ details.fsub ul.mini-list.fuentes { max-height: 16rem; overflow-y: auto; overscr
 /* Revisión de diseño: zonas táctiles de 44 px y colores con tokens */
 .lpbtns .btn { min-height: 44px; }
 .food-x, details.tip > summary { min-width: 44px; min-height: 44px; }
-[data-act=best-close], [data-pf=close] { min-width: 44px; min-height: 44px; }
+[data-pf=close] { min-width: 44px; min-height: 44px; }
 .pill.poco { background: var(--w-poco); color: var(--navy); }
 .facts mark, .arrive mark { background: none; color: var(--text); font: 700 1.6rem/1 var(--mono); letter-spacing: -.02em; padding: 0; }
 :root { --k-lateral-txt: #8a6a00; }
@@ -408,19 +408,6 @@ ul.tips { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .
 .check.sec2 { font-size: .85rem; color: var(--muted); }
 
 /* Mejor hora: viento por hora de salida (el cian es solo para los datos de viento) */
-.windins { border: 1px solid var(--meteo); border-radius: var(--r-s); padding: .6rem .7rem; margin: .5rem 0; display: grid; gap: .4rem; }
-.windins b { font: 700 .7rem/1 var(--mono); letter-spacing: var(--track); text-transform: uppercase; color: var(--meteo); }
-.windins p { margin: 0; font-size: .92rem; }
-.wtable { display: grid; margin: .6rem 0; border: 1px solid var(--line-strong); border-radius: var(--r-s); }
-.wtable .lbl { padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
-.wrow { display: grid; grid-template-columns: 3.2rem 1fr 1fr; gap: .15rem .6rem; align-items: center; text-align: left; min-height: 44px; padding: .4rem .6rem; background: none; color: var(--text); border: 0; border-top: 1px solid var(--line); font: 500 .8rem/1.25 var(--mono); cursor: pointer; }
-.wrow:first-of-type { border-top: 0; }
-.wrow b { font-weight: 700; }
-.wrow span { color: var(--meteo); }
-.wrow span:nth-of-type(3) { grid-column: 2 / 3; color: var(--muted); }
-.wrow.lo { box-shadow: inset 3px 0 0 var(--meteo); }
-.wrow.cur b::after { content: ' ·'; color: var(--muted); }
-.wrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .rbadge { grid-column: 3 / 4; font: 700 .62rem/1 var(--mono); letter-spacing: var(--track); padding: .2rem .35rem; border-radius: 2px; justify-self: start; background: var(--amber); color: var(--navy); }
 .rbadge.bad { background: var(--bad); }
 

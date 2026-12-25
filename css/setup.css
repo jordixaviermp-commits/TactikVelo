@@ -48,3 +48,22 @@ main:has(.setup-page){max-width:1080px;}
   .setup-page .nr-end .btn.go{flex:none;padding-inline:14px}
 }
 @media(max-width:359px){.nr-end #arrive{display:none}.setup-page .nr-end .btn.go{flex:1}}
+/* «Personalizado»: tus vatios, junto a la intensidad */
+.nr-watts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 14px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.setup-page .nr-watts label{display:block;margin:0;font:600 var(--tv-meta)/1.3 var(--font);color:var(--muted)}
+.nr-w{position:relative;display:block;margin-top:4px}.nr-w i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:600 var(--tv-label)/1 var(--font);color:var(--muted);pointer-events:none}
+.setup-page .nr-watts input{width:100%;min-width:0;min-height:48px;margin:0;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:700 1.15rem/1 var(--mono);appearance:textfield;-moz-appearance:textfield}
+.nr-watts input::-webkit-inner-spin-button{appearance:none;margin:0}
+/* El tipo de bici, lo primero */
+.nr-type{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 14px}
+.setup-page .nr-type button{min-width:0;min-height:54px;margin:0;padding:6px 2px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:680 var(--tv-label)/1.2 var(--font)}
+.nr-type small{display:block;margin-top:3px;font:560 var(--tv-meta)/1.2 var(--font);color:var(--muted)}
+.setup-page .nr-type [aria-pressed=true]{border-color:var(--navy);background:var(--navy);color:var(--surface)}.nr-type [aria-pressed=true] small{color:inherit}
+.setup-page .nr-type.is-ask button{border-color:var(--tv-warn)}
+.setup-page .nr-note{margin:0;padding:0 14px 12px;font:520 var(--tv-meta)/1.4 var(--font);color:var(--muted)}
+/* Altitud, en una sola línea */
+.setup-page .nr-ele{grid-template-columns:auto minmax(0,1fr)}
+.setup-page .nr-ele .seg{display:grid;grid-template-columns:1fr 1fr;margin:0;justify-self:end;width:100%;max-width:240px}
+.setup-page .nr-ele .seg button{min-width:0;min-height:44px;padding:4px 6px;font-size:var(--tv-label)}
+@media(max-width:360px){.nr-type{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.nr-type~.nr-rows{border-top:1px solid var(--line)}.setup-page .nr-row [data-setup-position]{max-width:170px}

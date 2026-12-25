@@ -59,7 +59,7 @@ try{
     await action('step-back').click();
     const advanced=page.locator('[data-sec="setup-advanced"]');
     await advanced.locator('summary').first().click();
-    await advanced.locator('[data-profile=mtb]').click();
+    await page.locator('.setup-page [data-profile=mtb]').click();
     await action('go').click();
     await action('step-data').click();
     await dialog.locator('[name=ground]').selectOption('sendero');

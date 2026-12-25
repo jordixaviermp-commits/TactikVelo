@@ -23,7 +23,7 @@ try{
     await page.locator('#file').setInputFiles({name:'Test-MTB.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
     const advanced=page.locator('[data-sec="setup-advanced"]');
     await advanced.locator('summary').first().click();
-    await advanced.locator('[data-profile=mtb]').click();
+    await page.locator('.setup-page [data-profile=mtb]').click();
     await page.locator('[data-act=go]').click();
     const engines=await openWindow(page,'scenarios');
     const dialog=page.locator('#dialog[open]');

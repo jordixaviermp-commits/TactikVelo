@@ -44,7 +44,7 @@ body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
   #top .pv-new .pv-actions:has(.is-ready){gap:3px}
 }
 @media(min-width:700px){
-  .pv-glance .gl-plot{height:92px}.pv-glance .gl-plot.has-pins{--h:92px;height:calc(var(--h) - 6px + var(--up))}
+  .pv-glance .gl-plot{height:calc(92px + var(--more))}.pv-glance .gl-plot.has-pins{--h:92px;height:calc(var(--h) + var(--more) - 6px + var(--up))}
   .pv-glance .gl-plot>svg:first-of-type{height:72px}
   .pv-glance .gl-read{min-height:24px}
   .pv-glance-end .pv-arrival{flex-direction:row;align-items:center;gap:12px}
@@ -73,3 +73,9 @@ body.strategy-away:has(.pv-end) .tv-ui .pv-float,body.strategy-away:has(.pv-end)
 body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.sec){scroll-margin-top:calc(var(--head-h,56px) + 54px)}
 @media(min-width:700px){body.strategy-away:has(.pv-end) .pv-float{left:auto;right:max(16px,calc((100vw - 1024px)/2));padding-inline:22px;border-radius:0 0 var(--tv-radius) var(--tv-radius)}}
 @media print{.pv-float{display:none!important}}
+/* Qué es cada franja de la gráfica, en el mismo orden en que salen */
+.pv-lanes{margin:0;padding:4px 0 8px;display:grid;gap:3px}.pv-lanes div{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;font:560 var(--tv-meta)/1.4 var(--font);color:var(--muted)}
+.pv-lanes dt{font-weight:700;color:var(--navy)}.pv-lanes dd{display:flex;flex-wrap:wrap;gap:0 10px;margin:0}
+.pv-lanes dd span{white-space:nowrap}.pv-lanes i{display:inline-block;width:10px;height:10px;margin-right:5px}
+#top .pv-glance .pv-nofood{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;margin:0 0 6px;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:var(--tv-radius);background:none;color:var(--navy);font:600 var(--tv-label)/1.3 var(--font);text-align:left}
+.pv-glance-end .pv-arrival{flex:1;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding-left:0}

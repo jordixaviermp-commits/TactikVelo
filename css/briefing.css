@@ -1,7 +1,7 @@
 /* Perfil de un vistazo (glance.js), Brífing (briefing.js) e Inicio (home.js). */
-.gl-plot{position:relative;isolation:isolate;height:74px;padding-top:6px}
+.gl-plot{--more:calc(12px*var(--lanes,0));position:relative;isolation:isolate;height:calc(74px + var(--more));padding-top:6px}
 /* Cada fila de símbolos suma 25 px por encima del perfil. */
-.gl-plot.has-pins{--h:74px;--up:calc(5px + 25px*var(--rows));height:calc(var(--h) - 6px + var(--up));padding-top:var(--up)}
+.gl-plot.has-pins{--h:74px;--up:calc(5px + 25px*var(--rows));height:calc(var(--h) + var(--more) - 6px + var(--up));padding-top:var(--up)}.gl-plot .gl-hill{opacity:.5}
 .gl-plot>svg:first-of-type{display:block;width:100%;height:54px}
 .gl-plot polygon{fill:var(--card-2)}.gl-plot polyline{fill:none;stroke:var(--navy);stroke-width:1.5}
 .gl-plot .gl-band{display:block;shape-rendering:crispEdges;width:100%;height:10px;margin-top:2px}

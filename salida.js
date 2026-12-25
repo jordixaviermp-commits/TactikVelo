@@ -1,6 +1,7 @@
 // «Fecha y hora de salida»: el calendario con la llegada y la luz del día a la vista. No cambia nada hasta pulsar «Salir».
 // Calendario propio: los selectores nativos de fecha y hora de algunos móviles son ruletas.
-import {esc,control,group} from './sheet-rows.js';
+import {esc,control,group,clamp} from './sheet-rows.js';
+import {bestDuo,bestDays,bestHours,dayPlot,checkHtml,insightHtml,placeInDay,BEST_NOTE} from './mejor-hora.js';
 
 const DAY=86400000,WEEK=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 /** Días de previsión que da el servicio, contando hoy. */
@@ -43,19 +44,30 @@ function calendarHtml(p,D){
       `<button type="button" data-sd-day="${d}" class="${d<today?'is-past':D.weather&&d<=last?'has-wx':''}" aria-pressed="${d===p.day}" aria-label="${esc(dayLong(d))}"${d===today?' aria-current="date"':''}>${new Date(d).getDate()}</button>`).join('')}</div>
     ${D.weather?`<p class="tv-meta sd-key"><i></i>Días con previsión del tiempo</p>`:''}`;
 }
-export function openStart({data,apply,onExit}){
+/** «Mejor hora»: la propuesta del motor, los próximos días y las horas del que se mira. `st` es la hora elegida, o null. */
+export function bestHtml(w,day,st,width){
+  if(w.off)return '<p class="nt-why1">La previsión está desactivada en esta ruta, y sin ella no se pueden comparar horas.</p><div class="sd-ask"><button type="button" class="tv-action" data-act="best-enable">Activar la previsión</button></div>';
+  const d=w.day(day),shown=st??d.best??day+9*3600000;
+  return bestDuo(w,st)+group('Qué día','la hora buena de cada uno')+bestDays(w,day)+group('A qué hora',esc(d.name))
+    +(d.ready?dayPlot(d,shown,w.total,width,w.hm(shown))+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora.</p><p class="wx-said" data-wx-said role="status">${st===null?'Elige una hora de este día.':checkHtml(w,st)}</p>${insightHtml(w,d)}`
+        +group('Viento según la hora','con luz y previsión completa')+bestHours(w,d,st,w.distance)
+      :`<p class="nt-why1 ${d.thinking?'nt-wait':''}">${d.thinking?'<i aria-hidden="true"></i>':''}${esc(day>=addDays(w.today,8)&&day!==w.dayOf(w.start)?'La comparación llega a 8 días. Aplica esta salida y vuelve a entrar para buscar la mejor hora de ese día.':d.why)}</p>${w.stuck&&day===w.dayOf(w.start)?'<div class="sd-ask"><button type="button" class="tv-action" data-act="retry">Actualizar la previsión</button></div>':''}`)
+    +BEST_NOTE;
+}
+export function openStart({data,apply,onExit,best=null,tab='elegir',host}){
   if(document.getElementById('race-mobile'))return;
   const D=data(),now=new Date(D.start),p={month:monthOf(D.start),day:midnight(D.start),h:two(now.getHours()),min:two(now.getMinutes())};
   const el=document.createElement('dialog'),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.dataset.salida='';el.setAttribute('aria-labelledby','sd-title');
   el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">Fecha y hora de salida</h2></div>${control('back','Volver sin cambiar','close')}</header>
-    <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-quick" role="group" aria-label="Días a un toque"></div>
+    ${best?`<div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Cómo elegir la salida">${[['elegir','Elegir'],['mejor','Mejor hora']].map(([k,t])=>`<button type="button" role="tab" data-sd-tab="${k}">${t}</button>`).join('')}</div></div>`:''}
+    <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-pick"><div class="sd-quick" role="group" aria-label="Días a un toque"></div>
       <div class="sd-time"><button type="button" class="tv-action" data-sd-min="-15" aria-label="15 minutos antes">−15</button>
         <label><span>Hora</span><input id="start-hour" type="text" inputmode="numeric" maxlength="2" value="${p.h}" autocomplete="off"></label><b>:</b><label><span>Minutos</span><input id="start-minute" type="text" inputmode="numeric" maxlength="2" value="${p.min}" autocomplete="off"></label>
         <button type="button" class="tv-action" data-sd-min="15" aria-label="15 minutos después">+15</button></div>
       <p id="start-error" class="sd-error" role="alert" hidden>Introduce una hora válida entre 00:00 y 23:59.</p>
       <div class="sd-sum" role="status"></div>
-      ${group('Otro día')}<div class="sd-cal"></div></div>
+      ${group('Otro día')}<div class="sd-cal"></div></div><div class="sd-best" hidden></div></div>
     <footer class="sd-bar"><button type="button" class="tv-action is-primary" data-sd-apply></button></footer>`;
   const cal=el.querySelector('.sd-cal'),hour=el.querySelector('#start-hour'),minute=el.querySelector('#start-minute'),error=el.querySelector('#start-error');
   const read=()=>startValue({day:p.day,h:hour.value.trim(),min:minute.value.trim()});
@@ -68,11 +80,35 @@ export function openStart({data,apply,onExit}){
     const x=startNotes(ms,D);
     box.innerHTML=`<p><span>Llegarías hacia las</span><b>${esc(x.arrive)}</b></p>${x.notes.map(([k,t])=>`<p class="is-${k}">${esc(t)}</p>`).join('')}<small>Con la duración de ahora, ${esc(span(D.total))}. Al aplicarla se calcula con el viento de esa hora.</small>`;
   }
+  // Con el dedo en la gráfica no se repinta: se pierde el gesto.
+  const box=el.querySelector('.sd-best'),scroll=el.querySelector('.nt-body');let pressing=false,late=false,timer=0;
+  function paintBest(){
+    const w=best(),left=box.querySelector('.wx-days')?.scrollLeft,busy=w.think();
+    box.innerHTML=bestHtml(w,p.day,read(),clamp(scroll.clientWidth-28,240,900));box.setAttribute('aria-busy',busy);
+    const days=box.querySelector('.wx-days'),on=days?.querySelector('[aria-pressed=true]');
+    if(days)days.scrollLeft=left??(on?on.offsetLeft-days.clientWidth/2+on.clientWidth/2:0);
+  }
+  /** La hora elegida es la misma en las dos pestañas. */
+  function choose(ms){const d=new Date(ms);p.day=midnight(d);p.month=monthOf(p.day);hour.value=two(d.getHours());minute.value=two(d.getMinutes());}
+  const view={get pressing(){return pressing},repaint(){if(!el.open||tab!=='mejor')return;if(pressing)late=true;else paintBest()}};
   const paint=()=>{
+    for(const b of el.querySelectorAll('[data-sd-tab]'))b.setAttribute('aria-selected',b.dataset.sdTab===tab);
+    el.querySelector('.sd-pick').hidden=tab!=='elegir';box.hidden=tab!=='mejor';
+    if(tab==='mejor')paintBest();
     el.querySelector('.sd-quick').innerHTML=quickDays(D.now).map(([t,d])=>`<button type="button" data-sd-day="${d}" aria-pressed="${d===p.day}">${t}<small>${new Date(d).getDate()}</small></button>`).join('');
     cal.innerHTML=calendarHtml(p,D);sum();
   };
-  el.addEventListener('input',sum);
+  el.addEventListener('input',e=>{
+    if(e.target.dataset.wxStart===undefined)return sum();
+    const w=best(),d=w.day(p.day),t=e.target,st=Math.max(+t.value,Math.ceil(w.now/900000)*900000),ride=box.querySelector('.wx-ride');
+    if(+t.value!==st)t.value=st;
+    ride.style.left=placeInDay(d,st)*100+'%';t.setAttribute('aria-valuetext',w.hm(st));choose(st);sum();
+    clearTimeout(timer);timer=setTimeout(()=>{const s=box.querySelector('[data-wx-said]');if(s)s.innerHTML=checkHtml(best(),read())},120);
+  });
+  el.addEventListener('change',e=>{if(e.target.dataset.wxStart!==undefined){pressing=false;late=false;const again=document.activeElement===e.target;paint();if(again)box.querySelector('[data-wx-start]')?.focus({preventScroll:true})}});
+  el.addEventListener('pointerdown',()=>{pressing=true},true);
+  const free=()=>{pressing=false;if(late){late=false;view.repaint()}};
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,free,true);
   el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();done()}});
   function done(){
     const ms=read();if(ms===null){error.hidden=false;return hour.focus()}
@@ -86,12 +122,19 @@ export function openStart({data,apply,onExit}){
       const ms=read();if(ms===null){error.hidden=false;return}
       const d=new Date(ms);d.setMinutes(d.getMinutes()+ +s.sdMin);p.day=midnight(d);p.month=monthOf(p.day);hour.value=two(d.getHours());minute.value=two(d.getMinutes());return paint();
     }
+    if(s.sdTab){tab=s.sdTab;paint();scroll.scrollTop=0;return}
+    if(s.wxTry||s.wxDay){
+      const top=scroll.scrollTop,sel=s.wxTry?`[data-wx-try="${s.wxTry}"]`:`[data-wx-day="${s.wxDay}"]`;
+      if(s.wxTry||s.wxSt)choose(+(s.wxTry||s.wxSt));else{p.day=+s.wxDay;p.month=monthOf(p.day)}
+      paint();scroll.scrollTop=top;return box.querySelector(sel)?.focus({preventScroll:true});
+    }
     if(s.sdApply!==undefined)done();
   });
   el.querySelector('[data-rm-back]').addEventListener('click',()=>el.close());
   // `apply` va antes de volver: quien lo abrió se encuentra ya la hora nueva.
-  el.addEventListener('close',()=>{if(note)home.append(note);el.remove();from?.isConnected&&from.focus({preventScroll:true});onExit?.()},{once:true});
+  el.addEventListener('close',()=>{host?.(null);clearTimeout(timer);for(const type of ['pointerup','pointercancel'])window.removeEventListener(type,free,true);if(note)home.append(note);el.remove();from?.isConnected&&from.focus({preventScroll:true});onExit?.()},{once:true});
   document.body.append(el);if(note)el.append(note);
+  if(best)host?.(view);
   el.showModal();paint();el.querySelector('.nt-body').focus({preventScroll:true});
   return el;
 }

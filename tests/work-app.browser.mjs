@@ -245,7 +245,7 @@ try {
         const advanced=page.locator('.setup-page [data-sec="setup-advanced"]');
         await advanced.waitFor();
         if(!(await advanced.evaluate(el=>el.open)))await advanced.locator('summary').first().click();
-        await advanced.locator('[data-profile="'+key+'"]').click();
+        await page.locator('.setup-page [data-profile="'+key+'"]').click();
         return page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).fuel?.strategy);
       };
       // MTB no la hereda: recibe la opción por defecto, por kilojulios.

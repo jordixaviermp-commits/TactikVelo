@@ -29,3 +29,6 @@
 .sd-bar{flex:none;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line-strong);background:var(--surface)}
 #race-mobile .sd-bar .tv-action{display:block;width:100%;max-width:532px;min-height:52px;margin:0 auto}
 #race-mobile[data-salida]>.toast{bottom:calc(86px + env(safe-area-inset-bottom))}
+/* «Mejor hora» antes de crear el plan: las piezas son las de Tiempo (tiempo.css) y van de lado a lado */
+#race-mobile[data-salida] .sd-best{margin:-12px -14px 0}#race-mobile[data-salida] .sd-best .nt-group{margin:0}
+.sd-ask{padding:12px 14px;border-bottom:1px solid var(--line)}#race-mobile .sd-ask .tv-action{width:100%}

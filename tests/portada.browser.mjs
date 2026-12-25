@@ -34,6 +34,13 @@ async function run(size){
   assert.equal(await top.locator('.gl-key .rm-food').evaluate(e=>getComputedStyle(e).backgroundColor),pin);
   const meals=+/(\d+) tomas?/.exec(await top.locator('.gl-key').innerText())[1];
   assert.equal(await top.locator('.gl-plot .rm-food').count(),meals,'todas las tomas se ven en la gráfica')
+  // La gráfica es igual en las tres vistas: subidas, viento, firme y agua, y todas las marcas.
+  {const all=await top.locator('.pv-glance .gl-pin').count(),strips=await top.locator('.pv-glance .gl-band').count();assert.ok(await top.locator('.pv-glance .gl-hill').count()>0);assert.ok(strips>=1);
+  assert.match(await top.locator('.pv-lanes').innerText(),/Viento[\s\S]*Agua/);
+  if(process.env.SHOTS)await top.locator('.pv-glance').screenshot({path:`${process.env.SHOTS}/glance-${await page.evaluate(()=>innerWidth)}.png`});
+  const was=await top.locator('#view .on').getAttribute('data-view');await top.locator('[data-view="sencilla"]').click();await page.waitForTimeout(250);
+  assert.equal(await top.locator('.pv-glance .gl-pin').count(),all,'Sencilla enseña lo mismo');assert.equal(await top.locator('.pv-glance .gl-band').count(),strips);
+  assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await top.locator(`[data-view="${was}"]`).click();await page.waitForTimeout(250);}
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
   const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);
   const LINKS={ruta:[['climbs','ruta:subidas'],['firme','ruta:datos','firme'],['puntos','ruta:datos','puntos'],['analisis','ruta:analisis']],

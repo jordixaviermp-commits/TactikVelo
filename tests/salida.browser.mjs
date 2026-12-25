@@ -1,6 +1,7 @@
 // Calendario de salida, pestaña «Detalles» de Mis estrategias y avisos de comida en la campana. A 320, 390, 768 y 1280 px.
 import assert from 'node:assert/strict';
-import {launch,openPlan} from './detalle.mjs';
+import {launch,openPlan,base} from './detalle.mjs';
+import {openExample} from './ventanas.mjs';
 const inject='globalThis.TV={update,retime,fuel,get S(){return S}};',browser=await launch();
 async function run(width,height){
   const {page,errors}=await openPlan(browser,{width,height,inject}),W=page.locator('#race-mobile[open]'),C=page.locator('#race-mobile[data-salida][open]'),E=page.locator('#race-mobile[data-estrategias][open]');
@@ -30,4 +31,33 @@ async function run(width,height){
   if(await T.getAttribute('open')===null)await T.locator('summary').first().click();await fits('campana');await T.locator('[data-nt-link]').first().click();await page.locator('#race-mobile[data-nutri][open]').waitFor();
   assert.deepEqual(errors,[]);await page.close();console.log(width,'bien');
 }
-try{await Promise.all([[320,568],[390,664],[768,1024],[1280,800]].map(x=>run(...x)))}finally{await browser.close()}
+/** Antes de crear el plan, «Mejor hora» es la otra pestaña del calendario: por la tarde sopla más y llueve. */
+async function before(width,height){
+  const sky=h=>({wind_speed_10m:h<12?6:30,wind_gusts_10m:h<12?10:48,precipitation_probability:h<12?0:70,temperature_2m:12+h/2});
+  const {page,errors}=await openPlan(browser,{width,height,sky,inject:'globalThis.TV={get S(){return S},retime,update,fetchWeather};'}),C=page.locator('#race-mobile[data-salida][open]'),N=page.locator('.setup-page');
+  await page.evaluate(()=>{for(const k of Object.keys(localStorage))if(/ultima|plan/.test(k))localStorage.removeItem(k)});await page.goto(base);await openExample(page);await N.waitFor();
+  await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+2);d.setHours(14,0,0,0);TV.S.start=+d;TV.retime();TV.update();TV.fetchWeather()});
+  const start=()=>page.evaluate(()=>TV.S.start),was=await start(),shot=n=>process.env.SHOTS?page.screenshot({path:`${process.env.SHOTS}/mejor-${width}-${n}.png`}):0;
+  const fits=async n=>assert.deepEqual(await C.evaluate(el=>[...el.querySelectorAll('*')].filter(e=>e.offsetWidth&&!e.closest('.wx-days,.wx-day')&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.className||e.tagName).slice(0,3)),[],width+' '+n);
+  const go=C.locator('[data-sd-apply]'),said=C.locator('[data-wx-said]'),motor=C.locator('.nt-guide [data-wx-try]');
+  const t0=Date.now();await N.locator('[data-act="best"]').click();await C.locator('[data-sd-tab="mejor"][aria-selected="true"]').waitFor();
+  await motor.waitFor();await C.locator('.wx-days [data-wx-day]').nth(3).waitFor({timeout:40000});if(process.env.SHOTS)console.log(width,'días en',Date.now()-t0,'ms');assert.equal(await C.locator('.wx-days [data-wx-day]').count(),8);await fits('mejor');await shot('mejor');
+  await motor.click();assert.equal(await motor.count(),0);assert.match(await go.innerText(),/a las (0\d|1[01]):/);assert.equal(await start(),was,'probar no cambia la salida');
+  // La hora probada es la misma en «Elegir», y al revés.
+  const hour=(await go.innerText()).match(/(\d\d):(\d\d)$/);await C.locator('[data-sd-tab="elegir"]').click();assert.equal(await C.locator('#start-hour').inputValue(),hour[1]);await C.locator('#start-hour').fill('10');
+  await C.locator('[data-sd-tab="mejor"]').click();assert.match(await said.innerText(),/Salida 10:/);
+  // Arrastrar la ruta por el día.
+  const ride=C.locator('[data-wx-start]');await ride.scrollIntoViewIfNeeded();const b=await ride.boundingBox(),x=+(await ride.inputValue()),at=h=>b.x+14+(b.width-28)*h/24;
+  await page.mouse.move(at(10.1),b.y+60);await page.mouse.down();await page.mouse.move(at(13),b.y+60,{steps:4});await page.mouse.move(at(16),b.y+60,{steps:4});await page.mouse.up();
+  assert.notEqual(+(await ride.inputValue()),x);assert.match(await go.innerText(),/a las 1[4-7]:/);await shot('tarde');
+  // Otro día trae su hora; una hora de la lista se elige igual; volver no cambia nada.
+  const days=C.locator('.wx-days [data-wx-day]:not(.is-none)');await days.nth(3).click();assert.equal(await C.locator('.wx-days [aria-pressed="true"]').count(),1);await C.locator('.wx-deps [data-wx-try]').first().waitFor();
+  await C.locator('.wx-deps [data-wx-try]').nth(1).click();assert.equal(await C.locator('.wx-deps [aria-pressed="true"]').count(),1);await C.locator('.wx-deps').scrollIntoViewIfNeeded();await shot('horas');
+  await C.locator('[data-rm-back]').click();await C.waitFor({state:'detached'});assert.equal(await start(),was);assert.equal(await page.evaluate(()=>document.activeElement?.dataset.act),'best');
+  await N.locator('[data-act="best"]').click();await motor.click();const st=await go.innerText();await go.click();await C.waitFor({state:'detached'});assert.notEqual(await start(),was);
+  assert.ok((await N.locator('[data-act="start-calendar"]').innerText()).includes(st.slice(-5)));
+  // Sin previsión: se activa desde allí.
+  await page.evaluate(()=>{TV.S.sources.weather=false;TV.S.wx=null;TV.S.wxKey='';TV.update()});await N.locator('[data-act="best"]').click();await C.locator('[data-act="best-enable"]').click();await C.locator('.wx-deps').waitFor();
+  assert.deepEqual(errors,[]);await page.close();console.log(width,'mejor hora bien');
+}
+try{await Promise.all([[320,568],[390,664],[768,1024],[1280,800]].map(x=>before(...x)));await Promise.all([[320,568],[390,664],[768,1024],[1280,800]].map(x=>run(...x)))}finally{await browser.close()}

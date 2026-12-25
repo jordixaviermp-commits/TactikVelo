@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import * as R from '../logic.js';
+import {dayPlot,checkHtml} from '../mejor-hora.js';
+import {bestHtml} from '../salida.js';
 
-// Probar el diálogo real con respuestas locales y sin arrancar mapa ni red.
+// Probar el código real con respuestas locales y sin arrancar mapa ni red.
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const block=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
 function fixture(){
@@ -18,30 +20,28 @@ function fixture(){
     fetch:(url,{signal})=>new Promise((_,reject)=>{
       signals.push(signal);signal.addEventListener('abort',()=>reject(Error('Cancelada')),{once:true});
     })};
-  const fragment=block('function childCtl(','let SURF_CTL')+block('const BEST =','// ---------- Inicio ----------')+
+  const fragment=block('function childCtl(','let SURF_CTL')+'let BOOK=null;'+block('const BEST=','// ---------- Inicio ----------')+
     block('const ymd =','async function loadMud(')+block('async function loadMud(','function ensureMud(');
-  const api=vm.runInNewContext(fragment+';({openBest,bestReadout,bestHourState,gustBadge,fetchWeek,weekDays,weekHtml,loadMud,mudChip,cancelWeatherTools,dayChart,WEEK})',env);
+  const api=vm.runInNewContext(fragment+';({bestHourState,fetchWeek,weekDays,loadMud,mudChip,cancelWeatherTools,WEEK})',env);
   return {api,S,start,dialog,signals};
 }
 
-test('Mejor hora usa la racha de la hora que termina y los umbrales de alertas locales',()=>{
-  const {api,start}=fixture();
-  const h={time:[start/1000,start/1000+3600],wind_gusts_10m:[50,76],wind_speed_10m:[10,14]};
-  assert.match(api.bestReadout(h,start+1800000),/Viento 12 km\/h · Rachas 76 km\/h · Lluvia —/);
-  assert.doesNotMatch(api.bestReadout(h,start),/rbadge/);
-  assert.match(api.gustBadge(51),/rbadge warn/);
-  assert.match(api.gustBadge(75),/rbadge warn/);
-  assert.match(api.gustBadge(76),/rbadge bad/);
-  assert.equal(api.gustBadge(null),'');
+test('Mejor hora usa la racha de la hora que termina',()=>{
+  const {start,S}=fixture();
+  S.wx={hourly:{time:[start/1000,start/1000+3600],wind_gusts_10m:[50,76],wind_speed_10m:[10,14]}};
+  const departCheck=vm.runInNewContext(block('function departCheck(','function departWeek(')+';departCheck',{R,S,WEEK:{},startOfDay:ms=>new Date(ms).setHours(0,0,0,0),departureCandidate:()=>({valid:true})});
+  const c=departCheck(start+1800000);
+  assert.deepEqual([c.wind,c.gust],[12,76]);assert.equal(departCheck(start).gust,50);
 });
 
 test('Las horas sin datos no se interpolan como ceros',()=>{
-  const {api,start}=fixture();
-  const h={time:[0,1,2].map(n=>start/1000+3600*n),temperature_2m:[19,null,18],wind_gusts_10m:[33,null,44]};
-  assert.match(api.bestReadout(h,start+3600000),/· — · Viento — · Rachas — · Lluvia —/);
-  const chart=api.dayChart(start,h,null);
-  assert.doesNotMatch(chart,/NaN|Infinity|undefined/);
-  assert.match(chart,/<path d="M[^L"]+M/);
+  const {start}=fixture(),day=new Date(start).setHours(0,0,0,0);
+  const hours=[0,1,2].map(n=>({ms:start+3600000*n,temp:[19,null,18][n],gust:[33,null,44][n],wind:null,pop:null}));
+  const plot=dayPlot({day,hours,sun:null},start,7200000,360,'08:00');
+  assert.doesNotMatch(plot,/NaN|Infinity|undefined/);
+  assert.match(plot,/hasta 44 km\/h/);assert.match(plot,/18–19°/);assert.match(plot,/Lluvia<\/text><text[^>]*>—/);
+  const w={hm:()=>'09:00',check:()=>({temp:undefined,wind:undefined,gust:null,pop:undefined,text:''})};
+  assert.match(checkHtml(w,start),/· — · viento — · rachas — · lluvia —/);
 });
 
 test('El aviso de barro enseña la lluvia del día y la recalcula al cambiar la hora',()=>{
@@ -55,7 +55,7 @@ test('El aviso de barro enseña la lluvia del día y la recalcula al cambiar la 
 });
 
 test('La desactivación anula las consultas de semana y barro y no ofrece datos guardados',async()=>{
-  const {api,S,start,signals,dialog}=fixture();
+  const {api,S,start,signals}=fixture();
   const requests=[api.fetchWeek(),api.loadMud('k',0)];
   assert.equal(signals.length,2);
   S.sources.weather=false;
@@ -66,11 +66,8 @@ test('La desactivación anula las consultas de semana y barro y no ofrece datos 
   assert.equal(S.mudLoading,false);
   assert.equal(api.mudChip(),'');
   api.WEEK.json=[{hourly:{time:[start]}}];
-  api.openBest();
   assert.equal(api.weekDays(),null);
-  assert.equal(api.weekHtml(),'');
   assert.equal(api.bestHourState().s,'error');
-  assert.match(dialog.innerHTML,/Previsión desactivada/);
-  assert.doesNotMatch(dialog.innerHTML,/Cargando|best-apply/);
+  const html=bestHtml({off:true},0,null,360);assert.match(html,/desactivada/);assert.match(html,/data-act="best-enable"/);assert.doesNotMatch(html,/Cargando|data-wx-try/);
   assert.equal(signals.length,2);
 });

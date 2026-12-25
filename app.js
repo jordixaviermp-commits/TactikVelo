@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v163';
+const APP_VERSION = 'v164';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -520,7 +520,7 @@ const paceNow = () => {
 const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
 /** Línea técnica bajo el título: intención, vatios y FTP. */
 /** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
-const paceFocusKey = (ae) => (!ae ? null : ae.hasAttribute('data-garage-select')?'[data-garage-select]':ae.hasAttribute('data-setup-company')?'[data-setup-company]':ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
+const paceFocusKey = (ae) => (!ae ? null : ae.hasAttribute('data-garage-select')?'[data-garage-select]':ae.hasAttribute('data-setup-company')?'[data-setup-company]':ae.hasAttribute('data-setup-position')?'[data-setup-position]':ae.dataset.profile ? `[data-profile="${ae.dataset.profile}"]` : ae.dataset.intent !== undefined ? '[data-intent]' : ae.dataset.driftOn !== undefined ? '[data-drift-on]' : ae.dataset.pace ? `[data-pace="${ae.dataset.pace}"]` : ae.dataset.drift ? `[data-drift="${ae.dataset.drift}"]` : ae.dataset.stopsel ? `[data-stopsel="${ae.dataset.stopsel}"]` : null);
 function etasFor(start) { return S.samples.map((s) => start + R.timeAt(S.track.points, S.tl.t, s.d)); }
 /**
  * Contexto «sin paradas de relleno»: las decisiones de agua (dónde se rellena) se toman SIEMPRE con él. Si se tomaran con el tiempo
@@ -1333,7 +1333,9 @@ function sunTimes(startMs = S.start) {
 const darkMinutes = (start, end) => { const s = sunTimes(start); return s ? Math.max(0, s.rise - start) / 60000 + Math.max(0, end - s.set) / 60000 : 0; };
 
 // ---------- Mejor hora de salida ----------
-const BEST = { open: false, sel: null, previewDay: null };
+/** «Mejor hora» antes de crear el plan, en el calendario de salida: a quién avisar cuando llega algo. */
+const BEST={view:null};
+const bestHost=()=>BOOK?.view||BEST.view;
 /** Salidas posibles del día (cada 15 min, con previsión para toda la ruta): la de menos viento de cara y lluvia, con luz. */
 /** Tiempo de la salida si se sale a `st`: con el aire previsto a las horas en que pasaría (el de `S.tl` solo vale para la hora actual). */
 function tlFor(st) { return S.exp.engine?departureCandidate(st).schedule:R.timeline(S.track.points, R.paceTimeline(paceNow(), [...dwellsNow(), ...JSON.parse(S.stopsKey || '[]')], { ...envFor(st), surfaces: surfSegs(), timeFactor:timeFactor(),terrainFactors:timeCal().terrain })); }
@@ -1398,7 +1400,6 @@ function cancelWeatherTools(){
   S.mudLoading=false;
   Object.assign(WEEK,{json:null,samples:null,at:0,key:'',loading:false,err:'',memo:null});
   BOD={};BHS={};
-  BEST.sel=null;BEST.previewDay=null;
 }
 const weekKey = () => `${surfKey()}|${S.range?.join('-') || 'full'}|${new Date().toDateString()}`;
 async function fetchWeek() {
@@ -1408,7 +1409,7 @@ async function fetchWeek() {
   weekCtl?.abort();
   weekCtl=childCtl(ROUTE_CTL.signal);
   const {signal}=weekCtl;
-  WEEK.loading = true; WEEK.err = ''; if (BEST.open && dialog.open) renderBest(); else bookRefresh();
+  WEEK.loading = true; WEEK.err = ''; BEST.view?.repaint(); bookRefresh();
   try {
     const samples = R.samplePoints(S.track.points, { max: 12, minStep: 3000 });
     const res = await fetch(R.weekUrl(samples, startOfDay(Date.now()), 8), { signal }), json = await res.json();
@@ -1416,7 +1417,7 @@ async function fetchWeek() {
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
     Object.assign(WEEK, { json, samples, at: Date.now(), key, memo: null }); // la clave de cuando se pidió, no la de la ruta de ahora
   } catch (e) { if (signal.aborted) return; WEEK.err = `No se ha podido cargar la previsión de los próximos días (${e.message}).`; }
-  WEEK.loading = false; if (BEST.open && dialog.open) renderBest(); else bookRefresh();
+  WEEK.loading = false; BEST.view?.repaint(); bookRefresh();
 }
 const weekDays=()=>R.drain(weekDaysSteps());
 function* weekDaysSteps() {
@@ -1441,27 +1442,6 @@ function weekRows() {
     const best = bestOfDay(day);
     return best ? R.daySummary(day, best.st, best.wx, best.dark, i) : { day, none: true };
   });
-}
-function weekHtml() {
-  if (S.sources?.weather===false) return '';
-  let inner;
-  if (WEEK.err) inner = `<p class="warn">${esc(WEEK.err)} <button class="linkbtn" data-act="week-retry">Reintentar</button></p>`;
-  else if (WEEK.loading || !WEEK.json || WEEK.key !== weekKey()) inner = '<p class="hint">Mirando los próximos días…</p>';
-  else {
-    const days = weekRows();
-    const cand = days.map((d, i) => ({ d, i })).filter((x) => !x.d.none && x.i <= 4);
-    const bestI = cand.length ? cand.reduce((b, x) => (x.d.score < b.d.score ? x : b)).i : -1;
-    const label = (d, i) => (i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : dayShort(d.day));
-    inner = `<div class="weekstrip">${days.map((d, i) => (d.none
-      ? `<div class="daycard none"><b>${label(d, i)}</b><small>Sin franja verificada</small></div>`
-      : `<button class="daycard${i === bestI ? ' best' : ''}${startOfDay(S.start) === d.day ? ' cur' : ''}"${startOfDay(S.start) === d.day ? ' aria-current="date"' : ''} data-act="best-apply" data-st="${d.st}">
-        <b>${label(d, i)}</b>${i === bestI ? '<em>Mejor día</em>' : ''}<span class="dc-wx">${R.weatherLabel(d.code)[1] || ''}</span>
-        <span class="dc-h">Salir ${hm(d.st)}</span><small>${int(d.tmin)}–${int(d.tmax)} °C</small>
-        <small>De cara ${int(d.headShare * 100)} % · hasta ${int(d.maxWind)} km/h</small>
-        <small>Lluvia ${int(d.rain)} %</small>${d.darkMin > 15 ? `<small class="bad">${ic('warn')} ${int(d.darkMin)} min de noche</small>` : ''}<small class="muted">${d.reliability}</small></button>`)).join('')}</div>
-      <p class="hint info" data-info="semana">Franjas filtradas por viento, lluvia y luz en ambos horarios. Previsión semanal con menos puntos: comprueba la logística y el detalle al aplicar.</p>`;
-  }
-  return `<div class="weekbox"><div><b>Próximos días</b><span data-info-anchor="semana"></span></div>${inner}</div>`;
 }
 // ---------- Viento por hora de salida ----------
 /** Salidas candidatas de un día (cada hora, con luz y con previsión para toda la ruta): km de cara, a favor y racha máxima. */
@@ -1511,11 +1491,12 @@ function thinkBest(){
   const job=THINK={key,tl:S.tl,steps:thinkSteps(),timer:0,failed:false};
   const next=()=>{
     if(THINK!==job)return;
-    if(!BOOK?.view||thinkKey()!==key||S.tl!==job.tl){THINK=null;BOOK?.view?.repaint();return;}
-    if(BOOK.view.pressing){job.timer=setTimeout(next,150);return;}
-    let r;try{r=job.steps.next();}catch{job.failed=true;return BOOK.view.repaint();}
+    const view=bestHost();
+    if(!view||thinkKey()!==key||S.tl!==job.tl){THINK=null;view?.repaint();return;}
+    if(view.pressing){job.timer=setTimeout(next,150);return;}
+    let r;try{r=job.steps.next();}catch{job.failed=true;return view.repaint();}
     if(r.done)THINK=null;
-    if(r.done||r.value==='show')BOOK.view.repaint();
+    if(r.done||r.value==='show')view.repaint();
     if(!r.done)job.timer=setTimeout(next,16);
   };
   job.timer=setTimeout(next,60);
@@ -1550,122 +1531,6 @@ function bestHourState() {
   } catch { v = { s: 'error' }; }
   BHS = { k, wx:S.wx, v }; return v;
 }
-function windBlock(day) {
-  const cands = windCands(day);
-  if (!cands.length) return { top: '', table: '' };
-  const baseSt = startOfDay(S.start) === day ? S.start : BEST.sel ?? null;
-  const base = baseSt !== null ? windOfReal(baseSt) : null;
-  // la hora que se destaca se elige con la tabla (aproximada) y sus cifras se rehacen con su propio tiempo y su propio aire
-  const recommended = bestOfDay(day);
-  const pre = base && recommended ? R.windInsight([base,windOfReal(recommended.st)],base) : null;
-  const ins = pre ? R.windInsight([base, windOfReal(pre.st)], base) : null;
-  const minHead = Math.min(...cands.map((c) => c.head)), k1 = (m) => int(m / 1000);
-  const top = ins ? `<div class="windins" role="note"><b>OPTIMIZACIÓN DE VIENTO</b><p>Si sales a las <span class="num">${hm(ins.st)}</span> en vez de a las <span class="num">${hm(base.st)}</span>, ${ins.saveKm >= 1 ? `te ahorras <span class="num">${k1(ins.saveKm * 1000)} km</span> de viento en contra` : `bajas <span class="num">${int(ins.savePenalty)} km/h</span> la media de viento de cara`}.</p><button class="btn small" data-act="best-apply" data-st="${ins.st}">Aplicar hora recomendada (${hm(ins.st)})</button></div>` : '';
-  const row = (c) => {
-    const alert=gustBadge(c.gust);
-    const gust=c.gust===null?'—':esc(R.weatherNumber(c.gust))+' km/h'+(c.partial?' · parcial':'');
-    return `<button type="button" class="wrow${c.head === minHead && !alert && !c.partial ? ' lo' : ''}${Math.abs(c.st - (baseSt ?? -1)) < 1800000 ? ' cur' : ''}" data-act="best-pick" data-st="${c.st}"><b class="num">${hm(c.st)}</b><span class="num">${k1(c.head)} km CARA</span><span class="num">${k1(c.favor)} km FAVOR</span><span class="num">RACHAS MÁX ${gust}</span>${alert}</button>`;
-  };
-  return { top, table: `<div class="wtable" role="group" aria-label="Viento por hora de salida"><div class="lbl">Viento según la hora de salida</div>${cands.map(row).join('')}</div>` };
-}
-function gustBadge(gust){
-  if(!Number.isFinite(gust)||gust<=R.VERDICT_LIMITS.gustWarn)return '';
-  return gust>R.VERDICT_LIMITS.gustBad?'<em class="rbadge bad">PELIGRO POR RACHAS</em>':'<em class="rbadge warn">AVISO DE RACHAS</em>';
-}
-function bestReadout(h,sel){
-  if(sel===null||!h?.time?.length)return '';
-  const v=R.weatherAlong([S.samples[0]],[sel],{hourly:h})[0];
-  const gust=R.gustAt(h.time,h.wind_gusts_10m,sel);
-  const unit=(n,u)=>Number.isFinite(n)?int(n)+' '+u:'—';
-  return `<p class="readout"><b>En la salida · ${hm(sel)}</b> · ${unit(v.temp,'°C')} · Viento ${unit(v.wind,'km/h')} · Rachas ${unit(gust,'km/h')} · Lluvia ${unit(v.rainProb,'%')} ${gustBadge(gust)}</p>`;
-}
-function bestPickWarning(samples,response){
-  if(BEST.sel===null)return '';
-  const v=departureCandidate(BEST.sel,samples,response);
-  if(v.verdict?.level==='bad')return '<p class="bad">NO-GO · '+esc(v.verdict.reasons?.find(r=>r.level==='bad')?.text||'Fuera del horario límite')+'</p>';
-  if(!v.valid)return '<p class="warn">La previsión no cubre toda la ruta a esta hora.</p>';
-  return v.verdict?.level==='warn'?'<p class="warn">'+esc(v.verdict.line)+'</p>':'';
-}
-function openBest() { BEST.open = true; BEST.sel = null; BEST.previewDay=null; renderBest(); if (!dialog.open) dialog.showModal(); fetchWeek(); }
-function renderBest() {
-  const title='<h3>Mejor hora de salida <button class="linkbtn" data-act="best-close" aria-label="Cerrar">✕</button></h3>';
-  if(S.sources?.weather===false){
-    dialog.innerHTML='<div class="dlg best">'+title+'<p class="hint">Previsión desactivada para esta ruta.</p><button class="btn" type="button" data-act="best-enable">Activar previsión de Open-Meteo</button></div>';
-    return;
-  }
-  const day = BEST.previewDay??startOfDay(S.start), today = startOfDay(Date.now());
-  const label = day === today ? 'Hoy' : day === today + 86400000 ? 'Mañana' : dayShort(day);
-  let body, wb = { top: '', table: '' };
-  if(day!==startOfDay(S.start)){
-    const row=weekDays()?.find(r=>r.day===day), first=Array.isArray(WEEK.json)?WEEK.json[0]:WEEK.json,h=first?.hourly;
-    const sel=BEST.sel??(row&&!row.none?row.st:null);
-    body=!row?'<p class="hint">Previsión semanal no disponible para este día.</p>':
-      `${row.none?'<p class="warn">No hay una franja sin avisos con la previsión disponible.</p>':`<div class="tip"><small class="eyebrow">Recomendación orientativa</small><b>${hm(row.st)}</b> · Comprueba la previsión detallada y la logística al aplicar.</div>`}
-      ${h?.time?dayChart(day,h,sel):''}${bestReadout(h,sel)}${bestPickWarning(WEEK.samples,WEEK.json)}
-      ${sel!==null?`<button class="btn primary block" data-act="best-apply" data-st="${sel}">Aplicar esta salida · ${hm(sel)}</button>`:''}`;
-  }
-  else if (S.wxErr) body = `<p class="warn">${esc(S.wxErr)}</p>`;
-  else if (S.wxLoading) body = '<p class="hint">Cargando la previsión…</p>';
-  else if (S.wxStale) body = '<p class="warn">La previsión guardada no permite recomendar una hora.</p><button class="btn" data-act="retry">Actualizar previsión</button>';
-  else if (!dayForecastReady()) body='<p class="hint">Sin previsión para este día.</p>';
-  else {
-    wb = windBlock(day);
-    const best = bestOfDay(day);
-    const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, h = first.hourly;
-    const sel = BEST.sel ?? best?.st ?? null;
-    body = `${best ? `<div class="tip"><small class="eyebrow">Recomendado</small>Según meteo y luz (comprueba la logística al aplicar): <b>a las ${hm(best.st)}</b>, ${int(best.w.temp)} °C y viento de ${int(best.w.wind)} km/h al salir.
-        <br><button class="btn small" data-act="best-apply" data-st="${best.st}">Salir a las ${hm(best.st)}</button></div>`
-      : '<p class="warn">No hay una franja sin avisos con la previsión disponible.</p>'}
-      ${wb.table}
-      ${bestReadout(h,sel)}
-      ${dayChart(day, h, sel)}
-      ${bestPickWarning(S.samples,S.wx)}
-      ${sel !== null ? `<button class="btn primary block" data-act="best-apply" data-st="${sel}">Salir a las ${hm(sel)}</button>` : ''}
-      <div class="legend"><span><i style="background:var(--k-temp)"></i>Temperatura (°C, eje izquierdo)</span><span><i style="background:var(--k-viento)"></i>Viento (km/h, eje derecho)</span><span><i style="background:var(--k-lluvia)"></i>Lluvia (probabilidad)</span><span><i style="background:var(--k-luz)"></i>Luz del día</span></div>
-      <p class="hint">Toca la gráfica para elegir otra hora.</p>`;
-  }
-  dialog.innerHTML = `<div class="dlg best">${title}
-    ${wb.top}${weekHtml()}<div class="daynav"><button class="btn small" data-act="best-day" data-n="-1" ${day <= today ? 'disabled' : ''} aria-label="Día anterior">‹</button><b>${label}</b>
-      <button class="btn small" data-act="best-day" data-n="1" ${day >= today + 14 * 86400000 ? 'disabled' : ''} aria-label="Día siguiente">›</button></div>${body}</div>`;
-}
-const DW = 340, DH = 180, DP = { l: 30, r: 30, t: 16, b: 22 };
-function dayChart(day, h, sel) {
-  const xs = (ms) => DP.l + ((ms - day) / 86400000) * (DW - DP.l - DP.r);
-  const idx = h.time.map((t, i) => [t * 1000, i]).filter(([ms]) => ms >= day && ms <= day + 86400000);
-  if (!idx.length) return '';
-  const temps = idx.map(([, i]) => h.temperature_2m?.[i]), winds = idx.map(([, i]) => h.wind_speed_10m?.[i]);
-  const t=temps.filter(Number.isFinite),w=winds.filter(Number.isFinite);
-  const tLo = t.length?Math.floor(Math.min(...t)/5)*5:0, tHi = t.length?Math.ceil((Math.max(...t)+.1)/5)*5:5;
-  const wHi = Math.max(10, Math.ceil(Math.max(...w) / 10) * 10);
-  const yT = (v) => DP.t + (1 - (v - tLo) / (tHi - tLo || 1)) * (DH - DP.t - DP.b);
-  const yW = (v) => DP.t + (1 - v / wHi) * (DH - DP.t - DP.b);
-  const base = DH - DP.b;
-  const bars = idx.map(([ms, i]) => { const p = h.precipitation_probability?.[i] ?? 0; const hgt = (p / 100) * (base - DP.t) * 0.45; return p ? `<rect x="${xs(ms) - 3}" y="${base - hgt}" width="6" height="${hgt}" fill="var(--k-lluvia)"/>` : ''; }).join('');
-  const sun = sunTimes(day + 12 * 3600000);
-  const light = sun ? `<rect x="${xs(sun.rise)}" y="${DP.t - 8}" width="${xs(sun.set) - xs(sun.rise)}" height="4" fill="var(--k-luz)"/>` : '';
-  const line = (vals,y,color) => {
-    let path='',last=null;
-    for (const [k,[ms]] of idx.entries()){
-      if(!Number.isFinite(vals[k])){last=null;continue;}
-      path+=(last!==null&&ms-last<=3600000?'L':'M')+xs(ms).toFixed(1)+','+y(vals[k]).toFixed(1);
-      last=ms;
-    }
-    return path?`<path d="${path}" fill="none" stroke="${color}" stroke-width="2"/>`:'';
-  };
-  const ticks = [0, 6, 12, 18].map((hh) => `<text x="${xs(day + hh * 3600000)}" y="${DH - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}:00</text><line x1="${xs(day + hh * 3600000)}" x2="${xs(day + hh * 3600000)}" y1="${DP.t}" y2="${base}" stroke="var(--line)"/>`).join('');
-  const lt = [tLo, (tLo + tHi) / 2, tHi].map((v) => `<text x="${DP.l - 4}" y="${yT(v) + 3}" text-anchor="end" style="fill:var(--k-temp-txt)">${int(v)}°</text>`).join('');
-  const rt = [0, wHi / 2, wHi].map((v) => `<text x="${DW - DP.r + 4}" y="${yW(v) + 3}" style="fill:var(--k-viento-txt)">${int(v)}</text>`).join('');
-  const cur = sel !== null && sel >= day && sel <= day + 86400000 ? `<line x1="${xs(sel)}" x2="${xs(sel)}" y1="${DP.t - 8}" y2="${base}" stroke="var(--text)" stroke-dasharray="4 3"/>` : '';
-  return `<svg class="daychart" id="daychart" data-day="${day}" viewBox="0 0 ${DW} ${DH}" role="img" aria-label="Tiempo del día en la salida">${ticks}${light}${bars}${line(temps, yT, 'var(--k-temp)')}${line(winds, yW, 'var(--k-viento-txt)')}${t.length?lt:''}${w.length?rt:''}${cur}</svg>`;
-}
-function dayPick(ev) {
-  const svg = ev.target.closest('#daychart'), r = svg.getBoundingClientRect(), day = +svg.dataset.day;
-  const fx = ((ev.clientX - r.left) / r.width) * DW;
-  const ms = day + Math.max(0, Math.min(1, (fx - DP.l) / (DW - DP.l - DP.r))) * 86400000;
-  BEST.sel = Math.min(day + 86400000 - 900000, Math.round(ms / 900000) * 900000);
-  renderBest();
-}
-
 // ---------- Inicio ----------
 /** Reconstruye el mismo tramo y sentido guardados, sin abrir el Planner ni consultar servicios externos. */
 function welcomeTrack(route, plan) {
@@ -3227,6 +3092,10 @@ function departWeek(){
   const cand=rows.map((d,i)=>({d,i})).filter(x=>!x.d.none&&x.i<=4),best=cand.length?cand.reduce((b,x)=>x.d.score<b.d.score?x:b).i:-1;
   return {days:rows.map((d,i)=>({day:d.day,none:!!d.none,label:i===0?'Hoy':i===1?'Mañana':dayShort(d.day),best:i===best,...(d.none?{}:{st:d.st,tmin:d.tmin,tmax:d.tmax,head:d.headShare,wind:d.maxWind,rain:d.rain,dark:d.darkMin,reliability:d.reliability,sky:R.weatherLabel(d.code)[1]||'',icon:R.weatherLabel(d.code)[0]?ic(R.weatherLabel(d.code)[0]):''})}))};
 }
+/** «Mejor hora» sin la ventana de Tiempo: lo mismo que usa ella. */
+const bestView=()=>({off:S.sources?.weather===false,start:S.start,now:Date.now(),today:startOfDay(Date.now()),dayOf:startOfDay,dayName:dayShort,hm,kinds:pal(),total:planTotal(),distance:S.track.distance,
+  stuck:!S.wxLoading&&(!!S.wxErr||!!S.wxStale),
+  get best(){return this.off?{s:'error'}:bestHourReady()?bestHourState():{s:'thinking'};},think(){return !this.off&&thinkBest();},week:departWeek,day:departDay,check:departCheck});
 const WX_BLANK={wind:undefined,gust:undefined,feels:undefined,air:'—',pop:undefined};
 /** Lo que enseña la cara Tiempo, con el horario del Planner. */
 function tiempoView(verdict){
@@ -4541,15 +4410,17 @@ function strategyStepAction(action,button){
 }
 
 /** Calendario de salida (salida.js). `done`: a qué ventana se vuelve al cerrarlo. */
-function startPickerOpen(done=null){
+function startPickerOpen(done=null,tab='elegir'){
   if(BOOK?.view)return leaveBook('!start-calendar');
-  if(afterClose(()=>startPickerOpen(done)))return;
+  if(afterClose(()=>startPickerOpen(done,tab)))return;
   if(!S.track||!S.tl)return;
   closeMenu();if(dialog.open)dialog.close();
   openStart({data:()=>({start:S.start,now:Date.now(),total:stepTimeline()?.total||S.tl.total,weather:S.sources?.weather!==false,
       dark:ms=>sunTimes(ms)?darkMinutes(ms,ms+(stepTimeline()?.total||S.tl.total)):null}),
+    // Con el plan creado, «Mejor hora» está en Tiempo.
+    tab,best:S.stage==='plan'?null:bestView,host(view){BEST.view=view;if(view)void fetchWeek();},
     apply(ms){S.start=ms;retime();update();void fetchWeather();},
-    onExit(){if(done)return done();(pvButton('!start-calendar')||document.querySelector('[data-act="start-calendar"]'))?.focus({preventScroll:true});}});
+    onExit(){if(done)return done();(pvButton('!start-calendar')||document.querySelector(`[data-act="${tab==='mejor'?'best':'start-calendar'}"]`))?.focus({preventScroll:true});}});
 }
 function salidaHtml() {
   const day=new Date(S.start).toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
@@ -4596,12 +4467,12 @@ function ritmoHtml(setup=false) {
   const effort=`${setup?'':`<label class="pf pf-wide"><span class="pf-l">Intención del día</span><select data-intent aria-describedby="intent-line">${Object.entries(R.INTENTS).map(([k, v]) => `<option value="${k}" ${p.intent === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>`}
     <p class="intent-line num" id="intent-line">Llano ${w.flat} W · subida ${w.climb} W · bajada ${w.down} W<span data-info-anchor="ritmo-modo"></span></p>
     ${(p.climbs||[]).length?`<div class="row"><p class="hint">${p.climbs.length===1?'1 subida tiene':p.climbs.length+' subidas tienen'} su propia potencia. Se cambia en Rutómetro.</p><button type="button" class="btn small" data-act="climbs-reset">Quitar</button></div>`:''}
-    ${custom ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}`;
+    ${custom && !setup ? `<div class="pace-grid pace-3">${num('pFlat', 'Llano', 'W', 60, 500)}${num('pClimb', 'Subida', 'W', 60, 600)}${num('pDown', 'Bajada', 'W', 20, 400)}</div>` : ''}`;
   return `${setup?paceQualityHtml():effort}
     <p class="lbl">Tu potencia y tu peso</p>
     <div class="pace-grid pace-3">${num('ftp', 'FTP', 'W', 80, 600)}${num('rider', 'Ciclista', 'kg', 30, 150)}${num('bike', 'Bici', 'kg', 5, 30)}</div>
     <p class="lbl">Tu bici</p>
-    <div class="seg seg2" role="group" aria-label="Tipo de bici">${Object.entries(R.BIKE_PROFILES).map(([k, v]) => `<button type="button" aria-pressed="${p.profile === k}" data-profile="${k}" class="${p.profile === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
+    ${setup?'':`<div class="seg seg2" role="group" aria-label="Tipo de bici">${Object.entries(R.BIKE_PROFILES).map(([k, v]) => `<button type="button" aria-pressed="${p.profile === k}" data-profile="${k}" class="${p.profile === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>`}
     <p class="mono-s num">CdA ${bp.cda.toFixed(2)} · Crr ${bp.crr.toFixed(4)} · bajada máx. ${Math.round(bp.vmax*(bp.ride?(bp.terrain==='road'?bp.ride.road:bp.ride.dirt):1))} km/h</p>${gearText(p)?`<p class="hint">Incluye: ${esc(gearText(p))}.</p>`:''}
     ${setup?effort:""}
     ${loadHtml()}
@@ -4622,22 +4493,24 @@ function eleNote() {
     : !S.track.hasEle ? 'El archivo no trae altitud.'
     : `La que trae el archivo${q.noise ? ` (ruido ±${nf1.format(q.noise)} m${q.repaired ? `, ${q.repaired} salto${q.repaired > 1 ? 's' : ''} de túnel o puente arreglado${q.repaired > 1 ? 's' : ''}` : ''})` : ''}.`;
 }
+/** De dónde sale la altitud, en una línea. Debajo solo se dice algo si está cargando o ha fallado. */
 function eleHtml() {
-  const noisy = S.eleSrc === 'file' && S.full?.quality?.noise >= 4, note = eleNote();
-  return `<p class="lbl">Altitud<span data-info-anchor="altitud"></span></p>
-    <div class="seg"><button data-elesrc="file" class="${S.eleSrc === 'file' ? 'on' : ''}" ${S.track.hasEle ? '' : 'disabled'}>Del archivo</button><button data-elesrc="dem" class="${S.eleSrc === 'dem' ? 'on' : ''}">Del terreno</button></div>
-    <p class="hint info" data-info="altitud">${note}</p>
-    ${noisy ? '<p class="warn">La altitud de este archivo tiene mucho ruido (suele pasar con el GPS del móvil o del reloj). Prueba con la del terreno: el desnivel y las subidas saldrán más fiables.</p>' : ''}
-    ${S.eleSrc === 'dem' && S.dem && !S.demLoading ? '<button type="button" class="btn small" data-act="dem-reload">Actualizar altitud del terreno</button>' : ''}
-    ${S.demErr ? `<p class="warn">${esc(S.demErr)}</p>` : ''}`;
+  const why=S.demErr||(S.demLoading?'Cargando la del terreno…':'');
+  return `<div class="nr-row nr-ele"><span>Altitud${why?`<small>${esc(why)}</small>`:''}</span><span class="seg" role="group" aria-label="De dónde sale la altitud"><button type="button" data-elesrc="file" aria-pressed="${S.eleSrc==='file'}" class="${S.eleSrc==='file'?'on':''}" ${S.track.hasEle||S.eleSrc==='dem'?'':'disabled'}>Del archivo</button><button type="button" data-elesrc="dem" aria-pressed="${S.eleSrc==='dem'}" class="${S.eleSrc==='dem'?'on':''}">Del terreno</button></span></div>`;
 }
 function riderGarage(){return normalizeGarage(store.get(RIDER_KEY,null))}
 
 function setupOptions(values,selected){return Object.entries(values).map(([k,v])=>`<option value="${esc(k)}" ${selected===k?'selected':''}>${esc(v)}</option>`).join('')}
 
+/** Lo primero que hay que saber: el archivo dice por dónde vas, no con qué. */
+const RIDE_TYPES={road_endurance:['Carretera','normal'],road_aero:['Carretera','aero'],gravel:['Gravel','pistas'],mtb:['MTB','senderos']};
+function setupTypeHtml(){
+  const p=S.pace,sure=R.paceOk(p.ok).profile;
+  return nrGroup('¿Con qué vas?',sure?'':'<em class="nr-ask">Elige una</em>')+`<div class="nr-type ${sure?'':'is-ask'}" role="group" aria-label="Tipo de bici">${Object.entries(RIDE_TYPES).map(([k,[t,small]])=>`<button type="button" data-profile="${k}" aria-pressed="${sure&&p.profile===k}">${t}<small>${small}</small></button>`).join('')}</div>${sure?'':`<p class="nr-note">El archivo no lo dice. Mientras no elijas, la hora está calculada como ${RIDE_TYPES[p.profile].join(' ').toLowerCase()}.</p>`}<div class="nr-rows">${nrPick('Postura','data-setup-position',setupOptions(positionOptions(),p.position||''),'Agachado gastas menos contra el aire')}</div>`;
+}
 function setupRiderHtml(){
   const g=riderGarage(),b=S.bikeChoice,p=S.pace,known=g.bikes.find(x=>x.id===b?.id),isCurrent=known&&JSON.stringify(snapshotBike(known))===JSON.stringify(b)&&p.profile===b.profile&&(b.mass==null||p.bike===b.mass);
-  const name=b?.name||BIKE_TYPES[p.profile]?.label||'Bicicleta',facts=[b?.subtype||R.BIKE_PROFILES[p.profile]?.label,nf1.format(p.bike)+' kg',gearText({...p,descent:null})].filter(Boolean).join(' · '),sure=p.ok?.ftp&&p.ok?.rider;
+  const name=b?.name||BIKE_TYPES[p.profile]?.label||'Bicicleta',facts=[b?.subtype||(b?R.BIKE_PROFILES[p.profile]?.label:''),nf1.format(p.bike)+' kg',gearText({...p,descent:null})].filter(Boolean).join(' · '),sure=p.ok?.ftp&&p.ok?.rider;
   return nrGroup('Tú y tu bici',sure?'':'<em class="nr-ask">Sin confirmar</em>')+`<div class="nr-rows">
     ${g.bikes.length?nrPick('Bici','data-garage-select aria-label="Bicicleta para esta ruta"',`<option value="" ${!isCurrent?'selected':''}>${b?esc(b.name)+' (configuración guardada)':'Configuración de esta ruta'}</option>${g.bikes.map(x=>`<option value="${esc(x.id)}" ${isCurrent&&x.id===b.id?'selected':''}>${esc(x.name)} · ${esc(BIKE_TYPES[x.profile].mode)}</option>`).join('')}`):''}
     ${known?nrAct(esc(name),'Editar',`data-act="garage-edit" data-id="${esc(known.id)}"`,esc(facts)):nrAct(esc(name),g.bikes.length?'Mi garaje':'Añadir la tuya','data-act="garage-open"',esc(facts))}
@@ -4658,7 +4531,8 @@ function setupCompany(key){
 function setupIntentHtml(){
   // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
   const w=watts(),road=S.exp?.engine==='road',company=road&&Object.hasOwn(COMPANY,S.pace.company||'')?S.pace.company:'solo';
-  return nrGroup('Cómo la haces')+`<div class="nr-rows">${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
+  return nrGroup('Cómo la haces')+`<div class="nr-rows">${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),S.pace.intent==='custom'?'':`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
+    ${S.pace.intent==='custom'?`<div class="nr-watts" role="group" aria-label="Tus vatios">${[['pFlat','Llano'],['pClimb','Subida'],['pDown','Bajada']].map(([k,t])=>`<label><span>${t}</span><span class="nr-w"><input type="number" inputmode="numeric" data-pace="${k}" value="${S.pace[k]}" min="${PACE_LIMITS[k][0]}" max="${PACE_LIMITS[k][1]}"><i>W</i></span></label>`).join('')}</div>`:''}
     ${isRoad(S.pace)?nrPick('¿Cómo vas?','data-setup-company',setupOptions(Object.fromEntries(Object.entries(COMPANY).map(([k,v])=>[k,v.label])),company),company==='solo'?'A rueda gastas menos contra el aire':'Lo calcula el Motor Road 2.0. Es una media: el margen de llegada se amplía'):''}</div>`;
 }
 
@@ -4731,10 +4605,9 @@ function renderSetup(){
       <div class="nr-tiles">${tile('Distancia',km(t.distance),'km',nf1.format(t.distance/S.tl.moving*3600)+' km/h de media')}${tile('Desnivel',t.hasEle?'+'+int(t.gain):'—','m',S.climbs?.length?S.climbs.length===1?'1 subida':S.climbs.length+' subidas':'sin subidas')}${tile('Llegada',`<mark>${hm(S.start+S.tl.total)}</mark>`,'',dur(S.tl.total)+(open?' · provisional':''))}</div>
       <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div></section>
     <div class="nr-cols">
-      <section>${salidaHtml()}${setupRiderHtml()}</section>
+      <section>${setupTypeHtml()}${setupRiderHtml()}${salidaHtml()}</section>
       <section>${setupIntentHtml()}${nrGroup('Más opciones')}
-        ${fold('setup-track','Recorrido',`Sentido y altitud · ${S.eleSrc==='dem'?'del terreno':'del archivo'}`,`<p class="hint info" data-info="sentido">En el sentido del track. Si vas a hacerla al revés, dale la vuelta.</p>
-          <div class="info-line"><button class="btn" data-act="reverse">Invertir sentido</button><span data-info-anchor="sentido"></span></div>${eleHtml()}`)}
+        ${eleHtml()}
         ${fold('setup-advanced','Ritmo avanzado','Potencia, pesos, fatiga, paradas y calibración',ritmoHtml(true))}</section>
     </div>
     <div class="nr-end"><div id="arrive">${arriveHtml()}</div>${PACING_URL?`<button class="btn pacing-go" data-act="to-pacing">${svg('bolt')}Vatios y nutrición (Pacing)</button>`:''}<button class="btn go" data-act="go">Continuar a estrategia →</button></div>${foot()}</div>`;
@@ -4786,7 +4659,7 @@ function update() {
   else if(!pvChecked||pvChecked.id!==S.id||pvChecked.official!==officialOnly())pvChecked=pvTiming();
   pruneNoticeReads();
   saveLast();
-  if (BEST.open && dialog.open) renderBest();
+  BEST.view?.repaint();
   refreshRaceStatus();
   bookRefresh();
   if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
@@ -5555,23 +5428,26 @@ function pvChanges(){
   const last=lastText(S.history||[]);
   return n||last?plannerButton('cambios','<b>'+(!n?'Historial':n===1?'1 cambio tuyo':n+' cambios tuyos')+'</b><span>'+(last?'Último: '+esc(last):groups.map(g=>g.name).join(' · '))+'</span>'+pvArrow,'pv-next is-mine'):'';
 }
-/** Toda la ruta en una gráfica: perfil, viento, tomas, agua y paradas. Se recorre con el dedo, como en el Brífing. */
+/** Toda la ruta en una gráfica: perfil con sus subidas, viento, firme, agua, tomas y paradas. Igual en las tres vistas; se recorre con el dedo. */
 function pvGlance(track,arrival){
-  const T=track.distance,P=track.points,tl=S.tl,kinds=pal(),feed=S.feeding&&!officialOnly()&&S.view!=='sencilla';
+  const T=track.distance,P=track.points,tl=S.tl,kinds=pal(),feed=S.feeding&&!officialOnly();
   const rows=plannerWeather().rows.filter(w=>!w.outsideForecast&&w.wind!==undefined).map(wxPoint);
   const bands=rows.map((w,i)=>({from:w.d,to:rows[i+1]?.d??T,color:kinds[w.kind]||kinds.poco})).filter(c=>c.to>c.from);
   const {marks,dry}=withPlan(()=>({
-    marks:S.view==='sencilla'?[]:[...stations().map(x=>({d:x.d,kind:'stop',label:x.name||'Parada'})),
+    marks:[...stations().map(x=>({d:x.d,kind:'stop',label:x.name||'Parada'})),
       ...(feed?[...refillsNow().map(x=>({d:x.d,kind:'water',label:'Rellenar bidones'})),...picksNow().map(x=>({d:x.d,kind:'bottle',label:'Coger un bidón'})),...feeding().map(x=>({d:x.d,kind:'food',label:tomaLabel(x)}))]:[])].filter(p=>Number.isFinite(p.d)&&p.d<=T),
     dry:feed?R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)})):[]}));
-  // Donde no caben todas las marcas mandan las paradas y el agua. Las demás quedan como un punto de su color.
+  const segs=surfSegs().filter(g=>g.cls&&g.d1>g.d0),firm=segs.length?surfaceCells():[],water=feed?[{from:0,to:T,color:'var(--k-lluvia)'},...dry.map(x=>({...x,color:'var(--bad)'}))]:[];
   glanceRead('planner',d=>{
-    const w=rows.filter(w=>w.d<=d).at(-1),here=marks.filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to);
-    return hm(S.start+R.timeAt(P,tl.t,d))+' · '+heightText(track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||''):'')+(here.length?' · <b>'+esc([...new Set(here)].join(', '))+'</b>':'')+(out?' · <b class="pv-out">sin agua</b>':'');
+    const w=rows.filter(w=>w.d<=d).at(-1),here=marks.filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to),g=segs.find(g=>d>=g.d0&&d<=g.d1);
+    return hm(S.start+R.timeAt(P,tl.t,d))+' · '+heightText(track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||''):'')+(g?' · '+SURF[g.cls].toLowerCase():'')+(here.length?' · <b>'+esc([...new Set(here)].join(', '))+'</b>':'')+(out?' · <b class="pv-out">sin agua</b>':'');
   });
-  const key=[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])];
-  return '<section class="pv-glance">'+glanceHtml('planner',track,{bands,dry,pins:marks,label:'Perfil de la ruta con el viento, las tomas y las paradas'})+glanceKey(marks)+
-    '<div class="pv-glance-end">'+(key.length?'<p>'+key.map(([c,t])=>'<span><i style="background:'+c+'"></i>'+t+'</span>').join('')+'</p>':'<p>'+(S.wxLoading?'Cargando el viento…':'Sin previsión de viento')+'</p>')+arrival+'</div></section>';
+  const lane=(name,items)=>'<div><dt>'+name+'</dt><dd>'+(typeof items==='string'?items:items.map(([c,t])=>'<span><i style="background:'+c+'"></i>'+t+'</span>').join(''))+'</dd></div>';
+  const key=lane('Viento',rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']].filter(([c])=>bands.some(b=>b.color===c)):S.wxLoading?'Cargando…':'Sin previsión')
+    +(segs.length?lane('Firme',[...['carretera','pista','sendero'].filter(k=>segs.some(g=>g.cls===k)).map(k=>[surfColor(k),SURF[k]]),...(firm.some(c=>c.color===surfColor(''))?[[surfColor(''),'Sin datos']]:[])]):S.sLoading?lane('Firme','Buscando…'):'')
+    +(feed?lane('Agua',[...(dry.reduce((n,x)=>n+x.to-x.from,0)<T-1?[['var(--k-lluvia)','Con agua']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])]):'');
+  return '<section class="pv-glance">'+glanceHtml('planner',track,{bands,lanes:[firm,water],climbs:shown().map(c=>({from:c.start,to:c.end,color:catColor(c)})),pins:marks,label:'Perfil de la ruta con las subidas, el viento, el firme, el agua, las tomas y las paradas'})
+    +(S.feeding||officialOnly()?'':plannerButton('sec-avit','<span>Comida y agua sin calcular</span><b>Añadirlas</b>','pv-nofood'))+glanceKey(marks)+'<dl class="pv-lanes">'+key+'</dl><div class="pv-glance-end">'+arrival+'</div></section>';
 }
 /** Lo que se abre con el plan hecho, siempre a mano: no se va con el scroll. */
 function pvDock(flow){
@@ -5639,8 +5515,8 @@ function pvPace(step,bpl,I,wt) {
   const jump=plannerButton, p=S.pace, mtb=['mtb','gravel'].includes(p.terrain), custom=p.intent==='custom', full=S.view==='completa';
   const surf=S.tl.surface, proportion=surf?.senderoShare;
   const trail=Number.isFinite(proportion)?((surf.coverage??0)<.999?'≈ ':'')+int(proportion*100)+' % sendero':'Sendero sin datos';
-  const bike=p.profile==='road_endurance'?'Carretera':p.profile==='road_aero'?'Aero':bpl;
-  const intent=I.label+(p.profile==='road_endurance'&&p.intent!=='z2'?' · Fondo':'');
+  const bike=bpl;
+  const intent=I.label;
   const cell=(title,n,ratio)=>'<span><small>'+title+'</small><strong>'+n+' <em>W</em></strong>'+(ratio?'<i>'+int(ratio*100)+' %</i>':'')+'</span>';
   const power=jump('vatios',cell('Llano',wt.flat,I.flat)+cell('Subida',wt.climb,I.climb)+cell('Bajada',wt.down,I.down)+
     (custom?'<span><small>Ritmo</small><strong class="pv-manual">Manual</strong></span>':cell('FTP',p.ftp)),'pv-power');
@@ -5783,7 +5659,7 @@ function renderTop() {
     content=pvHeading(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
-  if (keep && !dialog.open) (topEl.querySelector(keep) || (keep.includes('best-apply') ? topEl.querySelector('[data-act="best"]') : null))?.focus({preventScroll:true});
+  if (keep && !dialog.open) topEl.querySelector(keep)?.focus({preventScroll:true});
 }
 
 function hardest() {
@@ -8592,7 +8468,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (menuOpen() && innerWidth !== menuWidth) closeMenu(); });
 document.getElementById('menu').addEventListener('input', e => { if (e.target.id === 'pv-search') { menuSearch(e.currentTarget, e.target.value); e.currentTarget.scrollTop = 0; } });
 document.getElementById('menu').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'pv-search') return; e.preventDefault(); /* si no, la misma tecla pulsa el botón de lo que se abre */ if (e.target.value.trim()) e.currentTarget.querySelector('.mn-item:not([hidden]) button')?.click(); });
-dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
+dialog.addEventListener('close', () => { if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if (!k) return;
@@ -8694,13 +8570,9 @@ document.addEventListener('click', async (e) => {
   else if(act==='backup-import')document.getElementById('backup-file')?.click();
   else if(act==='deadlines')plannerLink('!deadlines');
   else if (act === 'start-calendar') startPickerOpen();
-  else if (act === 'best') {if(!openAt('!best'))openBest();}
+  else if (act === 'best') {if(!openAt('!best'))startPickerOpen(null,'mejor');}
   else if (act === 'best-enable') { S.sources.weather=true; void fetchWeather(); void fetchWeek(); }
-  else if (act === 'best-close') dialog.close();
-  else if (act === 'best-pick') { BEST.sel = +b.dataset.st; renderBest(); }
   else if (act === 'week-retry') { WEEK.json = null; fetchWeek(); }
-  else if (act === 'best-day') { const d=new Date(BEST.previewDay??startOfDay(S.start));d.setDate(d.getDate()+ +b.dataset.n);BEST.previewDay=d.getTime();BEST.sel=null;renderBest();fetchWeek(); }
-  else if (act === 'best-apply') { S.start = +b.dataset.st; dialog.close(); retime(); update(); fetchWeather(); toast(`Salida a las ${hm(S.start)}`); }
   else if (act === 'go') return enterStrategyStep();
   else if (act === 'home') returnHome();
   else if (act === 'fuentes-reload') fetchFountains(true);
@@ -9068,6 +8940,9 @@ document.addEventListener('change', (e) => {
     if (k === 'refillMin') holdMeals();
     S.pace[k] = v; if (k === 'refillMin') retime(); update();
   }
+  else if(t.dataset.setupPosition!==undefined){
+    const {position,...pace}=S.pace;S.pace=t.value?{...pace,position:t.value}:pace;BKEY=null;WMEMO=null;retime();update();
+  }
   else if (t.dataset.intent !== undefined) {
     if (paceIntent(t.value)) { retime(); update(); }
   } else if (t.dataset.driftOn !== undefined) { S.pace.drift = { ...S.pace.drift, on: t.checked }; retime(); update(); }
@@ -9239,13 +9114,6 @@ document.addEventListener('input', (e) => {
   if(e.target.id==='lib-search'){LIB_QUERY=e.target.value;refreshLibraryList();return;}
   if (['race-pos','race-delay'].includes(e.target.id)) updateRacePreview();
   else if (e.target.id === 'expname') { S.exp.name = e.target.value; saveLast(); }
-});
-document.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('#daychart')) dayPick(e);
-});
-document.addEventListener('pointermove', (e) => {
-  if (!e.buttons) return;
-  if (e.target.closest('#daychart')) dayPick(e);
 });
 
 // Arrastrar un .gpx o .fit sobre la página (ordenador)

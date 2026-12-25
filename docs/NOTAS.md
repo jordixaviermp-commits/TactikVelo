@@ -1215,3 +1215,12 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Detalles de estrategia** es ahora una pestaña de «Mis estrategias» (`detailsHtml` en `estrategias.js`; `strategyCheck` y `strategyView` en app.js). Mirarla no guarda nada. Desaparecen `css/strategy.css`, el diálogo «Crear tu TactikVelo» y `tacticWorkHtml`; rehacer las tomas o todo el avituallamiento está al final de la pestaña y avisa de lo que se pierde.
 - **Vuelta entre ventanas:** `leaveBook` guarda el «Deshacer» de la ventana que se cierra y `bookReturn` lo devuelve. Vale para el calendario, los detalles y Mis datos.
 - **Campana:** `foodRisks` avisa de los hidratos que faltan (menos del 85 % del objetivo) y de la cafeína de más, con la regla compartida `foodIssues` de `nutri.js`.
+
+## v164 · «Mejor hora» antes del plan y «Nueva ruta»
+
+- **«Mejor hora»** en Nueva ruta es la segunda pestaña de «Fecha y hora de salida» (`salida.js`, `bestHtml`). Las piezas (`mejor-hora.js`) son las mismas que en Tiempo, y los cálculos llegan por `bestView`. La hora probada vale en las dos pestañas y solo se aplica con el botón. Con el plan creado sigue estando en Tiempo. Desaparecen el diálogo antiguo, `dayChart` y sus estilos.
+- **«¿Con qué vas?»** es lo primero de Nueva ruta: el archivo no dice la bici. Hasta elegirla (o tenerla en el garaje) no hay ninguna marcada y se dice con cuál está calculada la hora.
+- **Tipos de bici:** `road_endurance` se llama «Carretera» y `road_aero`, «Carretera aero». «Fondo» se confundía con la intensidad. Las claves y las cifras del motor no cambian. La postura es otro ajuste y también está ahí.
+- **«Personalizado»** enseña los tres vatios bajo Intensidad; antes quedaban dentro de «Ritmo avanzado».
+- **Altitud** ocupa una línea. Invertir el sentido está en Ruta › Datos y la explicación de la altitud, también.
+- **Gráfica del Planner:** igual en Sencilla, Rápida y Completa. Lleva las subidas en el perfil, tres franjas (viento, firme y agua) y todas las paradas, rellenos, bidones y tomas. Sin plan de comida lo dice y lleva a Nutrición.

@@ -54,7 +54,7 @@ try{
     await page.locator('#file').setInputFiles({name:'Serra llarga.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
     const advanced=page.locator('[data-sec="setup-advanced"]');
     await advanced.locator('summary').first().click();
-    await advanced.locator('[data-profile='+profile+']').click();
+    await page.locator('.setup-page [data-profile='+profile+']').click();
     await act('go').click();
     await engines.locator(':scope > summary').filter({hasText:'Recomendado: Motor'}).waitFor();
     await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage['tv-superficie']||'{}')).length>0);
