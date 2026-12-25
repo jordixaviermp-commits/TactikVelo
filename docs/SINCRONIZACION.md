@@ -91,3 +91,8 @@ real exige validar RLS, autenticación, correo y configuración del proyecto.
 - Las escrituras utilizan la misma revisión y generación optimistas; ninguna escritura ambigua se reintenta a ciegas. El cliente conserva la biblioteca local y pide volver a sincronizar leyendo primero la revisión. El límite local de 48 MiB no cambia.
 - No se cambia el firmware, los códigos ni la vista de Race Display.
 - Prueba SQL con datos sintéticos y rollback, prueba unitaria de timeout y conflicto. Validar también la transferencia real entre dispositivos con una copia local exportada.
+
+## v161
+
+- Los ajustes del ciclista (`user-settings.js`) viajan junto al garaje, con su propio permiso, y se combinan ajuste a ajuste.
+- Las estrategias guardadas de una ruta (`versions`) van dentro de su estrategia: no hay tabla nueva. `readProjectBackup` las valida como la principal.

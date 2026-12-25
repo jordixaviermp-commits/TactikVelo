@@ -10,6 +10,7 @@ const V154=JSON.parse(readFileSync(new URL('./controles-v154.json',import.meta.u
 
 /** Control de siempre → el que hace lo mismo en la ventana. Los que conservan su atributo se comparan solos. */
 const SAME={
+  'act:route-habits':['hb:ml','hbAdd'],
   'act:pv-reviewed':'ntOp:reviewed','act:work-settings':['ntWork:mode','ntLink:f-trabajo'],'act:tactica-review-tomas':'ntLink:f-tomas','act:planner-link>!work-settings':'ntWork:mode',
   gph:'ntPreset','act:gph-manual':'ntGph','act:pantry-toggle':'pon','act:pantry-edit':'pf:hc','act:toma-open':'ntPick','act:hr-go':'ntPick','act:toma-add':['ntAdd:meal','ntAim'],
   'feedmode:smart':'ntSpread=smart','feedmode:manual':'ntSpread=manual','hour:on':'ntSpread=hour','#every':'ntSpread=manual',
@@ -37,7 +38,7 @@ const ONCE=['fuel:mlh','fuel:naTarget','fuel:holders','fuel:bottleSize','fuel:re
 const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),update,retime,fuel,get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
 const reader=()=>{
   const plain=/^(i|s|d|n|id|name|lat|lon|to|v|key|rmS|ntKms|refill|pv|g|ntOpen)$/;
-  const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','mpPut','ruAll','wxView','chart'];
+  const byValue=['hb','act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','mpPut','ruAll','wxView','chart'];
   const read=el=>{
     // La lista de «Tus cambios» son atajos dentro de la misma ventana: los prueba cambios.browser.
     if(el.closest('.cb-list'))return '';
@@ -125,8 +126,9 @@ const states={
   }
 };
 /** La ventana «Alimentos y gramos», que ahora es la pestaña Despensa: cada campo con sus topes. */
-const LARDER={'pf:name':'','pf:hc':'0…150','pf:na':'0…2000','pf:caf':'0…400','pf:ml':'100…1000',pon:'','#pn-name':'','#pn-kind':'','#pn-hc':'0…150','act:pantry-add':'','act:pantry-reset':'','act:route-habits':'','#onlystock':''};
-const larder=b=>Object.entries(LARDER).filter(([k,t])=>!b[k]||t&&b[k].min+'…'+b[k].max!==t).map(([k])=>`Despensa: falta ${k} o han cambiado sus topes`);
+const LARDER={'pf:name':'','pf:hc':'0…150','pf:na':'0…2000','pf:caf':'0…400','pf:ml':'100…1000',pon:'','#pn-name':'','#pn-kind':'','#pn-hc':'0…150','act:pantry-add':'','act:pantry-reset':'','hb:ml':'','hb:count':'','hb:bottleHc':'0…250','#hb-name':'','#hb-kind':'','#hb-hc':'1…150','hbAdd':'','#onlystock':''};
+// Con los bidones a mano no se elige el de salida.
+const larder=(b,name)=>Object.entries(LARDER).filter(([k,t])=>!(/a mano/.test(name)&&k.startsWith('hb:'))&&(!b[k]||t&&b[k].min+'…'+b[k].max!==t)).map(([k])=>`Despensa: falta ${k} o han cambiado sus topes`);
 /** Todo lo que no cuadra entre las páginas de siempre y la ventana. */
 function differences(a,b,kind){
   const bad=[],labels=Object.keys(a);
@@ -159,7 +161,7 @@ try{
       await page.waitForTimeout(300);await page.evaluate(reader);await page.evaluate(job.set);await page.waitForTimeout(100);
       const a=V154.estados[job.kind][job.name],b=await after(page,{comida:'openNutri',ritmo:'openRitmo',ruta:'openRuta',tiempo:'openTiempo'}[job.kind]);
       counts.push(`${job.kind} · ${job.name}: ${Object.keys(a).length} controles de siempre, ${Object.keys(b).length} en la ventana`);
-      for(const x of [...differences(a,b,job.kind),...job.kind==='comida'&&!/oficiales/.test(job.name)?larder(b):[]])fails.push(`${job.kind} · ${job.name} · ${x}`);
+      for(const x of [...differences(a,b,job.kind),...job.kind==='comida'&&!/oficiales/.test(job.name)?larder(b,job.name):[]])fails.push(`${job.kind} · ${job.name} · ${x}`);
       for(const e of errors)fails.push(`${job.kind} · ${job.name} · error: ${e}`);
       await page.close();
     }

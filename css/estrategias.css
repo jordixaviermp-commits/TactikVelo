@@ -1,0 +1,20 @@
+/* «Mis estrategias»: la que se usa, las guardadas y su comparación. La ventana es la de comida.css. */
+.es-now{margin:12px 0 18px;padding:12px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--bg)}
+.es-now>small{display:block;font:600 var(--tv-meta)/1.3 var(--font);color:var(--muted)}.es-now p{margin:8px 0;color:var(--muted)}
+#race-mobile[data-estrategias] .nt-body{padding-inline:14px}
+#race-mobile[data-estrategias] .nt-who{margin-inline:-14px}
+#race-mobile[data-estrategias] input{width:100%;min-width:0;min-height:44px;margin-top:4px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:660 1rem/1.3 var(--font)}
+.es-acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.es-acts .tv-action{flex:1 1 130px;min-height:46px}
+.es-list{display:grid;gap:6px;margin:8px 0 18px}
+#race-mobile .es-list button{min-height:52px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--muted);font:520 var(--tv-meta)/1.4 var(--font);text-align:left}
+#race-mobile .es-list button[aria-checked=true]{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.es-list b{display:block;font-size:1rem;font-weight:680;color:var(--navy);overflow-wrap:anywhere}
+.es-table :is(th,td,small){text-transform:none;letter-spacing:0;font-size:var(--tv-label)}
+.es-table{width:100%;margin:8px 0;border-collapse:collapse;table-layout:fixed;font:520 var(--tv-label)/1.35 var(--font);color:var(--muted)}
+.es-table :is(th,td){padding:9px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:520;overflow-wrap:anywhere}
+.es-table thead th{color:var(--navy);font-weight:700}.es-table small{display:block;font:520 var(--tv-meta)/1.3 var(--font);color:var(--muted)}
+.es-table .is-diff td{color:var(--navy);font-weight:700}
+.es-name{display:block;margin-top:14px;font:600 var(--tv-meta)/1.3 var(--font);color:var(--muted)}
+/* En el Planner: qué estrategia se usa y la puerta a las demás. */
+.pv-plans{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 2px;border:0;background:transparent;color:var(--muted);font:520 var(--tv-meta)/1.3 var(--font);text-align:left}
+.pv-plans b{min-width:0;color:var(--navy);font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pv-plans span{flex:none;margin-left:auto;color:var(--navy);font-weight:620}

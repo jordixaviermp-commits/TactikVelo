@@ -1186,3 +1186,11 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - A los 3 días anteriores se suman las horas del día de la salida ya terminadas al salir. La hora en curso y las siguientes no cuentan. Al cambiar la hora de salida se recalcula sin otra consulta.
 - Los umbrales no cambian (5 y 20 mm) y la llegada tampoco: sigue siendo un aviso. «Incluye previsión» sale también si parte de la lluvia de ese día aún no había caído al consultarla.
 - Las horas llegan en la zona de la ruta y se guardan en ms con `utc_offset_seconds`. Los datos de más de 3 horas se vuelven a pedir aunque la ruta siga abierta.
+
+## v161 · Tus ajustes en las copias y varias estrategias por ruta
+
+- **Copias:** `user-settings.js` lleva despensa, hora tipo, sudoración, equipo base y demás ajustes al archivo y a la nube, con un permiso aparte. No entran las marcas de preparación de cada ruta (`tv-equipo-<id>`, `tv-inv-<id>`).
+- **Tomas y paradas:** al añadir, quitar o cambiar una parada, cada toma a mano se queda en su km (`holdMeals`, `placeMeals`, `settleMeals`). Solo cambia la toma de esa parada.
+- **Mi comida y bebida:** `comida.js` pinta bidón, geles, despensa, hora tipo y sudoración, igual en Mi perfil y en Nutrición.
+- **Varias estrategias:** `estrategias.js`. La que se usa es el plan de siempre; las demás van enteras en `versions`, dentro de la misma ficha, hasta 8, con sus cifras de cuando se guardaron. «Crear otra de cero» (`clearStrategy`) conserva recorrido, puestos del archivo (`file:true`), bici, intensidad, salida y nombres de subidas. «Usar esta» intercambia las dos y vuelve a abrir la ruta.
+- **Gráfica del Planner:** todas las marcas llevan su símbolo; las que se pisan bajan a otra fila.

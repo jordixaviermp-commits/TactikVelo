@@ -15,6 +15,7 @@ export const MENU_INDEX=[
     ['puntos','Giros y puntos','Cruces, peligros y marcas','waypoint poi'],
     ['mapcard','Mapa','Colores, capas y añadir puntos','satélite viento'],
     ['analisis','Análisis','Trabajo en kJ, confianza y motor','kilojulios intensidad if precisión porqué'],
+    ['@strategies','Mis estrategias','Guardar varias para esta ruta, compararlas o empezar de cero','comparar versiones reiniciar resetear copia nueva'],
     ['@change-route','Cambiar de ruta','Volver al inicio y abrir otra','gpx nueva inicio']]],
   ['Ritmo',[
     ['pace','Bicicleta y ritmo','FTP, vatios e intensidad','potencia zonas z2 tempo carrera'],
@@ -32,7 +33,7 @@ export const MENU_INDEX=[
     ['wx-kit','Ropa y luz','Qué ponerte, amanecer y ocaso','noche sol manguitos'],
     ['f-equipo','Equipo','Material y lista de comprobación','luces herramientas']]],
   ['Avituallamiento',[
-    ['f-bidones','Bidones','Tamaño, contenido y autonomía','sales sudoración sudor'],
+    ['f-bidones','Bidones y sodio','Tamaño, contenido, sales y autonomía','sudoración sudor'],
     ['f-paradas','Paradas y rellenos','Dónde paras, cuánto y puestos oficiales','recarga avituallamiento'],
     ['f-agua','Fuentes','Agua en la ruta','beber'],
     ['f-serv','Servicios','Bares, tiendas y talleres','comida café']]],
@@ -55,9 +56,9 @@ export const MENU_INDEX=[
   ['Tú',[
     ['@rider-edit','Mis datos','FTP, peso y forma de bajar','perfil'],
     ['@garage-open','Mi garaje','Tus bicicletas','bici'],
-    ['@habits-edit','Bidón y geles habituales','Lo que usas siempre','costumbre']]]
+    ['@habits-edit','Mi comida y bebida','Bidón, geles, despensa, hora tipo y sudoración','habituales costumbre']]]
 ];
-const attrs=to=>to[0]==='@'?`data-act="${to.slice(1)}"`:`data-act="planner-link" data-pv="${to}"`;
+const attrs=to=>typeof to==='object'?Object.entries(to).map(([k,v])=>`data-${k}="${esc(v)}"`).join(' '):to[0]==='@'?`data-act="${to.slice(1)}"`:`data-act="planner-link" data-pv="${to}"`;
 export const plain=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 /** Todas las palabras escritas tienen que estar; da igual el orden y los acentos. */
 export function menuMatch(text,query){const t=plain(text);return plain(query).trim().split(/\s+/).every(w=>t.includes(w))}
@@ -69,10 +70,12 @@ export function calibrationHtml(c){
     <div class="mn-steps" aria-hidden="true">${[1,2,3].map(i=>`<i class="${c.n>=i?'is-on':''}"></i>`).join('')}</div>
     <small>${c.active?`${c.n} actividades comparables${c.last?' · última, '+esc(c.last):''}`:'Con tres salidas de esta bici y este ritmo, las horas del plan se ajustan a cómo ruedas'}</small></div>`;
 }
-export function menuPanel({head,cal,install,extra='',arrow}){
-  return head+`<div class="mn-find"><input type="search" id="pv-search" aria-label="Buscar en el plan" placeholder="Busca: sodio, FTP, fuentes, Garmin…" autocomplete="off" enterkeyhint="go"></div>
+const entry=(title,arrow)=>([to,name,note,more])=>`<div class="mn-item" data-find="${esc(title+' '+name+' '+note+' '+more)}">${row(attrs(to),name,note,arrow)}</div>`;
+/** `mine`: lo que el ciclista conoce por su nombre (puertos, paradas, tomas, rutas…), con los textos ya escapados. */
+export function menuPanel({head,cal,install,extra='',arrow,mine=[]}){
+  return head+`<div class="mn-find"><input type="search" id="pv-search" aria-label="Buscar en el plan" placeholder="Un puerto, una parada, sodio, Garmin…" autocomplete="off" enterkeyhint="go"></div>
     <p class="mn-none" id="pv-empty" role="status" hidden>Sin resultados. Prueba con otra palabra.</p>
-    <div class="mn-index">${MENU_INDEX.map(([title,items])=>`<details name="mn"><summary><span><b>${title}</b><small>${items.length} apartados</small></span>${arrow}</summary>${items.map(([to,name,note,more])=>`<div class="mn-item" data-find="${esc(title+' '+name+' '+note+' '+more)}">${row(attrs(to),name,note,arrow)}</div>`).join('')}</details>`).join('')}</div>
+    <div class="mn-index">${mine.length?`<details name="mn" class="mn-mine"><summary><span><b>Por su nombre</b><small>Puertos, paradas, tomas, alimentos y rutas</small></span>${arrow}</summary>${mine.map(entry('',arrow)).join('')}</details>`:''}${MENU_INDEX.map(([title,items])=>`<details name="mn"><summary><span><b>${title}</b><small>${items.length} apartados</small></span>${arrow}</summary>${items.map(entry(title,arrow)).join('')}</details>`).join('')}</div>
     <div class="mn-rest"><h3 class="mn-h">Después de la salida</h3>${calibrationHtml(cal)}
       ${row('data-act="ride-pick"','Subir mi salida','Archivo .fit o .gpx',arrow)}${row('data-act="planner-link" data-pv="sec-compare"','Comparar con el plan','Resultado, calibración y Analytics',arrow)}
       ${install||extra?`<h3 class="mn-h">La app</h3>${install}${extra}`:''}</div>`;

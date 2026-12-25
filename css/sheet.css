@@ -15,6 +15,10 @@
 /* Gráfica corrediza (strip.js): terreno por pendiente, subidas con nombre, pueblos, horas y los puntos del plan */
 /* Lo primero que hay que mirar, a todo lo ancho, y la leyenda de la gráfica justo debajo de ella */
 .nt-status{flex:none;padding:8px 10px;background:var(--surface)}
+/* Si todo va bien basta una línea: el sitio es para la gráfica. */
+.nt-status:has(.nt-verdict.is-ok){padding:0}
+#race-mobile .nt-status .nt-verdict.is-ok{min-height:26px;padding:3px 14px;border:0;border-radius:0;font-size:var(--tv-meta)}
+.nt-verdict.is-ok::before{content:'✓';font-weight:800}
 .nt-status:empty,.nt-tiles:empty{display:none!important}
 #race-mobile .nt-status .nt-verdict{width:100%;margin:0}
 .nt-key{flex:none;display:flex;flex-wrap:wrap;gap:1px 12px;padding:3px 14px 5px;background:var(--surface);font:600 var(--tv-meta)/1.35 var(--font);color:var(--navy)}

@@ -581,7 +581,7 @@ try {
     await page.locator('#dialog [data-act="smart-undo"]').click();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),undefined);
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
-    await top.getByText('Crear estrategia',{exact:true}).waitFor();
+    await top.locator('.dash-tac-btn').getByText('Crear estrategia',{exact:true}).waitFor();
     await page.locator('#change').click();
     await share.locator('[data-do="tubo"]').click();
     const tube=page.locator('dialog[open] .cardlg');

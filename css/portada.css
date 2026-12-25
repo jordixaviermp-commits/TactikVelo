@@ -44,7 +44,7 @@ body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
   #top .pv-new .pv-actions:has(.is-ready){gap:3px}
 }
 @media(min-width:700px){
-  .pv-glance .gl-plot{height:92px}.pv-glance .gl-plot.has-pins{height:116px}
+  .pv-glance .gl-plot{height:92px}.pv-glance .gl-plot.has-pins{--h:92px;height:calc(var(--h) - 6px + var(--up))}
   .pv-glance .gl-plot>svg:first-of-type{height:72px}
   .pv-glance .gl-read{min-height:24px}
   .pv-glance-end .pv-arrival{flex-direction:row;align-items:center;gap:12px}
@@ -65,3 +65,11 @@ body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
 }
 @media(min-width:650px) and (max-width:899px){#top .pv-new .pv-board .pv-four .pv-stat{padding-inline:8px 2px}.pv-board .pv-four .pv-stat strong{font-size:18px}}
 @media print{.pv-end{display:none}}
+
+/* «Actualizar estrategia» sigue a mano al bajar por la página. */
+.pv-float{display:none}
+body.strategy-away:has(.pv-end) .tv-ui .pv-float,body.strategy-away:has(.pv-end) .pv-float{position:fixed;z-index:15;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;border:2px solid var(--surface);border-radius:999px;background:var(--navy);color:var(--surface);font:700 var(--tv-label)/1 var(--font);box-shadow:0 3px 12px color-mix(in srgb,var(--navy) 35%,transparent)}
+.pv-float svg{width:18px;height:18px;color:var(--volt)}
+body.strategy-away:has(.pv-float):has(.pv-end)>.toast{bottom:calc(124px + env(safe-area-inset-bottom))}
+@media(min-width:700px){body.strategy-away:has(.pv-end) .pv-float{right:max(16px,calc((100vw - 1024px)/2));bottom:78px}body.strategy-away:has(.pv-float):has(.pv-end)>.toast{bottom:134px}}
+@media print{.pv-float{display:none!important}}

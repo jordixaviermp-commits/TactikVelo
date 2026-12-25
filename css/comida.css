@@ -1,0 +1,7 @@
+/* Mi perfil › Mi comida y bebida: la ventana de detalle sin gráfica. Las filas son las de sheet.css. */
+#race-mobile[data-comida] :is(.nt-food button,.nt-food button span,.nt-foodedit){min-width:0;overflow-wrap:anywhere}
+#race-mobile[data-comida] .fd-bar{min-width:0;flex:none;justify-content:center}
+#race-mobile[data-comida] .nt-tabs{max-width:820px;grid-auto-columns:minmax(max-content,1fr)}
+#race-mobile[data-comida] .nt-body{flex:1;width:100%;max-width:820px;margin:0 auto;background:var(--surface);padding-bottom:24px;outline:0}
+#race-mobile[data-comida]>.toast{bottom:calc(16px + env(safe-area-inset-bottom))}
+@media(max-width:420px){#race-mobile[data-comida] .nt-tabs button{padding-inline:4px;font-size:var(--tv-meta);letter-spacing:-.01em}}

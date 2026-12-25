@@ -280,3 +280,5 @@ main:has(> .strategy-step) { max-width:1080px; }
   border-bottom:1px solid var(--line);
 }
 #top .pv-engine b {display:inline-flex;align-items:center;gap:var(--tv-step);}
+.strategy-step .ss-which { margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.strategy-step .ss-which p { margin:8px 0 0; }

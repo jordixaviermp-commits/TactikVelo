@@ -84,7 +84,7 @@ await N.locator('[data-act="pack-copy"]').click();
   await propio.click();await N.locator('[data-act="pantry-del"]').click();await propio.waitFor({state:'detached'});assert.equal((await saved()).own.length,0);
   await N.locator('#onlystock').check();await N.locator('[data-act="stock"][data-n="1"]').first().click();await fits('stock');
   assert.equal((await F()).fuel.onlyStock,true);await N.locator('#onlystock').uncheck();
-  await N.locator('[data-act="route-habits"]').last().click();await closeDialog();
+  await N.locator('[data-nt-open="habits"]>summary').click();await N.locator('[data-hb="ml"]').waitFor();await fits('bidón y geles');await N.locator('[data-nt-open="habits"]>summary').click();
   const food=N.locator('[data-pon]').first(),was=await food.isChecked();await food.setChecked(!was);await food.setChecked(was);
 
   // Solo oficiales.

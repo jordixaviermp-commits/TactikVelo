@@ -3523,7 +3523,7 @@ export function readProjectBackup(text){
   // Las copias no son código. Solo el texto que se escapa en las vistas
   // puede tener caracteres de marcado o comillas; ni siquiera se aceptan
   // cadenas de ese tipo en valores de controles, cantidades o identificadores.
-  const textFields=new Set(['name','routeName','font','label','abbr','desc','file']);
+  const textFields=new Set(['name','strategyName','routeName','font','label','abbr','desc','file']);
   function checkText(v,k='',parent='',depth=0){
     if(depth>32)throw Error('Estructura de copia demasiado profunda.');
     if(typeof v==='number'&&!finite(v))throw Error('Número de copia inválido.');
@@ -3565,12 +3565,13 @@ export function readProjectBackup(text){
       (r.dem!=null&&(!Array.isArray(r.dem)||r.dem.length!==r.pts.length||!r.dem.every(v=>v==null||finite(v)))))throw Error('La copia contiene una ruta no válida.');
     ids.add(r.id);
   }
-  for(const p of x.strategies){
-    if(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validEngineSettings(p)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','gphAuto','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
+  const strategyOk=p=>!(!object(p)||!ids.has(p.id)||!finite(p.start)||!object(p.pace)||!validEngineSettings(p)||!validWps(p.wps)||!optionalNum(p,['gph','every','zoomW','arrivalGoal'])||!optionalBool(p,['reversed','feeding','gphAuto','showFont','showServ','showKm','feedOnMap','zoomOn','mapFood','mapWps','mapClimbs','mapArrows','windAnim'])||(p.charts!=null&&(!array(p.charts,20)||!p.charts.every(v=>typeof v==='string')))||
       !['setup','plan'].includes(p.stage)||(p.range!=null&&(!Array.isArray(p.range)||p.range.length!==2||!p.range.every(finite)||p.range[0]>=p.range[1]))||
       (p.workKj!=null&&(!finite(p.workKj)||p.workKj<0))||(p.fuel!=null&&!validFuel(p.fuel))||
-      (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))))throw Error('La copia contiene una estrategia no válida.');
-  }
+      (p.cutoffs!=null&&(!array(p.cutoffs,100)||!p.cutoffs.every(c=>object(c)&&finite(c.d)&&finite(c.at)&&typeof c.name==='string'))));
+  // Las otras estrategias guardadas de la misma ruta pasan las mismas comprobaciones que la que se usa.
+  const versionOk=(v,id)=>object(v)&&typeof v.id==='string'&&typeof v.name==='string'&&object(v.plan)&&(v.facts==null||object(v.facts))&&strategyOk({...v.plan,id,stage:'plan'});
+  for(const p of x.strategies)if(!strategyOk(p)||(p.versions!=null&&(!array(p.versions,8)||!p.versions.every(v=>versionOk(v,p.id)))))throw Error('La copia contiene una estrategia no válida.');
   const planIds=new Set();
   for(const p of x.plans){
     if(!object(p)||!id(p.id)||!array(p.points,60000)||p.points.length<2||!p.points.every((q,i)=>object(q)&&finite(q.lat)&&Math.abs(q.lat)<=90&&finite(q.lon)&&Math.abs(q.lon)<=180&&finite(q.d)&&q.d>=0&&(!i||q.d>=p.points[i-1].d))||

@@ -27,8 +27,6 @@ try {
     const read=key=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
     const profile=()=>read('tv-rider-garage-v1');
     const act=name=>page.locator('[data-act="'+name+'"]:visible');
-    const form=page.locator('#dialog[open] [data-step-panel="habits"]');
-    const field=name=>form.locator('[name="'+name+'"]');
     const noOverflow=async target=>assert.ok(await target.evaluate(el=>
       el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1
     ),'Sin desbordamiento en '+target+' a '+width+' px');
@@ -61,17 +59,17 @@ try {
     // Más de tres productos, con una barrita, se guardan con su tipo.
     await page.locator('#accountbtn').click();
     await act('habits-edit').click();
-    const many=page.locator('#profile-habits-form');
-    for(let i=1;i<=4;i++){
-      await many.locator('[data-add-gel]').click();
-      await many.locator('[name=gelName]').last().fill('Producto '+i);
-      await many.locator('[name=gelHc]').last().fill(String(20+i));
-    }
-    await many.locator('[name=gelKind]').last().selectOption('solido');
-    await many.locator('[name=count]').selectOption('3');
-    await noOverflow(page.locator('#dialog[open]'));
-    await many.locator('[type=submit]').click();
-    await many.waitFor({state:'hidden'});
+    const many=page.locator('#race-mobile[data-comida][open]');
+    const addProduct=async(name,hc,kind='gel')=>{
+      if(!await many.locator('#hb-name').isVisible())await many.locator('[data-nt-open="newgel"]>summary').click();
+      await many.locator('#hb-name').fill(name);await many.locator('#hb-hc').fill(String(hc));await many.locator('#hb-kind').selectOption(kind);
+      await many.locator('[data-hb-add]').click();await many.locator('[data-hb-edit]').filter({hasText:name}).waitFor();
+    };
+    const leave=async()=>{await many.locator('[data-rm-back]').click();await many.waitFor({state:'detached'});await page.locator('#dialog[open] [data-act="close"]').first().click();};
+    for(let i=1;i<=4;i++)await addProduct('Producto '+i,20+i,i===4?'solido':'gel');
+    await many.locator('[data-hb="count"]').selectOption('3');
+    await noOverflow(many);
+    await leave();
     const stored=(await profile()).habits;
     assert.equal(stored.gels.length,4);
     assert.equal(stored.gels[3].kind,'solido');
@@ -87,19 +85,12 @@ try {
     // Las preferencias viven en Mi perfil y se guardan independientemente.
     await page.locator('#accountbtn').click();
     await act('habits-edit').click();
-    const profileForm=page.locator('#profile-habits-form');
-    const pf=name=>profileForm.locator('[name="'+name+'"]');
-    await pf('ml').selectOption('750');
-    await pf('bottleHc').fill('60');
-    assert.equal(await pf('count').inputValue(),'2','Dos bidones de salida por defecto');
-    for(const [name,hc] of products){
-      await profileForm.locator('[data-add-gel]').click();
-      await pf('gelName').last().fill(name);
-      await pf('gelHc').last().fill(String(hc));
-    }
-    await noOverflow(page.locator('#dialog[open]'));
-    await profileForm.locator('[type="submit"]').click();
-    await profileForm.waitFor({state:'hidden'});
+    await many.locator('[data-hb="ml"]').selectOption('750');
+    await many.locator('[data-hb="bottleHc"]').fill('60');await many.locator('[data-hb="bottleHc"]').blur();
+    assert.equal(await many.locator('[data-hb="count"]').inputValue(),'2','Dos bidones de salida por defecto');
+    for(const [name,hc] of products)await addProduct(name,hc);
+    await noOverflow(many);
+    await leave();
     const saved=await profile();
     assert.equal(saved.habits.count,2);
     assert.deepEqual(saved.habits.gels.map(g=>[g.name,g.hc]),products);
@@ -138,19 +129,17 @@ try {
     if(width===390){
       await page.locator('#tp-briefing [data-pv="sec-avit"]').click();
       await page.locator('#race-mobile[data-nutri] [data-nt-tab="despensa"]').click();
-      await act('route-habits').first().click();
-      assert.equal(await field('rememberHabits').count(),0);
-      await field('gelOn').first().uncheck();
-      await field('bottleHc').fill('40');
-      await form.locator('[type="submit"]').click();
-      await form.waitFor({state:'hidden'});
+      const N=page.locator('#race-mobile[data-nutri]');
+      assert.equal(await N.locator('[data-nt-open="habits"]').getAttribute('open'),null);
+      await N.locator('[data-hb-open]').first().click();
+      await N.locator('[data-hg="0"][data-k="on"]').uncheck();
+      await N.locator('[data-hb="bottleHc"]').fill('40');await N.locator('[data-hb="bottleHc"]').blur();
+      await page.waitForFunction(()=>JSON.parse(localStorage['tv-ultima']).fuel.bottles.every(b=>b.hc===40));
       const changed=await read('tv-ultima');
-      assert.ok(changed.fuel.bottles.every(b=>b.hc===40));
       assert.equal(changed.fuel.habits.gels[0].on,false);
       assert.deepEqual(await profile(),saved);
-      await act('route-habits').first().click();
-      await form.locator('[data-restore-habits]').click();
-      await form.locator('[type="submit"]').click();
+      await N.locator('[data-hb-restore]').click();
+      await page.waitForFunction(()=>JSON.parse(localStorage['tv-ultima']).fuel.habits.bottleHc===60);
       assert.deepEqual((await read('tv-ultima')).fuel.habits,plan.fuel.habits);
       await page.reload();
       await open();

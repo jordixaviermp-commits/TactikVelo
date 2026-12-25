@@ -112,6 +112,10 @@ function settings(m, mode) {
   const confidence = String(m.confidence || '—').toLowerCase();
   const trust = { side: confidence[0].toUpperCase() + confidence.slice(1), tone: confidence === 'alta' ? 'ss-ok' : 'ss-warn' };
   return `<div class="tv-panel ss-mode">
+    ${m.editing?`<div class="ss-which"><h3 class="tv-label">Qué quieres hacer</h3>
+      ${choices('Qué quieres hacer', [['keep','Actualizar esta','Conserva tus cambios'], ['fresh','Crear otra de cero','La de ahora se guarda']], m.fresh ? 'fresh' : 'keep')}
+      ${m.fresh?`<p class="tv-meta" role="status">Se quitan tus paradas, tomas, bidones, vatios y horarios. Siguen la ruta, la bici, la intensidad y la salida. «${escapeText(m.currentName)}» queda en Mis estrategias.</p>`:''}
+    </div>`:''}
     <h3 class="tv-label">Tipo de estrategia</h3>
     ${choices('Tipo de estrategia', modes, mode[0])}
     <div class="ss-method"><h3 class="tv-label">Planificación</h3>
@@ -119,8 +123,8 @@ function settings(m, mode) {
     </div>
     ${m.manual?`<div class="tv-check-group ss-preferences" role="group" aria-label="Preferencias que se aplican">
       ${preference('pace','Fijar FTP y ritmo',m.fixedPace?watts(m.power):'',m.fixedPace)}
-      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil → Bidones y comida',m.fixedBottle,m.bottleAvailable)+
-        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil → Bidones y comida',m.fixedFood,m.foodAvailable):''}
+      ${mode[0]!=='sencilla'&&!m.official?preference('bottle','Usar mis bidones',m.bottleLabel||'Configura en Mi perfil → Mi comida y bebida',m.fixedBottle,m.bottleAvailable)+
+        preference('food','Usar mis alimentos',m.foodLabel||'Configura en Mi perfil → Mi comida y bebida',m.fixedFood,m.foodAvailable):''}
     </div>`:''}
   </div>
   <div class="tv-panel">
@@ -134,7 +138,7 @@ function settings(m, mode) {
 }
 
 function actions(m) {
-  const label = m.editing ? 'Actualizar estrategia' : 'Crear estrategia';
+  const label = m.editing && !m.fresh ? 'Actualizar estrategia' : 'Crear estrategia';
   const tone = ['ok','info','warn','error'].includes(m.noticeTone) ? m.noticeTone : 'info';
   const noticeIcon = tone === 'ok' ? 'check' : tone === 'info' ? 'info' : 'warn';
   return `<div class="tv-panel ss-dock">
@@ -157,7 +161,7 @@ export function strategyStepHtml(model) {
   return `<div class="tv-ui strategy-step">
     <div class="ss-head">
       <button type="button" class="tv-action" data-act="step-back" aria-label="${back}" title="${back}">${icon('back')}</button>
-      <h2 class="tv-title" id="strategy-step-title" tabindex="-1">${model.editing ? 'Actualiza tu estrategia' : 'Vamos a crear tu TactikVelo'}</h2>
+      <h2 class="tv-title" id="strategy-step-title" tabindex="-1">${model.fresh ? 'Crea otra estrategia' : model.editing ? 'Actualiza tu estrategia' : 'Vamos a crear tu TactikVelo'}</h2>
     </div>
     <div class="ss-layout">
       <div class="ss-overview">

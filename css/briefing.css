@@ -1,20 +1,21 @@
 /* Perfil de un vistazo (glance.js), Brífing (briefing.js) e Inicio (home.js). */
-.gl-plot{position:relative;height:74px;padding-top:6px}
-.gl-plot.has-pins{height:98px;padding-top:30px}
+.gl-plot{position:relative;isolation:isolate;height:74px;padding-top:6px}
+/* Cada fila de símbolos suma 25 px por encima del perfil. */
+.gl-plot.has-pins{--h:74px;--up:calc(5px + 25px*var(--rows));height:calc(var(--h) - 6px + var(--up));padding-top:var(--up)}
 .gl-plot>svg:first-of-type{display:block;width:100%;height:54px}
 .gl-plot polygon{fill:var(--card-2)}.gl-plot polyline{fill:none;stroke:var(--navy);stroke-width:1.5}
 .gl-plot .gl-band{display:block;shape-rendering:crispEdges;width:100%;height:10px;margin-top:2px}
 .gl-plot .gl-dry{shape-rendering:crispEdges;position:absolute;left:0;bottom:-3px;width:100%;height:4px;fill:var(--bad)}
-.gl-pin{position:absolute;top:2px;transform:translateX(-50%);display:grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--navy);border-radius:50%;background:var(--pin,var(--surface));color:var(--glyph,var(--navy))}
+.gl-pin{--at:var(--row);position:absolute;top:calc(2px + 25px*var(--at));transform:translateX(-50%);display:grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--navy);border-radius:50%;background:var(--pin,var(--surface));color:var(--glyph,var(--navy))}
 /* Los colores son los de las demás gráficas (race-mobile.css); el bidón solo lo tenía dentro de las ventanas. */
-:is(.gl-pin,.gl-dot,.gl-key i).rm-bottle{--pin:var(--meteo);--glyph:var(--surface)}
+:is(.gl-pin,.gl-key i).rm-bottle{--pin:var(--meteo);--glyph:var(--surface)}
 .gl-key{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;padding:2px 0 6px;color:var(--navy);font:600 var(--tv-meta)/1.35 var(--font)}
 .gl-key span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .gl-key i{display:grid;place-items:center;width:18px;height:18px;border:1px solid var(--navy);border-radius:50%;background:var(--pin);color:var(--glyph)}
 .gl-key svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.2}
 .gl-pin svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
-.gl-pin::after{content:'';position:absolute;top:100%;left:50%;height:16px;border-left:1px dashed var(--line-strong)}
-.gl-dot{position:absolute;top:31px;width:9px;height:9px;margin-left:-4.5px;border:1px solid var(--navy);border-radius:50%;background:var(--pin)}
+.gl-pin::after{content:'';position:absolute;z-index:-1;top:100%;left:50%;height:calc(var(--up) - 26px - 25px*var(--at) + 14px);border-left:1px dashed var(--line-strong)}
+@media(min-width:700px){.gl-plot.has-pins{--up:calc(5px + 25px*var(--wide))}.gl-pin{--at:var(--row-wide)}}
 .gl-line{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--navy);pointer-events:none}
 .gl-plot input[type=range]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
 .gl-plot:focus-within{outline:2px solid var(--meteo);outline-offset:2px}
