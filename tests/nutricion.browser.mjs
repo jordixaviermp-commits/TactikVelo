@@ -20,7 +20,7 @@ async function run(width){
   assert.ok(n>=3);assert.match(await tiles.innerText(),/hidratos[\s\S]*objetivo[\s\S]*llevar/i);
   assert.equal(await chips.count(),n);assert.equal(await undo.count(),0);await fits('tomas');
   // El agua tiene su propia cara: aquí no hay bidones, bebida, sudoración ni sodio.
-  for(const k of ['ajustes','llevar','tomas']){await tab(k);assert.equal(await N.locator('.nt-body :is([data-act^="bottle-"],[data-bottle],[data-fuel],[data-water-sweat],[data-sweat-salt])').count(),0,k)}
+  for(const k of ['ajustes','despensa','llevar','tomas']){await tab(k);assert.equal(await N.locator('.nt-body :is([data-act^="bottle-"],[data-bottle],[data-fuel],[data-water-sweat],[data-sweat-salt])').count(),0,k)}
 
   // Tocar una toma la abre en el sitio, y editarla pasa el plan a tus tomas.
   await meals.nth(1).click();const field=N.locator('.nt-detail input[type=number]').first();await field.waitFor();await fits('editor');
@@ -68,10 +68,23 @@ async function run(width){
   const progress=await N.locator('[data-briefing-progress]').innerText();await N.locator('[data-inv]').first().check();
   await page.waitForFunction(c=>document.querySelector('#race-mobile [data-briefing-progress]').textContent!==c,progress);
   await N.locator('[data-inv-pockets]').check();await N.locator('.nt-group').filter({hasText:/Izquierdo|Derecho|Central/i}).first().waitFor();
+await N.locator('[data-act="pack-copy"]').click();
+
+  // Despensa: qué llevas, sus gramos y cuántas unidades, sin una segunda ventana.
+  await N.locator('.nt-body [data-nt-link="f-despensa"]').click();assert.equal(await N.locator('[data-nt-tab="despensa"]').getAttribute('aria-selected'),'true');await fits('despensa');
+  assert.ok(await N.locator('.nt-tabs button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth)),'ninguna pestaña se corta');
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage['tv-despensa']||'{}'));
+  await N.locator('[data-nt-food="gel"]').click();await type('[data-pf="gel"][data-k="hc"]',40);await type('[data-pf="gel"][data-k="name"]','Mi gel');
+  assert.deepEqual((await saved()).edits.gel,{hc:40,name:'Mi gel'});assert.match(await N.locator('[data-nt-food="gel"]').innerText(),/Mi gel[\s\S]*40 g/);await fits('alimento');
+  await type('[data-pf="gel"][data-k="hc"]',900);assert.equal((await saved()).edits.gel.hc,150,'no pasa del máximo');
+  await N.locator('[data-act="pantry-factory"]').click();await N.locator('[data-nt-food="gel"]').filter({hasText:/25 g/}).waitFor();assert.equal((await saved()).edits.gel,undefined);
+  await N.locator('[data-nt-food="isot"]').click();await N.locator('[data-pf="isot"][data-k="ml"]').waitFor();
+  await N.locator('[data-nt-open="newfood"]>summary').click();await N.locator('#pn-name').fill('Membrillo');await N.locator('#pn-hc').fill('33');await N.locator('[data-act="pantry-add"]').click();
+  const propio=N.locator('[data-nt-food^="mio-"]');await propio.filter({hasText:/Membrillo[\s\S]*33 g/}).waitFor();assert.equal((await saved()).own.length,1);
+  await propio.click();await N.locator('[data-act="pantry-del"]').click();await propio.waitFor({state:'detached'});assert.equal((await saved()).own.length,0);
   await N.locator('#onlystock').check();await N.locator('[data-act="stock"][data-n="1"]').first().click();await fits('stock');
   assert.equal((await F()).fuel.onlyStock,true);await N.locator('#onlystock').uncheck();
-  for(const a of ['pantry-edit','route-habits']){await N.locator(`[data-act="${a}"]`).click();await closeDialog()}
-  await N.locator('[data-act="pack-copy"]').click();
+  await N.locator('[data-act="route-habits"]').last().click();await closeDialog();
   const food=N.locator('[data-pon]').first(),was=await food.isChecked();await food.setChecked(!was);await food.setChecked(was);
 
   // Solo oficiales.

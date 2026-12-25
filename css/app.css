@@ -151,10 +151,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .packlist li { display: flex; gap: .5rem; align-items: center; background: var(--card); border-radius: var(--r); padding: .4rem .6rem; }
 .packlist li span { font-size: 1.15rem; }
 .dlg.sheet { max-height: 85vh; overflow-y: auto; }
-.pantry-ed .pe { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
-.pantry-ed .pe b { flex: 1 1 60%; }
-.pantry-ed .pe label { flex: 1 1 26%; display: flex; flex-direction: column; font-size: .72rem; gap: .15rem; }
-.pantry-ed .pe label input { width: 100%; min-width: 0; }
 /* Nombre de los puertos */
 .climbcard .ccname { display: block; font-size: 1.15rem; margin-bottom: .1rem; }
 /* Lupa del perfil y capas del mapa */
@@ -195,9 +191,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .pantry .food { position: relative; padding-right: 1.9rem; opacity: 1; cursor: default; }
 .pantry .food .food-x { position: absolute; top: 2px; right: 2px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .pantry .food .food-x:hover { background: var(--line); color: var(--text); }
-.pantry-ed .pe .pe-name { flex: 1 1 45%; min-width: 0; font: inherit; font-weight: 700; padding: .3rem .4rem; }
-.pantry-ed .pe label.pe-on { flex: 0 0 auto; white-space: nowrap; flex-direction: row; align-items: center; gap: .3rem; font-size: .85rem; }
-.pantry-ed .pe .pe-del { margin-left: auto; }
 .tomas-det ul.tomas { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Instalar como app */

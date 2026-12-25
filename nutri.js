@@ -43,6 +43,7 @@ const PRESETS=[[40,'Rodaje suave'],[80,'Ritmo de marcha'],[100,'Competición / U
 
 function make(api){
   const {change,native,opened,body,find}=api;
+  let food=null;
   const off=()=>!api.D.feeding&&!api.D.official;
   const points=()=>api.D.points2.filter(p=>p.kind==='food');
 
@@ -114,10 +115,31 @@ function make(api){
     const K=D.pack,item=r=>`<label class="nt-item"><span class="nt-check"><input type="checkbox" data-inv="${esc(r.id)}" ${r.done?'checked':''}></span><span>${r.html}</span></label>`;
     const zone=z=>z.rows.length?group(esc(z.title),esc(z.note||''))+z.rows.map(item).join(''):'';
     return `<div class="nt-who"><span><b>Llevas ${n0(K.hc)} g de ${n0(K.objective)} g</b>${esc(K.text)}</span><strong class="nt-count" data-briefing-progress>${K.progress}</strong></div>`+(K.warn?`<p class="rm-empty nt-bad">${esc(K.warn)}</p>`:'')
-      +K.zones.map(zone).join('')+edit(act('Lista para llevar','Copiar',{'data-act':'pack-copy'}),row('Organizar por bolsillos',check({'data-inv-pockets':true},K.pockets),'Izquierdo, derecho y central'),row('Planificar solo con lo que llevo',check({id:'onlystock'},K.only),'Indica tus unidades y el plan no pasará de ahí'))
-      +(K.only?K.foods.filter(f=>f.on).map(f=>`<div class="nt-item"><span></span><span>${esc(f.name)}<small class="${f.use>f.stock?'is-bad':''}">El plan usa ${f.use}</small></span><span class="nt-step"><button type="button" data-act="stock" data-id="${esc(f.id)}" data-n="-1" aria-label="Llevar uno menos de ${esc(f.name)}" ${f.stock<1?'disabled':''}>${icon('minus')}</button><b>${f.stock}</b><button type="button" data-act="stock" data-id="${esc(f.id)}" data-n="1" aria-label="Llevar uno más de ${esc(f.name)}">${icon('plus')}</button></span></div>`).join(''):'')
-      +group('Despensa','Lo que el plan puede usar','despensa')+edit(act('Bidón y geles habituales',K.habits,{'data-act':'route-habits'}),...K.foods.map(f=>row(esc(f.name),f.habit!=null?check({'data-nt-habit':f.id},f.on):check({'data-pon':f.id},f.on),f.note)),act('Productos y gramos','Editar o añadir',{'data-act':'pantry-edit'}))
-      +(K.foods.some(f=>f.on)?'':'<p class="rm-empty nt-bad">No has elegido ningún alimento: el plan solo reparte la bebida.</p>');
+      +K.zones.map(zone).join('')+edit(act('Lista para llevar','Copiar',{'data-act':'pack-copy'}),row('Organizar por bolsillos',check({'data-inv-pockets':true},K.pockets),'Izquierdo, derecho y central'),act('Qué alimentos puede usar el plan','Despensa',{'data-nt-link':'f-despensa'}));
+  }
+  // ---------- Despensa ----------
+  const facts=f=>[f.hc?n0(f.hc)+' g de hidratos':'',f.na?n0(f.na)+' mg de sodio':'',f.caf?n0(f.caf)+' mg de cafeína':'',f.kind==='bebida'?n0(f.ml)+' ml':''].filter(Boolean).join(' · ')||(f.kind==='bebida'?'':'Sin gramos: no suma');
+  /** Una fila por alimento: la casilla dice si lo llevas; al tocarla se despliegan sus valores. */
+  function foodRow(f){
+    const P=api.D.pantry,open=food===f.id,drink=f.kind==='bebida',value=(k,name,unit,max,step=1,min=0)=>row(name,num({'data-pf':f.id,'data-k':k},f[k],unit,min,max,step));
+    const note=f.muted?'No se usa: mandan tus geles y barritas habituales':P.only&&f.on?`El plan usa ${f.use} de ${f.stock}`:f.use?'El plan usa '+f.use:'';
+    const box=drink?badge('bottle'):check(f.habit?{'data-nt-habit':f.id,disabled:!f.on,'aria-label':'Lo llevo: '+f.name}:{'data-pon':f.id,'aria-label':'Lo llevo: '+f.name},f.on);
+    const name=`<span><b>${esc(f.name)}</b>${f.own?tag(true):''}<small>${esc(facts(f))}</small>${note?`<small class="${f.muted||P.only&&f.use>f.stock?'is-bad':''}">${note}</small>`:''}</span>`;
+    return `<div class="nt-food${f.on||drink?'':' is-off'}"><label>${box}</label>${f.habit?`<button type="button" data-act="route-habits">${name}<i>Cambiar</i></button>`:`<button type="button" data-nt-food="${esc(f.id)}" aria-expanded="${open}">${name}<i>${open?'Cerrar':'Editar'}</i></button>`}</div>`
+      +(P.only&&f.on&&!drink?`<div class="nt-item nt-stock"><span></span><span>Unidades que llevas</span><span class="nt-step"><button type="button" data-act="stock" data-id="${esc(f.id)}" data-n="-1" aria-label="Llevar uno menos de ${esc(f.name)}" ${f.stock<1?'disabled':''}>${icon('minus')}</button><b>${f.stock}</b><button type="button" data-act="stock" data-id="${esc(f.id)}" data-n="1" aria-label="Llevar uno más de ${esc(f.name)}">${icon('plus')}</button></span></div>`:'')
+      +(open&&!f.habit?`<div class="nt-foodedit">${edit(row('Nombre',`<span><input type="text" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}"></span>`),
+        value('hc','Hidratos','g',150),value('na','Sodio','mg',2000,10),value('caf','Cafeína','mg',400,5),drink?value('ml','Cantidad','ml',1000,50,100):'',
+        f.factory?act('De fábrica: '+esc(f.factory.name),'Usar',{'data-act':'pantry-factory','data-id':f.id},facts(f.factory)):'',f.mine?act('Borrar de tu despensa','Borrar',{'data-act':'pantry-del','data-id':f.id}):'')}</div>`:'');
+  }
+  function larder(){
+    const P=api.D.pantry,foods=P.foods.filter(f=>f.kind!=='bebida'),used=foods.filter(f=>f.on&&!f.muted).length;
+    return `<div class="nt-who"><span><b>${plural(used,'alimento','alimentos')} para el plan</b>Marca lo que llevas. Los gramos vienen en el envase: tócalo para poner los de tu marca.</span></div>`
+      +(used?'':'<p class="rm-empty nt-bad">No has elegido ningún alimento: el plan solo reparte la bebida.</p>')
+      +(api.D.manual?'<p class="rm-empty">Las tomas que has cambiado a mano guardan los valores que tenían.</p>':'')
+      +group('Alimentos','','despensa')+foods.map(foodRow).join('')
+      +`<details class="nt-adv" data-nt-open="newfood" ${opened.has('newfood')?'open':''}><summary><span><b>Añadir un alimento tuyo</b><small>Nombre, tipo e hidratos</small></span></summary>${edit(row('Nombre','<span><input type="text" id="pn-name" maxlength="30" placeholder="Ej.: Membrillo"></span>'),row('Tipo',pick({id:'pn-kind'},'solido',[['solido','Sólido'],['gel','Gel o blando'],['bebida','Bebida (bidón)'],['sales','Sales']])),row('Hidratos',num({id:'pn-hc'},25,'g',0,150)))}<div class="nt-foodadd"><button type="button" class="tv-action is-navy" data-act="pantry-add">Añadir a la despensa</button></div></details>`
+      +group('Bebidas','Para los rellenos')+P.foods.filter(f=>f.kind==='bebida').map(foodRow).join('')
+      +group('Cuánto llevas','')+edit(row('Planificar solo con lo que llevo',check({id:'onlystock'},P.only),'Indica tus unidades y el plan no pasará de ahí'),act('Bidón y geles habituales',P.habits,{'data-act':'route-habits'}),act('Valores de fábrica','Volver',{'data-act':'pantry-reset'},'Borra también tus alimentos propios'));
   }
   const empty=()=>`<div class="nt-empty"><h3 class="tv-section">¿Cómo quieres comer en esta ruta?</h3>
     <button type="button" class="tv-action is-primary" data-nt-op="start">Crear el plan automático</button><button type="button" class="tv-action" data-nt-op="start-own">Poner las tomas a mano</button><button type="button" class="tv-action" data-nt-op="start-official">Solo avituallamientos oficiales</button>
@@ -144,7 +166,7 @@ function make(api){
       return next?'Próxima toma a '+numberKm(next.d-d)+' km':api.D.meals.length?'Ya no quedan tomas':'';
     },
     drop:p=>p.station?null:{'data-nt-op':'drop','data-i':p.i},
-    tabs:()=>[['tomas',api.D.official?'Tramos':'Tomas'],['ajustes','Ajustes',off()],['llevar','Llevar',off()]],
+    tabs:()=>[['tomas',api.D.official?'Tramos':'Tomas'],['ajustes','Ajustes',off()],['despensa','Despensa',!!api.D.official],['llevar','Llevar',off()]],
     state(){
       const D=api.D,n=plural(D.meals.length,'toma','tomas'),caf=D.caf?' · '+n0(D.caf)+' mg cafeína'+(D.caf>D.cafMax?' <em class="nt-over">demasiada</em>':''):'';
       return off()?'<span><b>Sin plan de nutrición</b>Elige cómo empezar</span>':D.official?`<span><b>Avituallamientos oficiales</b>${plural(D.legs.length,'tramo','tramos')} entre puestos</span>`
@@ -154,7 +176,7 @@ function make(api){
     sheet(){
       const D=api.D;
       return (D.review&&!off()&&api.tab==='tomas'?`<div class="nt-who is-ask"><span><b>${esc(D.review)}</b>Comprueba ${D.official?'los consumos por tramo':'las horas y cantidades de las tomas'} con la nueva duración.</span><button type="button" data-nt-op="reviewed">Ya lo he revisado</button></div>`:'')
-        +(D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(D.manual&&!off()&&!D.official&&api.tab==='ajustes'?'<p class="rm-empty">Has editado las tomas: lo que cambies aquí no las toca hasta que vuelvas a automático. Tampoco se mueven si cambia la duración de la ruta.</p>':'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack());
+        +(api.tab==='despensa'&&!D.official?larder():(D.stale&&!off()&&!D.official?`<p class="rm-empty nt-bad">Tus tomas llevan ${esc(D.stale)}, que ya no está en tu despensa.</p>`:'')+(D.manual&&!off()&&!D.official&&api.tab==='ajustes'?'<p class="rm-empty">Has editado las tomas: lo que cambies aquí no las toca hasta que vuelvas a automático. Tampoco se mueven si cambia la duración de la ruta.</p>':'')+(off()?empty():api.tab==='tomas'?meals():api.tab==='ajustes'?settings():pack()));
     },
     mounted(){
       const slot=body.querySelector('[data-nt-meal]'),p=points().find(p=>p.id===api.sel);
@@ -172,7 +194,7 @@ function make(api){
       if(to==='food'){api.show('tomas');const low=api.D.hours.find(h=>h.low);if(low)api.reveal(body.querySelector(`[data-nt-hour="${low.h}"]`));return}
       if(['tomas','ajustes','llevar'].includes(to))return api.show(to);
       if(['carbs','reparto','hora','avisos','trabajo'].includes(to)){if(['avisos','trabajo'].includes(to))opened.add('adv');api.show('ajustes');return api.reveal(api.group(to)||api.group('reparto'))}
-      if(to==='despensa'){api.show('llevar');api.reveal(api.group(to))}
+      if(to==='despensa')api.show(api.D.official?'llevar':to);
     },
     place:(p,d)=>change({type:'toma',i:p.i,op:'at',d}),
     opens:(open,list)=>open?.kind==='food'?list.find(p=>p.i===open.i):null,
@@ -186,6 +208,7 @@ function make(api){
       else if(s.ntHabit){native('click',{act:'pantry-toggle',id:s.ntHabit});api.render()}
     },
     click(s){
+      if(s.ntFood!==undefined){food=food===s.ntFood?null:s.ntFood;api.render();return body.querySelector(`[data-nt-food="${CSS.escape(s.ntFood)}"]`)?.focus({preventScroll:true})}
       // Al volver al plan de antes se enseña cómo queda.
       if(s.act==='smart-undo')api.options(false);
       if(s.ntPreset!==undefined&&+s.ntPreset!==api.D.carb.value)change({type:'setup',key:'gph',value:+s.ntPreset});

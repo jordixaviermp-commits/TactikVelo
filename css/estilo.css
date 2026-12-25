@@ -58,7 +58,6 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 
 /* ---------- correcciones de la revisión ---------- */
 .calnote .linkbtn { color: var(--link); }
-.pantry-ed .pe-del { color: var(--bad); }
 .cardprev { background: var(--bg); }
 /* Modo sol: la marca sobre pastilla navy, y los acentos de marca solo donde se leen */
 header.top .mark, .menu-top .mark { background: var(--navy); border-radius: var(--r); padding: 3px; }
@@ -524,7 +523,7 @@ label.pf .unit span { position: absolute; right: .7rem; top: 50%; transform: tra
 
 /* Alimentos y tomas: iconos de línea por tipo (sin emojis) */
 .fi svg.ic { width: 18px; height: 18px; margin: 0; color: var(--text); }
-.pantry .food .fi, .pantry-ed .pe .fi { font-size: 0; }
+.pantry .food .fi { font-size: 0; }
 .mini-list li b svg.ic { width: 1em; height: 1em; margin-right: .25em; vertical-align: -.14em; color: var(--text); }
 .types button { display: flex; align-items: center; gap: .45rem; text-align: left; }
 .types button svg.ic { flex: none; width: 1.2em; height: 1.2em; margin: 0; }

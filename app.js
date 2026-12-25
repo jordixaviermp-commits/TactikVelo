@@ -67,7 +67,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v157';
+const APP_VERSION = 'v158';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2810,10 +2810,17 @@ function nutriPlan(P,clock){
     const inv=invData(),rows=invRows(inv),st=inventoryState(rows),t=inv.totals,bd=R.inventoryBreakdown(t),count={};
     for(const f of tomas)for(const it of f.items)count[it.id]=(count[it.id]||0)+it.n;
     const zone=(k,title,note)=>({title,note,rows:rows.filter(r=>r.zone===k).map(r=>({id:r.id,html:r.text,done:!!st.done[r.id]}))});
-    pack={hc:t.hc,objective:t.objective,text:(([name,value,note])=>name+' '+value+': '+note)(inventoryGap(t,bd)),warn:inv.warn||'',progress:briefingProgress(rows,st.done).text,pockets:!!inv.byPocket,only:!!F.onlyStock,habits:habitsSummary(F),
-      zones:[zone('bici','En la bici',int(t.bikeLoaded)+' g de hidratos'),...inv.pockets.map(pk=>zone(pk.key,...pk.label.split(' · '))),zone('recarga','Para rellenar','Sobres'),zone('coger','Recoges en ruta','')],
-      foods:routePantry().filter(f=>f.kind!=='bebida'&&(f.on||!f.id.startsWith('habit-'))).map(f=>({id:f.id,name:f.name,on:!!f.on,habit:f.id.startsWith('habit-')?true:null,use:count[f.id]||0,stock:+F.stock?.[f.id]||0,
-        note:[f.hc?int(f.hc)+' g de hidratos':f.kind==='sales'?int(f.na)+' mg de sodio':f.caf?'':'Sin gramos: no suma',f.caf?int(f.caf)+' mg de cafeína':''].filter(Boolean).join(' · ')}))};
+    pack={hc:t.hc,objective:t.objective,text:(([name,value,note])=>name+' '+value+': '+note)(inventoryGap(t,bd)),warn:inv.warn||'',progress:briefingProgress(rows,st.done).text,pockets:!!inv.byPocket,
+      zones:[zone('bici','En la bici',int(t.bikeLoaded)+' g de hidratos'),...inv.pockets.map(pk=>zone(pk.key,...pk.label.split(' · '))),zone('recarga','Para rellenar','Sobres'),zone('coger','Recoges en ruta','')]};
+  }
+  // Despensa: también sin plan creado. Los geles y barritas habituales de la ruta sustituyen a los de su tipo.
+  let larder=null;
+  if(!officialOnly()){
+    const count={},use=routePantry(),ids=new Set(use.map(f=>f.id));
+    if(feed)for(const f of tomas)for(const it of f.items)count[it.id]=(count[it.id]||0)+it.n;
+    const one=(f,habit)=>{const base=R.FOODS_DEFAULT.find(x=>x.id===f.id),own=!!base&&['name','hc','na','caf','ml'].some(k=>base[k]!==f[k]);
+      return {id:f.id,name:f.name,kind:f.kind,hc:f.hc||0,na:f.na||0,caf:f.caf||0,ml:f.ml||0,on:!!f.on,habit,mine:f.id.startsWith('mio-'),own,factory:own?base:null,muted:!habit&&f.kind!=='bebida'&&!ids.has(f.id),use:count[f.id]||0,stock:+F.stock?.[f.id]||0};};
+    larder={only:!!F.onlyStock,habits:habitsSummary(F),foods:[...use.filter(f=>f.id.startsWith('habit-')&&f.on).map(f=>one(f,true)),...pantry().map(f=>one(f,false))]};
   }
   // Solo con la bebida: más g/h que el objetivo mientras duran los bidones.
   const mixed=F.bottles.filter(b=>!(b.pick&&b.pick.d>=total)).reduce((n,b)=>n+b.hc,0),drinkRate=drink.capacity>0?mixed*mlPerHour()/drink.capacity:0;
@@ -2851,7 +2858,7 @@ function nutriPlan(P,clock){
     ...placesView(fills,sts,dry[0]?.from),drinkHc:feed?drink.hcAt(T):0,hour:feed?hourView(tomas,drink,T,target):null,
     reminders:feed?drinkRemindersFor(mealTimeline()).map(q=>({d:q.d,label:q.label,portion:q.portion})):[],
     legs:legs.map((l,i)=>({from:l.fromD,to:l.toD,ml:l.ml,hc:l.hc,over:l.ml>cap,until:l.waterUntilD!==l.toD?l.waterUntilD:null,name:(i?l.fromName:'Salida')+' → '+l.toName})),capacity:cap,
-    carb,how,drinkOver:feed&&drinkRate>S.gph*1.05?drinkRate:0,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,why,stale,feedOnMap:S.feedOnMap,
+    carb,how,drinkOver:feed&&drinkRate>S.gph*1.05?drinkRate:0,fluid,na,sweat:{level:fluidSweat(),levels:Object.entries(WATER_SWEAT),salt:sweatKind()},spread,bottles,work:workView,own,pack,pantry:larder,why,stale,feedOnMap:S.feedOnMap,
     pace:(R.INTENTS[S.pace.intent]||R.INTENTS.custom).label,weather:temp!==null?'Según '+nf1.format(temp)+' °C de media y tu sudoración.':S.wxLoading?'Cargando la previsión…':'Sin previsión de temperatura.'};
 }
 /** Agua que hace falta hasta cada punto de abastecimiento, con el horario del plan. */
@@ -5465,7 +5472,7 @@ function plannerSupply(supply, edit=true) {
   const waterLinks=nav([['f-bidones','Bidones'],['f-paradas','Paradas'],['f-agua','Fuentes'],['f-serv','Servicios']]);
   const c=workConfig(), mode=!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ';
   const actions=nav([['f-reparto','Reparto'],['f-avisos','Avisos'],['f-despensa','Despensa'],['f-lista','Llevar']]);
-  if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Avisos'],['!pantry-edit','Despensa']])+'</section>';
+  if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Avisos'],['f-despensa','Despensa']])+'</section>';
   const {schedule,d,ms,total,liquid}=supply;
   return withPlan(()=>{
     const F=fuel(), tk=schedule.tomas;
@@ -5556,7 +5563,7 @@ const plannerIndex = [
   ['Salida y ruta', [['!start-calendar','Fecha y hora de salida','Calendario'],['ruta','Llegada y rango de duración','Precisión, estimación y confianza'],['pace','Bicicleta y ritmo','FTP, potencia, zonas e intensidad'],['!deadlines','Horarios objetivo','Límites de paso y llegada'],['mapcard','Mapa y capas','Firme, servicios y puntos de agua'],['profbox','Perfil de altitud','Seleccionar un tramo'],['climbs','Puertos y repechos','Subidas y pendientes']]],
   ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
   ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones y fuentes','Capacidad, autonomía, sudoración, sales y mapa de agua']]],
-  ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['!pantry-edit','Despensa','Productos y cantidades'],['f-despensa','Existencias','Unidades disponibles y selección'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales','Hidratos y cafeína'],['f-lista','Inventario de salida','Qué llevar']]],
+  ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['f-despensa','Despensa','Alimentos, gramos, cafeína, productos y existencias'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales','Hidratos y cafeína'],['f-lista','Inventario de salida','Qué llevar']]],
   ['Rutómetro y salida', [['roadbook','Rutómetro','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, grupeta, ficha y enlace'],['!fit','Al ciclocomputador','FIT, GPX y avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
 ];
 function plannerGuide() {
@@ -5597,7 +5604,7 @@ function plannerLink(id) {
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
-    const sameDialog=id.startsWith('!')&&!(id==='!work-settings'&&S.feeding)&&!['!notices','!best'].includes(id)&&!(officialOnly()&&['!pantry-edit','!work-settings'].includes(id));
+    const sameDialog=id.startsWith('!')&&!(id==='!work-settings'&&S.feeding)&&!['!notices','!best'].includes(id)&&!(officialOnly()&&id==='!work-settings');
     if(sameDialog)dialog.scrollTop=0;
     else dialog.close();
   }
@@ -5606,7 +5613,7 @@ function plannerLink(id) {
   if(id==='guide')return plannerGuide();
   if(id==='!notices')return openAvisos();
   if(id==='!strategy')return strategyOpen();
-  if(officialOnly()&&['!pantry-edit','!work-settings'].includes(id)){
+  if(officialOnly()&&id==='!work-settings'){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
     return void openAt('f-paradas');
   }
@@ -5621,7 +5628,6 @@ function plannerLink(id) {
   if(id==='!llevar')return document.getElementById('change')?.click();
 
   if(id==='!work-settings')return foodAlerts();
-  if(id==='!pantry-edit')return pantrySheet();
   return goTo(id);
 }
 function plannerIntro(notices) {
@@ -6854,27 +6860,6 @@ function tomaSheetPlan(i) {
     <div class="row"><button class="btn danger ghost small" data-act="toma-del" data-i="${i}">Quitar esta toma</button><button class="btn primary" data-act="close" style="margin-left:auto">Listo</button></div></div>`;
   if (!dialog.open) dialog.showModal();
 }
-/** Editor de la despensa: gramos de cada alimento, usarlo o no, añadir los tuyos y volver a los de fábrica. */
-function pantrySheet() {
-  const keep = dialog.querySelector('.sheet')?.scrollTop || 0;
-  dialog.innerHTML = `<div class="dlg sheet"><h3><span>Alimentos y gramos<span data-info-anchor="marca-valores"></span></span> <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
-    <p class="hint info" data-info="marca-valores">Pon los valores de tu marca (vienen en el envase). HC = hidratos de carbono por unidad. Los cambios valen para el plan automático; las tomas que ya has cambiado a mano guardan los valores que tenían.</p>
-    ${S.fuel?.habits?.gels?.length&&!S.fuel.onlyStock&&!S.fuel.hourOn?'<p class="hint">Esta ruta usa los geles que elegiste en «Bidón y geles». Los cambios de geles en la despensa se aplican cuando quites esos favoritos.</p>':''}
-    <div class="pantry-ed">${pantry().map((f) => `<div class="pe"><span class="fi">${foodIc(f)}</span><input class="pe-name" maxlength="30" data-pf="${esc(f.id)}" data-k="name" value="${esc(f.name)}" aria-label="Nombre">
-      ${f.kind === 'bebida' ? '' : `<label class="pe-on"><input type="checkbox" data-pon="${esc(f.id)}" ${f.on ? 'checked' : ''}> Lo llevo</label>`}
-      <label>HC g<input type="number" min="0" max="150" data-pf="${esc(f.id)}" data-k="hc" value="${f.hc}" inputmode="numeric"></label>
-      <label>Sodio mg<input type="number" min="0" max="2000" step="10" data-pf="${esc(f.id)}" data-k="na" value="${f.na}" inputmode="numeric"></label>
-      <label>Cafeína mg<input type="number" min="0" max="400" step="5" data-pf="${esc(f.id)}" data-k="caf" value="${f.caf}" inputmode="numeric"></label>
-      ${f.kind === 'bebida' ? `<label>ml<input type="number" min="100" max="1000" step="50" data-pf="${esc(f.id)}" data-k="ml" value="${f.ml}" inputmode="numeric"></label>` : ''}
-      ${f.id.startsWith('mio-') ? `<button class="linkbtn pe-del" data-act="pantry-del" data-id="${esc(f.id)}">Borrar</button>` : ''}</div>`).join('')}</div>
-    <h3>Añadir un alimento tuyo</h3>
-    <div class="grid2"><label>Nombre<input id="pn-name" maxlength="30" placeholder="Ej.: Membrillo"></label>
-      <label>Tipo<select id="pn-kind"><option value="solido">Sólido</option><option value="gel">Gel o blando</option><option value="bebida">Bebida (bidón)</option><option value="sales">Sales</option></select></label><label>HC g<input id="pn-hc" type="number" min="0" max="150" value="25" inputmode="numeric"></label></div>
-    <div class="row"><button class="btn" data-act="pantry-add">Añadir</button><button class="linkbtn" data-act="pantry-reset" style="margin-left:auto">Volver a los valores de fábrica</button></div></div>`;
-  if (!dialog.open) dialog.showModal();
-  const sh = dialog.querySelector('.sheet'); if (sh) sh.scrollTop = keep;
-}
-
 function renderRest() { renderRest0(); }
 function renderRest0() {
   const el=document.getElementById('rest'), page=plannerPage;
@@ -8788,7 +8773,7 @@ document.addEventListener('click', async (e) => {
     update(); tomaSheet(+b.dataset.i);
   }
   else if (act === 'route-habits') habitsPanel();
-  else if (act === 'pantry-edit') pantrySheet();
+  else if (act === 'pantry-factory') { savePantry(sv=>{if(sv.edits)delete sv.edits[b.dataset.id];}); update(); }
   else if (act === 'pantry-toggle' && b.dataset.id.startsWith('habit-')) {
     if(!keepOwn())return;
     const product=fuel().habits?.gels[Number(b.dataset.id.slice(6))];
@@ -8802,15 +8787,15 @@ document.addEventListener('click', async (e) => {
     const id = `mio-${Date.now().toString(36)}`;
     savePantry((sv) => { sv.own = [...(sv.own || []), { id, name, abbr: name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'Mio', kind, hc, na: kind === 'sales' ? 250 : 0, caf: 0, ml: kind === 'bebida' ? 500 : 0 }];
       sv.on = sv.on || Object.fromEntries(pantry().filter((f) => f.on).map((f) => [f.id, true])); sv.on[id] = true; });
-    toast(`${name} añadido a tu despensa`); pantrySheet(); update();
+    toast(`${name} añadido a tu despensa`); update();
   }
   else if (act === 'pantry-del') {
-    const id = b.dataset.id, f = foodsById()[id];
+    const id = b.dataset.id, f = pantry().find(x=>x.id===id);
     if (!f || !id.startsWith('mio-') || !confirm(`¿Borrar «${f.name}» de tu despensa?`)) return;
     savePantry((sv) => { sv.own = (sv.own || []).filter((x) => x.id !== id); if (sv.on) delete sv.on[id]; });
-    dropFood(id); pantrySheet(); update();
+    dropFood(id); update();
   }
-  else if (act === 'pantry-reset') { if (confirm('¿Volver a los gramos de fábrica? Se borran tus alimentos propios.')) { const own = pantry().filter((f) => f.id.startsWith('mio-')).map((f) => f.id); store.del(K_PANTRY); own.forEach(dropFood); pantrySheet(); update(); } }
+  else if (act === 'pantry-reset') { if (confirm('¿Volver a los gramos de fábrica? Se borran tus alimentos propios.')) { const own = pantry().filter((f) => f.id.startsWith('mio-')).map((f) => f.id); store.del(K_PANTRY); own.forEach(dropFood); update(); } }
   else if (act === 'stock') { if (!keepOwn()) return; const F = fuel(), id = b.dataset.id; F.stock[id] = Math.max(0, (F.stock[id] || 0) + +b.dataset.n); F.tomas = null; update(); }
   else if (act === 'source-check') {
     const id=String(b.dataset.id), f=poiData('water',id);
@@ -9108,12 +9093,12 @@ document.addEventListener('change', (e) => {
   }
   else if (t.dataset.pf && t.dataset.k === 'name') {
     const id = t.dataset.pf, v = t.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30), own = id.startsWith('mio-');
-    if (!v) { if (!own) savePantry((sv) => { if (sv.edits?.[id]) delete sv.edits[id].name; }); t.value = foodsById()[id]?.name || ''; update(); return; } // vacío: vuelve al nombre de antes (o al de fábrica)
+    if (!v) { if (!own) savePantry((sv) => { if (sv.edits?.[id]) delete sv.edits[id].name; }); t.value = pantry().find(x=>x.id===id)?.name || ''; update(); return; } // vacío: vuelve al nombre de antes (o al de fábrica)
     savePantry((sv) => { if (own) { const f = (sv.own || []).find((x) => x.id === id); if (f) { f.name = v; f.abbr = v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6) || 'Mio'; } } else { sv.edits = sv.edits || {}; sv.edits[id] = { ...(sv.edits[id] || {}), name: v }; } });
     update();
   }
   else if (t.dataset.pf) {
-    const id = t.dataset.pf, k = t.dataset.k, v = Math.max(0, parseInt(t.value, 10) || 0);
+    const id = t.dataset.pf, k = t.dataset.k, v = Math.max(+t.min||0, Math.min(+t.max||Infinity, parseInt(t.value, 10) || 0));
     savePantry((sv) => { if (id.startsWith('mio-')) { const f = (sv.own || []).find((x) => x.id === id); if (f) f[k] = v; } else { sv.edits = sv.edits || {}; sv.edits[id] = { ...(sv.edits[id] || {}), [k]: v }; } });
     update();
   }

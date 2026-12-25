@@ -137,8 +137,8 @@ try {
 
     if(width===390){
       await page.locator('#tp-briefing [data-pv="sec-avit"]').click();
-      await page.locator('#race-mobile[data-nutri] [data-nt-tab="llevar"]').click();
-      await act('route-habits').click();
+      await page.locator('#race-mobile[data-nutri] [data-nt-tab="despensa"]').click();
+      await act('route-habits').first().click();
       assert.equal(await field('rememberHabits').count(),0);
       await field('gelOn').first().uncheck();
       await field('bottleHc').fill('40');
@@ -148,7 +148,7 @@ try {
       assert.ok(changed.fuel.bottles.every(b=>b.hc===40));
       assert.equal(changed.fuel.habits.gels[0].on,false);
       assert.deepEqual(await profile(),saved);
-      await act('route-habits').click();
+      await act('route-habits').first().click();
       await form.locator('[data-restore-habits]').click();
       await form.locator('[type="submit"]').click();
       assert.deepEqual((await read('tv-ultima')).fuel.habits,plan.fuel.habits);

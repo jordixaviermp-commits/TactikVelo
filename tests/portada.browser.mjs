@@ -40,7 +40,7 @@ async function run(size){
     pace:[['intensidad','ritmo:ritmo','intensidad'],['tramos','ritmo:tramos'],['bici','ritmo:bici'],['fatiga','ritmo:ritmo','fatiga']],
     tiempo:[['!best','tiempo:salida'],['wx-chart','tiempo:horas','graficas'],['wx-kit','tiempo:ropa','ropa'],['f-equipo','tiempo:ropa','equipo']],
     'f-paradas':[['f-bidones','agua:bidones'],['f-paradas','agua:paradas'],['f-agua','agua:fuentes'],['f-serv','agua:fuentes']],
-    'sec-avit':[['f-reparto','nutri:ajustes','reparto'],['f-avisos','nutri:ajustes','avisos'],['f-despensa','nutri:llevar','despensa'],['f-lista','nutri:llevar']]};
+    'sec-avit':[['f-reparto','nutri:ajustes','reparto'],['f-avisos','nutri:ajustes','avisos'],['f-despensa','nutri:despensa','despensa'],['f-lista','nutri:llevar']]};
   const shown=()=>top.locator('.pv-links').evaluateAll(n=>n.map(x=>[...x.querySelectorAll('[data-pv]')].map(e=>e.dataset.pv)));
   assert.deepEqual(await shown(),Object.values(LINKS).map(l=>l.map(x=>x[0])));
   if(size.width===390||size.width===1280)for(const list of Object.values(LINKS))for(const [id,at,part] of list){
