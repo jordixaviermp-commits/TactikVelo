@@ -1,6 +1,6 @@
 // «Mis estrategias»: varias estrategias para la misma ruta. La que se usa es el plan de siempre; las demás se guardan enteras junto a él,
 // con las cifras que tenían. Aquí se comparan y se pinta la ventana; app.js las guarda, las recupera y crea otra de cero.
-import {esc,plural,control,badge,row,check,act,info,group,edit} from './sheet-rows.js';
+import {esc,plural,badge,row,check,act,info,group,edit,backButton} from './sheet-rows.js';
 
 export const STRATEGIES_MAX=8;
 /** Lo que distingue a una estrategia de otra sobre la misma ruta. */
@@ -79,7 +79,7 @@ export function openStrategies({tab='mias',data,run,check:review,go,say,onExit})
   if(document.getElementById('race-mobile'))return;
   const el=document.createElement('dialog'),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;let pick=null,locked=true,job=0,then=null;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.dataset.estrategias='';el.setAttribute('aria-labelledby','es-title');
-  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="es-title">Mis estrategias</h2></div>${control('back','Volver','close')}</header>
+  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="es-title">Mis estrategias</h2></div>${backButton()}</header>
     <div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Mis estrategias">${TABS.map(([k,t])=>`<button type="button" role="tab" id="es-tab-${k}" aria-controls="es-body" data-es-tab="${k}">${t}</button>`).join('')}</div></div>
     <div class="rm-scroll nt-body" id="es-body" role="tabpanel" tabindex="-1"></div>`;
   const body=el.querySelector('.nt-body');

@@ -21,7 +21,10 @@ body:has(#race-mobile[open]) { overflow:hidden }
 }
 .rm-top small{color:var(--volt);display:block}
 #race-mobile .rm-top [data-rm-back]{background:transparent;color:inherit;width:44px;border-color:var(--line-strong)}
+#race-mobile .rm-top [data-rm-back]>:is(.ic+.ic,span),#race-mobile .rm-top [data-rm-options]>span{display:none}
 #race-mobile [data-rm-gps]{white-space:nowrap}
+#race-mobile .rm-top [data-rm-back].is-sure{width:auto;background:var(--bad);color:var(--surface)}
+#race-mobile .rm-top.rm-top.rm-top [data-rm-back].is-sure>span{display:block}
 .rm-tabs{border-bottom:1px solid var(--line);background:var(--surface);justify-content:center;position:relative;z-index:5}
 #race-mobile .rm-tabs button{border:0;border-radius:0;flex:1;max-width:315px}
 #race-mobile .rm-tabs [data-rm-options]{border-left:1px solid var(--line);flex:0 0 50px}
@@ -55,6 +58,8 @@ body:has(#race-mobile[open]) { overflow:hidden }
 .rm-meal{background:var(--volt);border-color:var(--navy);font-size:1.04rem;max-width:100%;max-height:4.7em;overflow:auto;pointer-events:auto}
 .rm-peek{bottom:22px;left:10px;max-width:calc(100% - 74px);min-height:44px}
 .rm-peek span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Lo que no tiene color propio (giros, avisos, sitios) sale en pizarra y nunca como una mancha negra. */
+:where(.rm-badge,.rm-pin,g[class^='rm-']){--pin:var(--slate);--glyph:var(--surface)}
 .rm-food{--pin:var(--amber);--glyph:var(--navy)}
 .rm-stop{--pin:#7543bb;--glyph:var(--surface)}
 .rm-water{--pin:var(--tv-ok);--glyph:var(--surface)}

@@ -537,7 +537,7 @@ test('Brífing separa la recogida de la preparación en casa y avisa si no está
   assert.match(html,/Sin confirmar/);
   assert.match(html,/Hidratos al salir<\/span><strong>70 /);
   assert.match(html,/Sodio al salir<\/span><strong>200 /);
-  assert.match(html,/data-briefing-progress>0\/2</);
+  assert.match(html,/data-briefing-progress>0\/3</);
   assert.match(html,/data-sec="briefing-stops"[\s\S]*1 recogida[\s\S]*data-inv="k-0"[\s\S]*Bidón de 600 ml/);
   assert.doesNotMatch(html.split('data-sec="briefing-stops"')[0],/data-inv="k-0"/);
 });
@@ -550,17 +550,17 @@ test('Brífing restaura las marcas por ruta y día e invalida solo las cantidade
   api.store.set(api.K_INV(S.id),st);
   const reopened=api.briefingHtml();
   assert.match(reopened,/data-briefing-label>Preparado</);
-  assert.match(reopened,/data-briefing-progress>2\/2</);
+  assert.match(reopened,/data-briefing-progress>4\/4</);
   assert.doesNotMatch(reopened,/data-inv="k-0" checked/);
   F.tomas[0].items[0].n++;
   const changed=api.briefingHtml();
-  assert.match(changed,/data-briefing-progress>1\/2</);
+  assert.match(changed,/data-briefing-progress>2\/5</);
   assert.match(changed,/data-inv="b-[^"]+" checked/);
   assert.doesNotMatch(changed,/data-inv="p-[^"]+" checked/);
   S.id='otra-ruta';
-  assert.match(api.briefingHtml(),/data-briefing-progress>0\/2</);
+  assert.match(api.briefingHtml(),/data-briefing-progress>0\/5</);
   S.id='test';S.start+=86400000;
-  assert.match(api.briefingHtml(),/data-briefing-progress>0\/2</);
+  assert.match(api.briefingHtml(),/data-briefing-progress>0\/5</);
 });
 
 test('Brífing calcula hasta el primer puesto oficial con agua y omite el inventario personal',()=>{

@@ -1,7 +1,7 @@
 // Mis datos y mi garaje: quién pedalea y con qué bicis. Vale para las rutas nuevas; una ruta ya creada conserva lo suyo hasta
 // que el ciclista lo pide. Se abre desde Mi perfil, el buscador, la ruta nueva y Ritmo. Cada cambio se guarda al momento.
 // Aquí se pinta y se comprueba lo escrito; app.js guarda y lo aplica a la ruta abierta.
-import {n1,esc,plural,attrs,row,num,pick,act,group,edit,check,control} from './sheet-rows.js';
+import {n1,esc,plural,attrs,row,num,pick,act,group,edit,check,backButton} from './sheet-rows.js';
 import {BIKE_TYPES,BIKE_SUBTYPES} from './rider-profile.js';
 import {tyreOptions,positionOptions,descentOptions,gearText} from './bike-setup.js';
 
@@ -68,7 +68,7 @@ export function openGarage({tab='yo',bike=null,data,save,use,mine,ask,say,onExit
   const el=document.createElement('dialog'),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;
   let open=bike,adding=false,apply=true;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.dataset.garaje='';el.setAttribute('aria-labelledby','gj-title');
-  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="gj-title">Mis datos y bicis</h2></div>${control('back','Volver','close')}</header>
+  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="gj-title">Mis datos y bicis</h2></div>${backButton()}</header>
     <div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Mis datos y bicis">${TABS.map(([k,t])=>`<button type="button" role="tab" id="gj-tab-${k}" aria-controls="gj-body" data-gj-tab="${k}">${t}</button>`).join('')}</div></div>
     <div class="rm-scroll nt-body" id="gj-body" role="tabpanel" tabindex="-1"></div>`;
   const body=el.querySelector('.nt-body'),read=()=>{const D=data();return D.route?{...D,route:{...D.route,apply}}:D};

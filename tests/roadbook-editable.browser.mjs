@@ -47,7 +47,7 @@ try{
     for(const close of [()=>fit.click(),()=>page.keyboard.press('Escape')]){
       await fit.click();
       const big=await mapbox.boundingBox(),screen=page.viewportSize();
-      assert.ok(big.width>=screen.width-2&&big.y+big.height>=screen.height-2&&big.y<70,'el mapa ocupa la pantalla '+JSON.stringify([big,screen]));
+      assert.ok(big.width>=screen.width-2&&big.height>=screen.height-70,'el mapa ocupa la pantalla '+JSON.stringify([big,screen]));
       assert.ok(await book.locator('.rm-sheet').isHidden());
       // El mapa se vuelve a encuadrar en los dos fotogramas siguientes.
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));

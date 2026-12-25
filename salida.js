@@ -1,6 +1,6 @@
 // «Fecha y hora de salida»: el calendario con la llegada y la luz del día a la vista. No cambia nada hasta pulsar «Salir».
 // Calendario propio: los selectores nativos de fecha y hora de algunos móviles son ruletas.
-import {esc,control,group,clamp} from './sheet-rows.js';
+import {esc,group,clamp,backButton} from './sheet-rows.js';
 import {bestDuo,bestDays,bestHours,dayPlot,checkHtml,insightHtml,placeInDay,BEST_NOTE} from './mejor-hora.js';
 
 const DAY=86400000,WEEK=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
@@ -59,7 +59,7 @@ export function openStart({data,apply,onExit,best=null,tab='elegir',host}){
   const D=data(),now=new Date(D.start),p={month:monthOf(D.start),day:midnight(D.start),h:two(now.getHours()),min:two(now.getMinutes())};
   const el=document.createElement('dialog'),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.dataset.salida='';el.setAttribute('aria-labelledby','sd-title');
-  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">Fecha y hora de salida</h2></div>${control('back','Volver sin cambiar','close')}</header>
+  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">Fecha y hora de salida</h2></div>${backButton('Volver sin cambiar')}</header>
     ${best?`<div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Cómo elegir la salida">${[['elegir','Elegir'],['mejor','Mejor hora']].map(([k,t])=>`<button type="button" role="tab" data-sd-tab="${k}">${t}</button>`).join('')}</div></div>`:''}
     <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-pick"><div class="sd-quick" role="group" aria-label="Días a un toque"></div>
       <div class="sd-time"><button type="button" class="tv-action" data-sd-min="-15" aria-label="15 minutos antes">−15</button>

@@ -88,7 +88,7 @@ try {
     await gps.click();
     if (width===320) await page.goBack();
     else if (width===390) await page.keyboard.press('Escape');
-    else await modal.locator('[data-rm-back]').click();
+    else {await modal.locator('[data-rm-back]').click();assert.equal(await modal.count(),1,'con el GPS, un toque no sale');await modal.locator('[data-rm-back]').click()}
     await page.locator('#race-mobile').waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>window.calls),['start',0,'start',0,'back']);
     if (width===390) {

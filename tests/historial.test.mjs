@@ -34,6 +34,10 @@ test('En la gráfica solo sale lo que sigue en el plan, donde está ahora',()=>{
   assert.deepEqual(historyPins(l).map(p=>[p.kind,p.d,p.i]),[['food',20000,1],['climb',5000,5]]);
 });
 
+test('Volver a los vatios de la intensidad se anota y cierra el cambio',()=>{
+  const d=historyDiff(st({watts:'Llano 215'}),st({}));assert.equal(d.length,1);assert.equal(d[0].now,'Los de la intensidad');
+  assert.equal(historyDiff(st({}),st({watts:'Llano 215'})).length,0);
+});
 test('Lo que trae la app al activar la comida no es un cambio del ciclista',()=>{
   const a=st({FTP:'250 W'},{stop:[],food:null,bottle:[]}),b=st({FTP:'250 W',gph:'Los del motor','p-gel':'Lo llevas','p-mio-1':'Lo llevas'},{stop:[],food:null,bottle:[{d:1,label:'x'}]});
   assert.deepEqual(historyDiff(a,b),[]);assert.deepEqual(historyDiff(b,a),[]);

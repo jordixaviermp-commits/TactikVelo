@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v165';
+const APP_VERSION = 'v166';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -716,7 +716,7 @@ function inventoryGap(t,bd){
   const short=Math.round(t.rest||0);
   if(bd.gap)return ['Sin cubrir',int(bd.gap)+' g','no lo llevan tomas ni bidones',' gap'];
   if(bd.extra)return ['Te sobran',int(bd.extra)+' g','más que el objetivo',''];
-  return short>0?['Faltan',int(short)+' g','diferencia pequeña','']:['Sin cubrir','0 g','todo cuadra',''];
+  return short>0?['Suficiente',int(short)+' g por debajo del objetivo','no hace falta añadir nada','']:['Sin cubrir','0 g','todo cuadra',''];
 }
 /** Inventario de salida: qué va en la bici y qué en cada bolsillo. Una sola fuente para la sección 4 y la vista rápida. */
 const K_INV = (id) => `tv-inv-${id}`, K_POCKETS = 'tv-bolsillos';
@@ -737,10 +737,10 @@ function invDataPlan() {
 }
 function invRows(inv) {
   const rows = [];
-  inv.bike.bottles.forEach((g) => rows.push({ id: g.id, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
+  inv.bike.bottles.forEach((g) => rows.push({ id: g.id, n: g.n, zone: 'bici', text: `<b class="num">${g.n}×</b> bidón de <span class="num">${g.ml} ml</span> · ${g.hc ? `<span class="num">${int(g.hc)} g</span> de hidratos` : 'agua sola'}${g.na ? ` · <span class="num">${int(g.na)} mg</span> de sodio` : ''}` }));
   inv.bike.picks.forEach((x, i) => rows.push({ id: `k-${i}`, zone: 'coger', text: `Bidón de <span class="num">${x.ml} ml</span> que coges ${x.name ? `en ${esc(x.name)} ` : ''}(km <span class="num">${km(x.d)}</span>) · ${x.hc ? `<span class="num">${x.hc} g</span> de hidratos` : 'agua sola'}${x.na ? ` · <span class="num">${x.na} mg</span> de sodio` : ''}` }));
-  inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
-  if (inv.bike.sachets) rows.push({ id: 'sobres', zone: 'recarga', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de recarga · ${briefingSachets(inv.bike)}` });
+  inv.pockets.forEach((pk) => pk.items.forEach((it) => rows.push({ id: `p-${pk.key}-${it.id}`, n: it.n, zone: pk.key, text: `<b class="num">${it.n}×</b> ${esc(it.name)}` })));
+  if (inv.bike.sachets) rows.push({ id: 'sobres', n: inv.bike.sachets.n, zone: 'recarga', text: `<b class="num">${inv.bike.sachets.n}×</b> sobre de recarga · ${briefingSachets(inv.bike)}` });
   return rows;
 }
 /** Agua necesaria entre puntos de abastecimiento en el mismo eje conservador del inventario. */
@@ -847,10 +847,11 @@ function inventoryState(rows) {
   }
   return state;
 }
+/** Cuenta unidades (2 bidones y 5 alimentos son 7), no filas: así coincide con lo que se lee y con las tomas. */
 function briefingProgress(rows,done){
-  const home=rows.filter(r=>r.zone!=='coger');
-  const prepared=home.filter(r=>done[r.id]).length;
-  return {count:home.length,prepared,text:prepared+'/'+home.length,complete:home.length>0&&prepared===home.length};
+  const home=rows.filter(r=>r.zone!=='coger'),sum=list=>list.reduce((n,r)=>n+(r.n||1),0);
+  const count=sum(home),prepared=sum(home.filter(r=>done[r.id]));
+  return {count,prepared,text:prepared+'/'+count,complete:count>0&&prepared===count};
 }
 function briefingMix(g) {
   const parts=[g.hc?int(g.hc)+(g.na?' g HC':' g de hidratos'):'',g.na?int(g.na)+(g.hc?' mg sodio':' mg de sodio'):''].filter(Boolean);
@@ -879,7 +880,7 @@ function briefingPackHtml(inv,st,p) {
     <div class="briefing-head"><h3>Inventario de salida</h3>
       ${p.count?`<span class="br-count" aria-live="polite"><span data-briefing-label>${p.complete?'Preparado':'Preparación'}</span> <b class="num" data-briefing-progress>${p.text}</b></span>`:''}
     </div>
-    ${p.count?`<progress aria-label="Líneas preparadas" max="${p.count}" value="${p.prepared}"></progress>`:'<p class="hint">No hay material de salida en este plan.</p>'}
+    ${p.count?`<progress aria-label="Unidades preparadas" max="${p.count}" value="${p.prepared}"></progress>`:'<p class="hint">No hay material de salida en este plan.</p>'}
     ${briefingGroup('En la bici',bike,st,inv.totals.bikeLoaded+' g de hidratos')}
     ${pockets}
     ${sachets?briefingGroup('Para rellenar',[{id:'sobres',name:'Sobre de recarga',n:sachets.n,info:mix}],st):''}
@@ -2218,6 +2219,7 @@ async function prepareMobilePaths(route,signal,progress){
     'No se pudieron guardar caminos nuevos. Se mantiene el recorrido de la ruta.';
 }
 function openPlannerMobile(from){
+  if(afterClose(()=>openPlannerMobile(from)))return;
   if(!S.track||!S.tl)return;
   closeMenu();
   try {
@@ -2556,6 +2558,7 @@ function bookReturn(){
   if(BOOK?.data&&BOOK.undo.length)bookRefresh();
 }
 function openBook(library=false,open=null){
+  if(afterClose(()=>openBook(library, open)))return;
   BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
@@ -2771,8 +2774,9 @@ function nutriPlan(P,clock){
     const inv=invData(),rows=invRows(inv),st=inventoryState(rows),t=inv.totals,bd=R.inventoryBreakdown(t),count={};
     for(const f of tomas)for(const it of f.items)count[it.id]=(count[it.id]||0)+it.n;
     const zone=(k,title,note)=>({title,note,rows:rows.filter(r=>r.zone===k).map(r=>({id:r.id,html:r.text,done:!!st.done[r.id]}))});
-    pack={hc:t.hc,objective:t.objective,text:(([name,value,note])=>name+' '+value+': '+note)(inventoryGap(t,bd)),warn:inv.warn||'',progress:briefingProgress(rows,st.done).text,pockets:!!inv.byPocket,
-      zones:[zone('bici','En la bici',int(t.bikeLoaded)+' g de hidratos'),...inv.pockets.map(pk=>zone(pk.key,...pk.label.split(' · '))),zone('recarga','Para rellenar','Sobres'),zone('coger','Recoges en ruta','')]};
+    const units=z=>rows.filter(z).reduce((n,r)=>n+(r.n||1),0),bottled=units(r=>r.zone==='bici'),eaten=units(r=>r.id.startsWith('p-'));
+    pack={hc:t.hc,objective:t.objective,text:(([name,value,note])=>name==='Suficiente'?name+': '+value:name+' '+value+': '+note)(inventoryGap(t,bd)),list:[eaten&&eaten+' para comer',bottled&&bottled+(bottled===1?' bidón':' bidones')].filter(Boolean).join(' y '),warn:inv.warn||'',progress:briefingProgress(rows,st.done).text,pockets:!!inv.byPocket,
+      zones:[zone('bici','En la bici',bottled+(bottled===1?' bidón · ':' bidones · ')+int(t.bikeLoaded)+' g'),...inv.pockets.map(pk=>zone(pk.key,pk.label.split(' · ')[0],pk.label.split(' · ')[1]||units(r=>r.zone===pk.key)+' para comer')),zone('recarga','Para rellenar','Sobres'),zone('coger','Recoges en ruta','')]};
   }
   // Despensa: también sin plan creado. Los geles y barritas habituales de la ruta sustituyen a los de su tipo.
   let larder=null;

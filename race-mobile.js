@@ -405,7 +405,14 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   try{history.pushState({raceMobile:true},'');committed=true}catch{}
   window.addEventListener('popstate',()=>{committed=false;modal.close()},{signal});
   const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};
-  find('[data-rm-back]').onclick=back;
+  // Siguiendo la ruta, un toque sin querer no la corta: «Salir» pide otro toque.
+  const exit=find('[data-rm-back]');let armed=0;
+  const disarm=()=>{clearTimeout(armed);armed=0;exit.classList.remove('is-sure');exit.querySelector('span').textContent='Salir';exit.setAttribute('aria-label','Volver')};
+  signal.addEventListener('abort',()=>clearTimeout(armed),{once:true});
+  exit.onclick=()=>{
+    if(!wanted||armed)return back();
+    exit.classList.add('is-sure');exit.querySelector('span').textContent='¿Salir?';exit.setAttribute('aria-label','Toca otra vez para salir y parar el GPS');armed=setTimeout(disarm,4000);
+  };
   if(onPlannerMap)find('[data-rm-planner]').onclick=()=>{toPlanner=true;back()};
   modal.addEventListener('cancel',e=>{
     e.preventDefault();

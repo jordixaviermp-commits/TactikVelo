@@ -32,7 +32,7 @@ export function changesHtml(C,undo=0){
   const line=r=>`<div class="cb-row"><button type="button" class="cb-go"${attrs({'data-act':'planner-link','data-pv':r.to})}><b>${esc(r.name)}</b>
       <span>${tag(true)}<strong>${esc(r.mine)}</strong></span><span>${tag(false)}<i>${esc(r.motor)}</i></span></button>${r.run?`<button type="button" class="cb-back" data-cb-back="${i++}" aria-label="${esc((r.back||'Usar motor')+': '+r.name)}">${esc(r.back||'Usar motor')}</button>`:''}</div>`;
   return `<div class="cb-list"><h3 class="tv-section">Tus cambios</h3>
-    <button type="button" class="cb-motor" data-act="planner-link" data-pv="motor"><span>${n?`<b>${plural(n,'cambio tuyo','cambios tuyos')}</b>El resto lo decide el motor ${esc(C.engine)}.`:`<b>Sigues al motor ${esc(C.engine)} en todo</b>Lo que cambies saldrá aquí, junto a su propuesta.`}</span><em>Comparar motores ›</em></button>
+    <button type="button" class="cb-motor" data-act="planner-link" data-pv="motor"><span>${n?`<b>${plural(n,'cambio tuyo','cambios tuyos')}</b>El resto lo decide el motor ${esc(C.engine.replace(/^Motor /,''))}.`:`<b>Sigues al motor ${esc(C.engine.replace(/^Motor /,''))} en todo</b>Lo que cambies saldrá aquí, junto a su propuesta.`}</span><em>Comparar motores ›</em></button>
     ${C.groups.filter(g=>g.rows.length).map(g=>`<h4>${esc(g.name)}<small>${g.rows.length}</small></h4>${g.rows.map(line).join('')}`).join('')}
     ${undo?'<button type="button" class="cb-undo" data-nt-op="undo">Deshacer el último cambio</button>':''}
     <p class="tv-meta">La intensidad, la bicicleta y la hora de salida las eliges siempre tú: no cuentan como cambios.</p>${C.log||''}</div>`;

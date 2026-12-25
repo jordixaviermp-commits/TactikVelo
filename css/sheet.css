@@ -1,6 +1,6 @@
 /* Pantallas de detalle (Nutrición, Avituallamiento, Bicicleta y ritmo). Usan los estilos de En ruta y Rutómetro
    (race-mobile.css y book.css). Aquí solo está lo que añaden. */
-#race-mobile[data-sheet] .rm-dry{--pin:var(--bad);--glyph:var(--surface)}
+#race-mobile .rm-dry{--pin:var(--bad);--glyph:var(--surface)}
 #race-mobile[data-sheet] .rm-bottle{--pin:var(--meteo);--glyph:var(--surface)}
 .nt-wet{background:var(--k-lluvia);fill:var(--k-lluvia)}
 .nt-dry{background:var(--bad);fill:var(--bad)}
@@ -315,7 +315,7 @@
 .nt-faces .nt-short{display:none}
 @media(max-width:1100px){.nt-faces .nt-long{display:none}.nt-faces .nt-short{display:inline}}
 /* Móvil · los botones de la ventana, abajo y al alcance del pulgar. Es la misma cabecera: en pantallas anchas sigue arriba. */
-#race-mobile .rm-top [data-rm-back]>:is(.ic+.ic,span),#race-mobile .rm-top [data-rm-options]>span{display:none}
+
 .rm-bottom .nt-now em{font-style:normal}
 @media(max-width:860px) and (min-height:561px),(max-width:600px){
   #race-mobile[data-sheet]:not([data-comida]){--nav:calc(58px + env(safe-area-inset-bottom));padding-bottom:0;background:var(--navy)}
@@ -328,8 +328,10 @@
   /* Tus cambios: el lápiz de la esquina de arriba, al lado de las cifras. */
   #race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options]{position:absolute;z-index:4;top:env(safe-area-inset-top);right:0;width:46px;height:var(--nt-cifras,70px);min-height:44px;margin:0;padding:0;border:0;border-left:1px solid color-mix(in srgb,var(--navy) 70%,var(--surface));border-radius:0;background:var(--navy);color:var(--volt)}
   #race-mobile[data-sheet]:not([data-comida]) .nt-tiles{padding-right:46px}
-  #race-mobile[data-mapa] .mp-modes{padding-right:54px}
-  #race-mobile[data-mapa][data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options]{height:58px}
+  #race-mobile[data-sheet]:not([data-comida],[data-mapa]) .rm-top.rm-top [data-rm-options][data-count]{padding-top:16px}
+  /* En el Mapa, debajo de sus otros botones: arriba están los colores. */
+  #race-mobile[data-mapa][data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options]{top:calc(171px + env(safe-area-inset-top));right:7px;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy)}
+  #race-mobile[data-mapa][data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options][data-count]::after{top:-7px;right:-5px;border:1px solid var(--navy)}
   #race-mobile[data-mapa].mp-open .rm-top.rm-top [data-rm-options]{display:none!important}
   #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-options][hidden]{display:none!important}
   #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-back]>span{display:block}
@@ -363,3 +365,34 @@
 @media(max-width:860px) and (min-height:561px),(max-width:600px){#race-mobile[data-sheet].nt-acting .rm-bottom button{padding-inline:3px;gap:4px}#race-mobile[data-sheet].nt-acting .rm-bottom [data-nt-nudge]{flex-grow:1.25}}
 @media(max-width:350px){#race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top :is([data-rm-back],.nt-faces button){font-size:.6875rem;letter-spacing:-.04em}}
 @media(max-width:350px){#race-mobile[data-sheet].nt-acting .rm-bottom [data-nt-nudge]{font-size:.75rem;letter-spacing:-.04em}}
+
+/* Móvil · Rutómetro, Mi comida, Mis datos, Mis estrategias y la salida: la cabecera también baja, con «Atrás» en la misma esquina. */
+@media(max-width:860px) and (min-height:561px),(max-width:600px){
+  #race-mobile:not([data-sheet]),#race-mobile[data-comida]{--nav:calc(58px + env(safe-area-inset-bottom));padding-bottom:0}
+  #race-mobile:is([data-book]:not([data-sheet]),[data-comida]) .rm-top{order:9;position:relative;z-index:1001;align-items:stretch;gap:0;min-height:58px;padding:0 0 env(safe-area-inset-bottom) 12px}
+  #race-mobile:is([data-book]:not([data-sheet]),[data-comida]) .rm-top>img{align-self:center;margin-right:10px}
+  #race-mobile:is([data-book]:not([data-sheet]),[data-comida]) .rm-top>div{align-self:center}
+  #race-mobile:not([data-sheet]) .rm-top :is([data-rm-back],[data-rm-options],[data-rm-gps]),#race-mobile:not([data-sheet]) .rm-tabs button,#race-mobile[data-comida] .rm-top [data-rm-back]{flex:0 0 62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:auto;max-width:none;min-width:0;min-height:57px;margin:0;padding:5px 1px;border:0;border-left:1px solid color-mix(in srgb,var(--navy) 70%,var(--surface));border-radius:0;background:var(--navy);color:var(--surface);font:640 var(--tv-meta)/1.1 var(--font);letter-spacing:-.01em;text-align:center;white-space:nowrap}
+  #race-mobile:is(:not([data-sheet]),[data-comida]) .rm-top.rm-top.rm-top [data-rm-back]>span{display:block}
+  #race-mobile:is(:not([data-sheet]),[data-comida]) .rm-top.rm-top.rm-top [data-rm-back]>.ic{display:none}
+  #race-mobile:is(:not([data-sheet]),[data-comida]) .rm-top.rm-top.rm-top [data-rm-back]>.ic+.ic{display:block}
+  #race-mobile:not([data-sheet]) [data-rm-options]::after{content:'Ajustes'}
+  #race-mobile:not([data-sheet]) .rm-settings{top:env(safe-area-inset-top);bottom:var(--nav)}
+  #race-mobile:is(:not([data-sheet]),[data-comida])>.toast.toast{bottom:calc(var(--nav) + 10px)}
+  #race-mobile[data-comida]:has(.sd-bar)>.toast.toast{bottom:calc(var(--nav) + 80px)}
+  /* En ruta: una sola barra con sus dos modos, el GPS, los ajustes y «Salir». */
+  #race-mobile[open]:not([data-book],[data-sheet]){display:grid;grid-template:minmax(0,1fr) auto/repeat(5,minmax(0,1fr))}
+  #race-mobile:not([data-book],[data-sheet]) :is(.rm-top,.rm-tabs){display:contents}
+  #race-mobile:not([data-book],[data-sheet]) .rm-top>:is(img,div){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #race-mobile:not([data-book],[data-sheet]) .rm-grid{grid-area:1/1/2/-1;height:100%}
+  #race-mobile:not([data-book],[data-sheet]) :is(.rm-top,.rm-tabs)>button{grid-row:2;min-height:var(--nav)!important;padding-bottom:calc(5px + env(safe-area-inset-bottom))!important}
+  #race-mobile:not([data-sheet]) .rm-tabs button .ic{color:var(--volt)}
+  #race-mobile:not([data-sheet]) .rm-tabs [data-rm-mode][aria-pressed=true]{background:var(--surface);color:var(--navy);box-shadow:inset 0 4px var(--volt)}
+  #race-mobile:not([data-sheet]) .rm-tabs [data-rm-mode][aria-pressed=true] .ic{color:var(--navy)}
+  #race-mobile:not([data-sheet]) .rm-tabs [data-rm-mode=consult]{grid-column:1;border-left:0}#race-mobile:not([data-sheet]) .rm-tabs [data-rm-mode=nav]{grid-column:2}
+  #race-mobile:not([data-sheet]) .rm-top [data-rm-gps]{grid-column:3;background:var(--volt);color:var(--navy)}
+  #race-mobile:not([data-sheet]) .rm-tabs [data-rm-options]{grid-column:4}
+  #race-mobile:not([data-book],[data-sheet]) .rm-top [data-rm-back]{grid-column:5}
+  #race-mobile:not([data-sheet]) .rm-top [data-rm-back].is-sure{background:var(--bad)}
+}
+@media(max-width:350px){#race-mobile:not([data-book],[data-sheet]) :is(.rm-top,.rm-tabs)>button{font-size:.6875rem!important;letter-spacing:-.03em!important}}

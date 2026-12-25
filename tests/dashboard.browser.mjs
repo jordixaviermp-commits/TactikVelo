@@ -635,29 +635,31 @@ try {
     const pack=briefing.locator('.briefing-pack');
     assert.ok(await pack.isVisible());
     const packRows=pack.locator('input[data-inv]');
-    const packTotal=await packRows.count();
+    // El progreso cuenta unidades: «2× Plátano» son dos.
+    const unitsOf=loc=>loc.evaluateAll(n=>n.reduce((a,e)=>a+(+e.closest('label').querySelector('.br-qty').textContent.replace(/\D/g,'')||1),0));
+    const packTotal=await unitsOf(packRows);
     assert.ok(packTotal>0);
     assert.ok(await packRows.evaluateAll(rows=>rows.every(box=>
       box.getClientRects().length>0 && box.closest('label')?.getBoundingClientRect().height>=44
     )), 'Casillas de salida visibles con una fila pulsable de al menos 44 px a '+width+' px');
     const packProgress=briefing.locator('[data-briefing-progress]');
-    const prepared=()=>pack.locator('input[data-inv]:checked').count();
+    const prepared=()=>unitsOf(pack.locator('input[data-inv]:checked'));
     const progressText=async()=>(await packProgress.innerText()).replace(/\s/g,'');
     assert.ok(await packProgress.isVisible());
     const packedBefore=await prepared();
     assert.equal(await progressText(),packedBefore+'/'+packTotal);
     const id=await pack.locator('input[data-inv]:not(:checked)').first().getAttribute('data-inv');
     const item=pack.locator('input[data-inv="'+id+'"]');
-    await item.check();
-    assert.equal(await prepared(),packedBefore+1);
-    assert.equal(await progressText(),(packedBefore+1)+'/'+packTotal);
+    const more=await unitsOf(item);await item.check();
+    assert.equal(await prepared(),packedBefore+more);
+    assert.equal(await progressText(),(packedBefore+more)+'/'+packTotal);
     await top.locator('.pv-back').press('Escape');
     await board.waitFor();
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
     await top.locator('[data-pv="briefing"]').press('Enter');
     assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
-    assert.equal(await prepared(),packedBefore+1);
-    assert.equal(await progressText(),(packedBefore+1)+'/'+packTotal);
+    assert.equal(await prepared(),packedBefore+more);
+    assert.equal(await progressText(),(packedBefore+more)+'/'+packTotal);
     await back();
     assert.equal(await top.locator('.dash-tac-summary,.dash-tac-status,[data-act="smart-undo"]').count(),0);
     for(const mode of ['sencilla','rapida','completa']) {

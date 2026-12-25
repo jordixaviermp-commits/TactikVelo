@@ -27,6 +27,8 @@ export function historyDiff(a,b){
   for(const k of new Set([...Object.keys(a.facts),...Object.keys(b.facts)])){
     const x=a.facts[k],y=b.facts[k];if(x?.value===y?.value)continue;
     // Lo que aparece o desaparece entero lo trae la app (activar la comida, otra altitud). Solo cuentan un nombre puesto o un alimento propio.
+    // Devolver los vatios a la intensidad también es una decisión suya: si no, los de antes parecerían seguir en el plan.
+    if(k==='watts'&&!y){out.push({k,name:x.name,was:x.value,now:'Los de la intensidad',to:x.to});continue}
     if((!x||!y)&&!/^n\d/.test(k)&&!(k.startsWith('p-mio-')&&a.facts.gph&&b.facts.gph))continue;
     const f=y||x;out.push({k,name:f.name,was:x?.value??'',now:y?.value??'',to:f.to,...(Number.isFinite(f.d)?{d:f.d}:{})});
   }
