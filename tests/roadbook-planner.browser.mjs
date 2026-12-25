@@ -49,7 +49,7 @@ try{
       gph:await text(board.locator('[data-pv="f-hidratos"] strong')),
     };
     // Las tomas, una por una, en Nutrición.
-    await board.locator('[data-pv="f-tomas"]').first().click();
+    await board.locator('.pv-head[data-pv="sec-avit"]').click();
     await page.locator('#race-mobile[data-nutri] .nt-body .rm-food').first().waitFor();
     const list=await page.locator('#race-mobile[data-nutri] .nt-body').innerText();
     await closeSheet(page);

@@ -40,7 +40,7 @@ async function run(size){
   if(size.width===390||size.width===1280)for(const list of Object.values(LINKS))for(const [id,at,part] of list){
     await top.locator('.pv-links [data-pv="'+id+'"]').click();await P.waitFor();
     assert.equal(await where(),at,id);
-    if(part){await page.waitForTimeout(350);const y=await P.locator('.nt-body [data-g="'+part+'"]').first().evaluate(e=>{const b=e.getBoundingClientRect();return b.top>0&&b.top<innerHeight-30});assert.ok(y,id+' queda a la vista')}
+    if(part){await page.waitForFunction(k=>{const b=document.querySelector('#race-mobile .nt-body [data-g="'+k+'"]')?.getBoundingClientRect();return b&&b.top>0&&b.top<innerHeight-30},part,{timeout:4000}).catch(()=>assert.fail(id+' queda a la vista'))}
     await closeSheet(page);
   }
   assert.deepEqual(errors,[]);await page.close();
