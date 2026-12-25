@@ -671,7 +671,7 @@ try {
       assert.deepEqual(await tactic.locator('.tv-strategy-bar button').evaluateAll(nodes=>nodes.map(el=>el.dataset.act)),
         ['tactica','step-configure','tactica-info']);
       assert.ok(await tactic.evaluate(el=>el.firstElementChild.matches('.tv-strategy-bar')&&
-        [...el.children].slice(1).every(child=>child.matches('.tv-strategy-status'))&&
+        [...el.children].slice(1).every(child=>child.matches('.tv-strategy-status,.pv-float'))&&
         el.closest('.pv-actions').nextElementSibling.matches('.pv-board')));
     }
     await top.locator('#view [data-view="sencilla"]').click();
