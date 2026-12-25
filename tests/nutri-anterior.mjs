@@ -17,6 +17,8 @@ export const openOldNutrition=(page,tab='sec-avit')=>openOld(page,'nutri','Nutri
 export const openOldWater=(page,tab='f-bidones')=>openOld(page,'agua','Avituallamiento',['f-bidones','f-paradas'],tab);
 export const openOldPace=page=>openOld(page,'ritmo','Ritmo',['pace'],'pace');
 export const openOldRoute=(page,tab='ruta')=>openOld(page,'ruta','Ruta',[tab],tab);
+/** Previsión, gráficas, tabla y ropa de siempre: `tab` es la página. */
+export const openOldWeather=(page,tab='tiempo')=>openOld(page,'tiempo','Tiempo',[tab],tab);
 /** Abre la página de Ruta de siempre desde el título del Planner. */
 export async function oldRoute(page){await page.locator('.pv-route-title [data-pv=ruta]').click();await openOldRoute(page);}
 /** Vuelve del todo al Planner: de la página de siempre a su ventana, y de ahí al resumen. */

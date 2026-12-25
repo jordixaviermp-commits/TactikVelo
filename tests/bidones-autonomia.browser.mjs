@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve, sep} from 'node:path';
 import {chromium} from 'playwright';
-import {openOldNutrition,openOldWater,openOldPace,openOldRoute,closeSheet} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,openOldPace,openOldRoute,openOldWeather,leaveOld,closeSheet} from './nutri-anterior.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -67,6 +67,7 @@ try {
     };
     if(disabled){
       await board.locator('.pv-sky [data-pv="tiempo"]').first().click();
+      await openOldWeather(page);
       const retry=page.locator('#sec-tiempo [data-act="retry"]');
       assert.equal(await retry.textContent(),'Activar previsión');
       assert.equal(await page.locator('#top .besth').count(),0);
@@ -74,7 +75,7 @@ try {
       await retry.waitFor({state:'hidden'});
       await page.locator('#top .besth').waitFor();
       await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tv-ultima'))?.sources?.weather===true);
-      await back();
+      await leaveOld(page);
     }
     if(weather)await page.waitForFunction(()=>localStorage.getItem('tv-prevision')!==null);
     const enterWater=async()=>{await board.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page)};
@@ -166,8 +167,8 @@ try {
         await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
       }
       const food=['sec-avit','f-hidratos','f-despensa','f-hora','f-reparto','f-tomas','f-totales','f-lista'].includes(key);
-      const drink=['f-paradas','f-serv'].includes(key),pace=key==='pace',route=['ruta','mapcard','profbox','climbs'].includes(key);
-      if(food)await openOldNutrition(page,key);else if(drink)await openOldWater(page,key);else if(pace)await openOldPace(page);else if(route)await openOldRoute(page,key);
+      const drink=['f-paradas','f-serv'].includes(key),pace=key==='pace',route=['ruta','mapcard','profbox','climbs'].includes(key),weather=['tiempo','wx-chart','wx-table','wx-kit'].includes(key);
+      if(food)await openOldNutrition(page,key);else if(drink)await openOldWater(page,key);else if(pace)await openOldPace(page);else if(route)await openOldRoute(page,key);else if(weather)await openOldWeather(page,key);
       if(key==='roadbook') {
         // Rutómetro se abre como pantalla propia; la hoja completa está en sus opciones.
         const book=page.locator('#race-mobile[open]');
@@ -177,7 +178,7 @@ try {
       }
       await fits(page.locator('.pv-priority:visible').first(),key);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
-      if(food||drink||pace||route){await page.locator('#top [data-pv="back"]').click();await closeSheet(page)}
+      if(food||drink||pace||route||weather){await page.locator('#top [data-pv="back"]').click();await closeSheet(page)}
       else await back();
     }
     console.log('27 vistas del Planner con resumen y regreso · '+width+' px');

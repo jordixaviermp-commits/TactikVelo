@@ -1,5 +1,5 @@
 // Ruta (ruta.js), con la app real: aviso y cifras, subidas, color del recorrido, capas, giros y puntos, tramo, sentido, altitud,
-// objetivos y paso a Ritmo. A 320, 390 y 1280 px. Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado.
+// objetivos, tramo arrastrado en la gráfica, viento animado, perfil a pantalla completa y paso a Ritmo. A 320, 390 y 1280 px. Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado.
 import assert from 'node:assert/strict';
 import {launch,openPlan,springs} from './detalle.mjs';
 
@@ -53,11 +53,22 @@ async function run(width,height){
   await P.locator('[data-ru-range="1"]').fill('40');await P.locator('[data-ru-range="1"]').press('Enter');await saved(p=>p.range&&Math.abs(p.range[1]-40000)<200);
   await P.waitFor();assert.match(await text('.nt-tiles'),/40,0|39,9/);await fits('tramo');
   await P.locator('[data-ru-whole]').click();await saved(p=>!p.range);await P.waitFor();
+  // El tramo también se elige arrastrando sus dos marcas en la gráfica. Hasta confirmarlo no cambia nada.
+  await P.locator('[data-ru-cut]').click();const first=P.locator('.nt-plot [data-nt-pick="from"]');await first.waitFor();await page.waitForTimeout(450);
+  const b=await o.box('.nt-plot [data-nt-pick="from"]');await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+  for(let k=1;k<=10;k++){await page.mouse.move(b.x+b.width/2+k*8,b.y+b.height/2);await page.waitForTimeout(16)}await page.mouse.up();
+  await P.locator('[data-ru-cut-ok]',{hasNotText:'km 0,0 '}).waitFor();assert.ok(await first.isVisible(),'la gráfica sigue a la vista mientras se elige');assert.ok(!(await plan()).range);await fits('recorte');
+  await P.locator('[data-ru-cut-off]').click();await first.waitFor({state:'detached'});assert.ok(!(await plan()).range);
   await P.locator('[data-ru-reverse]').click();await saved(p=>p.reversed);await P.waitFor();await P.locator('[data-ru-reverse]').click();await saved(p=>!p.reversed);await P.waitFor();
   await P.locator('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await P.locator('[data-elesrc="file"]').click();await saved(p=>p.eleSrc==='file');
   await P.locator('[data-act="deadlines"]').click();await form.waitFor();await form.locator('[data-act="close"]').first().click();await P.waitFor();
   await P.locator('.nt-body [data-nt-cross="ritmo:llegada"]').click();await P.locator('[data-rt-start]').waitFor();
   await P.locator('[data-nt-face="ruta"]').click();
+
+  // El viento se anima en este mapa y el perfil completo se abre encima, sin salir de la ventana.
+  await tab('mapa');await P.locator('[data-ru-anim]').check();await saved(p=>p.windAnim!==false&&p.mapArrows);await P.locator('.windanim').waitFor({state:'attached'});
+  await P.locator('[data-ru-anim]').uncheck();await P.locator('.windanim').waitFor({state:'detached'});
+  await P.locator('[data-act="prof-full"]').click();const full2=page.locator('#pfull[open]');await full2.waitFor();await o.shot('ruta-perfil');await page.keyboard.press('Escape');await full2.waitFor({state:'detached'});assert.ok(await P.isVisible());
 
   // La vista anterior sigue en Opciones y vuelve a la ventana.
   await P.locator('[data-rm-options]').click();await fits('opciones');await P.locator('[data-nt-link="mapcard"]').click();await P.waitFor({state:'detached'});

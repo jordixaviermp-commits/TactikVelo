@@ -4929,6 +4929,7 @@ function noticeCells(){
   }
   return out.map(c=>({...c,color:css(c.level==='bad'?'--bad':'--amber')}));
 }
+const lateBy=ms=>{const m=Math.max(1,Math.round(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')};
 /** Lo que enseña la ventana de Avisos. */
 function avisosView(){
   const prefs=store.get(NOTICE_PREF,{})||{},P=S.track.points,off=S.range?.[0]||0,L=R.VERDICT_LIMITS,sun=sunTimes(),onRoute=ms=>Number.isFinite(ms)&&ms>S.start&&ms<S.start+planTotal()?R.distAtTime(P,planTime(),ms-S.start):null;
@@ -4943,7 +4944,7 @@ function avisosView(){
     const data=NOTICE_DATA[r.id],text=r.text.replace(/^(\d+) horario\(s\) fuera del límite/,(m,n)=>n+(n==='1'?' control fuera de hora':' controles fuera de hora'));
     const parts=r.weatherDetails?.map(x=>({level:x.level,kind:NOTICE_KIND[x.weatherEvent]||'alert',text:x.text,hint:x.hint||'',d:x.d}));
     // Los controles a los que se llega tarde, uno a uno.
-    const late=r.category==='horarios'&&/fuera del límite/.test(r.text)?cutoffResults().filter(x=>x.margin<0).map(x=>({level:'bad',kind:'clock',text:x.name+': '+analyticsDelta(x.margin),hint:'Límite '+hm(x.at)+' · Paso '+hm(x.eta),d:x.d})):null;
+    const late=r.category==='horarios'&&/fuera del límite/.test(r.text)?cutoffResults().filter(x=>x.margin<0).map(x=>({level:'bad',kind:'clock',text:x.name+': pasas '+lateBy(-x.margin)+' tarde',hint:'Límite '+hm(x.at)+' · paso '+(!S.exp?.engine&&S.tlSlow?'conservador ':'')+hm(x.eta),d:x.d})):null;
     return {id:r.id,key:r.key,level:r.level,category:r.category,text,hint:r.hint||'',read:r.read,badge:r.badge,kind:kind(r),link:noticeDestination(r),d:Number.isFinite(r.d)?r.d:/ocaso|noche/i.test(r.text)?onRoute(sun?.set):null,parts:late?.length?late:parts?.length?parts:null,
       data:data?{name:data[0],what:data[1],loading:!!r.loading,note:r.id==='forecast'?'Guardada el '+wxWhen(S.wxStale||Date.now()):r.loading?'':'No ha llegado. El plan sigue sin ese dato.',detail:r.loading||r.id==='forecast'?'':r.hint}:null};
   });

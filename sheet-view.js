@@ -84,7 +84,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */
-    live(data){D=data;copy();drawTop();drawStrip();drawMap();drawRead()}};
+    live(data){const place=flow.place;D=data;copy();drawTop();drawStrip();drawMap();drawRead();flow.measure();flow.restore(place)}};
   const made=faces.map(f=>({...f,...f.make(api)}));
   F=made.find(f=>f.key===(from?.face||face))||made[0];
 

@@ -1,7 +1,7 @@
 // Un rediseño puede sumar configuración, nunca quitarla. Recorre las páginas de siempre (Nutrición, Bidones y fuentes, Paradas,
-// Servicios y Ritmo) en muchas situaciones y comprueba que cada control está también en las ventanas de detalle, con los mismos
+// Servicios, Ritmo, Ruta y Tiempo) en muchas situaciones y comprueba que cada control está también en las ventanas de detalle, con los mismos
 // topes y opciones, una sola vez y sin mandar al menú antiguo.
-// Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado.
+// Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado. Un nombre («tiempo») deja solo esa ventana.
 import assert from 'node:assert/strict';
 import {launch,openPlan,springs} from './detalle.mjs';
 
@@ -17,21 +17,24 @@ const SAME={
   'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'act:deadlines','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':['ruPut:turn','ntAim'],'act:addwp':['ruPut:point','ntAim'],
   'act:prof-axis':'ruSet:profAxis','act:prof-full':'ntLink:profbox','act:climb-go':'ntPick','act:climb-rename':'ruName','act:layers-none':'ruAll:0','act:layers-all':'ruAll:1','#arrows':'ruSet:arrowsKm','#windanim':'ntLink:mapcard','chip:surface':'ruMode:superficie',
   'profcolor:subidas':'ruSet:profColor=subidas','profcolor:pendiente':'ruSet:profColor=pendiente',
+  // Tiempo: cada gráfica se añade o se quita por su nombre, y la salida se elige por día, por hora o arrastrando.
+  weatherTable:'wxMode','chart:0':['wxShow','wxHide'],'chart:1':['wxShow','wxHide'],'chart:2':['wxShow','wxHide'],'#chart-add':'wxShow','act:chart-more':'wxShow','act:chart-del':'wxHide','act:chart-all':['wxAll','wxHide'],
+  'act:best-enable':'act:retry','act:best-day':'wxDay','act:best-pick':['wxTry','wxStart'],'act:best-apply':['wxGo','wxTry'],
   'act:planner-link>!start-calendar':'act:start-calendar',intent:['rtInt:custom','rtInt:z2'],'pace:pFlat':'rtW:flat','pace:pClimb':'rtW:climb','pace:pDown':'rtW:down'
 };
 for(const m of ['track','viento','rachas','temp','superficie','precision'])SAME['mode:'+m]='ruMode:'+m;
 for(const l of ['mapArrows','showKm','showFont','showServ','mapFood','mapWps','mapClimbs'])SAME['chip:'+l]=SAME['layer:'+l]='ruLayer:'+l;
 /** Enlaces entre páginas: en la ventana son pestañas. */
-const NAV=/^act:(planner-link>(back|sec-|f-|pace|mapcard|profbox|climbs)|goto>)/;
+const NAV=/^act:(planner-link>(back|sec-|f-|pace|mapcard|profbox|climbs|tiempo|wx-)|goto>|best-close)/;
 /** Ajustes de toda la ruta: si salieran dos veces no se sabría cuál manda. */
 const ONCE=['fuel:mlh','fuel:naTarget','fuel:holders','fuel:bottleSize','fuel:refillWith','waterSweat','sweatSalt','ntGph','ntSpread','ntWork:mode','ntWork:drinkPortion','ntWork:budget',
-  '#onlystock','pace:ftp','pace:rider','pace:bike','stopsel:refillMin','stopsel:stopMin','driftOn','rtGear:tyre','rtGear:position','rtDescent:road','rtDescent:dirt','rtStart','elesrc:file','elesrc:dem','act:start-calendar','act:deadlines','ntLink:!engine','ruReverse','ruSet:profAxis','ruSet:profColor'];
+  '#onlystock','pace:ftp','pace:rider','pace:bike','stopsel:refillMin','stopsel:stopMin','driftOn','rtGear:tyre','rtGear:position','rtDescent:road','rtDescent:dirt','rtStart','elesrc:file','elesrc:dem','act:deadlines','ntLink:!engine','ruReverse','ruSet:profAxis','ruSet:profColor'];
 
 // Se añade al final de app.js: deja preparar cada situación y leer los controles.
-const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),update,retime,fuel,pages:{comida:[...pvFood,...pvWater],ritmo:['pace'],ruta:['ruta','mapcard','profbox','climbs']},get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
+const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),openBest,update,retime,fuel,pages:{comida:[...pvFood,...pvWater],ritmo:['pace'],ruta:['ruta','mapcard','profbox','climbs'],tiempo:pvWeather},get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
 const reader=()=>{
   const plain=/^(i|s|d|n|id|name|lat|lon|to|v|key|rmS|ntKms|refill|pv|g|ntOpen)$/;
-  const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','ruPut','ruAll'];
+  const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','ruPut','ruAll','wxView','chart'];
   const read=el=>{
     const d=el.dataset;let k='';
     for(const x of Object.keys(d))if(!plain.test(x)||x==='ntKms'){k=x+(byValue.includes(x)&&d[x]&&d[x]!=='true'?':'+d[x]:'');break}
@@ -60,6 +63,8 @@ const before=(page,kind)=>page.evaluate(async kind=>{
     TV.goTo(id);await wait(40);if(document.querySelector('#layerpanel')?.hidden)document.querySelector('.layersbtn')?.click();all();await wait();all();
     for(const sel of ['[data-act="toma-open"]','[data-wm-source]'])for(let i=0;i<4;i++){const el=[...document.querySelectorAll('main '+sel)].filter(e=>e.getClientRects().length)[i];if(!el)break;el.dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait(25);all()}
   }
+  // La mejor hora estaba en un diálogo.
+  if(kind==='tiempo'){TV.openBest();await wait(200);const d=document.querySelector('#dialog');take(d,out);d.close();await wait()}
   // Con cambios posteriores, el «Deshacer» de la estrategia se negaba: la ventana ya no lo ofrece.
   if(!TV.revert())delete out['act:smart-undo'];
   TV.goTo('top');return flat(out)},kind);
@@ -80,6 +85,8 @@ const after=(page,open)=>page.evaluate(async open=>{
       const each=async s=>{for(const sel of [...M.querySelectorAll('.nt-body '+s)].map(own).slice(0,6)){const el=q('.nt-body '+sel);if(!el)continue;if(el.getAttribute('aria-expanded')!=='true')el.click();await wait();all()}};
       await each('[data-nt-bottle]');
       if(q('[data-nt-what]'))for(const w of ['water','service']){q('[data-nt-what="'+w+'"]').click();await wait();all();await each('[data-nt-src]')}
+      for(const w of ['graficas','horas']){if(q('[data-wx-view="'+w+'"]')){q('[data-wx-view="'+w+'"]').click();await wait();all()}}
+      const other=q('[data-wx-try]:not([aria-pressed="true"]),[data-wx-day]:not([aria-pressed="true"]):not([data-wx-st=""])');if(other){other.click();await wait(80);all()}
     }
     where='opciones';q('[data-rm-options]').click();await wait(25);take(q('.rm-settings'),out,where);take(q('.rm-top'),out,where);q('[data-rm-back]').click();await wait();
   }
@@ -102,6 +109,12 @@ const states={
     'recién creada':()=>{},
     'tramo, giro, punto y hora límite':()=>{const S=TV.S;S.wps.push({d:12000,type:'cruce',name:'Cruce',turn:'IZQ'},{d:30000,type:'otro',name:'Mirador'});S.arrivalGoal=S.start+3600000;S.mapArrows=true;TV.retime();TV.update()},
     'altitud con ruido y firme conocido':()=>{const S=TV.S,L=S.track.distance;S.surf={segs:[{d0:0,d1:L*.3,cls:'carretera'},{d0:L*.3,d1:L,cls:'pista'}]};S.full.quality.noise=8;S.climbView='todas';TV.retime();TV.update()}
+  },
+  tiempo:{
+    'recién creada':()=>{},
+    'solo dos gráficas y otro horario':()=>{const S=TV.S;S.charts=['viento','uv'];S.pace.intent='tempo';TV.retime();TV.update()},
+    'sin previsión':()=>{const S=TV.S;S.wx=null;S.wxKey='';S.along=S.alongCentral=S.alongSlow=null;S.wxErr='Sin conexión';TV.update()},
+    'previsión desactivada':()=>{const S=TV.S;S.sources={...S.sources,weather:false};TV.retime();TV.update()}
   },
   ritmo:{
     'recién creada':()=>{},
@@ -128,7 +141,7 @@ function differences(a,b,kind){
   for(const [k,c] of Object.entries(b)){
     if(ONCE.includes(k)&&(c.places.length>1||c.most>1))bad.push(`«${c.text}» (${k}) sale ${c.places.length>1?'en '+c.places.join(' y '):c.most+' veces'}`);
     if(/^act:(planner-link|goto)/.test(k))bad.push(`«${c.text}» (${k}) lleva al menú antiguo`);
-    if(/^ntLink:/.test(k)&&!/^ntLink:(!|pace$)/.test(k)&&c.places.join()!=='opciones')bad.push(`«${c.text}» (${k}) lleva a la vista anterior fuera de Opciones`);
+    if(/^ntLink:/.test(k)&&!/^ntLink:(!|pace$|f-equipo$)/.test(k)&&c.places.join()!=='opciones')bad.push(`«${c.text}» (${k}) lleva a la vista anterior fuera de Opciones`);
     if(kind==='ritmo'&&k==='ntLink:pace'&&c.places.join()!=='opciones')bad.push(`«${c.text}» lleva a la vista anterior fuera de Opciones`);
   }
   return bad;
@@ -136,12 +149,12 @@ function differences(a,b,kind){
 
 const browser=await launch(),fails=[],counts=[],water=await springs();
 try{
-  const work=Object.entries(states).flatMap(([kind,list])=>Object.entries(list).map(([name,set])=>({kind,name,set})));
+  const only=process.argv[2],work=Object.entries(states).filter(([kind])=>!only||kind===only).flatMap(([kind,list])=>Object.entries(list).map(([name,set])=>({kind,name,set})));
   await Promise.all([0,1,2,3].map(async()=>{
     for(let job;job=work.shift();){
       const {page,errors}=await openPlan(browser,{inject,water});
       await page.waitForTimeout(300);await page.evaluate(reader);await page.evaluate(job.set);await page.waitForTimeout(100);
-      const a=await before(page,job.kind),b=await after(page,{comida:'openNutri',ritmo:'openRitmo',ruta:'openRuta'}[job.kind]);
+      const a=await before(page,job.kind),b=await after(page,{comida:'openNutri',ritmo:'openRitmo',ruta:'openRuta',tiempo:'openTiempo'}[job.kind]);
       counts.push(`${job.kind} · ${job.name}: ${Object.keys(a).length} controles de siempre, ${Object.keys(b).length} en la ventana`);
       for(const x of differences(a,b,job.kind))fails.push(`${job.kind} · ${job.name} · ${x}`);
       for(const e of errors)fails.push(`${job.kind} · ${job.name} · error: ${e}`);

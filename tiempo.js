@@ -146,7 +146,7 @@ function make(api){
         <svg width="${width}" height="76" role="img" aria-label="${s.name}: ${reach(seen().map(r=>r[s.key]),s.unit)}">${wave(k,x,76)}<path class="nt-tick" d="M0 75.5H${width}"/></svg></div>`}).join('')}
       <div class="wx-ends"><span>${esc(api.D.clock(0))} · km 0</span><span>${esc(api.D.clock(total))} · km ${numberKm(total)}</span></div></div>
       <p class="nt-legend">${kinds.map(k=>`<span><i style="background:${SKY[k][0]}"></i>${SKY[k][1]}</span>`).join('')}<span><i class="is-dash"></i>Segundo dato, a trazos</span></p>`
-      +(off.length?group('Más gráficas','','masgraficas')+edit(...off.map(k=>act(SERIES[k].name,'Añadir',{'data-wx-show':k},reach(seen().map(r=>r[SERIES[k].key]),SERIES[k].unit)))):'')
+      +(off.length?group('Más gráficas','','masgraficas')+edit(...(off.length>1?[act('Todas','Añadir las '+off.length,{'data-wx-all':true})]:[]),...off.map(k=>act(SERIES[k].name,'Añadir',{'data-wx-show':k},reach(seen().map(r=>r[SERIES[k].key]),SERIES[k].unit)))):'')
       +'<p class="nt-why1">Toca el nombre de una gráfica para colorear con ella el mapa y el perfil. En ruta salen estas mismas.</p>';
   }
   function values(){
@@ -204,7 +204,7 @@ function make(api){
       +(d.ready?dayPlot(d,st??d.best??day+9*HOUR,api.D.total)+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora. El mapa y las cifras de arriba cambian contigo.</p><p class="wx-said" data-wx-said role="status">${said(st)}</p>`:`<p class="nt-why1">${esc(d.why)}</p>`)
       +group('Comparado con tu hora','','comparar')+versus()+(d.insight?`<p class="nt-why1">Si sales a las ${esc(w.hm(d.insight.st))}, ${d.insight.saveKm>=1?`te ahorras ${n0(d.insight.saveKm)} km de viento en contra`:`baja ${n0(d.insight.savePenalty)} km/h la media de viento de cara`}.</p>`:'')
       +(list?group('Viento según la hora','con luz y previsión completa','viento')+list:'')
-      +'<p class="nt-why1">El motor busca la hora con menos viento de cara, sin lluvia y con luz. No sabe a qué hora abre el bar: compruébalo tú.</p>';
+      +'<p class="nt-why1">El motor busca la hora con menos viento de cara, sin lluvia y con luz. No tiene en cuenta horarios de paso ni logística: compruébalos tú.</p>';
   }
   /** Cómo está el tiempo en la salida y, si lo hay, el motivo para no elegir esa hora. */
   function said(st){
@@ -238,7 +238,7 @@ function make(api){
 
   const none=()=>{
     const w=W();
-    if(w.off)return `<div class="nt-empty"><p>La previsión está desactivada para esta ruta.</p><button type="button" class="tv-action is-primary" data-act="best-enable">Activar la previsión</button><p class="nt-why1">Open-Meteo recibe unos puntos del recorrido y el día de la salida.</p></div>`;
+    if(w.off)return `<div class="nt-empty"><p>La previsión está desactivada para esta ruta.</p><button type="button" class="tv-action is-primary" data-act="retry">Activar la previsión</button><p class="nt-why1">Open-Meteo recibe unos puntos del recorrido y el día de la salida.</p></div>`;
     if(w.loading&&!w.rows.length)return '<div class="nt-empty"><p>Cargando la previsión…</p></div>';
     return `<div class="nt-empty"><p>${esc(w.err||'Todavía no hay previsión para esta salida.')}</p><button type="button" class="tv-action is-primary" data-act="retry">Volver a intentarlo</button>${edit(act('Cambiar la fecha','Calendario',{'data-act':'start-calendar'}))}</div>`;
   };
@@ -314,6 +314,7 @@ function make(api){
       else if(s.wxAt!==undefined){api.explore(+s.wxAt);api.strip.show(+s.wxAt)}
       else if(s.wxHide)change({type:'charts',list:W().charts.filter(k=>k!==s.wxHide)});
       else if(s.wxShow)change({type:'charts',list:[...W().charts,s.wxShow]});
+      else if(s.wxAll!==undefined)change({type:'charts',list:[...W().charts,...Object.keys(SERIES).filter(k=>!W().charts.includes(k))]});
       else if(s.wxTry)choose(+s.wxTry);
       else if(s.wxDay){day=+s.wxDay;const w=plan().wx;if(day===w.dayOf(w.start)){stop();day=+s.wxDay;api.render()}else if(s.wxSt)choose(+s.wxSt);else{stop();day=+s.wxDay;api.render()}}
       else if(s.wxStay!==undefined){stop();day=null;api.render()}

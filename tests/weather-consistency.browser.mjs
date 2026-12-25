@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {confirmStrategy} from './strategy-flow.mjs';
+import {openOldWeather,leaveOld,closeSheet} from './nutri-anterior.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const base='http://localhost/TactikVelo/';
@@ -118,28 +119,28 @@ try{
       'Previsión sin desbordamientos a '+width+'px');
 
     await top.locator('[data-act="notice-open"]').click();
-    const notices=page.locator('#dialog .notice-center');
+    const notices=page.locator('#race-mobile[data-avisos][open]');
     await notices.waitFor();
-    const weather=notices.locator('.notice-item[data-source="tiempo"]');
+    const weather=notices.locator('.av-theme[data-source="clima"]');
     assert.equal(await weather.count(),1,'Todos los avisos moderados del tiempo se leen una sola vez');
-    assert.match(await weather.getAttribute('class'),/\bwarn\b/);
-    assert.match(await weather.locator('.notice-line b').textContent(),/Aviso/);
-    assert.match(await weather.locator('p').textContent(),/Sensación 1 °C/);
-    assert.match(await weather.locator('p').textContent(),/Rachas 56 km\/h/);
-    const details=weather.locator('.notice-weather');
-    assert.equal(await details.evaluate(el=>el.open),false);
-    await details.locator('summary').click();
-    for(const [event,value] of [['cold',/\b1\s*°C/i],['gust',/\b56\s*km\/h/i]]){
-      const row=details.locator('[data-weather-event="'+event+'"]');
+    assert.match(await weather.getAttribute('class'),/\blv-warn\b/);
+    assert.match(await weather.locator('summary em').textContent(),/Aviso/);
+    assert.equal(await weather.evaluate(el=>el.open),false,'Un aviso que no es crítico empieza plegado');
+    await weather.locator(':scope > summary').click();
+    for(const [event,value] of [['cold',/\b1\s*°C/i],['wind',/\b56\s*km\/h/i]]){
+      const row=weather.locator('.av-row').filter({has:page.locator('.rm-'+event)});
       assert.equal(await row.count(),1);
       const text=await row.innerText();
       for(const field of [value,/Central/i,/Conservador/i,/\bkm\s*\d/i,/\d{1,2}:\d{2}/])assert.match(text,field);
     }
-    await weather.locator('[data-act="notice-read"]').click();
+    await weather.locator('[data-av-read]').click();
+    await weather.waitFor({state:'detached'});
+    await notices.locator('[data-nt-tab="vistos"]').click();
     await weather.getByText('Leído · vigente',{exact:true}).waitFor();
-    assert.equal(await notices.locator('.notice-item.bad[data-source="tiempo"]').count(),0);
-    await notices.locator('[data-act="close"]').click();
+    assert.equal(await notices.locator('.av-theme.lv-bad[data-source="clima"]').count(),0);
+    await closeSheet(page);
     await sky.locator('.pv-head[data-pv="tiempo"]').click();
+    await openOldWeather(page);
     const facts=page.locator('#s1 .s1-weather > summary');
     await facts.first().waitFor();
     const columns=await facts.evaluateAll(rows=>rows.map(row=>({
@@ -166,7 +167,7 @@ try{
     assert.notEqual(slow,central,'La hora de llegada refleja el cambio de escenario');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
       'El desplazamiento horizontal de Por km queda dentro de la tabla a '+width+'px');
-    await top.locator('[data-pv="back"]').click();
+    await leaveOld(page);
     await sky.waitFor();
     assert.match(await sky.locator('.pv-head small').textContent(),/Central/);
     const reference=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.reference);

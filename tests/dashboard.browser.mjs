@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldNutrition,openOldWater,openOldRoute,leaveOld,closeSheet} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,openOldRoute,openOldWeather,leaveOld,closeSheet} from './nutri-anterior.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -164,7 +164,7 @@ try {
     const board=top.locator('.pv-board');
     const back=()=>top.locator('[data-pv="back"]').click();
     const openRoute=async()=>{await board.locator('.pv-head[data-pv="ruta"]').click();await openOldRoute(page);};
-    const openWeather=()=>board.locator('.pv-head[data-pv="tiempo"]').click();
+    const openWeather=async()=>{await board.locator('.pv-head[data-pv="tiempo"]').click();await openOldWeather(page);};
     const assertBoard=async(mode='completa')=>{
       await board.waitFor();
       const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
@@ -299,7 +299,7 @@ try {
     await page.locator('#dialog .pv-guide #pv-search').waitFor();
     await page.locator('#dialog [data-act="close"]').click();
     assert.ok(await risk.isVisible());
-    await back();
+    await leaveOld(page);
     const bell=top.locator('.pv-intro > [data-act="notice-open"]');
     assert.equal(await board.locator('.notice-bell').count(),0);
     assert.equal(await top.locator('[data-pv="guide"]').count(),0);
@@ -312,19 +312,23 @@ try {
     }),'Campana compacta dentro de la fila de cabecera');
     // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();
-    const notices=page.locator('#dialog .notice-center');
+    const notices=page.locator('#race-mobile[data-avisos][open]');
     await notices.waitFor();
-    const critical=notices.locator('.notice-item.bad').first();
-    await critical.locator('[data-act="notice-read"]').click();
+    const critical=notices.locator('.av-theme.lv-bad').first();
+    assert.ok(await critical.evaluate(el=>el.open),'Lo crítico se encuentra ya desplegado');
+    await critical.locator('[data-av-read]').click();
     await critical.getByText('Leído · vigente',{exact:true}).waitFor();
-    await notices.locator('.notice-settings summary').click();
+    await notices.locator('[data-nt-tab="reglas"]').click();
     assert.ok(await notices.locator('[data-category="agua"]').isDisabled());
     await notices.locator('[data-category="clima"]').uncheck();
+    await notices.locator('[data-nt-tab="pendiente"]').click();
     assert.ok(await critical.isVisible());
-    await notices.locator('[data-act="close"]').click();
+    await closeSheet(page);
     await top.locator('[data-act="notice-open"]').click();
-    await notices.locator('.notice-item.bad').first().getByText('Leído · vigente',{exact:true}).waitFor();
-    await notices.locator('.notice-item.bad[data-source="tiempo"] [data-to="tiempo"]').first().click();
+    await critical.getByText('Leído · vigente',{exact:true}).waitFor();
+    // El aviso de luz lleva a Tiempo y, al salir, se vuelve a los avisos.
+    await notices.locator('.av-theme[data-source="horarios"] [data-nt-link="tiempo"]').click();
+    await openOldWeather(page);
     await risk.waitFor();
     const sec1=page.locator('#sec-resumen');
     assert.equal(await sec1.locator('[data-k="dureza"]').count(),0);
@@ -348,6 +352,9 @@ try {
     const weatherRows=await alignmentForPanel();
     assert.ok(weatherRows.length>=1);
     await back();
+    await page.locator('#race-mobile[data-tiempo][open] [data-rm-back]').click();
+    await notices.waitFor();
+    await closeSheet(page);
     await openRoute();
     assert.equal(await sec1.locator('[data-k="luz"]').count(),0);
     assert.ok(await sec1.locator('[data-k="dureza"]').isVisible());
@@ -669,7 +676,7 @@ try {
     await openWeather();
     assert.ok(await top.locator('#tp-tiempo').isVisible());
     assert.equal(await create.count(),0);
-    await back();
+    await leaveOld(page);
     assert.ok(await create.isVisible());
     await board.locator('[data-pv="briefing"]').click();
     const briefing=top.locator('#tp-briefing');
@@ -1088,10 +1095,11 @@ try {
   const waterTabs=await board.locator('section:has(.pv-head[data-pv="f-paradas"]) .pv-links button').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
   assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-serv']);
   await board.locator('.pv-head[data-pv="tiempo"]').click();
+  await openOldWeather(page);
   await page.locator('#sec-tiempo [data-act="retry"]').waitFor();
   assert.equal(await page.locator('#s1 .final-wind').count(),0);
   assert.ok(await page.locator('#s1 [data-k="luz"]').isVisible());
-  await back();
+  await leaveOld(page);
   assert.match(await board.locator('[data-step="2"]').innerText(),/Sin datos|NO-GO/);
   const avit=page.locator('#sec-avit');
   await openFood();
