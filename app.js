@@ -40,6 +40,9 @@ import { mapaFace } from './mapa.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
+import { glanceHtml, glanceRead, heightText } from './glance.js';
+import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
+import { heroHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
@@ -62,7 +65,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v154';
+const APP_VERSION = 'v155';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -447,7 +450,6 @@ const paceNow = () => {
   if (PACE_NOW.key !== key) PACE_NOW = { key, pace: R.resolveClimbs({ ...S.pace }, { off: S.surfOffset || 0, rev: S.reversed }) };
   return PACE_NOW.pace;
 };
-const paceOpts = () => R.paceTimeline(paceNow(), dwellsNow(), { surfaces: surfSegs() });
 const paceText = () => { const w = watts(); return `${w.flat} W en llano, ${w.climb} W en subidas, ${S.pace.rider + S.pace.bike} kg`; };
 /** Línea técnica bajo el título: intención, vatios y FTP. */
 /** Selector del control de Ritmo que tiene el foco, para devolvérselo al repintar (cabecera y pantalla previa). */
@@ -496,8 +498,6 @@ const clockDuration = (ms, round = Math.round) => {
 const arrivalMax = () => {
   return pvClock(S.start + planTotal());
 };
-const rangeText = () => S.exp?.engine?engineName():S.timeRange ? 'Rango: '+clockDuration(S.timeRange.fastTotalMs, Math.floor)+' – '+clockDuration(S.timeRange.slowTotalMs) : '';
-const durationSub = () => '<span class="num time-range">'+rangeText()+'</span>'+(S.timeRange?.stopMinutes > 0 ? '<span class="num time-range">Mov. '+clockDuration(S.timeRange.baseTimeSec*1000)+' + '+int(S.timeRange.stopMinutes)+' min</span>' : '');
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
@@ -692,36 +692,6 @@ function failureHtml() {
     return '<details class="fact water-legs"><summary><b>Simular fallo de una fuente</b></summary><p class="hint">Prueba cada recarga por separado en el escenario lento. Alternativas junto al recorrido; confirma acceso y potabilidad. No incluye desvíos ni garantiza disponibilidad.</p>'+ (r.baseRunOut!==null?'<p class="bad">El plan original ya presenta déficit.</p>':'')+'<ul class="plain">'+rows.join('')+'</ul></details>';
   });
 }
-function waterLegsHtml() {
-  return withPlan(() => {
-    const drink = drinkObj(), P = S.track.points, ml = fuel().bottles.find(b=>!b.pick)?.ml || fuel().bottleSize || 600;
-    const points = [...usedWaterNow(),...picksNow().map(p=>({...p,name:p.name || 'Recogida de bidón'}))];
-    const legs = R.waterLegRequirements(S.tl.total,mlPerHour(),points,drink,ml,drinkEffort());
-    const profile=climateAutoMode()?waterProfileNow():null;
-    return '<details class="fact water-legs"><summary><b>Agua hasta cada parada</b></summary><p class="hint">Estimación logística por tramo; bidones equivalentes de '+ml+' ml.'+(profile?' Compara referencia fija y previsión por tramos.':'')+' Comprueba que las fuentes estén operativas y sean potables antes de salir.</p><ul class="plain">'+legs.map(l=>{
-      const climate=profileIntervalDemand(profile,l.from,l.ms);
-      return '<li class="'+(l.missingMl>1?'bad':'')+'"><span class="num">Hasta km '+km(l.d ?? P.at(-1).d)+'</span> · '+esc(l.name || 'Meta')+' · <span class="num">'+Math.ceil(l.needMl)+' ml / '+l.bottles+' bid.</span>'+(climate!==null?' · clima <span class="num">'+Math.ceil(climate)+' ml</span>':'')+(l.missingMl>1?' · faltan en referencia <span class="num">'+Math.ceil(l.missingMl)+' ml</span>':'')+'</li>';
-    }).join('')+'</ul></details>';
-  });
-}
-function invHtml(inv, compact = false) {
-  if (officialOnly()) return officialLegsHtml();
-  const rows = invRows(inv), st = inventoryState(rows);
-  const zone = (z, title, sub) => { const l = rows.filter((r) => (Array.isArray(z) ? z : [z]).includes(r.zone)); return l.length ? `<section class="invcard"><h4>${title}${sub ? `<small class="num">${sub}</small>` : ''}</h4><ul class="gear">${l.map((r) => `<li class="grow"><label class="check"><input type="checkbox" data-inv="${esc(r.id)}" ${st.done[r.id] ? 'checked' : ''}><span class="gl">${r.text}</span></label></li>`).join('')}</ul></section>` : ''; };
-  const t = inv.totals, bd = R.inventoryBreakdown(t), h = (n) => (n > 0 ? `${int(n)} g` : '0 g');
-  const third = inventoryGap(t, bd);
-  const score = `<div class="score invscore pv-priority" role="group" aria-label="Resumen de lo que llevas"><div class="sc"><span class="eyebrow">Llevas</span><b class="num">${h(t.hc)}</b><small>${int(t.na)} mg de sodio</small></div><div class="sc"><span class="eyebrow">Objetivo</span><b class="num">${h(t.objective)}</b><small>${t.stopHc ? `${h(t.stopHc)} en paradas` : `${S.gph} g/h`}</small></div><div class="sc${third[3]}"><span class="eyebrow">${third[0]}</span><b class="num">${third[1]}</b><small>${third[2]}</small></div></div>`;
-  const bar = bd.parts.length ? `<div class="invbar" role="img" aria-label="${esc(bd.parts.map((x) => `${x.label}: ${x.g} g`).join(', '))}"${bd.drinkNote ? ` title="${esc(bd.drinkNote)}"` : ''}>${bd.parts.map((x) => `<i class="ib-${x.key}" style="flex:${x.g} 1 0"></i>`).join('')}</div>
-    <ul class="invleg">${bd.parts.map((x) => `<li><i class="ib-${x.key}"></i>${esc(x.label)} <b class="num">${x.g} g</b></li>`).join('')}</ul>` : '';
-  const note = bd.note ? `<p class="hint num invnote">${esc(bd.note)}</p>` : '';
-  const dnote = bd.drinkNote && !compact ? `<p class="hint">${esc(bd.drinkNote)}</p>` : '';
-  const toggle = compact ? '' : `<label class="check invtoggle"><input type="checkbox" data-inv-pockets ${inv.byPocket ? 'checked' : ''}> Organizar el maillot por bolsillos (izquierdo, derecho y central)</label>`;
-  const water = S.feeding ? withPlan(() => {
-    const d = drinkObj();
-    return '<p class="hint">Agua prevista: <span class="num">'+nf1.format(d.need/1000)+' l</span> · '+logisticsLabel()+'.</p>'+(d.runOut !== null ? '<p class="bad">Falta agua desde el km <span class="num">'+km(R.distAtTime(S.track.points,S.tl.t,d.runOut))+'</span>. Confirma puntos de agua o cambia la ruta.</p>' : '')+waterLegsHtml()+failureHtml();
-  }) : '';
-  return `${score}${water}${!compact&&plannerPage==='f-lista'?'<div class="info-line"><button class="btn small" data-act="pack-copy">Copiar la lista</button><span data-info-anchor="guia-alimentos"></span></div>':''}${bar}${note}${dnote}${inv.warn ? `<p class="warn">${esc(inv.warn)}</p>` : ''}${(() => { const q = inv.plan; if (!q || q.tomas === q.carried) return ''; const w = [q.parada ? `${q.parada} se comen en paradas (te las dan allí)` : '', q.bebida ? `${q.bebida} son solo bebida` : ''].filter(Boolean).join(' y '); return `<p class="hint">El plan tiene ${q.tomas} tomas y ${q.carried} van en el maillot${w ? `: ${w}` : ''}.</p>`; })()}${toggle}<div class="invgrid">${zone(['bici', 'coger'], 'En la bici', 'bidones')}${inv.pockets.map((pk) => zone(pk.key, esc(pk.label.split(' · ')[0]), esc(pk.label.split(' · ')[1] || ''))).join('')}${zone('recarga', 'Recarga', 'sobres')}</div>${compact ? '' : '<p class="hint">Lo de las fuentes y el agua que coges va en «Bidones y agua». Si cambias una toma o un relleno, esta lista se rehace sola.</p>'}`;
-}
 /** Resumen de los datos ya existentes del inventario, sin modificar la estrategia. */
 function briefingTotalsHtml(inv) {
   const t=inv.totals, totals=R.inventoryBreakdown(t), parts=totals.parts.filter(p=>p.key!=='falta');
@@ -759,6 +729,8 @@ function briefingVolume(ml) {
 function briefingEstimate(ml) {
   return briefingVolume(Math.ceil(ml/10)*10);
 }
+/** Hora de paso por un km, la misma que en Rutómetro y en las ventanas. */
+const passClock=d=>hm(S.start+R.timeAt(S.track.points,plannerTimeline().t,d));
 function briefingWaterHtml(m,inv) {
   const {official,assessment:w,load,need,first,firstNeed,firstD}=m;
   const bottles=inv?.bike.bottles||[], count=bottles.reduce((s,b)=>s+b.n,0);
@@ -771,7 +743,7 @@ function briefingWaterHtml(m,inv) {
   const target=official?'f-paradas':'f-bidones';
   const icon=`<svg class="br-bottle" viewBox="0 0 32 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 7V2h8v5M6 13V7h20v6M6 13h20l3 6v8l-3 4v6l3 4v16q0 5-5 5H8q-5 0-5-5V41l3-4v-6l-3-4v-8z"/><path d="M8 45h16v12H8zM8 21h16v4H8z" fill="currentColor" stroke="none"/><path d="M11 31h10m-10 5h10"/></svg>`;
   const destination=first?[(first.ml!=null?'Recogida':'Recarga'),first.name||first.font].filter(Boolean).join(' · '):'Sin recargas previstas';
-  const info=first?'km '+km(first.d)+' · '+hm(S.start+first.ms)+' · '+(first.confirmed?'Agua registrada':'Sin confirmar'):
+  const info=first?'km '+km(first.d)+' · '+passClock(first.d)+' · '+(first.confirmed?'Agua registrada':'Sin confirmar'):
     m.autonomy==null?'Revisar capacidad':'Autonomía estimada · '+dur(m.autonomy);
   let problem=w.over?'Hay más bidones que soportes disponibles.':waterStatusText(w);
   // Solo el primer tramo se puede comparar directamente con la carga de casa.
@@ -817,17 +789,18 @@ function briefingMix(g) {
 function briefingSachets({bottles,sachets}) {
   return bottles.length===1 ? briefingMix(sachets)+' por sobre' : 'Repite la mezcla de cada bidón';
 }
+const CAN='<svg viewBox="0 0 32 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M12 7V2h8v5M6 13V7h20v6M6 13h20l3 6v8l-3 4v6l3 4v16q0 5-5 5H8q-5 0-5-5V41l3-4v-6l-3-4v-8z"/><path d="M8 40h16v17H8z" fill="currentColor" stroke="none"/></svg>';
 function briefingGroup(title,items,st,detail='') {
   if(!items.length)return '';
   return `<section class="briefing-group"><h4>${esc(title)}${detail?`<small>${esc(detail)}</small>`:''}</h4>
     <ul class="gear">${items.map(i=>`<li class="grow"><label class="check">
     <input type="checkbox" data-inv="${esc(i.id)}" ${st.done[i.id]?'checked':''}>
-    <span class="gl">${esc(i.name)}${i.info?`<small>${esc(i.info)}</small>`:''}</span>
+    ${i.cans?`<span class="br-can" aria-hidden="true">${CAN.repeat(i.cans)}</span>`:''}<span class="gl">${esc(i.name)}${i.info?`<small>${esc(i.info)}</small>`:''}</span>
     <b class="br-qty">×${esc(i.n)}</b></label></li>`).join('')}</ul></section>`;
 }
 function briefingPackHtml(inv,st,p) {
   const {bottles,sachets}=inv.bike;
-  const bike=bottles.map(g=>({id:g.id,n:g.n,name:'Bidón de '+g.ml+' ml',
+  const bike=bottles.map(g=>({id:g.id,n:g.n,cans:Math.min(4,g.n),name:'Bidón de '+g.ml+' ml',
     info:briefingMix(g)+(g.n>1&&(g.hc||g.na)?' por bidón':'')}));
   const pockets=inv.pockets.map(pk=>briefingGroup(pk.label.split(' · ')[0],pk.items.map(it=>({
     ...it,id:'p-'+pk.key+'-'+it.id})),st,pk.label.split(' · ')[1]||int(inv.totals.pocketHc)+' g de hidratos')).join('');
@@ -849,7 +822,7 @@ function briefingRouteHtml(inv,m,st) {
   const picks=inv.bike.picks.map((x,i)=>({x,i})).sort((a,b)=>a.x.d-b.x.d);
   const stops=m.points.filter(p=>p.ml==null);
   const served=inv.totals.stopHc;
-  const lines=stops.map(p=>`<li><b>km ${km(p.d)} · ${hm(S.start+p.ms)}</b> ${esc(p.name||p.font||'Recarga')}<small>${esc(refillName())} · ${p.confirmed?'Agua registrada':'Sin confirmar'}</small></li>`).join('');
+  const lines=stops.map(p=>`<li><b>km ${km(p.d)} · ${passClock(p.d)}</b> ${esc(p.name||p.font||'Recarga')}<small>${esc(refillName())} · ${p.confirmed?'Agua registrada':'Sin confirmar'}</small></li>`).join('');
   const supplies=picks.map(({x,i})=>({id:'k-'+i,n:1,name:`km ${km(x.d)} · Bidón de ${x.ml} ml`,
     info:[x.name,briefingMix(x),m.assessment.points.find(p=>p.k===x.k)?.unavailable?'Sin agua':''].filter(Boolean).join(' · ')}));
   const schedule=[stops.length?stops.length+(stops.length===1?' recarga':' recargas'):'',
@@ -865,15 +838,49 @@ function briefingRouteHtml(inv,m,st) {
   return `<div class="br-more">${review}${briefingTotalsHtml(inv)}${work}
     ${S.climbs.length?`<details class="planner-detail"><summary><b>Última subida</b><span>Detalles</span></summary>${climbWork(S.climbs.at(-1))}</details>`:''}</div>`;
 }
+/** Lo primero del Brífing: el día, lo crítico, la ruta con su viento y lo que pasa a cada hora. */
+function briefingDay(m,inv=null){
+  return withPlanner(()=>{
+    const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
+    const end=S.start+planTotal(),sun=sunTimes(),sts=stations(),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
+    const nums=k=>raw.map(w=>w[k]).filter(Number.isFinite),pop=nums('rainProb'),feels=nums('temp'),gust=nums('gust');
+    const cuts=rows.map((w,i)=>({from:w.d,to:rows[i+1]?.d??T,color:kinds[w.kind]||kinds.poco})).filter(c=>c.to>c.from);
+    const points=(m?.points||[]).filter(p=>p.d>0&&p.d<T),stops=[
+      ...points.filter(p=>!sts.some(s=>s.water&&Math.abs(s.d-p.d)<300)).map(p=>({d:p.d,kind:p.ml!=null?'bottle':'water',go:'f-paradas',title:p.ml!=null?'Coge un bidón de '+p.ml+' ml':'Rellena bidones',note:[p.name||p.font,p.confirmed?'agua registrada':p.ml!=null?'':'sin confirmar'].filter(Boolean).join(' · ')||'Punto previsto',level:p.ml==null&&!p.confirmed?'warn':''})),
+      ...sts.filter(x=>x.d<T).map(x=>({d:x.d,kind:'stop',go:'f-paradas',title:x.name||'Avituallamiento',note:[x.stop?x.stop+' min':'sin parar',x.water?'agua':'',x.food==='no'?'':'comida'].filter(Boolean).join(' · ')})),
+      ...S.wps.filter(w=>w.stop>0&&w.type!=='oficial'&&w.d<T&&!points.some(p=>Math.abs(p.d-w.d)<300)).map(w=>({d:w.d,kind:'stop',go:'f-paradas',title:w.name||'Parada',note:w.stop+' min'}))];
+    const dry=m?withPlan(()=>R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)}))):[];
+    const night=Number.isFinite(sun?.set)&&end>sun.set&&S.start<sun.set?R.distAtTime(P,tl.t,sun.set-S.start):null;
+    const list=moments({rows,total:T,clock,stops,climbs:shown().map(c=>({name:climbName(c)||'Subida '+climbNo(c),d0:c.start,d1:c.end,gain:c.gain,avg:c.avg})),dry,night});
+    glanceRead('briefing',d=>{const w=rows.filter(w=>w.d<=d).at(-1);return clock(d)+' · '+heightText(S.track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||'')+(Number.isFinite(w.temp)?' · '+int(w.temp)+' °C':''):'');});
+    const wait=S.sources?.weather===false?'Previsión apagada':S.wxLoading?'Cargando la previsión':'Sin previsión todavía',air=[...new Set([int(Math.min(...feels)),int(Math.max(...feels))])].join('–');
+    const facts=rows.length?[['Aire',air+'°'],['Rachas',int(Math.max(0,...gust))+' km/h'],['Lluvia',int(Math.max(0,...pop))+' %']]:[['Tiempo',wait]];
+    const against=headMs(rows,T,d=>R.timeAt(P,tl.t,d)),worst=headwinds(rows,T).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
+    const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0),sizes=[...cans.reduce((M,b)=>M.set(b.ml,(M.get(b.ml)||0)+b.n),new Map())].map(([ml,n])=>n+' × '+ml+' ml').join(' + ');
+    const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0),meals=inv&&S.feeding?foodSchedule().tomas.filter(t=>t.items.some(x=>x.food?.kind!=='bebida')):[];
+    const none={note:'Sin plan todavía',sub:'Toca para configurarlo',value:'—'},tiles=[
+      !m?{kind:'bottle',name:'Beber',...none}:{kind:'bottle',go:m.official?'f-paradas':'f-bidones',name:'Beber',value:briefingVolume(m.load),note:m.official?'de capacidad':sizes||'Sin bidones',sub:m.first&&m.first.d<T?`${m.first.ml!=null?'Coge otro':'Rellena'} en el km ${km(m.first.d)}`:'Sin rellenos',level:m.assessment.state==='deficit'?'bad':'',art:count?`<span class="br-can">${CAN.repeat(Math.min(3,count))}</span>`:''},
+      !m?{kind:'food',name:'Comer',...none}:m.official?{kind:'food',go:'f-paradas',name:'Comer',value:int(officialGph()*m.total/3600000)+' g',note:'de hidratos, en los avituallamientos'}
+        :{kind:'food',go:'f-lista',name:'Comer',value:int(inv.totals.pocketHc)+' g',unit:pieces===1?'1 ud.':pieces+' uds.',note:packText(food)||'Nada en el maillot',sub:meals.length?'Primera toma, '+passClock(meals[0].d):''},
+      {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
+      {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
+    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label:'Perfil de la ruta con el viento y las paradas',ends:'Llegada '+hm(end)});
+    return dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:hm(end),time:clockDuration(planTotal()),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
+      sheetHtml(tiles)+skyHtml(facts,plot,[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])])+momentsHtml(list);
+  });
+}
+function briefingWear(){
+  const {items,st,meteo}=gearItems(),ids=new Set(meteo.map(x=>x.id));
+  return wearHtml(clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text})),items.filter(x=>ids.has(x.id)).map(x=>({...x,done:!!st.done[x.id]})));
+}
 function briefingHtml() {
-  const route=`<div class="br-route">${plannerIcon('route')}<b>${esc(S.name)}</b><span>${km(S.track.distance)} km · ${hm(S.start)}</span></div>`;
-  if(!S.feeding&&!officialOnly())return `<div class="briefing-empty pv-priority">${route}<b>Inventario de salida</b>
+  if(!S.feeding&&!officialOnly())return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${briefingDay(null)}</div><div class="bf-col"><div class="briefing-empty pv-priority"><b>Inventario de salida</b>
     <p class="hint">Crea tu TactikVelo en modo Rápida o Completa para ver los bidones y la comida de esta ruta.</p>
-    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div>`;
+    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear()}</div></section>`;
   const inv=officialOnly()?null:invData(), m=briefingWater(inv);
-  const top=briefingWaterHtml(m,inv);
-  if(m.official)return `<section class="briefing br-official">${route}${top}<div class="tv-panel br-official-plan">
-    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></section>`;
+  const day=briefingDay(m,inv),top=briefingWaterHtml(m,inv);
+  if(m.official)return `<section class="briefing br-official" aria-label="Brífing"><div class="bf-top">${day}</div><div class="bf-col">${top}<div class="tv-panel br-official-plan">
+    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear()}</div></section>`;
   const rows=invRows(inv), st=inventoryState(rows), p=briefingProgress(rows,st.done);
   const t=inv.totals, sodium=inv.bike.bottles.reduce((n,b)=>n+b.n*b.na,0)+inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n*i.na,0),0);
   const units=inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n,0),0);
@@ -882,9 +889,9 @@ function briefingHtml() {
     <div><span>Hidratos al salir</span><strong>${int(t.bikeLoaded+t.pocketHc)} <small>g</small></strong></div>
     <div><span>Sodio al salir</span><strong>${int(sodium)} <small>mg</small></strong></div>
   </div>`;
-  return `<section class="briefing" aria-label="Preparación de la salida">${route}
-    <div class="br-start">${top}${summary}${inv.warn?`<p class="br-notice">${esc(inv.warn)}</p>`:''}</div>
-    ${briefingPackHtml(inv,st,p)}${briefingRouteHtml(inv,m,st)}</section>`;
+  return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day}</div>
+    <div class="bf-col"><div class="br-start">${top}${summary}${inv.warn?`<p class="br-notice">${esc(inv.warn)}</p>`:''}</div>
+    ${briefingPackHtml(inv,st,p)}</div><div class="bf-col">${briefingWear()}${briefingRouteHtml(inv,m,st)}</div></section>`;
 }
 
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
@@ -905,17 +912,6 @@ function gearView() {
   const { items, st, hidden, meteo } = gearItems();
   return { items: items.map((x) => ({ ...x, done: !!st.done[x.id] })), hidden: hidden.length, meteo: meteo.length, forecast: !!S.along?.length };
 }
-function clothingHtml() {
-  const t = clothTips();
-  if (!t.length) return '';
-  return `<div class="cloth"><div class="lbl">Qué ponerse<span data-info-anchor="cloth-orient"></span></div><ul class="tips">${t.map((x) => `<li class="tip ${x.level}"><b>${esc(x.title)}</b><small class="muted num">${x.d > 0 ? `km ${km(x.d)} · ` : ''}${hm(x.ms)}</small><p>${esc(x.text)}</p></li>`).join('')}</ul><p class="hint info" data-info="cloth-orient">Orientativo: ajústalo a lo friolero o caluroso que seas.</p></div>`;
-}
-/** Aviso cuando la previsión que se ve es la guardada (sin cobertura o mientras llega la nueva). */
-const wxStaleNote = () => {
-  if (!S.wxStale) return '';
-  const old = Date.now() - S.wxStale > 6 * 3600000;
-  return `<p class="${old ? 'warn' : 'hint'} wxstale">${S.wxLoading ? 'Actualizando… mientras, ' : ''}Previsión guardada el ${wxWhen(S.wxStale)}${old ? ': tiene más de 6 horas y puede haber cambiado' : ', puede haber cambiado'}.</p>`;
-};
 window.addEventListener('online', () => { if (S.track && S.stage === 'plan' && S.wxStale && !S.wxLoading) fetchWeather(); });
 
 /** Altitud del modelo del terreno para el track: IGN en España y Open-Meteo (de 100 en 100 puntos) en el resto. */
@@ -1416,10 +1412,7 @@ const windOfReal = (st) => {
   const tl = S.wx && S.wxKey === wxKeyNow() ? tlFor(st) : S.tl;
   return { st, ...R.windKm(S.samples.map((q) => q.d), R.weatherAlong(S.samples, S.samples.map((q) => st + R.timeAt(S.track.points, tl.t, q.d)), S.wx), S.track.distance) };
 };
-const windOf = (st) => ({ st, ...R.windKm(S.samples.map((q) => q.d), st === S.start && S.along ? S.along : R.weatherAlong(S.samples, etasFor(st), S.wx), S.track.distance) });
 
-/** Par de botones «Plegar / Abrir» con chevrón de trazo fino (sin subrayados). */
-const foldBtns = (act, what) => `<span class="foldbtns" role="group" aria-label="Plegar o abrir ${what}"><button type="button" data-act="${act}" data-v="0">${ic('chevup')}<span>Plegar ${what}</span></button><button type="button" data-act="${act}" data-v="1">${ic('chevdn')}<span>Abrir ${what}</span></button></span>`;
 /** Estado de «Mejor hora»: la misma hora que recomienda el diálogo (`bestOfDay`), con la previsión ya cargada (sin red).
  *  Estados: loading · better (hay una hora mejor) · best (ya sales a la mejor) · out (la previsión no llega a ese día) · late (ese día ya no cabe) · error.
  *  Se guarda entera por clave para no recalcular 96 salidas en cada repintado; la clave incluye los puntos (sentido y tramo), el ritmo y la previsión. */
@@ -1615,17 +1608,6 @@ function welcomeTrack(route, plan) {
     return full;
   } catch { return null; }
 }
-function hubMap(track) {
-  if (!track) return '<div class="hub-map hub-empty-map" aria-hidden="true"></div>';
-  const pts = track.points.length>1200?R.simplifyRoute(track.points,1200).map(i=>track.points[i]):track.points, lat = pts.map(p => p.lat), lon = pts.map(p => p.lon);
-  const c = Math.max(.01, Math.cos(lat[0] * Math.PI / 180));
-  const minX = Math.min(...lon), maxX = Math.max(...lon), minY = Math.min(...lat), maxY = Math.max(...lat);
-  const w = (maxX - minX) * c, h = maxY - minY, scale = Math.min(290 / (w || 1e-9), 144 / (h || 1e-9));
-  const xy = p => [160 + (p.lon - (minX + maxX) / 2) * c * scale, 84 - (p.lat - (minY + maxY) / 2) * scale];
-  const line = pts.map(p => xy(p).map(v => v.toFixed(1)).join(',')).join(' ');
-  const [x0,y0] = xy(pts[0]), [x1,y1] = xy(pts.at(-1));
-  return `<div class="hub-map"><svg viewBox="0 0 320 168" role="img" aria-label="Forma del recorrido guardado"><polyline points="${line}" fill="none" stroke="#0B111E" stroke-width="5" stroke-linejoin="round"/><polyline points="${line}" fill="none" stroke="#D2FF00" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${x0}" cy="${y0}" r="5" fill="#fff" stroke="#0B111E" stroke-width="2"/><circle cx="${x1}" cy="${y1}" r="3" fill="#0B111E" stroke="#D2FF00" stroke-width="1"/></svg><span>Trazado esquemático · fondo ilustrativo</span></div>`;
-}
 function hubProfile(t, marks='') {
   if (!t?.hasEle || !t.distance) return '';
   const drawn=t.points.length>800?R.simplifyRoute(t.points,800).map(i=>t.points[i]):t.points;
@@ -1648,16 +1630,15 @@ function renderHome() {
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
     <nav class="hub-toolbar tv-ui tv-action-pair" aria-label="Rutas"><button type="button" class="tv-action is-primary" data-act="file">${ic('up')}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button type="button" class="tv-action" data-act="recent">${ic('hist')}<span>Mis rutas</span></button></nav>
-    ${lastRoute ? `<section class="welcome-resume hub-hero" aria-label="Última ruta">
-      <div class="hub-copy"><div class="welcome-resume-head"><span class="eyebrow">${ready ? 'Último plan guardado' : 'En preparación'}</span><button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${ic('close')}</button></div>
-      <h2 class="welcome-route-name" id="welcome-title">${esc(lastRoute.name)}</h2>
-      <p class="hub-meta">${last.start ? esc(dayShort(last.start)) + ' · ' + hm(last.start) : 'Sin fecha guardada'}${Number.isFinite(last.workKj)?' · '+int(last.workKj)+' kJ':''}</p>
-      <dl class="hub-stats"><div><dt>Distancia</dt><dd class="welcome-distance">${track ? km(track.distance) + ' km' : '—'}</dd></div><div><dt>Desnivel</dt><dd>${track?.hasEle ? '+' + int(track.gain) + ' m' : '—'}</dd></div><div><dt>Duración est.</dt><dd>${Number.isFinite(last.summary?.total) ? clockDuration(last.summary.total) + ' h' : '—'}</dd></div></dl>${hubProfile(track)}</div>${hubMap(track)}</section>` : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div>${hubMap(null)}</section>`}
+    ${lastRoute ? heroHtml({name:lastRoute.name,ready,when:last.start?dayShort(last.start)+' · '+hm(last.start):'Sin fecha guardada',until:last.start?untilText(last.start):'',trace:libraryTrace(lastRoute),track,close:ic('close'),
+      facts:[[track?km(track.distance)+' km':'—','welcome-distance'],[track?.hasEle?'+'+int(track.gain)+' m':''],[Number.isFinite(last.summary?.total)?clockDuration(last.summary.total)+' h':''],[Number.isFinite(last.workKj)?int(last.workKj)+' kJ':'']].filter(([t])=>t),
+      go:[['briefing','Brífing'],['ruta','Ruta'],['tiempo','Tiempo'],['sec-avit','Nutrición']]}) : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div></section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
       ${hubModule('Durante','Race Display','Garmin · Simulador · Mapa','hub-race','watch')}
       ${hubModule('Después','Analytics','Comparar actividad','hub-analytics','hist')}
     </nav>
+    ${othersHtml(rec.filter(r=>r.id!==lastRoute?.id).slice(0,8).map(r=>({id:r.id,name:r.name,trace:libraryTrace(r),note:recentPlan(r.id)?.stage==='plan'?'Con plan':'Sin plan'})))}
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>`:''}
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>
@@ -2305,11 +2286,9 @@ function openPlannerMobile(from){
   closeMenu();
   try {
     const route=mobileRoute();
-    const fromQuick=document.getElementById('qv')?.open;
     openRaceMobile({route,preparePaths:prepareMobilePaths,focusD:Number.isFinite(S.cursorD)?S.cursorD:undefined,
       onExit:()=>{
-        const fallback=fromQuick?'#qv[open] [data-act="er-open"]':'.pv-board [data-act="er-open"]';
-        if(!from?.isConnected)document.querySelector(fallback)?.focus({preventScroll:true});
+        if(!from?.isConnected)document.querySelector('.pv-board [data-act="er-open"]')?.focus({preventScroll:true});
       },
       onPlannerMap:()=>openRitmo({face:'mapa'})});
   } catch(e) { toast('No se pudo abrir En ruta. '+e.message,true); }
@@ -3310,14 +3289,14 @@ function showLibraryShare(id){
   const r=libraryRoutes().find(r=>r.id===id);
   if(!r||LIB_REMOVED.has(id)){libraryShare=null;return showRecent();}
   const p=recentPlan(id),ready=p?.stage==='plan';
-  libraryShare={id,previous:null,overlay:null};
+  libraryShare={id,previous:null};
   libraryObserver?.disconnect();
   const disable=ready?'':'disabled';
   const action=(what,label,icon,cls='')=>`<button class="btn ${cls}" data-act="lib-run" data-do="${what}" ${disable}>${ic(icon)}<span>${label}</span></button>`;
   dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="lib-share-back" aria-label="Volver a Mis rutas">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="lib-share-back" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
     ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
-    <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('quick','Vista rápida','eyemenu')}</div>
+    <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('briefing','Brífing','eyemenu')}</div>
     <h4>Garmin · Race Display</h4><div class="library-garmin"><section class="library-codes" data-lib-route="${esc(id)}" ${ready?'':'hidden'}><p class="hint">Leyendo códigos…</p></section>${action('race','Configurar pantalla','watch','block')}</div>
     <h4>Archivos</h4>${action('fit','Trayecto FIT','downloadmenu','block')}<div class="library-launch">${action('tubo','Chuleta de tubo','clip')}${action('chuleta','Chuleta de ruta','clip')}</div>
     <h4>Compartir con la grupeta</h4><div class="library-group">${action('card','Ficha','image')}${action('link','Enlace','link')}${action('brief','Resumen','clip')}</div>
@@ -3347,10 +3326,11 @@ async function libraryRun(what,button){
     ctx.previous=S;ctx.previousDisplay={state:displayState,slot:displaySlot,prefs:displayPrefs};ctx.previousRace={paired:pairedSnapshot,snapshot:raceSnapshot,error:raceWriteError};S=initialRouteState();
     openRoute(route.name,route.pts,{...structuredClone(settings),id:route.id,dem:route.dem},{preserveStart:true,raceView:true});
     const wx=savedWx(wxKeyNow());if(wx){S.wx=wx.json;S.wxKey=wxKeyNow();S.wxStale=wx.at;retime();}
-    if(what==='quick'){
-      ctx.overlay=what;
-      dialog.close();
-      openQuick(button);
+    if(what==='briefing'){
+      // Solo lectura: la ruta que está en el Planner no cambia.
+      dialog.innerHTML='<div class="dlg library-brief"><h3><button type="button" class="linkbtn rd-back" data-act="close" aria-label="Volver a Llevar y compartir">←</button><span>Brífing</span></h3>'+briefingHtml()+'</div>';
+      dialog.querySelectorAll('.briefing :is(button,input[type=checkbox])').forEach(el=>{el.disabled=true;});
+      if(!dialog.open)dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.rd-back').focus({preventScroll:true});
       return;
     }
     if(what==='race'||what==='fit'){
@@ -4559,7 +4539,6 @@ function update() {
   else if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
   refreshRaceStatus();
   bookRefresh();
-  if (qvLive()) renderQuick();
   if (S.stage !== 'plan') { const ae = document.activeElement, ks = ae && main.contains(ae) ? paceFocusKey(ae) : null; renderSetup(); if (ks) main.querySelector(ks)?.focus(); return; }
   renderTop();
   renderRest();
@@ -4797,28 +4776,6 @@ function mudChip() {
   const rain = S.mud && S.mud.key === mudKey() ? R.mudTotal(S.mud, S.start) : null, m = rain && R.mudRisk(rain.mm);
   if (m) return `<span class="vchip mud-${m.level}" title="Lluvia caída antes de salir, no el estado del suelo"><b>BARRO ${m.level.toUpperCase()}</b> ${nf1.format(m.mm)} mm en 3 días${rain.same === null ? '' : ` y hasta la salida${rain.same > 0 ? ` · ${nf1.format(rain.same)} mm el mismo día` : ''}`}${rain.forecast ? ' (incluye previsión)' : ''}</span>`;
   return S.mudErr === mudKey() ? '<span class="vchip">Barro: sin datos</span>' : '<span class="vchip">Barro: calculando…</span>';
-}
-function compactVerdictHtml(v, { quick = false } = {}) {
-  if (!v) return '';
-  const state = quick ? 'data-qk="verd"' : 'data-sec="dash-verdict"';
-  const open = quick ? QVS.verd : S.open['dash-verdict'];
-  const first=v.reasons?.[0]?.text||v.line?.split(' · ')[0]||'Sin avisos';
-  const note=first.replace('Llegada conservadora de noche','Llegada tras el ocaso')
-    .replace('Falta agua en el escenario conservador','Agua insuficiente')
-    .replace(/ horario\(s\) fuera del límite conservador/,' fuera de horario');
-  const detail=v.reasons?.some(r=>r.weatherEvent)
-    ? v.reasons.map(r=>`<p class="vline">${esc(r.text)}${r.weatherEvent&&r.hint?`<small class="wx-evidence">${esc(r.hint)}</small>`:''}</p>`).join('')
-    : v.line?`<p class="vline">${esc(v.line)}</p>`:'';
-  return `<details class="verdict verdict-compact ${v.level}" ${state} ${open ? 'open' : ''}>
-    <summary><b class="vlabel">${esc(v.label)}</b><small class="planner-note">${esc(note)}</small><span class="verdict-more">Detalles</span></summary>
-    <div class="verdict-detail">${detail}${mudChip()}</div>
-  </details>`;
-}
-function verdictHtml({ fold = false } = {}) {
-  const v = verdictData();
-  if (!v) return '';
-  if (fold) return compactVerdictHtml(v, { quick: true });
-  return compactVerdictHtml(v);
 }
 async function loadMud(key, ahead) {
   const P = S.track.points, c = R.pointAt(P, P[P.length - 1].d / 2), day = ymd(S.start), today = ymd(Date.now());
@@ -5088,10 +5045,6 @@ function skyRain(rows=S.along||[]) {
 }
 // La navegación del Planner es local. No forma parte de la ruta ni de la sincronización.
 let plannerPage = '', plannerScroll = 0, plannerFocus = '';
-/** Celda de la rejilla: etiqueta, cifra grande (con la unidad aparte y pequeña) y una nota. */
-const kcell = (label, main, unit, sub, cls = '') => `<div class="k${cls}"><span class="eyebrow">${label}</span><b class="num">${main}${unit ? `<small class="u">${unit}</small>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-/** Ventana de Ruta y de la vista rápida. Solo se puede actuar desde el Planner. */
-const confidenceHtml=(actions=false)=>confidenceFold(confidenceNow(),actions?'<button type="button" class="btn block" data-act="step-trust">Ver cómo mejorarla</button>':'');
 /** La portada usa el mismo plan de avituallamiento que el resto de la app. */
 function dashboardTacticHtml() {
   const saved=!!S.strategyRevision;
@@ -5409,12 +5362,6 @@ function pvFinish(flow){
 }
 
 // ---------- Rutómetro: todo el plan en una sola pantalla de consulta ----------
-// Tipo, icono y nombre de cada fila: los mismos en la vista rápida y en Rutómetro.
-const HOJA_LAB = { eat: 'Comer', water: 'Agua', danger: 'Muro', climb: 'Subida', wind: 'Viento de cara', start: 'Punto', other: 'Punto' };
-const hojaTone = (r) => (r.kind === 'out' || r.margin < 0 ? 'danger' : r.kind === 'wind' ? 'wind' : r.kind === 'drink' ? 'water' : r.kind === 'control' ? 'start' : R.qvTone(r));
-const hojaIcon = (r) => (r.kind === 'wind' ? 'wind' : r.kind === 'out' ? 'warn' : r.kind === 'finish' || r.kind === 'control' ? 'flag' : r.kind === 'start' ? 'pin' : r.kind.startsWith('climb') ? 'peak' : r.kind === 'wall' ? 'warn' : r.kind === 'pick' ? 'bottle' : hojaTone(r) === 'eat' ? 'fork' : hojaTone(r) === 'water' ? 'drop' : 'pin');
-const hojaLabel = (r) => (r.kind === 'finish' ? 'Meta' : r.kind === 'start' ? 'Salida' : r.kind === 'control' ? 'Control' : r.kind === 'out' ? 'Aviso' : HOJA_LAB[hojaTone(r)]);
-const hojaBar = (r) => (hojaTone(r) === 'climb' && r.cat ? ` style="--tone-c:${R.CAT_COLOR[r.cat]}"` : '');
 const RB_LEVEL={suave:'Suave',moderado:'Moderado',fuerte:'Fuerte'};
 /** Viento de la hoja: usa el mismo horario que las horas de paso de la lista. Se llama dentro de withPlan. */
 function rbWind(){
@@ -5520,7 +5467,7 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
   const alert=weather.tip&&weather!==flow.next&&weather.state==='bad'?jump('tiempo',esc(weather.tip),'pv-danger'):'';
   const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
   const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
-  const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="qv-open">Vista rápida</button><button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
+  const tools='<nav class="pv-links pv-tools" aria-label="Herramientas de la ruta">'+jump('mapcard','Mapa')+jump('briefing','Brífing')+jump('!llevar','Compartir')+'<button type="button" class="pv-btn" data-act="er-open">En ruta '+ic('expand')+'</button></nav>';
   return '<div class="pv-board">'+pvSuggestion(flow)+route+wx+plannerSupply(flow.supply)+'<div class="pv-end">'+pvFinish(flow)+tools+'</div></div>';
 }
 
@@ -5568,7 +5515,7 @@ function plannerLink(id) {
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
-    const sameDialog=id.startsWith('!')&&!(officialOnly()&&['!pantry-edit','!work-settings'].includes(id));
+    const sameDialog=id.startsWith('!')&&!['!notices','!best'].includes(id)&&!(officialOnly()&&['!pantry-edit','!work-settings'].includes(id));
     if(sameDialog)dialog.scrollTop=0;
     else dialog.close();
   }
@@ -5610,7 +5557,7 @@ function pvHeading(id) {
   return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>';
 }
 /** Al volver de una ventana, el resumen se completa con la mejor hora si aún no se había buscado. */
-const topLater=()=>{if(!bestHourReady())setTimeout(()=>{if(!BOOK&&S.track&&S.stage==='plan'&&!plannerPage)renderTop();},60);};
+const topLater=()=>{if(!bestHourReady())setTimeout(()=>{if(!BOOK&&S.track&&S.stage==='plan'&&!plannerPage&&document.getElementById('top'))renderTop();},60);};
 function renderTop() {
   const t = S.track, end = S.start + Math.round(S.tl.total/60000)*60000, moving = S.tl.moving, tab = plannerPage;
   const forecast=plannerWeather();
@@ -5951,37 +5898,7 @@ function setRange(r) {
 const LAYERS = [['mapArrows', 'Flechas'], ['showKm', 'Kilómetros'], ['showFont', 'Fuentes', ' (también en el perfil)'], ['showServ', 'Servicios'], ['mapFood', 'Tomas'], ['mapWps', 'Waypoints'], ['mapClimbs', 'Subidas'], ['mapStops', 'Paradas y rellenos'], ['mapGoals', 'Horas límite'], ['mapNotes', 'Avisos']];
 
 
-function drawArrows() {
-  if (!arrowLayer) return;
-  arrowLayer.clearLayers();
-  if (!S.along || !S.track || !map?._loaded || !S.mapArrows) return;
-  const P = S.track.points, placed = [], hit = 40;
-  for (let d = S.arrowsKm * 500; d < S.track.distance; d += S.arrowsKm * 1000) {
-    const p = R.pointAt(P, d), w = wxAt(d);
-    if (!w || w.wind === undefined) continue;
-    const px = map.latLngToLayerPoint([p.lat, p.lon]);
-    if (placed.some((q) => q.distanceTo(px) < 64)) continue;
-    placed.push(px);
-    // finas y con el color de cómo te pilla (el de la leyenda); la fuerza y cómo te pilla salen al tocar
-    const col = segColor(w);   // el mismo color que el track y la leyenda
-    const html = `<div class="warrow${S.mode === 'track' ? ' trk' : ''}"><svg viewBox="0 0 24 24" style="transform:rotate(${(w.windFrom + 180) % 360}deg)"><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="#0B111E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 20.5V4M6 10l6-6 6 6" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
-    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'warrow-wrap', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2], html }), zIndexOffset: -500, riseOnHover: true, keyboard: false })
-      .on('click', () => focusAt(d))
-      .bindPopup(() => windPopup(d, w), { offset: [0, -10], autoPanPadding: [20, 20] })
-      .addTo(arrowLayer);
-  }
-}
 const wxValue=(n,u)=>Number.isFinite(n)?esc(R.weatherNumber(n))+' '+u:'—';
-/** Viento en una flecha del mapa: de dónde viene, cuánto y cómo te pilla. */
-function windPopup(d, w) {
-  const r = w.rel;
-  const how = r.kind === 'cara' ? `<b class="k-cara">De cara</b>: te frena como ${int(Math.max(0, r.head))} km/h de frente`
-    : r.kind === 'favor' ? `<b class="k-favor">A favor</b>: te empuja como ${int(Math.max(0, -r.head))} km/h`
-    : `<b class="k-lateral">Cruzado</b> desde la ${r.side}${Math.abs(r.head) >= 3 ? `, algo ${r.head > 0 ? 'de cara' : 'a favor'}` : ''}`;
-  return `<div class="wpop"><b>km ${km(d)} · ${hm(at(d))}</b><br>
-    ${ic('wind')} ${wxValue(w.wind,'km/h')} del ${compass(w.windFrom)} · rachas ${wxValue(w.gust,'km/h')}<br>${how}<br>
-    <small class="muted">Aire ${wxValue(w.temp,'°C')} · sensación ${wxValue(w.feels,'°C')} · lluvia ${wxValue(w.rainProb,'%')}</small></div>`;
-}
 /** Marca un punto de la ruta en el perfil, en el mapa y en las gráficas del tiempo. */
 /** Texto de lectura de un punto de la ruta: km, hora, elevación, pendiente y tiempo. */
 function cursorInfoHtml(d, compact = false) {
@@ -6146,7 +6063,6 @@ function bottleGroups() {
   for (const b of fuel().bottles.filter((x) => !x.pick)) { const g = out.find((x) => x.ml === b.ml && x.hc === b.hc && x.na === b.na); if (g) g.n++; else out.push({ n: 1, ml: b.ml, hc: b.hc, na: b.na }); }
   return out;
 }
-const bottleText = (g) => `bidón de ${g.ml} ml · ${g.hc ? `${int(g.hc)} g de hidratos` : 'agua'}${g.na ? ` · ${int(g.na)} mg de sodio` : ''}`;
 /** Bidones que se cogen por el camino (no salen contigo): con su km, su hora y dónde. */
 function picksNow() {
   if (officialOnly()) return [];
@@ -6824,49 +6740,7 @@ const CHARTS = {
   uv: { col: ['--k-luz-txt'], title: 'Índice UV y luz diurna', series: [['uv', 'Índice UV', '']], daylight: true },
   mm: { col: ['--k-lluvia'], title: 'Lluvia acumulada por hora', series: [['rain', 'Precipitación', 'mm']], min0: true },
 };
-const CW = 360, CH = 190, CP = { l: 34, r: 10, t: 24, b: 8 };
 
-/** Sección 4: objetivo, despensa, bidones, plan por toma, totales y lista para llevar. */
-/** Bloque plegable dentro de una sección: abre el bloque y cierra el anterior (salvo el primero). */
-/** Hoja de ruta vertical: subidas, tomas, rellenos, paradas y meta en el orden en que los encuentras, con la hora y el tiempo de cada punto. */
-/** Datos de la hoja de ruta, los mismos para la sección 4 y la vista rápida. */
-function hojaRutaInput(tomas) {
-  const T = S.tl.total;
-  return {
-    distance: S.track.distance,
-    climbs: S.climbs.map((c) => ({ start: c.start, end: c.end, len: c.length, gain: c.gain, avg: c.avg, cat: catOf(c), name: climbName(c) })),
-    tomas: tomas.map((f) => ({ d: f.d, grams: f.grams, station: f.station?.name ?? f.station, items: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`) })),
-    refills: S.feeding ? refillsNow().filter((r) => r.ms > 0 && r.ms < T).map((r) => ({ d: r.d, name: r.font || waterNameAt(r.d) })) : [],
-    stations: stations(), picks: picksNow(), wps: S.wps.map((w) => ({ d: w.d, name: w.name, type: w.type })),
-    walls: S.wallsWhy ? [] : S.walls || [],
-    ele: (d) => R.pointAt(S.track.points, d).es,
-  };
-}
-const wallLen = (m) => (m >= 1000 ? `${km(m)} km` : `${int(Math.round(m / 10) * 10)} m`);
-/** Título y detalle de una fila de la hoja de ruta (texto ya escapado) y la toma que edita, si la hay. */
-function hrText(r) {
-  const climb = r.ref !== undefined && r.kind.startsWith('climb') ? S.climbs[r.ref] : null, no = climb ? climbNo(climb) : '', nm = r.name ? ` · ${esc(r.name)}` : '';
-  let ttl = '', det = '', edit = null;
-  if (r.kind === 'start') { ttl = 'Salida'; det = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'Sin bidones'; }
-  else if (r.kind === 'climb-start') {
-    ttl = `Subida ${no} · ${R.catLabel(r.cat)}${nm}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`;
-    const cw = R.climbWatts(S.track.points, S.tl.seg, climb);
-    if (cw !== null) det += ` · <span class="num">${int(cw)} W${ftpShown() && S.pace.ok?.ftp && S.pace.ftp > 0 ? ` · ${int((cw / S.pace.ftp) * 100)} % FTP` : ''}</span>`;
-    if (r.wall) det += ` · incluye ${wallLen(r.wall.length)} al ${pct(r.wall.avg)} en el km ${km(r.wall.d)}${r.wall.more > 0 ? ` y ${r.wall.more} tramo${r.wall.more === 1 ? '' : 's'} más` : ''}`;
-  }
-  else if (r.kind === 'wall') { ttl = `Muro ${pct(r.avg)}`; det = [wallLen(r.length), r.max > r.avg + 0.005 ? `máx. ${pct(r.max)}` : '', r.n > 1 ? `${r.n} tramos` : ''].filter(Boolean).join(' · '); }
-  else if (r.kind === 'climb-top') { ttl = `Cima de la subida ${no}`; det = r.ele !== null && r.ele !== undefined ? `${int(r.ele)} m` : ''; }
-  else if (r.kind === 'climb') { ttl = `Repecho ${no}`; det = `${km(r.len)} km al ${pct(r.avg)} · +${int(r.gain)} m`; }
-  else if (r.kind === 'toma') { ttl = r.items.map(esc).join(' + ') || 'Nada'; det = `${int(r.grams)} g de hidratos`; edit = r.ref; }
-  else if (r.kind === 'station') {
-    ttl = `Avituallamiento${r.name ? ` · ${esc(r.name)}` : ''}`;
-    det = [r.stop > 0 ? `parada de ${r.stop} min` : '', r.water ? 'agua' : '', r.items.length ? `${r.items.map(esc).join(' + ')} · ${int(r.grams)} g` : ''].filter(Boolean).join(' · '); edit = r.tomaRef;
-  } else if (r.kind === 'refill') { ttl = 'Rellenar bidones'; det = esc(r.name); }
-  else if (r.kind === 'pick') { ttl = 'Coges un bidón'; det = `${r.ml} ml${r.name ? ` en ${esc(r.name)}` : ''}`; }
-  else if (r.kind === 'wp') { ttl = esc(r.name || 'Waypoint'); }
-  else if (r.kind === 'finish') { ttl = 'Meta'; det = `${km(S.track.distance)} km`; }
-  return { ttl, det, edit };
-}
 const officialCapacity = () => fuel().officialCapacity ?? fuel().bottles.filter(b=>!b.pick).reduce((a,b)=>a+(+b.ml||0),0);
 const officialGph = () => fuel().officialGph ?? S.gph;
 function officialLegsHtml() { return withPlan(officialLegsHtmlPlan); }
@@ -8419,7 +8293,6 @@ function wpDialog(d, initialType = null, index = -1, passes = []) {
 
 
 // ---------- Menú del plan (cabecera) ----------
-const MENU_SUBS = { mapcard: 'submapa', profbox: 'subperfil', climbs: 'subclimbs', fountains: 'f-fuentes' };
 /** La tarjeta usa solo el historial comparable de esta bici/ritmo, sin valores de ejemplo. */
 function menuCalibrationHtml() {
   const c=timeCal(), key=R.timeCalibrationKey(S.pace), active=c.n>=3;
@@ -8442,7 +8315,7 @@ function menuHtml() {
   return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button>${versionHtml()}</div>
     <div class="menu-actions"><div class="mh">Acciones</div>
     ${act('er-open','En ruta','navmenu')}
-    ${act('qv-open','Vista rápida','eyemenu')}
+    ${act('planner-link','Brífing','eyemenu','data-pv="briefing"')}
     ${act('llevar','Llevar y compartir','sharemenu','','mi-main')}
     ${act('fit','Descargar FIT','downloadmenu')}
     ${act('best','Mejor hora de salida','clockmenu')}
@@ -8504,243 +8377,6 @@ function goTo(id) {
 }
 
 
-// ---------- Vista rápida ----------
-const QV = { open: false, all: false, timer: null, lock: null, from: null };
-const qvOpen = () => QV.open && !!document.getElementById('qv')?.open;
-/** ¿Se está viendo la hoja de ruta (diálogo o panel «En ruta» desplegado)? Mantiene vivos el reloj, el GPS y la pantalla encendida. */
-const qvLive = () => qvOpen();
-const WAKE_OK = () => 'wakeLock' in navigator;
-function livePredictionHtml(){
-  const G=QV.gps;
-  if(!G?.want||!S.tl||!S.tlSlow)return '';
-  if(!G.on||G.out||G.d==null||(S.pace.profile==='mtb'&&Date.now()-G.t>30000))return '<div class="live-prediction hint">Llegada estimada: sin posición fiable</div>';
-  const now=Date.now(),args={controls:activeCutoffs(),fixAt:G.t};
-  const a=R.progressForecast(S.track.points,S.tl.t,S.start,G.d,now,args);
-  const b=R.progressForecast(S.track.points,S.tlSlow.t,S.start,G.d,now,args);
-  if(!a||!b)return '<div class="live-prediction hint">Llegada estimada: esperando GPS</div>';
-  return `<div class="live-prediction"><span class="eyebrow">Llegada estimada · desde posición actual</span><b class="num">${hm(a.eta)} – ${hm(Math.max(a.eta,b.eta))}</b>${b.next?`<small>${esc(b.next.name)} · margen conservador <b class="num">${analyticsDelta(b.next.margin)}</b></small>`:''}</div>`;
-}
-async function qvWake() {
-  if (!qvOpen() || !WAKE_OK() || !store.get('tv-wake', false) || QV.lock) return;
-  QV.lock = 'pidiendo'; // evita pedir dos bloqueos a la vez
-  try {
-    const lock = await navigator.wakeLock.request('screen');
-    if (!qvLive()) { lock.release().catch(() => {}); QV.lock = null; return; }
-    QV.lock = lock; lock.addEventListener('release', () => { if (QV.lock === lock) QV.lock = null; });
-  }
-  catch { QV.lock = null; toast('El móvil no deja mantener la pantalla encendida ahora', true); store.set('tv-wake', false); renderQuick(); }
-}
-function qvRelease() { try { if (QV.lock && QV.lock !== 'pidiendo') QV.lock.release(); } catch { /* ya liberada */ } QV.lock = null; }
-function ensureQuick() {
-  let dlg = document.getElementById('qv');
-  if (dlg) return dlg;
-  dlg = document.createElement('dialog'); dlg.id = 'qv'; dlg.className = 'qv'; dlg.setAttribute('aria-labelledby', 'qv-title');
-  document.body.appendChild(dlg);
-  dlg.addEventListener('toggle', (e) => { const k = e.target.dataset?.qk; if (k) QVS[k] = e.target.open; }, true);
-  dlg.addEventListener('close', () => {
-    QV.open = false; clearInterval(QV.timer); QV.timer = null; qvRelease(); qvGpsStop(true);
-    if(libraryShare?.overlay==='quick'){libraryShare.overlay=null;restoreLibraryShare();return;}
-      if (!document.querySelector('dialog.pfull[open], .map-wrap.full')) document.body.classList.remove('noscroll');
-    (QV.from?.isConnected ? QV.from : document.querySelector('.pv-board [data-act="qv-open"]') || document.getElementById('menubtn'))?.focus?.({ preventScroll: true });
-  });
-  return dlg;
-}
-function openQuick(from) {
-  if (!S.track || !S.tl) return;
-  closeMenu();
-  const dlg = ensureQuick(); QV.from = from || null; QV.open = true; QV.all = false; QV.jump = true;
-  renderQuick();
-  if (!dlg.open) dlg.showModal();
-  document.body.classList.add('noscroll');
-  dlg.querySelector('#qv-title')?.focus({ preventScroll: true });
-  clearInterval(QV.timer); QV.timer = setInterval(() => { if (qvLive() && document.visibilityState === 'visible') renderQuick(); }, 60000);
-}
-/** El punto elegido en el mapa, el perfil o las gráficas: la fila visible más cercana queda marcada; al abrir, se baja hasta ella. */
-function qvPick(dlg, body, mode) {
-  dlg.querySelectorAll('.qv-row.pick').forEach((x) => x.classList.remove('pick'));
-  if (S.cursorD === null || S.cursorD === undefined || mode === 'during' || mode === 'after') { QV.jump = false; return; }
-  let best = null, bd = Infinity;
-  dlg.querySelectorAll('.qv-row[data-d]').forEach((li) => { const dd = Math.abs(+li.dataset.d - S.cursorD); if (dd < bd) { bd = dd; best = li; } });
-  if (!best) { QV.jump = false; return; }
-  best.classList.add('pick'); best.setAttribute('data-pick', `Punto elegido · km ${km(S.cursorD)}`);
-  if (QV.jump && body) { QV.jump = false; body.scrollTop = Math.max(0, best.offsetTop - body.clientHeight / 3); }
-}
-const QVS = { wx: false, pack: false, cloth: false, risk: false, verd: false, all: false }; // plegables abiertos: se conservan al repintar
-function renderQuick() { if (!S.tl) return; const central = S.tl; const result=withPlan(() => renderQuickPlan(central)); if(libraryShare?.overlay)document.querySelectorAll('#qv [data-act="qv-edit"]').forEach(el=>el.hidden=true); return result; }
-function renderQuickPlan(central) {
-  const dlg = ensureQuick();
-  if (!S.track || !S.tl) return;
-  const T = S.tl.total, end = S.start + T, now = Date.now(), P = S.track.points, tAt = (d) => R.timeAt(P, S.tl.t, d);
-  const tomas = S.feeding ? feeding() : [];
-  const drink = S.feeding ? drinkObj() : null;
-  const rows = R.hojaRutaRows(hojaRutaInput(tomas)).map((r) => ({ ...r, ms: at(r.d) - S.start }));
-  const G = QV.gps;
-  const stale=S.pace.profile==='mtb'&&G?.want&&G.d!=null&&now-G.t>30000;
-  const held=S.pace.profile==='mtb'&&G?.want&&G.d!=null&&(G.out||stale);
-  const gpsD=G?.on&&G.d!=null&&!G.out&&!stale&&now-(G.t||0)<120000?G.d:null;
-  const qv = R.quickView({ rows, now, start: S.start, total: T, posD: held?G.d:gpsD });
-  const when = (d) => (gpsD !== null ? now + (tAt(d) - tAt(gpsD)) : at(d)); // hora de paso: con GPS, contada desde donde estás
-  const tot = S.feeding && !officialOnly() ? R.fuelTotals(tomas, foodsById(), T, { gph: S.gph, drink }) : null;
-  const risks=R.weatherDigest(riskList());
-  const alerts=R.rideAlerts({start:S.start,end,sun:sunTimes(),along:S.along||[]}).filter(a=>!/^lluvia|^frío/.test(a));
-  const edit = (to, label, k) => `<button type="button" class="linkbtn qv-edit" data-act="qv-edit" data-k="${k}" data-to="${to}" aria-label="Editar ${label}">Editar</button>`;
-  const rowHtml = (r) => {
-    const { ttl, det } = hrText(r), tone = hojaTone(r);
-    return `<li class="qv-row tone-${tone}${r.next ? ' next' : ''} qv-${r.kind}" data-d="${r.d}"${hojaBar(r)}><span class="qv-km num"><b><span class="qv-vh">Kilómetro </span>${km(r.d)}</b><small><span class="qv-vh">, a las </span>${hm(when(r.d))}</small></span><span class="qv-pt num"${r.kind === 'start' ? ' aria-hidden="true"' : ''}>${r.kind === 'start' ? '–' : `<span class="qv-vh">Parcial </span>${km(r.part || 0)}`}</span><span class="qv-ic" role="img" aria-label="${hojaLabel(r)}">${ic(hojaIcon(r))}</span><div class="qv-t"><b>${ttl}</b>${det ? `<small>${det}</small>` : ''}${r.next ? '<em class="qv-nx">Siguiente</em>' : ''}</div></li>`;
-  };
-
-  // cabecera en una línea y el resumen de puertos
-  const ports = S.climbs.filter((c) => catOf(c)), portGain = ports.reduce((x, c) => x + c.gain, 0);
-  const head = `<p class="qv-name"><b>${esc(S.name)}</b></p>
-    <div class="kgrid kscan qv-time-grid" role="group" aria-label="Duración y llegada estimadas">
-      ${kcell('Duración', clockDuration(central.total), 'h', durationSub())}
-      ${kcell('Llegada', hm(S.start+central.total), '', S.exp.engine?'':'<span class="num time-range">Máx. est.: '+arrivalMax()+'</span>')}
-    </div>
-    <p class="hint">Hoja de ruta y avituallamiento · ${logisticsLabel()}.</p>${confidenceHtml()}
-    <p class="qv-line num">${km(S.track.distance)} km · +${int(S.track.gain)} m${ports.length ? ` · ${ports.length} puerto${ports.length === 1 ? '' : 's'} · ${int(portGain)} m en subida` : ''}</p>
-    ${(() => {
-      const bad = risks.filter((r) => r.level === 'bad').length, warn = risks.length - bad;
-      const chips = `${bad ? `<b class="rc bad">${bad} peligro${bad === 1 ? '' : 's'}</b>` : ''}${warn ? `<b class="rc warn">${warn} aviso${warn === 1 ? '' : 's'}</b>` : ''}`;
-      const tags = alerts.length ? `<ul class="qv-alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
-      const box = risks.length ? `<details class="riskbar qv-risk" data-qk="risk" data-lvl="${bad ? 'bad' : 'warn'}" ${QVS.risk ? 'open' : ''}><summary aria-label="Avisos de seguridad"><span class="rchips">${chips}</span><span class="rtop">${esc(risks[0].text)}</span></summary><ul class="risks">${risks.map((r) => `<li class="risk ${r.level}"><span class="rl"><b>${r.level === 'bad' ? 'Peligro' : 'Aviso'}</b> ${esc(r.text)}</span>${r.hint ? `<small>${esc(r.hint)}</small>` : ''}${r.weatherDetails?`<small class="wx-evidence">${esc(r.weatherDetails.map(x=>x.hint||x.text).join('\n'))}</small>`:''}</li>`).join('')}</ul></details>` : '';
-      return box + tags;
-    })()}`;
-  const banner = wxStaleNote() + (qv.mode === 'during' && gpsD === null && !held ? '<p class="qv-ban">En marcha · según el plan, no por GPS</p>' : qv.mode === 'after' ? '<p class="qv-ban">La salida ya ha terminado</p>' : '');
-  const gpsMsg = !G ? '' : G.err ? `<p class="warn">${esc(G.err)}</p>` : !G.want ? ''
-    : G.doubt ? `<p class="warn">Posición MTB dudosa. ${held?'Se conserva el último punto fiable.':'Esperando señal fiable.'}</p>`
-    : G.out ? `<p class="warn">${S.range ? 'Estás fuera del tramo elegido' : 'Estás fuera de la ruta'} (a ${int(G.offM)} m). ${held?'Se conserva el último punto fiable.':'Mientras, se sigue por el reloj.'}</p>`
-    : stale ? '<p class="warn">Sin señal GPS reciente. Se conserva el último punto fiable.</p>'
-    : gpsD !== null ? `<p class="qv-gps num">Vas por el km ${km(gpsD)} · te quedan ${km(Math.max(0, S.track.distance - gpsD))} km · llegas hacia las ${hm(when(S.track.distance))}</p>`
-    : '<p class="hint">Buscando la señal del GPS…</p>';
-
-  // «Ahora»: lo próximo que toca (solo con la salida en marcha, con GPS o si empieza en menos de 3 h)
-  const upNext = qv.mode !== 'after' && (qv.mode === 'during' || gpsD !== null || S.start - now < 3 * 3600000) ? R.nextUp(qv.rest) : [];
-  const LAB = { toma: 'Comer', agua: 'Agua', subida: 'Subida' };
-  const inMin = (d) => { const m = Math.round((when(d) - now) / 60000); return m <= 0 ? 'ahora' : m < 90 ? `en ${m} min` : `a las ${hm(when(d))}`; };
-  const nowCard = upNext.length ? `<section class="qv-now" aria-label="Lo próximo"><h3>Ahora</h3><ul>${upNext.map(({ type, row }) => `<li class="qv-n-${type}"><span class="qv-nl">${LAB[type]}</span><b>${hrText(row).ttl}</b><span class="num">km ${km(row.d)} · ${inMin(row.d)}</span></li>`).join('')}</ul></section>` : '';
-
-  // totales y agua, en pocas líneas
-  let totals = officialOnly()?officialLegsHtml():'', water = '';
-  if (tot) {
-    const hrs = T / 3600000, bg = bottleGroups().map((g) => `${g.n}× ${bottleText(g)}`).join(' + ') || 'sin bidones', ua = usedWaterNow();
-    const runKm = drink.runOut !== null ? R.distAtTime(P, S.tl.t, drink.runOut) : null;
-    totals = `<div class="qv-nums qv-tot"><div><span>Hidratos</span><b class="num">${int(tot.hc)}<small> g</small></b></div><div><span>Por hora</span><b class="num">${int(tot.hc / hrs)}<small> / ${int(S.gph)} g</small></b></div><div><span>Sodio</span><b class="num">${int(tot.na)}<small> mg</small></b></div>${tot.caf > 0 ? `<div><span>Cafeína</span><b class="num">${int(tot.caf)}<small> mg</small></b></div>` : ''}</div>
-      ${tot.low.length ? `<p class="warn-inline">Se quedan flojas las horas ${tot.low.map((h) => h + 1).join(', ')}: menos del 80 % del objetivo.</p>` : ''}`;
-    water = `<p class="qv-line num">Agua prevista: ${nf1.format(drink.need/1000)} l</p><p class="qv-line">${esc(bg)}${ua.length ? ` · rellenas en ${ua.slice(0, 4).map((u) => `km ${km(u.d)}${u.name ? ` ${esc(u.name)}` : ''}`).join(', ')}${ua.length > 4 ? '…' : ''}` : ''}</p>
-      ${runKm !== null ? `<p class="bad">Te quedas sin agua hacia el km ${km(runKm)} (${hm(S.start + drink.runOut)}).</p>` : ''}`;
-  }
-
-  // hoja de ruta completa, por horas de marcha
-  const hiddenN = qv.rest.filter((r) => !R.qvActionable(r)).length, showAll = QVS.all || !hiddenN;
-  let groups = R.qvHours(qv.rest, tot ? tot.hours : []);
-  if (!showAll) {   // se agrupa con todo (la hora floja se sigue viendo) y después se esconde lo que no pide nada
-    let needNext = qv.rest.some((r) => r.next) && !qv.rest.some((r) => r.next && R.qvActionable(r));
-    groups = groups.map((g) => ({ ...g, rows: g.rows.filter(R.qvActionable).map((r) => (needNext ? (needNext = false, { ...r, next: true }) : r)) }));
-  }
-  const flat = R.qvPartial(groups.flatMap((g) => g.rows), { from: qv.from });   // parcial entre las filas que se ven, no entre las ocultas
-  let kk = 0; groups = groups.map((g) => ({ ...g, rows: g.rows.map(() => flat[kk++]) }));
-  const hourHtml = groups.map((g) => { const a0 = S.start + g.h * 3600000, bz = tot && g.hc !== null ? `<span class="qv-hq num${(tot.hours[g.h] || {}).low ? ' low' : ''}">${int(g.hc)} / ${int(g.target)} g</span>` : ''; return `<li class="qv-hour"><div class="qv-hh"><b>Hora ${g.h + 1}</b><span class="num">${hm(a0)}–${hm(Math.min(end, a0 + 3600000))}</span>${bz}</div><ol class="qv-rows">${g.rows.length ? g.rows.map(rowHtml).join('') : '<li class="qv-quiet">Nada que hacer</li>'}</ol></li>`; }).join('');
-  const road = `<div class="qv-head"><h3>Hoja de ruta</h3>${edit(S.feeding ? 'f-tomas' : 'sec-avit', 'las tomas', 'road')}</div>
-    ${S.feeding ? '' : `<p class="qv-line">Plan de comida apagado. <button type="button" class="linkbtn" data-act="qv-edit" data-k="cfg" data-to="sec-avit">Configurar</button></p>`}
-    <label class="check qv-hide"><input type="checkbox" data-qv-hide data-k="hide" ${QVS.all ? '' : 'checked'} ${hiddenN ? '' : 'disabled'}> Ocultar tramos sin acción${hiddenN ? ` (${hiddenN})` : ''}</label>
-    ${S.wallsWhy ? `<p class="qv-line">Sin avisos de muro: ${esc(S.wallsWhy)}.</p>` : ''}
-    ${qv.done ? `<p class="qv-done">${qv.done} ya pasad${qv.done === 1 ? 'a' : 'as'}</p>` : ''}
-    <div class="qv-table"><div class="qv-th" aria-hidden="true"><span>Km total</span><span>Parc.</span><span></span><span>Detalle / nutrición / pacing</span></div>
-    <ol class="qv-hours" aria-label="Hoja de ruta por horas">${hourHtml || '<li class="qv-none">Nada pendiente</li>'}</ol></div>`;
-
-  // el tiempo, en segundo plano
-  const hh=R.hourlyRows(S.along), stats=R.weatherStats(S.along);
-  const number=(n,u)=>n==='—'?'—':esc(n)+' '+u;
-  const q=skyRain();
-  const wxGrid=hh.length?`<p class="eyebrow">Tiempo · ${logisticsLabel()}</p><div class="qv-nums qv-wxn" role="group" aria-label="Resumen del tiempo">
-        <div><span>Cielo</span><b>${esc(q.skyMain)}</b><small>${esc(q.skySub)}</small></div>
-        <div><span>Lluvia</span><b>${esc(q.rainMain)}</b><small>${esc(q.rainSub)}</small></div>
-        <div><span>Aire</span><b class="num">${number(stats.air,'°C')}</b><small>Sensación mín. ${number(stats.feels,'°C')}</small></div>
-        <div><span>Viento máx.</span><b class="num">${number(stats.wind,'km/h')}</b><small>Rachas ${number(stats.gust,'km/h')}</small></div></div>`:'';
-  const wxHtml=hh.length
-    ? `<details class="qv-d" data-qk="wx" ${QVS.wx?'open':''}><summary>Hora a hora</summary><div class="wrap-x"><table class="qv-wx"><thead><tr><th scope="col">Hora</th><th scope="col">Aire</th><th scope="col">Sensación</th><th scope="col">Viento</th><th scope="col">Rachas</th><th scope="col">Lluvia</th></tr></thead><tbody>${hh.map(w=>`<tr><th scope="row" class="num">${pvClock(w.eta)}</th>${[['temp','°C'],['feels','°C'],['wind','km/h'],['gust','km/h'],['rainProb','%']].map(([key,u])=>`<td class="num">${number(R.weatherNumber(w[key]),u)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`
-    : `<p class="qv-line">${S.sources?.weather===false?'Previsión desactivada.':S.wxErr?esc(S.wxErr):'Sin previsión todavía.'}</p>`;
-  const invQ = S.feeding && !officialOnly() ? invData() : null, cl = clothTips();
-  const gk = gearItems(), gearKey = gk.meteo.filter((x) => x.crit && !gk.st.done[x.id]);
-  const gearHtmlQ = gearKey.length ? `<p class="qv-line qv-gear"><b>Equipo clave</b> · ${gearKey.map((x) => esc(x.label)).join(' · ')} <button type="button" class="linkbtn" data-act="gear-go">Ver la lista</button></p>` : '';
-  const briefHtml = cl.length || gearHtmlQ ? `<section class="qv-brief" aria-label="Qué ponerse">${cl.length ? clothingHtml() : ''}${gearHtmlQ}</section>` : '';
-  const packHtml = invQ && (invQ.pockets.length || invQ.bike.bottles.length) ? `<details class="qv-d" data-qk="pack" ${QVS.pack ? 'open' : ''}><summary>Qué llevas</summary>${invHtml(invQ, true)}${tot ? water : ''}</details>` : '';
-
-  const keep = dlg.querySelector('.qv-body')?.scrollTop || 0;
-  const fe = document.activeElement, focused = dlg.contains(fe) ? (fe.dataset?.k || fe.dataset?.act) : null; // para no perder el sitio al repintar
-  const wake = store.get('tv-wake', false), geo = 'geolocation' in navigator && qv.mode !== 'after';
-  const barH = `<div class="qv-bar"><h2 id="qv-title" tabindex="-1">Vista rápida</h2><button type="button" class="iconbtn" data-act="qv-close" aria-label="Cerrar la vista rápida">${ic('close')}</button></div>
-`, bodyH = `    <div class="qv-body">
-      ${head}
-      ${verdictHtml({ fold: true })}
-      ${wxGrid}
-      ${briefHtml}
-      ${banner}${gpsMsg}
-      ${livePredictionHtml()}
-      ${nowCard}
-      ${totals}
-      ${S.feeding ? `<div class="qv-head"><h3>Agua</h3>${edit('f-bidones', 'el agua', 'water')}</div>${water}` : ''}
-      ${road}
-      <div class="qv-head"><h3>Tiempo</h3>${edit('sec-tiempo', 'el tiempo', 'wx')}</div>
-      ${wxHtml}
-      ${packHtml}
-    </div>
-`, wakeH = `    ${geo || WAKE_OK() ? `<div class="qv-wakebar">
-      ${geo ? `<button type="button" class="btn qv-gpsb" data-act="qv-gps" data-k="gps" aria-pressed="${!!(G && G.want)}">${G && G.want ? 'Dejar de seguir' : 'Ver dónde voy'}</button>` : ''}
-      ${WAKE_OK() ? `<button type="button" class="btn qv-wake" data-act="qv-wake" data-k="wake" aria-pressed="${wake}">${geo ? 'Pantalla encendida' : 'Mantener pantalla encendida'} <b class="num">[${wake ? 'ON' : 'OFF'}]</b></button>` : ''}
-    </div>` : ''}
-`;
-  {
-    dlg.innerHTML = barH + bodyH + `<div class="qv-wakebar qv-mapbar"><button type="button" class="btn" data-act="er-open">${ic('map')} En ruta · Abrir mapa ${ic('chevronright')}</button></div>`;
-    const nb = dlg.querySelector('.qv-body'); if (nb) nb.scrollTop = keep;
-    qvPick(dlg, nb, qv.mode);
-    if (focused) dlg.querySelector(`[data-k="${focused}"], [data-act="${focused}"]`)?.focus({ preventScroll: true });
-  }
-}
-// ---------- Modo «En ruta»: el mapa a pantalla completa y un panel inferior de tres alturas ----------
-
-// ---- GPS: dónde voy (solo si lo pides; la posición no sale del móvil ni se guarda) ----
-function qvGpsFix(pos) {
-  const G = QV.gps; if (!G || !G.want || !S.track || !S.tl) return;
-  const { latitude: lat, longitude: lon, accuracy } = pos.coords;
-  if (accuracy > 100) {
-    if(S.pace.profile==='mtb'&&!G.doubt){
-      G.doubt=true; G.out=true;
-      if(qvLive())renderQuick();
-    }
-    return;
-  }
-  const now = Date.now(), P = S.track.points;
-  const rp = R.routePos(P, lat, lon, { prevD: G.d ?? null, dtMs: G.t ? now - G.t : 0, expectD: R.distAtTime(P, S.tl.t, Math.max(0, now - S.start)) });
-  if (!rp) return;
-  const wasOut = G.out; G.on = true; G.err = '';
-  G.doubt=S.pace.profile==='mtb'&&!rp.outside&&(!mtbPositionOK(P,pos.coords,rp,G.d,G.t?now-G.t:0)||now-pos.timestamp>30000);
-  if (rp.outside||G.doubt) { G.out = true; G.offM = rp.off; } else { G.out = false; G.d = rp.d; G.t = now; }
-  if (Math.abs(rp.d - (G.paintD ?? -1e9)) > 50 || now - (G.paintT || 0) > 15000 || wasOut !== G.out) { G.paintD = rp.d; G.paintT = now; if (qvLive()) renderQuick(); }
-}
-function qvGpsStart() {
-  const G = QV.gps || (QV.gps = { want: false, on: false, id: null });
-  G.want = true; G.err = '';
-  if (!('geolocation' in navigator)) { G.err = 'Este móvil no da la ubicación.'; G.want = false; return; }
-  if (G.id !== null) return;
-  G.id = navigator.geolocation.watchPosition(qvGpsFix, (e) => {
-    G.err = e.code === 1 ? 'Has negado la ubicación. Actívala en los ajustes del navegador para ver dónde vas.' : 'No se ha podido saber dónde estás ahora mismo.';
-    if (e.code === 1) qvGpsStop(true);
-    if (qvLive()) renderQuick();
-  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
-}
-/** Para de escuchar el GPS. Con `forget` además olvida que lo querías y dónde ibas. */
-function qvGpsStop(forget) {
-  const G = QV.gps; if (!G) return;
-  if (G.id !== null) { try { navigator.geolocation.clearWatch(G.id); } catch { /* sin GPS */ } G.id = null; }
-  if (forget) { G.want = false; G.on = false; G.d = null; G.t = null; G.out = false; G.doubt=false; }
-}
-document.addEventListener('visibilitychange', () => {
-  const G = QV.gps;
-  if (document.visibilityState === 'hidden') qvGpsStop(false);
-  else if (qvLive() && G && G.want) qvGpsStart();
-  if (document.visibilityState === 'visible' && qvLive()) { renderQuick(); qvWake(); } });
-
 // ---------- Sin conexión: la app se guarda para poder abrirla sin cobertura ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => {
@@ -8783,19 +8419,6 @@ document.addEventListener('keydown', e=>{
   }
 });
 document.addEventListener('click', async (e) => {
-  { // tocar una fila de la vista rápida fija ese km también en el mapa, el perfil y las gráficas
-    const row = e.target.closest('.qv-row[data-d]');
-    if (row && !e.target.closest('button, a, input, select, summary') && S.track) {
-      const d = +row.dataset.d;
-      if (Number.isFinite(d)) {
-        const dd0 = Math.max(0, Math.min(S.track.distance, d));
-        focusAt(dd0);
-        document.querySelectorAll('.qv-row.pick').forEach((x) => { x.classList.remove('pick'); x.removeAttribute('data-pick'); });
-        row.classList.add('pick'); row.setAttribute('data-pick', `Punto elegido · km ${km(d)}`);
-      }
-    }
-  }
-
   const view = e.target.closest('[data-view]');
   if (view) { S.view = view.dataset.view; startStepSearches(); return update(); }
   const prf = e.target.closest('[data-profile]');
@@ -8867,16 +8490,16 @@ document.addEventListener('click', async (e) => {
   else if ((act==='hub-enruta'||act==='rd-point')&&raceSnapshot) {
     openRaceMobile({route:raceSnapshot.route,preparePaths:prepareMobilePaths,turns:raceSnapshot.fit?.navigation?.turns,focusD:act==='rd-point'?Number(b.dataset.d):undefined});
   }
-  else if (act === 'close') {if(libraryShare?.previous&&!libraryShare.overlay)restoreLibraryShare();else dialog.close();}
+  else if (act === 'close') {if(libraryShare?.previous)restoreLibraryShare();else dialog.close();}
   else if (act === 'example') {
     try { const res = await fetch('ejemplo.gpx'); const g = R.parseGPX(await res.text()); openRoute(g.name, g.points,CLOUD_CONFIG?.pilot===true?{id:'tv-pilot-v48-example'}:null); }
     catch { toast('No se ha podido cargar la ruta de ejemplo', true); }
-  } else if (act === 'resume' || act === 'open-rec') {
+  } else if (act === 'resume' || act === 'resume-at' || act === 'open-rec') {
     const last = store.get(K_LAST, null);
-    const id = act === 'resume' ? last?.id : b.dataset.id;
+    const id = act === 'open-rec' ? b.dataset.id : last?.id;
     const r = libraryRoutes().find((x) => x.id === id);
     if (dialog.open) dialog.close();
-    if (r) openRoute(r.name, r.pts, { ...(recentPlan(r.id) || {id:r.id}), dem:r.dem });
+    if (r) { openRoute(r.name, r.pts, { ...(recentPlan(r.id) || {id:r.id}), dem:r.dem }); if (b.dataset.to && S.stage==='plan') goTo(b.dataset.to); }
   } else if (act === 'forget') { store.del(K_LAST); renderHome(); }
   else if(act==='del-rec'){await libraryDelete(b.dataset.id);}
   else if(act==='lib-rename'){const r=libraryRoutes().find(r=>r.id===b.dataset.id);if(r){const name=prompt('Nombre de la ruta',r.name)?.trim().slice(0,120);if(name){libraryMeta(r.id,{name});if(S.id===r.id)S.name=name;showRecent();}}}
@@ -8928,12 +8551,7 @@ document.addEventListener('click', async (e) => {
     const checks=sourceChecks();if(b.dataset.v==='clear')delete checks[key];else if(confirm('¿Has comprobado personalmente la disponibilidad de agua potable y el acceso a este punto?'))checks[key]={status:'working',at:Date.now()};else return;
     if(!store.set(K_WATER_CHECK,checks))return toast('No se pudo guardar la confirmación',true); WMEMO=null;update();
   }
-  else if (act === 'qv-open') openQuick(b);
   else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
-  else if (act === 'qv-close') document.getElementById('qv')?.close();
-  else if (act === 'qv-gps') { if (QV.gps && QV.gps.want) qvGpsStop(true); else qvGpsStart(); renderQuick(); }
-  else if (act === 'qv-edit') { document.getElementById('qv')?.close(); if(!libraryShare)goTo(b.dataset.to); }
-  else if (act === 'qv-wake') { const on = !store.get('tv-wake', false); store.set('tv-wake', on); if (on) await qvWake(); else qvRelease(); renderQuick(); }
   else if (act === 'change-route') returnHome();
   else if (act === 'race-open') await openSharedRace(()=>openRace());
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
@@ -9048,7 +8666,7 @@ document.addEventListener('click', async (e) => {
     try { localStorage.setItem('pacing-route', JSON.stringify({ name: S.name || 'Mi ruta', pts: R.decimate(S.track.points, 3500) })); } catch { return toast('No se pudo pasar la ruta a Pacing'); }
     location.href = `${PACING_URL}?de=ruta`;
   }
-  else if (act === 'reverse') { if (S.range && !confirm('Invertir el sentido quita el tramo que has elegido. ¿Seguir?')) return; SMART_UNDO = null; if(S.range){restoreRangeSettings(null);S.surfOffset=0;} S.rangeArchive=null; const off = 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; S.pendingSurface=null; S.surfaceAttempted=false; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); const hadTurns=S.wps.some(confirmedTurn); S.wps = S.wps.map((w) => reverseWaypoint(w,flip(w.d))).sort((a, c) => a.d - c.d); fitted = true; build(); update(); fetchWeather(); toast(hadTurns ? 'Sentido cambiado. Vuelve a confirmar los giros.' : S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
+  else if (act === 'reverse') { if (S.range && !confirm('Invertir el sentido quita el tramo que has elegido. ¿Seguir?')) return; SMART_UNDO = null; if(S.range){restoreRangeSettings(null);S.surfOffset=0;} S.rangeArchive=null; const off = 0, flip = (d) => S.full.distance - (d + off); SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; S.surf = null; S.pendingSurface=null; S.surfaceAttempted=false; setTimeout(() => S.stage === 'plan' && fetchSurface(), 0); S.range = null; S.cursorD = null; S.tCursor = null; S.reversed = !S.reversed; if (S.fuel?.avoid) S.fuel.avoid = S.fuel.avoid.map(flip); for (const bb of S.fuel?.bottles || []) if (bb.pick) { if (bb.pick.d >= S.track.distance) delete bb.pick; else bb.pick = { d: Math.max(1, flip(bb.pick.d)) }; } if (S.fuel?.refills) S.fuel.refills = S.fuel.refills.filter((r) => r.d != null).map((r) => ({ d: flip(r.d), ...(r.font ? { font: waterNameAt(flip(r.d)) || r.font || undefined } : {}) })).reverse(); const hadTurns=S.wps.some(confirmedTurn); S.wps = S.wps.map((w) => reverseWaypoint(w,flip(w.d))).sort((a, c) => a.d - c.d); build(); update(); fetchWeather(); toast(hadTurns ? 'Sentido cambiado. Vuelve a confirmar los giros.' : S.reversed ? 'Ruta en sentido contrario' : 'Ruta en su sentido original'); }
   else if (act === 'addwp' || act === 'add-turn') {
     if (S.raceView) {
       hubOpenPlanner();
@@ -9281,7 +8899,6 @@ document.addEventListener('change', (e) => {
     if (!w || ds.length!==1 || S.wps.some(x=>x!==w && x.type==='oficial' && !x.poi && x.d===ds[0])) { toast('Indica un kilómetro único dentro de la ruta',true); return update(); }
     w.d=ds[0]; S.wps.sort((a,b)=>a.d-b.d); retime(); update();
   }
-  else if (t.dataset.qvHide !== undefined) { QVS.all = !t.checked; renderQuick(); }
   else if (t.id === 'cmpcomparable') { if(S.cmp) {S.cmp.comparable=t.checked; document.getElementById('cmpres').innerHTML=cmpHtml();} }
   else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
   else if (t.dataset.stopsel) {
@@ -9460,7 +9077,6 @@ document.addEventListener('input', (e) => {
   if(e.target.id==='lib-search'){LIB_QUERY=e.target.value;refreshLibraryList();return;}
   if (['race-pos','race-delay'].includes(e.target.id)) updateRacePreview();
   else if (e.target.id === 'expname') { S.exp.name = e.target.value; saveLast(); }
-  if (e.target.id === 'arrows') { S.arrowsKm = +e.target.value; document.getElementById('arrowsv').textContent = `${S.arrowsKm} km`; drawArrows(); saveLast(); } // sin rehacer el panel: así el dedo no pierde el deslizador
 });
 document.addEventListener('pointerdown', (e) => {
   if (e.target.closest('#daychart')) dayPick(e);

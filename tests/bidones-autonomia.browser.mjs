@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {resolve, sep} from 'node:path';
 import {chromium} from 'playwright';
-import {openOldNutrition,openOldWater,openOldPace,openOldRoute,openOldWeather,leaveOld,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet,unfold} from './ventanas.mjs';
 import {confirmStrategy} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -54,10 +54,7 @@ try {
     await page.evaluate(()=>document.fonts.ready);
 
     const board=page.locator('#top .pv-board');
-    const back=async()=>{
-      await page.locator('#top [data-pv="back"]').click();
-      await board.waitFor();
-    };
+    const sheet=page.locator('#race-mobile[open]');
     const fits=async(locator,name)=>{
       await locator.waitFor();
       assert.ok(await locator.evaluate(el=>{
@@ -67,53 +64,32 @@ try {
     };
     if(disabled){
       await board.locator('.pv-sky [data-pv="tiempo"]').first().click();
-      await openOldWeather(page);
-      const retry=page.locator('#sec-tiempo [data-act="retry"]');
-      assert.equal(await retry.textContent(),'Activar previsión');
-      assert.equal(await page.locator('#top .besth').count(),0);
+      const retry=sheet.locator('[data-act="retry"]:visible').first();
+      await retry.waitFor();assert.match(await retry.innerText(),/Activar/);
       await retry.click();
-      await retry.waitFor({state:'hidden'});
-      await page.locator('#top .besth').waitFor();
       await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tv-ultima'))?.sources?.weather===true);
-      await leaveOld(page);
+      await closeSheet(page);
     }
     if(weather)await page.waitForFunction(()=>localStorage.getItem('tv-prevision')!==null);
-    const enterWater=async()=>{await board.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page)};
-    const leaveWater=async()=>{await page.locator('#top [data-pv="back"]').click();await closeSheet(page)};
+    const enterWater=async()=>{
+      await board.locator('.pv-links [data-pv="f-bidones"]').click();await sheet.waitFor();
+      if(!weather&&await sheet.locator('[data-nt-op="start"]:visible').count())await sheet.locator('[data-nt-op="start"]:visible').first().click();
+      await sheet.locator('[data-nt-tab="bidones"]').click();await unfold(sheet.locator('.nt-body'));
+    };
+    const leaveWater=()=>closeSheet(page);
     await enterWater();
-    const water=page.locator('.wm-page');
-    await water.locator('.wm-map.leaflet-container').waitFor();
-    if(!weather)await water.locator('[data-act="feed-on"]').click();
-    const plan=water.locator('details.wm-plan');
+    const water=sheet.locator('.nt-body');
     const sweat=water.locator('[data-water-sweat]');
     const rate=water.locator('[data-fuel="mlh"]');
     const compare=water.locator('[data-act="water-compare"]');
     await fits(compare,'Comparar autonomía');
     if(width===320){
       const large=await page.addStyleTag({content:'html {font-size:125%}'});
-      await fits(water.locator('.pv-priority'),'Resumen de agua al 125 %');
-      await fits(water.locator('.wm-autonomy'),'Autonomía al 125 %');
+      await fits(water,'Bidones al 125 %');
       await large.evaluate(el=>el.remove());
     }
     assert.equal(await sweat.locator('option').count(),5);
     assert.ok(await sweat.isVisible() && await rate.isVisible());
-    assert.ok(await water.evaluate(el=>{
-      const top=selector=>el.querySelector(selector).getBoundingClientRect().top;
-      return top('.wm-plan')<top('[data-act="water-compare"]') &&
-        top('[data-act="water-compare"]')<top('.wm-map');
-    }), 'El resumen y la comparación preceden al mapa');
-    const summary=plan.locator(':scope > summary');
-    await summary.click();
-    await fits(plan,'Plan de agua');
-    await plan.locator('[data-wm="risk"]').click();
-    assert.ok(await water.locator('.wm-map').evaluate(el=>document.activeElement===el));
-    await summary.click();
-    for(const key of ['basic','refills']){
-      await water.locator('[data-wm="'+key+'"]').click();
-      const section=water.locator('.wm-settings-'+key+'[open]');
-      await fits(section,'Acceso desde el resumen a '+key);
-      await section.locator(':scope > summary').click();
-    }
     const original=[await sweat.inputValue(),await rate.inputValue()];
     const dialog=page.locator('#dialog[open]');
     await compare.press('Enter');
@@ -134,7 +110,6 @@ try {
     }
     // Agua y sales comparten la misma sudoración y ya no se repiten en Totales.
     const salt=water.locator('[data-sweat-salt]'),sodium=water.locator('[data-fuel="naTarget"]');
-    await fits(water.locator('.wm-salts'),'Sales');
     if(weather){
       const before=Number(await sodium.inputValue());
       await salt.selectOption('high');
@@ -155,33 +130,23 @@ try {
     assert.equal(await rate.inputValue(),'615');
     await leaveWater();
 
-    const destinations=['ruta','pace','mapcard','profbox','climbs','tiempo','wx-chart','wx-table','wx-kit',
-      'f-paradas','f-serv','f-hidratos','f-despensa','sec-avit','f-hora','f-reparto','f-tomas','f-totales',
-      'f-lista','roadbook','briefing','sec-export','f-equipo','f-pasa','f-enlace','sec-compare'];
-    for(const key of destinations) {
-      const shortcut=board.locator('[data-pv="'+key+'"]:visible').first();
-      if(await shortcut.isVisible())await shortcut.click();
-      else {
-        await page.locator('#menubtn').click();
-        await page.locator('#menu [data-pv="guide"]').click();
-        await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').click();
-      }
-      const food=['sec-avit','f-hidratos','f-despensa','f-hora','f-reparto','f-tomas','f-totales','f-lista'].includes(key);
-      const drink=['f-paradas','f-serv'].includes(key),pace=key==='pace',route=['ruta','mapcard','profbox','climbs'].includes(key),weather=['tiempo','wx-chart','wx-table','wx-kit'].includes(key);
-      if(food)await openOldNutrition(page,key);else if(drink)await openOldWater(page,key);else if(pace)await openOldPace(page);else if(route)await openOldRoute(page,key);else if(weather)await openOldWeather(page,key);
-      if(key==='roadbook') {
-        // Rutómetro se abre como pantalla propia; la hoja completa está en sus opciones.
-        const book=page.locator('#race-mobile[open]');
-        await fits(book.locator('.rm-view'),'Rutómetro');
-        await book.locator('[data-rm-options]').click();
-        await book.locator('[data-rm-link="roadbook"]').click();
-      }
-      await fits(page.locator('.pv-priority:visible').first(),key);
+    // Cada enlace del Planner y de su guía abre algo que cabe y desde lo que se vuelve.
+    await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
+    const keys=await page.locator('#dialog .pv-guide [data-pv]').evaluateAll(els=>[...new Set(els.map(e=>e.dataset.pv))]);
+    await page.locator('#dialog [data-act="close"]').first().click();
+    assert.ok(keys.length>=12,keys.join());
+    for(const key of keys) {
+      await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
+      await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').first().click();
+      const page_=page.locator('#top .pv-pagehead [data-pv="back"]'),box=page.locator('#dialog[open]:not(:has(.pv-guide))');
+      await sheet.or(page_).or(box).first().waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
-      if(food||drink||pace||route||weather){await page.locator('#top [data-pv="back"]').click();await closeSheet(page)}
-      else await back();
+      if(await sheet.count()){await fits(sheet,key);await sheet.locator('[data-rm-back]').click();await sheet.waitFor({state:'detached'})}
+      else if(await box.count()){await fits(box,key);await box.locator('[data-act="close"]').first().click()}
+      else await page_.click();
+      await board.waitFor();
     }
-    console.log('27 vistas del Planner con resumen y regreso · '+width+' px');
+    console.log(keys.length+' destinos del Planner con regreso · '+width+' px');
     assert.deepEqual(errors,[]);
     console.log('Bidones, autonomía y regreso al Planner · '+width+' px');
     await page.close();

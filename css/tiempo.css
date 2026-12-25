@@ -71,16 +71,16 @@
 .wx-days .ic{width:20px;height:20px;fill:none;stroke:var(--navy);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wx-day{position:relative;margin:12px 14px 0;touch-action:pan-y}
 .wx-day svg{display:block;width:100%}.wx-day text{font:620 12px var(--mono);letter-spacing:-.04em;fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
-.wx-day .wx-t-temp{fill:var(--k-temp-txt)}.wx-day .wx-t-wind{fill:var(--k-viento-txt)}
+.wx-day .wx-lane{font-weight:700;fill:var(--navy)}
 .wx-dark{fill:var(--navy);opacity:.1}.wx-day .nt-wet{opacity:.4}
 .wx-l-temp,.wx-l-wind,.wx-l-gust{fill:none;stroke-width:2.2;stroke-linejoin:round}
 .wx-l-temp{stroke:var(--k-temp)}.wx-l-wind{stroke:var(--k-viento-txt)}.wx-l-gust{stroke:var(--k-viento-txt);stroke-width:1.4;stroke-dasharray:4 3}
-.wx-ride{position:absolute;top:0;height:94px;min-width:6px;background:color-mix(in srgb,var(--volt) 34%,transparent);border:2px solid var(--navy);border-radius:var(--tv-radius);pointer-events:none}
+.wx-ride{position:absolute;top:0;height:136px;min-width:6px;background:color-mix(in srgb,var(--volt) 34%,transparent);border:2px solid var(--navy);border-radius:var(--tv-radius);pointer-events:none}
 .wx-ride i{position:absolute;left:-13px;bottom:-13px;width:24px;height:24px;border-radius:50%;background:var(--navy);border:3px solid var(--surface);outline:1.5px solid var(--navy)}
-#race-mobile .wx-day input{position:absolute;inset:0 -14px;width:calc(100% + 28px);height:112px;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:grab;touch-action:pan-y;appearance:none;-webkit-appearance:none}
-.wx-day input::-webkit-slider-runnable-track{height:112px}
-.wx-day input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:112px}
-.wx-day input::-moz-range-thumb{width:28px;height:112px;border:0}
+#race-mobile .wx-day input{position:absolute;inset:0 -14px;width:calc(100% + 28px);height:154px;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:grab;touch-action:pan-y;appearance:none;-webkit-appearance:none}
+.wx-day input::-webkit-slider-runnable-track{height:154px}
+.wx-day input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:154px}
+.wx-day input::-moz-range-thumb{width:28px;height:154px;border:0}
 .wx-day:has(input:focus-visible){outline:2px solid var(--meteo);outline-offset:3px}
 .wx-said{margin:0;padding:10px 14px;border-bottom:1px solid var(--line);font:560 var(--tv-label)/1.45 var(--font)}
 .wx-said strong{display:block;margin-top:4px;font-weight:660}.wx-said .is-warn{color:var(--tv-warn)}.wx-said .is-bad{color:var(--bad)}

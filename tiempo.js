@@ -73,7 +73,7 @@ function make(api){
     trial(st,()=>api.render());
   }
 
-  // ---------- gráfica y mapa ----------
+  // ---------- gráfica ----------
   const cells=(key=mag)=>{
     const rows=W().rows,out=[];
     rows.forEach((r,i)=>{const to=i<rows.length-1?rows[i+1].d:total;if(to>r.d&&!r.out)out.push({from:i?r.d:0,to,color:W().color(key,r),r})});
@@ -127,13 +127,13 @@ function make(api){
           ${g.rows.map(r=>`<button type="button" class="wx-line" data-wx-at="${r.d}"><span><b>${esc(r.t)}</b><small>km ${numberKm(r.d)}</small></span>${r.out?'<span></span><span>Sin datos</span>':`<span role="img" aria-label="${esc(r.sky)}" title="${esc(r.sky)}">${r.icon}</span><span><b>${val(r.temp,'°')}</b><small>sens. ${val(r.feels,'°')}</small></span><span>${wind(r)}<small>${r.dir?'del '+r.dir+' · ':''}rachas ${val(r.gust,'')}</small></span><span><b>${wet(r)}</b><small>${r.mm>=.1?n1(r.mm)+' mm':''}</small></span>`}</button>`).join('')}</details>`;
       }).join('')+'<p class="nt-why1">Viento y rachas en km/h. La racha es la máxima de la hora en que pasas.</p>';
   }
-  /** Las gráficas de siempre, una debajo de otra y con la misma línea que el mapa y el perfil (wx-charts.js). */
+  /** Las gráficas de siempre, una debajo de otra y con la misma línea que el perfil (wx-charts.js). */
   function charts(){
     const w=W(),on=w.charts.filter(k=>SERIES[k]),off=Object.keys(SERIES).filter(k=>!on.includes(k));
     plots=wxCharts({D:api.D,keys:on,width:clamp(body.clientWidth,240,1100),total,cells,ele:api.ele,active:mag});
-    return group('Toda la ruta de un vistazo','','graficas')+'<p class="nt-why1">Pasa el dedo de lado a lado por cualquiera: la línea se mueve en todas, en el mapa y en el perfil.</p>'+plots.html
+    return group('Toda la ruta de un vistazo','','graficas')+'<p class="nt-why1">Pasa el dedo de lado a lado por cualquiera: la línea se mueve en todas y en el perfil.</p>'+plots.html
       +(off.length?group('Más gráficas','','masgraficas')+edit(...(off.length>1?[act('Todas','Añadir las '+off.length,{'data-wx-all':true})]:[]),...off.map(k=>act(SERIES[k].name,'Añadir',{'data-wx-show':k},reach(seen().map(r=>r[SERIES[k].key]),SERIES[k].unit)))):'')
-      +'<p class="nt-why1">Toca el nombre de una gráfica para colorear con ella el mapa y el perfil. En ruta salen estas mismas.</p>';
+      +'<p class="nt-why1">Toca el nombre de una gráfica para colorear con ella el perfil. En ruta salen estas mismas.</p>';
   }
   const values=()=>plots?.place(body,api.cur,{said:SAID,land:api.under(api.cur)});
   // Un dedo que va de lado lleva la línea; si baja, está moviendo la página y la línea vuelve a donde estaba.
@@ -159,20 +159,21 @@ function make(api){
   /** El día entero en el punto de salida, con tu ruta encima: se arrastra para probar otra hora. */
   const plotW=()=>clamp(body.clientWidth-28,240,900),at=(d,ms)=>clamp((ms-d.day)/DAY,0,1);
   function dayPlot(d,st,len){
-    const w=plotW(),h=112,base=h-18,x=ms=>at(d,ms)*w,hs=d.hours,vals=k=>hs.map(r=>r[k]).filter(ok),wHi=Math.max(20,...vals('gust'),...vals('wind')),tLo=Math.min(...vals('temp'))-2,tHi=Math.max(...vals('temp'))+2;
-    const yW=v=>base-v/wHi*(base-16),yT=v=>base-(v-tLo)/(tHi-tLo||1)*(base-16),line=(k,y,cls)=>{const p=hs.filter(r=>ok(r[k]));return p.length>1?`<polyline class="${cls}" points="${p.map(r=>x(r.ms).toFixed(1)+','+y(r[k]).toFixed(1)).join(' ')}"/>`:''};
-    // Los dos máximos se rotulan; si caen juntos, el de la temperatura baja al otro lado de su línea.
-    const top=(k,y)=>{const r=most(hs,k);return r&&{x:clamp(x(r.ms),18,w-18),y:Math.max(11,y(r[k])-5),v:r[k]}},g=top('gust',yW)||top('wind',yW),t=top('temp',yT);
-    if(g&&t&&Math.abs(g.x-t.x)<44&&Math.abs(g.y-t.y)<14)t.y=Math.min(base-4,t.y+21);
-    const say=(p,unit,cls)=>p?`<text class="nt-axis ${cls}" x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="middle">${n0(p.v)}${unit}</text>`:'';
+    // Una franja por dato y cada una con su escala: juntas en la misma parecían cruzarse sin querer decir nada.
+    const w=plotW(),h=154,base=h-18,x=ms=>at(d,ms)*w,hs=d.hours,peak=(k,f)=>{const v=hs.map(r=>r[k]).filter(ok);return v.length?f(...v):null};
+    const lane=(y,tall,lo,hi)=>v=>y+tall-(v-lo)/(hi-lo||1)*tall,windMax=Math.max(20,peak('gust',Math.max)??0,peak('wind',Math.max)??0),yT=lane(18,24,peak('temp',Math.min)??0,peak('temp',Math.max)??1),yW=lane(62,28,0,windMax),yR=lane(110,26,0,100);
+    const line=(k,y,cls)=>{const p=hs.filter(r=>ok(r[k]));return p.length>1?`<polyline class="${cls}" points="${p.map(r=>x(r.ms).toFixed(1)+','+y(r[k]).toFixed(1)).join(' ')}"/>`:''};
+    const name=(y,text,value)=>`<text class="nt-axis" x="4" y="${y}">${text}</text><text class="nt-axis wx-lane" x="${w-4}" y="${y}" text-anchor="end">${value}</text>`,wet=peak('pop',Math.max),gust=peak('gust',Math.max)??peak('wind',Math.max),cold=peak('temp',Math.min);
     return `<div class="wx-day"><svg width="${w}" height="${h}" role="img" aria-label="Previsión del día en la salida, con temperatura, viento y lluvia">
       ${d.sun?`<rect class="wx-dark" width="${x(d.sun.rise).toFixed(1)}" height="${base}"/><rect class="wx-dark" x="${x(d.sun.set).toFixed(1)}" width="${(w-x(d.sun.set)).toFixed(1)}" height="${base}"/>`:''}
       ${[0,3,6,9,12,15,18,21].map(k=>`<path class="nt-tick" d="M${(k/24*w).toFixed(1)} 0V${base}"/>${k%6?'':`<text class="nt-axis" x="${clamp(k/24*w,14,w-14).toFixed(1)}" y="${h-4}" text-anchor="middle">${String(k).padStart(2,'0')}h</text>`}`).join('')}
-      ${hs.filter(r=>r.pop>0).map(r=>`<rect class="nt-wet" x="${(x(r.ms)-w/60).toFixed(1)}" y="${(base-r.pop/100*(base-16)).toFixed(1)}" width="${(w/30).toFixed(1)}" height="${(r.pop/100*(base-16)).toFixed(1)}"/>`).join('')}
-      ${line('gust',yW,'wx-l-gust')}${line('wind',yW,'wx-l-wind')}${line('temp',yT,'wx-l-temp')}${say(t,'°','wx-t-temp')}${say(g,' km/h','wx-t-wind')}</svg>
+      <path class="nt-tick" d="M0 46H${w}M0 94H${w}"/>
+      ${hs.filter(r=>r.pop>0).map(r=>`<rect class="nt-wet" x="${(x(r.ms)-w/60).toFixed(1)}" y="${yR(r.pop).toFixed(1)}" width="${(w/30).toFixed(1)}" height="${(136-yR(r.pop)).toFixed(1)}"/>`).join('')}
+      ${line('gust',yW,'wx-l-gust')}${line('wind',yW,'wx-l-wind')}${line('temp',yT,'wx-l-temp')}
+      ${name(12,'Temperatura',cold===null?'—':[...new Set([n0(cold),n0(peak('temp',Math.max))])].join('–')+'°')}${name(58,'Viento y rachas',gust===null?'—':'hasta '+n0(gust)+' km/h')}${name(106,'Lluvia',wet===null?'—':wet>0?'hasta '+n0(wet)+' %':'nada')}</svg>
       <div class="wx-ride" style="left:${(at(d,st)*100).toFixed(2)}%;width:${(Math.min(1-at(d,st),len/DAY)*100).toFixed(2)}%"><i></i></div>
       <input type="range" data-wx-start min="${d.day}" max="${d.day+DAY-STEP}" step="${STEP}" value="${st}" aria-label="Hora de salida" aria-valuetext="${esc(W().hm(st))}"></div>
-      <p class="nt-legend"><span><i class="is-temp"></i>Temperatura</span><span><i class="is-wind"></i>Viento y rachas</span><span><i class="nt-wet"></i>Lluvia</span><span><i class="is-ride"></i>Tu ruta</span></p>`;
+      <p class="nt-legend"><span><i class="is-ride"></i>Tu ruta</span><span><i class="is-wind"></i>Viento sostenido</span></p>`;
   }
   /** Tu hora y la que estás probando, dato a dato. */
   function versus(){
@@ -193,7 +194,7 @@ function make(api){
       }).join('')}</div>`:'<p class="nt-why1">Ninguna hora de este día tiene luz y previsión para toda la ruta.</p>';
     return duo+group('Qué día','la hora buena de cada uno','dia')+days()+edit(act('Otra fecha','Calendario',{'data-act':'start-calendar'},'Hasta 16 días hay previsión'))
       +group('A qué hora',esc(d.name),'hora')
-      +(d.ready?dayPlot(d,st??d.best??day+9*HOUR,api.D.total)+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora. El mapa y las cifras de arriba cambian contigo.</p><p class="wx-said" data-wx-said role="status">${said(st)}</p>`:`<p class="nt-why1 ${d.thinking?'nt-wait':''}">${d.thinking?'<i aria-hidden="true"></i>':''}${esc(d.why)}</p>`)
+      +(d.ready?dayPlot(d,st??d.best??day+9*HOUR,api.D.total)+`<p class="nt-why1">Arrastra tu ruta por el día para probar otra hora. Las cifras de arriba cambian contigo.</p><p class="wx-said" data-wx-said role="status">${said(st)}</p>`:`<p class="nt-why1 ${d.thinking?'nt-wait':''}">${d.thinking?'<i aria-hidden="true"></i>':''}${esc(d.why)}</p>`)
       +group('Comparado con tu hora','','comparar')+versus()+(d.insight?`<p class="nt-why1">Si sales a las ${esc(w.hm(d.insight.st))}, ${d.insight.saveKm>=1?`te ahorras ${n0(d.insight.saveKm)} km de viento en contra`:`baja ${n0(d.insight.savePenalty)} km/h la media de viento de cara`}.</p>`:'')
       +(list?group('Viento según la hora','con luz y previsión completa','viento')+list:'')
       +'<p class="nt-why1">El motor busca la hora con menos viento de cara, sin lluvia y con luz. No tiene en cuenta horarios de paso ni logística: compruébalos tú.</p>';
@@ -254,10 +255,12 @@ function make(api){
     points,
     verdict(){
       const w=W(),v=w.verdict;
+      const first=v?.reasons[0],more=v?.reasons.length>1?` y ${v.reasons.length-1} más`:'';
+      // Lo crítico, como quedarse sin luz, no depende de tener previsión.
+      if(v?.level==='bad'&&first)return {level:'bad',text:first.text+more,go:'avisos'};
       if(w.off)return {level:'warn',text:'Previsión desactivada',go:'horas'};
       if(bare())return {level:'warn',text:w.loading?'Cargando la previsión…':'Sin previsión',go:'horas'};
-      const first=v?.reasons[0];
-      if(first)return {level:v.level==='bad'?'bad':'warn',text:first.text+(v.reasons.length>1?` y ${v.reasons.length-1} más`:''),go:'avisos'};
+      if(first)return {level:'warn',text:first.text+more,go:'avisos'};
       if(w.stale)return {level:'warn',text:'Previsión guardada, sin actualizar',go:'fuente'};
       return {level:'ok',text:'Tiempo favorable',go:'horas'};
     },

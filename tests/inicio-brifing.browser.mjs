@@ -1,0 +1,60 @@
+// Lo que se ve de un vistazo y lo que se maneja con el dedo: la chuleta del Brífing, la tarjeta de Inicio, las gráficas de Tiempo,
+// la mejor hora sin bloqueos, la lista de compartir y la barrita de posición. Todo con toques de verdad a 320 y 390 px.
+// Con CHROMIUM_PATH se usa ese navegador en vez de Chrome instalado.
+import assert from 'node:assert/strict';
+import {launch,openPlan,springs} from './detalle.mjs';
+
+const browser=await launch(),water=await springs();
+const sky=h=>({temperature_2m:12+h/2,apparent_temperature:10+h/2,wind_speed_10m:6+h,wind_gusts_10m:12+h*1.5,wind_direction_10m:(200+h*9)%360,precipitation_probability:h>12?40:5,precipitation:0,cloud_cover:20});
+async function run(width,height){
+  const o=await openPlan(browser,{width,height,touch:true,water,sky,inject:'globalThis.TV={get S(){return S},retime,update,renderHome};'}),{page,errors}=o;
+  const cdp=await page.context().newCDPSession(page),send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  const drag=async(b,from,to,y)=>{await send('touchStart',b.x+b.width*from,b.y+y);for(let i=1;i<=10;i++){await send('touchMove',b.x+b.width*(from+(to-from)*i/10),b.y+y);await page.waitForTimeout(16)}await send('touchEnd');await page.waitForTimeout(250)};
+  const box=sel=>page.locator(sel).first().boundingBox();
+  const wide=async name=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width} · ${name}: se sale`);
+  await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
+
+  // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
+  await page.locator('#top .pv-board [data-pv="briefing"]').first().tap();
+  const cheat=page.locator('.bf-sheet'),tile=k=>cheat.locator('.is-'+k);await cheat.waitFor();await page.locator('.briefing [data-glance]').waitFor({state:'attached'});
+  assert.equal(await page.evaluate(()=>scrollY),0);
+  assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);
+  assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
+  assert.match(await tile('wind').innerText(),/Viento de cara[\s\S]*(min|h|Nada)/);assert.match(await tile('stop').innerText(),/Parar[\s\S]*km 30,0[\s\S]*Bar de la plaza/);
+  await wide('brífing');await o.shot('brifing');
+  // El desglose sigue debajo: horas, inventario que se marca y perfil que se recorre con el dedo.
+  const out=page.locator('[data-glance-out="briefing"]'),was=await out.innerText();await page.locator('[data-glance="briefing"]').scrollIntoViewIfNeeded();
+  await drag(await box('[data-glance="briefing"]'),.2,.7,30);assert.notEqual(await out.innerText(),was);assert.match(await out.innerText(),/km \d/);
+  const kept=await out.innerText();await page.evaluate(()=>TV.update());assert.equal(await out.innerText(),kept,'un repintado conserva el km leído');
+  assert.ok(await page.locator('.bf-list .bf-row').count()>=3);const item=page.locator('.briefing-pack input[data-inv]').first();await item.check();assert.ok(await item.isChecked());
+  await tile('wind').tap();await page.locator('#race-mobile[data-tiempo][open]').waitFor();
+
+  // Gráficas de Tiempo: el dedo mueve la línea. Mejor hora: se arrastra la ruta y la pantalla sigue respondiendo.
+  const T=page.locator('#race-mobile[open]'),read=()=>T.locator('.rm-read').innerText();
+  if(await T.locator('[data-wx-view="graficas"]').getAttribute('aria-pressed')!=='true')await T.locator('[data-wx-view="graficas"]').tap();
+  await T.locator('[data-wx-chart="temp"]').waitFor();await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await o.settle();await T.locator('[data-wx-chart="temp"]').evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
+  const before=await read();await drag(await box('[data-wx-chart="temp"] svg[role=img]'),.2,.7,30);assert.notEqual(await read(),before,'la gráfica responde al dedo');
+  await T.locator('[data-nt-tab="salida"]').tap();const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
+  const at=await hour.inputValue(),ride=await box('.wx-ride');await send('touchStart',ride.x+4,ride.y+ride.height-6);
+  for(let i=1;i<=10;i++){await send('touchMove',ride.x+4+i*6,ride.y+ride.height-6);await page.waitForTimeout(16)}await send('touchEnd');
+  await page.waitForFunction(v=>document.querySelector('[data-wx-start]')?.value!==v,at);await T.locator('[data-wx-go]').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await wide('mejor hora');await o.shot('mejor-hora');
+  await T.locator('[data-rm-back]').tap();await T.waitFor({state:'detached'});
+
+  // Compartir reúne lo que había en dos ventanas.
+  await page.locator('#change').tap();assert.deepEqual(await page.locator('#dialog .share-group').allTextContents(),['Al ciclocomputador','Para llevar encima','A la grupeta','Enlace del plan']);
+  await page.locator('#dialog [data-act="close"]').first().tap();
+
+  // Inicio: la última ruta en una tarjeta con accesos directos y perfil que se lee con el dedo.
+  await page.evaluate(()=>{TV.renderHome();scrollTo(0,0)});const card=page.locator('.hm-plan');await card.waitFor();await wide('inicio');
+  assert.ok((await box('.hm-plan')).height<300,'la última ruta ya no ocupa la pantalla');
+  const said=page.locator('[data-glance-out="home"]'),empty=await said.innerText();await drag(await box('[data-glance="home"]'),.2,.6,30);assert.notEqual(await said.innerText(),empty);await o.shot('inicio');
+  await card.locator('[data-to="ruta"]').tap();await page.locator('#race-mobile[data-ruta][open]').waitFor();
+  await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});
+  // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
+  await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
+  await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');
+  assert.deepEqual(errors,[]);await page.close();
+}
+try{await Promise.all([run(390,664),run(320,568)])}finally{await browser.close()}
+console.log('Chuleta, inicio, gráficas y compartir comprobados con el dedo a 320 y 390 px.');

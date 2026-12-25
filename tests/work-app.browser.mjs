@@ -1,6 +1,6 @@
 import {firstChoice} from '../work-settings.js';
 import {confirmStrategy} from './strategy-flow.mjs';
-import {openOldWater,openOldRoute,oldRoute,leaveOld,closeSheet} from './nutri-anterior.mjs';
+import {closeSheet,openAnalysis,unfold} from './ventanas.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { COURSE_POINT } from '../fit.js';
@@ -83,57 +83,18 @@ try {
     },created.strategyRevision.at,{timeout:20000});
     assert.equal(await ui.count(),0);
     await page.locator('#top .dash-tac-btn[aria-label="Llevar y compartir"]').waitFor();
-    const showRoute=()=>oldRoute(page);
-    const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();
-    await showRoute();
-    const box=page.locator('#tp-ruta');
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
-    await noOverflow(box);
-    const cards=box.locator(':scope > details');
-    assert.equal(await cards.count(),4);
+    const analysis=async()=>{const body=await openAnalysis(page,'trabajo');await body.locator('.ax-chart').waitFor();return body};
+    const work=await analysis();
     await page.evaluate(()=>document.fonts.ready);
-    const rows=await cards.evaluateAll(nodes=>nodes.map(el=>{
-      const head=el.querySelector(':scope > summary'), title=head.querySelector('b'), tab=head.querySelector(':scope > span');
-      const style=getComputedStyle(el), tabBox=tab.getBoundingClientRect();
-      const note=head.querySelector(':scope > .planner-note'), noteBox=note.getBoundingClientRect();
-      return {open:el.open, border:style.borderLeftWidth, height:el.getBoundingClientRect().height,
-        note:note.textContent, fits:head.scrollWidth<=head.clientWidth+1 && title.getBoundingClientRect().right<=tabBox.left+1 &&
-          noteBox.height>0 && noteBox.right<=tabBox.left+1 && noteBox.top>=title.getBoundingClientRect().bottom-1,
-        tab:tab.textContent, right:tabBox.right, sign:getComputedStyle(tab,'::after').content};
-    }));
-    assert.ok(await cards.nth(0).evaluate(el=>el.matches('.confidence')),'La confianza precede al detalle del cálculo');
-    assert.ok(await cards.nth(1).evaluate(el=>el.matches('.precision-panel')),'El motor del plan se explica en una sola tarjeta');
-    assert.ok(await cards.nth(2).evaluate(el=>el.matches('.tv-work')));
-    assert.match(rows[2].note,/kJ\/km de media/);
-    assert.match(rows[1].note,/^Automático · .* h$/);
-    for (const row of rows) {
-      assert.ok(row.note.trim());
-      assert.ok(!row.open && row.fits && row.height<=44 && row.border==='1px',JSON.stringify(row));
-      assert.ok(Math.abs(row.right-rows[0].right)<1);
-      assert.equal(row.tab,'Detalles');
-      assert.match(row.sign,/\+/);
-    }
-    assert.equal(await box.locator('[data-act="work-settings"]').isVisible(),false);
-    const workFold=box.locator('.tv-work');
-    assert.equal(await workFold.evaluate(el=>el.open),false);
-    await workFold.locator(':scope > summary').click();
-    assert.ok(await workFold.locator('[data-act="work-settings"]').isVisible());
-    assert.match(await workFold.locator(':scope > summary > span').evaluate(el=>getComputedStyle(el,'::after').content),/−/);
-    await workFold.getByText('¿Cómo se calculan los kJ?').click();
-    assert.ok(await workFold.getByText(/Un minuto a 300 W/).isVisible());
-    await noOverflow(workFold);
-    await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
-    // Escape vuelve a la ventana de Ruta; al cerrarla, el acceso del Planner recupera el foco.
-    await workFold.locator(':scope > summary').press('Escape');
+    await noOverflow(work);
+    assert.match(await work.innerText(),/kJ de trabajo[\s\S]*Trabajo por km/);
+    await unfold(work);
+    assert.ok(await work.getByText(/Un minuto a 300 W/).isVisible());
+    await noOverflow(work);
+    // Al cerrarla, el acceso del Planner recupera el foco.
     await closeSheet(page);
-    await page.locator('.pv-route-title [data-pv="ruta"]').waitFor();
     await page.waitForFunction(()=>document.activeElement?.matches('.pv-route-title [data-pv="ruta"]'));
-    await page.keyboard.press('Enter');
-    await openOldRoute(page);
-    assert.equal(await workFold.evaluate(el=>el.open),true);
-    await workFold.locator(':scope > summary').click();
-    await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===false);
-    await leaveOld(page);
     await page.locator('#top [data-act="tactica-info"]').click();
     await act('tactica-work-settings',ui);
     const form=ui.locator('#wk-form');
@@ -155,22 +116,16 @@ try {
     await ui.locator('.tactic-work').waitFor();
     assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
     await act('tactica-review-tomas',ui);
-    await page.locator('#sec-avit [data-sec="f-tomas"][open]').waitFor();
-    // Los datos de los tres antiguos grupos ahora están repartidos entre editores.
-    const note=id=>page.locator('#sec-avit [data-sec="f-'+id+'"][open] > summary .fsum').textContent();
-    assert.match(await note('tomas'),/\d+ tomas?/);
-    await page.locator('.pv-local [data-pv="f-totales"]').click();
-    assert.match(await note('totales'),/\d+ g de hidratos/);
-    await page.locator('.pv-local [data-pv="f-hidratos"]').click();
-    assert.match(await note('hidratos'),/\d+ g\/h/);
-    await back();
+    const sheet=page.locator('#race-mobile[data-nutri][open]');
+    await sheet.waitFor();
+    assert.ok(await sheet.locator('.rm-point.rm-food').count()>0);
+    await sheet.locator('[data-nt-tab="ajustes"]').click();
+    assert.ok(Number(await sheet.locator('[data-nt-gph]').first().inputValue())>0);
+    await closeSheet(page);
     assert.match(await page.locator('.pv-head[data-pv="f-paradas"] small').textContent(),/\d+ paradas?/);
     assert.ok(await page.locator('.pv-stat[data-pv="f-paradas"]').getByText('1ª recarga').isVisible());
-    await page.locator('.pv-links [data-pv="f-bidones"]').click();await openOldWater(page);
-    assert.ok(Number(await page.locator('#sec-avit [data-fuel="mlh"]').inputValue())>0);
-    await page.locator('#top [data-pv="back"]').click();await closeSheet(page);
-    await showRoute();
-    assert.match(await workFold.locator(':scope > summary > .planner-note').innerText(),/de margen|Faltan|Sin margen/);
+    assert.match(await (await analysis()).innerText(),/Objetivo\s+1\.?500[\s\S]*(de margen|Faltan|sin margen)/i);
+    await closeSheet(page);
     const [strategy,pref]=await page.evaluate(()=>[JSON.parse(localStorage['tv-ultima']).fuel.strategy,JSON.parse(localStorage['tv-work-profile-road'])]);
     assert.equal(strategy.budget,1500);
     assert.equal(pref.budget,0);
@@ -225,8 +180,7 @@ try {
     await act('close',ui);
     if (process.env.WORK_IMAGES) {
       await page.locator('#toast.show').waitFor({state:'hidden',timeout:6000});
-      await box.locator('.tv-work:not([open]) > summary').click();
-      await shot('planner',box.locator('.tv-work'));
+      await shot('planner',await analysis());await closeSheet(page);
     }
     // Los avisos se eligen en la misma ventana en la que se descarga el FIT.
     const openFit=()=>page.evaluate(()=>{const b=document.createElement('button');b.dataset.act='fit-menu';document.body.append(b);b.click();b.remove();});
@@ -251,13 +205,15 @@ try {
     await act('close',ui);
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
-      if (!await workFold.evaluate(el=>el.open)) await workFold.locator(':scope > summary').click();
-      await act('work-settings',box);
+      await page.locator('#top [data-act="tactica-info"]').click();
+      await act('tactica-work-settings',ui);
+      await form.waitFor();
       await form.locator('[value="time"]').check();
       await form.locator('[name=firstMin]').fill('21');
       await form.locator('[name=everyMin]').fill('24');
       await form.locator('[name=live]').setChecked(live);
       await submit();
+      if(await ui.count())await ui.locator('[data-act="close"]').first().click();
       await prepare();
       const old=await stored();
       assert.equal((await screen()).code,old.code);

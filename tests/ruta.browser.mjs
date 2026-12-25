@@ -75,9 +75,9 @@ async function run(width,height){
   await P.locator('.nt-body [data-nt-cross="ritmo:llegada"]').click();await P.locator('[data-rt-start]').waitFor();
   await P.locator('[data-nt-face="ruta"]').click();
 
-  // El perfil completo se abre encima, y en Opciones no queda ninguna vista anterior.
+  // El perfil completo se abre encima, y no queda ninguna vista anterior.
   await tab('datos');await P.locator('[data-act="prof-full"]').click();const full2=page.locator('#pfull[open]');await full2.waitFor();await o.shot('ruta-perfil');await page.keyboard.press('Escape');await full2.waitFor({state:'detached'});assert.ok(await P.isVisible());
-  await P.locator('[data-rm-options]').click();await fits('opciones');assert.equal(await P.locator('.rm-settings [data-nt-link]').count(),0);await P.locator('[data-rm-back]').click();
+  assert.equal(await P.locator('.rm-settings [data-nt-link]').count(),0);
   await P.locator('[data-rm-back]').click();await P.waitFor({state:'detached'});
   assert.deepEqual(errors,[]);await page.close();console.log(width+' px: bien');
 }

@@ -8,7 +8,7 @@ const css=fs.readFileSync(new URL('../css/estilo.css',import.meta.url),'utf8');
 test('todas las ayudas tienen un anclaje contextual declarado',()=>{
   const keys=[...app.matchAll(/class="hint info" data-info="([^"]+)"/g)].map(m=>m[1]);
   const anchors=[...app.matchAll(/data-info-anchor="([^"]+)"/g)].flatMap(m=>m[1].split(' '));
-  assert.equal(keys.length,9);
+  assert.equal(keys.length,8);
   for(const key of keys) assert.ok(anchors.includes(key),key);
   assert.match(css,/\.info-body\[hidden\]\s*\{ display: none !important;/);
   assert.doesNotMatch(css,/details\.info > summary/);

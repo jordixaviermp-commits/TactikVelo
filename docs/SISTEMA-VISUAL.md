@@ -127,25 +127,28 @@ Rutómetro es una pantalla propia, con el título **Rutómetro** y el nombre de 
 - **Edición.** Se toca el propio dato. La fila abierta es una lista de nombre y valor (`rm-set`, 44 px) sin botones: `⌄` se elige, una cifra se escribe y `›` abre su página del Planner, que al volver regresa a la misma fila. Tras un cambio, el aviso del mapa indica la nueva llegada y Deshacer queda disponible en las opciones.
 - **Duraciones.** Se escriben con su unidad («59 min»); `HH:MM` queda reservado a las horas del día.
 
-La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo contiene distribución.
-
 ### Resumen con detalle deslizante · v152
 
 Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usan Ruta, Bicicleta y ritmo, Tiempo, Nutrición, Avituallamiento y Avisos. La ventana está en `sheet-view.js`, el movimiento en `sheet-flow.js`, la gráfica en `strip.js`, las filas en `sheet-rows.js` y los estilos en `css/sheet.css`. La demo enseña sus filas en Componentes.
 
-- **Primera vista:** mapa, cifras, perfil y pestañas. El detalle asoma.
-- **Al subir:** el mapa y el perfil quedan por debajo. Las cifras y las pestañas se pegan arriba, en ese orden, y las acciones de añadir abajo. El detalle ocupa unos dos tercios del alto en el móvil más pequeño y tres cuartos en los demás.
+- **Primera vista:** cifras, perfil y pestañas. El detalle asoma.
+- **Al subir:** el perfil queda por debajo. Las cifras y las pestañas se pegan arriba, en ese orden, y las acciones de añadir abajo. El detalle ocupa unos dos tercios del alto en el móvil más pequeño y tres cuartos en los demás.
 - **Atajos:** tocar una pestaña o una cifra lleva al detalle desde el principio. La flecha de la barra de pestañas (46 px) va y vuelve.
 - **Al editar un punto elegido en el mapa o en el perfil**, el perfil se queda a la vista.
-- **Un solo desplazamiento:** ninguna lista se mueve dentro de otra. El dedo vertical mueve siempre la página, también sobre el mapa pequeño y el perfil.
+- **Un solo desplazamiento:** ninguna lista se mueve dentro de otra. El dedo vertical mueve siempre la página, también sobre el perfil.
 - **Con sitio a los lados** (horizontal, tableta ancha y escritorio) hay dos columnas y no se pega nada.
-- **Orden fijo:** aviso principal, mapa, tres cifras, gráfica, lectura de la línea y tres pestañas. El número de una pestaña cuenta lo que falta por mirar en ella.
+- **Mapa a pantalla completa:** ninguna ventana lleva mapa pequeño; es una cara propia, junto a Ruta, Ritmo y Tiempo. Todo lo que cambia cómo se ve está en su botón Ajustes, sin salir del mapa.
+- **Orden fijo:** aviso principal, tres cifras, gráfica, lectura de la línea y tres pestañas. El número de una pestaña cuenta lo que falta por mirar en ella.
 - **Varias caras:** si dos o tres temas comparten mapa y gráfica, van en la misma ventana con un selector en la cabecera. Un ajuste vive en una sola cara; la otra lo enlaza.
 - **Gráfica:** subidas, pendiente y pueblos siempre; debajo, una franja propia de cada cara. Lo que se puede mover lleva icono redondo de 44 px y también se edita en su fila.
 - **Motor o Tú:** un valor recomendado lleva la etiqueta «Motor». Si lo cambia el ciclista, «Tú», y debajo queda la propuesta con «Usar».
 - **Esfuerzo:** un solo tono, de claro a marino (`--k-esf-0` a `--k-esf-3`). Más oscuro es más.
 - **Probar antes de elegir:** una alternativa se enseña en el mapa y en las cifras sin tocar el plan. Un único botón lima la aplica y al lado está «Dejar…».
 - **Lista de avisos:** una línea por tema, lo grave delante y desplegado, el resto plegado con su resumen. El error técnico, siempre plegado.
+- **Calculando:** si un cálculo tarda, sale un aviso con giro que no tapa controles y el gesto sigue respondiendo.
+- **Barrita de posición:** en listas largas, a la derecha, indica cuánto queda.
+- **Franjas:** datos con unidades distintas van en franjas con su propia escala, nunca superpuestos.
+- **Chuleta:** lo que hay que saber de un vistazo son cuatro cuadros con icono, nombre, una cifra grande y una nota. Caben sin deslizar a 320 × 568; el desglose va debajo.
 - **Lo que se toca no se mueve:** el control usado sigue bajo el dedo aunque cambie lo que tiene encima.
 
 ## Comprobación antes de entregar

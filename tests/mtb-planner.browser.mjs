@@ -38,6 +38,9 @@ try {
     if (!await sheet.count()) await page.locator('.pv-route-title [data-pv="ruta"]').click();
     await sheet.locator('[data-nt-face="ruta"]').click();
     await sheet.locator('[data-nt-tab="datos"]').click();
+    const row = sheet.locator('.nt-body .rm-point.rm-left');
+    await row.waitFor();
+    if (await row.getAttribute('aria-expanded') !== 'true') await row.click();
   };
   const edit = sheet.locator('.nt-body [data-act="edit-turn"]');
   // En el mapa: tocar el recorrido y poner ahí el giro.
@@ -128,6 +131,7 @@ try {
   await page.locator('.welcome [data-act="resume"]').click();
   await full.click();
   await openPoints();
+  await edit.first().waitFor();
   assert.equal(await edit.count(), 1);
   await edit.click();
   assert.equal(await km.inputValue(), '1.237');

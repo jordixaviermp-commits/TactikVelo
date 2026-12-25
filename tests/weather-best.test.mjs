@@ -19,7 +19,7 @@ function fixture(){
       signals.push(signal);signal.addEventListener('abort',()=>reject(Error('Cancelada')),{once:true});
     })};
   const fragment=block('function childCtl(','let SURF_CTL')+block('const BEST =','// ---------- Inicio ----------')+
-    block('const ymd =','function compactVerdictHtml(')+block('async function loadMud(','function ensureMud(');
+    block('const ymd =','async function loadMud(')+block('async function loadMud(','function ensureMud(');
   const api=vm.runInNewContext(fragment+';({openBest,bestReadout,bestHourState,gustBadge,fetchWeek,weekDays,weekHtml,loadMud,mudChip,cancelWeatherTools,dayChart,WEEK})',env);
   return {api,S,start,dialog,signals};
 }

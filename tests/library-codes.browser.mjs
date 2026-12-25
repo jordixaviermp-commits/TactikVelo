@@ -116,10 +116,10 @@ try {
     const manual=share.locator('textarea[readonly]');await manual.waitFor();assert.equal(await manual.inputValue(),first.display);
     assert.ok(await manual.evaluate(el=>document.activeElement===el&&el.selectionEnd===el.value.length));
     await back();await page.evaluate(()=>{window.denyCopy=false;});
-    // Vista rápida y En ruta abren la ruta seleccionada, vuelven al menú y no cambian Planner.
-    await open(first);await run('quick');await page.locator('#qv[open]').waitFor();
-    assert.match(await page.locator('#qv').innerText(),/Volta als Secans/);
-    await page.locator('#qv [data-act="qv-close"]').first().click();await share.waitFor();assert.deepEqual(await current(),last);
+    // El Brífing (solo lectura) y En ruta abren la ruta seleccionada, vuelven al menú y no cambian Planner.
+    await open(first);await run('briefing');const brief=page.locator('#dialog .library-brief');await brief.waitFor();
+    assert.match(await brief.innerText(),/Volta als Secans/);assert.equal(await brief.locator('.briefing button:enabled').count(),0);
+    await brief.locator('[data-act="close"]').click();await share.waitFor();assert.deepEqual(await current(),last);
     await run('enruta');
     const ride=page.locator('#race-mobile[open]');
     await ride.waitFor();

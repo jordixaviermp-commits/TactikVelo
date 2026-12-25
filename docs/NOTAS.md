@@ -2,6 +2,22 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v155 · Una sola versión de cada pantalla
+
+- **Fuera las vistas antiguas.** Ruta, Ritmo, Tiempo, Nutrición, Avituallamiento, la lista antigua de avisos, Vista rápida y «Exportar y compartir» ya no existen como páginas. Lo anterior al rediseño (v147) está en la rama `archivo/v147-antes-del-rediseno`. `goTo` solo abre el Brífing y «Después de la salida»; lo demás pasa por `openAt`.
+- `tests/controles-v154.json` guarda los controles que tenían las páginas antiguas y `tests/paridad.browser.mjs` exige que sigan todos en las ventanas.
+- **Mapa** (`mapa.js`) es una cara más, junto a Ruta, Ritmo y Tiempo, a pantalla completa. Colores, capas y datos se cambian en su botón Ajustes, con el mapa a la vista. Las demás caras ya no llevan mapa y ganan ese alto. El botón «Mapa» del Planner lo abre directamente.
+- **Análisis** (`analisis.js`) es la segunda pestaña de Ruta: kJ e intensidad, motor, confianza y porqués.
+- **Brífing** (`briefing.js`): la primera pantalla es una chuleta con Beber, Comer, Viento de cara y Parar. Debajo, el perfil con el viento, lo que pasa y a qué hora, y el inventario.
+- **Inicio** (`home.js`): la última ruta es una tarjeta con perfil que se recorre y accesos a Brífing, Ruta, Tiempo y Nutrición. `glance.js` es ese perfil, compartido con el Brífing.
+- **Llevar y compartir** reúne el ciclocomputador, las chuletas, la grupeta y el enlace. El equipo está en Tiempo, «Equipo y luz».
+- **Bebida en la gráfica de Avituallamiento:** gotas donde se bebe (con ¼ o ½ de bidón elegido) y marcas donde se rellena.
+- **Gráficas de Tiempo** (`wx-charts.js`): una por dato, y el dedo mueve la línea. En «Mejor hora» temperatura, viento y lluvia van en franjas separadas.
+- **Calculando:** los cálculos largos van por partes, no bloquean el gesto y enseñan un aviso (`busy` en `sheet-view.js`).
+- **Barrita de posición** (`scroll-rail.js`) en las listas largas.
+- **Corregido:** el tramo se marca pasando el dedo por el perfil; un aviso crítico de luz ya no queda tapado por «Sin previsión»; volver a Inicio justo después de cerrar una ventana ya no da error.
+- Pruebas: `tests/inicio-brifing.browser.mjs` con toques reales. `tests/ventanas.mjs` tiene las ayudas para abrir ventanas.
+
 ## v154 · Las horas de luz no dependen de la previsión
 
 - **«Ropa y luz» se abre siempre.** Sin previsión (sin conexión, fuera de plazo o desactivada) enseña amanecer, ocaso y la lista de equipo, y explica qué falta. La v153 desactivaba la pestaña y escondía la fila «Luz» que la pantalla antigua sí mantenía.
@@ -254,6 +270,8 @@ Open-Meteo (tiempo y altitud del terreno), Overpass/OpenStreetMap (fuentes, nomb
 Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ventana `S.pfv = [d0, d1]` (m). Pellizco, arrastre, toque (doble toque = ×2), rueda y teclado (flechas, +, −, Inicio). El eje es siempre en km. La escala vertical y las tomas se fijan durante un gesto (`PF.yr`, `PF.feeds`). Los plegables se recuerdan entre rutas en `tv-open`.
 
 ## Vista rápida, sin conexión y GPS
+
+> Vista rápida se retiró en la v155. Se conserva como historial.
 - **Vista rápida** (`renderQuick`, `<dialog id="qv">`): la hoja de ruta entera por horas, con los hidratos de cada hora frente a su objetivo, lo próximo («Ahora»), agua, totales, puertos y el tiempo resumido en una línea. La tabla hora a hora y «Qué llevas» van en `<details>` cerrados. Las funciones puras están en `logic.js` (`quickView`, `qvHours`, `wxSummary`, `nextUp`, `routePos`).
 - **GPS** («Ver dónde voy»): solo se enciende al pulsar el botón, se apaga al cerrar o al ocultar la página y no envía nada fuera del móvil. Con una posición válida manda el GPS sobre el reloj (ir más lento que el plan es lo normal). `routePos` busca la posición cerca de donde se esperaba para no confundir la ida con la vuelta; una lectura de más de 2 min no se muestra.
 - **Previsión guardada** (`tv-prevision`, una sola entrada: la última ruta): clave = coordenadas de las muestras + día, así que no vale para otro sentido, tramo o día. Sin red se usa y se avisa («Previsión guardada el…»); con red se cambia por la nueva. Una respuesta que llega tarde (la clave ya cambió) se descarta.
@@ -342,6 +360,8 @@ Botón del perfil → `<dialog id="pfull">` con la misma `profileSvg` en una ven
 - **Fuentes de agua** (ya no hay tarjeta aparte en el mapa): viven dentro de «Bidones y agua» (`fountainsPickerHtml`, plegable `f-agua`). Cada fila: km, nombre, hora, distancia a la ruta y «Rellenar aquí» (o «Quitar relleno» si ya hay uno a ≤ 300 m) y «No usar». Ver las fuentes en el mapa y el perfil es la capa «Fuentes» del panel de capas. La carga y los errores repintan con `renderRest()` (guarda el scroll de la lista, `#fpick`). «Otro km» sigue en `#refill-km`.
 
 ## Vista rápida (salidas de 2-3 h)
+
+> Retirada en la v155. Se conserva como historial.
 - Tercer botón del selector de vista: **Sencilla · Rápida · Completa** (`S.view`: `sencilla`, `rapida`, `completa`; lo guardado como `sencilla` sigue valiendo). La vista rápida **no cambia ningún ajuste**: solo esconde por CSS (`#rest[data-vista="rapida"]`, en `css/estilo.css`) lo pesado. La lista de bloques escondidos es `QUICK_HIDDEN` en `logic.js` y hay una prueba que comprueba que el CSS la cubre.
 - **Se queda a la vista:** veredicto y avisos de la sección 1, mapa y perfil, «Qué ponerse», hidratos por hora, bidones y agua (con la lista de fuentes plegada), «Qué llevas», los botones de descarga (.fit/.gpx), el equipo y «Pásasela a tu grupeta». **Se esconde:** gráficas y tabla del tiempo, despensa, mi hora tipo, reparto, paradas, totales, tomas una por una, enlace del plan y «Después de la salida». Un bloque con un aviso dentro (`.warn-inline`) se queda a la vista.
 - Con menos de 2 h «Qué ponerse» solía salir vacío: en la vista rápida el mínimo baja a 60 min.
