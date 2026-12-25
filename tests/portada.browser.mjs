@@ -52,7 +52,9 @@ async function run(size){
     await top.locator('.pv-links [data-pv="firme"]').click();await P.locator('.nt-body [data-act="prof-full"]').click();
     await page.locator('#pfplot .ptoma').first().dispatchEvent('click');
     await page.locator('#race-mobile[data-nutri][open] .nt-editor, #race-mobile[data-nutri][open] .rm-point[aria-expanded="true"]').first().waitFor();
-    assert.equal(await page.locator('[data-tomatime]').count(),0);await closeSheet(page);
+    assert.equal(await page.locator('[data-tomatime]').count(),0);
+    // Al cerrarla se vuelve a Ruta, de donde se venía.
+    await P.locator('[data-rm-back]').click();await page.locator('#race-mobile[data-ruta][open]').waitFor();await closeSheet(page);
   }
   assert.deepEqual(errors,[]);await page.close();
 }
