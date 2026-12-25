@@ -102,8 +102,8 @@ try{
     const updated=await saved();
     assert.equal(updated.pace.mtbTrail,'technical');
     assert.ok(updated.summary.total<created.summary.total);
-    await page.locator('#top [data-act=tactica-info]').click();
-    await dialog.locator('[data-act=smart-undo]').click();
+    await page.locator('#top [data-act=strategies]').click();
+    await page.locator('#race-mobile [data-act=smart-undo]').click();
     assert.equal((await saved()).pace.mtbTrail,'veryTechnical');
     await motor.click();
     await select.selectOption('technical');

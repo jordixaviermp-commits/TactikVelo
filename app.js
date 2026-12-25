@@ -36,6 +36,7 @@ import { climbNote, climbDetail, windNote, wallNote, minutes } from './book-edit
 import { openRouteBook } from './book.js';
 import { openSheet as openDetail } from './sheet-view.js';
 import { diffPoints, countChanges } from './cambios.js';
+import { historyDiff, addHistory, normalizeHistory, historyHtml, lastText, plain } from './historial.js';
 import { nutriFace } from './nutri.js';
 import { aguaFace } from './agua.js';
 import { ritmoFace, paceCells, paceScale, paceMeans } from './ritmo.js';
@@ -319,7 +320,7 @@ const initialRouteState=()=>({
   view: 'sencilla', mode: 'viento', arrowsKm: 4, wps: [],
   feeding: false, gph: 80, gphAuto: false, every: 30, feedOnMap: true, feedMode: 'smart', custom: null,
   cnames: {}, // nombres de puertos puestos a mano, por la posición de la cima
-  versions: [], strategyName: '', // otras estrategias guardadas para esta ruta y nombre de la que se usa
+  versions: [], history: [], strategyName: '', // otras estrategias guardadas para esta ruta y nombre de la que se usa
   fuel: null, // avituallamiento de la ruta: bidones, rellenos, lo que se lleva y las tomas (null = por defecto)
   exp: exportSettings(), walls: [], wallsWhy: '', cursorD: null, riskOff: {},
   charts: ['viento', 'temp', 'lluvia'], tCursor: null,
@@ -372,12 +373,72 @@ function saveRouteRecord(row){
   void libWrite('routes',row,()=>{if(!currentCached)toast('La ruta no se pudo guardar. Exporta una copia antes de cerrar.',true);});
   return currentCached||dbAvailable();
 }
+// ---------- Historial de la ruta (historial.js) ----------
+// Descripción del plan la última vez que se guardó. Vacía al abrir una ruta: lo primero que se guarda es el punto de partida.
+let HIST=null;
+function historyState(){
+  const F=S.fuel||{},p=S.pace,facts={},put=(k,name,value,to,d)=>{facts[k]={name,value:plain(value),to,d};},P=S.track.points,at=Math.round;
+  put('start','Salida',dayShort(S.start)+' '+hm(S.start),'!start-calendar');
+  put('intent','Intensidad',R.INTENTS[p.intent]?.label||'Personalizada','pace');
+  put('ftp','FTP',at(p.ftp)+' W','vatios');put('bike','Bici',[S.bikeChoice?.name,R.BIKE_PROFILES[p.profile]?.label].filter(Boolean).join(' · '),'bici');put('mass','Pesos','Tú '+p.rider+' kg, bici '+p.bike+' kg','bici');
+  put('engine','Motor',engineName(),'motor');put('drift','Fatiga',p.drift?.on?'−'+p.drift.pct+' %':'Sin bajar los vatios','fatiga');
+  if(p.intent==='custom')put('watts','Vatios propios','Llano '+at(p.pFlat)+', subida '+at(p.pClimb)+', bajada '+at(p.pDown)+' W','vatios');
+  put('minutes','Minutos por parada','Relleno '+p.refillMin+', parada '+p.stopMin,'f-paradas');put('way','Sentido',S.reversed?'Invertido':'El del archivo','ruta');
+  put('range','Tramo',S.range?'Del '+km(S.range[0])+' al km '+km(S.range[1]):'Toda la ruta','ruta');put('goal','Hora límite de llegada',S.arrivalGoal?hm(S.arrivalGoal):'Sin fijar','!deadlines');
+  S.climbs.forEach((c,i)=>{
+    const o=ownPower(c),name=climbName(c)||'Subida '+(i+1),to='go:ritmo:climb:'+at(c.start);
+    put('w'+at(c.start),'Vatios en '+name,o?at(o.k?R.zoneWatts(p,o.k):o.w)+' W':'Los del motor',to,c.start);
+    if(R.manualName(S.cnames,P,c))put('n'+at(c.start),'Nombre de la subida '+(i+1),name,'go:ruta:climb:'+at(c.start),c.start);
+  });
+  const stops=S.wps.filter(w=>w.type==='oficial'||w.stop>0||w.poi),marks=S.wps.filter(w=>!stops.includes(w));
+  const points={stop:stops.map(w=>({d:w.d,label:[w.name||'Parada',w.stop?w.stop+' min':''].filter(Boolean).join(', '),to:'go:agua:stop:'+at(w.d)})),
+    mark:marks.map(w=>({d:w.d,label:w.name||'Punto',to:'puntos'})),clock:(S.cutoffs||[]).map(c=>({d:c.d,label:(c.name||'Control')+' '+hm(c.at),to:'!deadlines'}))};
+  const meals=list=>list.map(f=>({d:f.d,label:tomaLabel(f),to:'go:nutri:food:'+at(f.d)}));
+  put('feeding','Plan de nutrición',S.feeding?'Activado':'Sin activar','sec-avit');
+  if(S.feeding){
+    put('gph','Hidratos por hora',S.gphAuto?'Los del motor':S.gph+' g/h','f-hidratos');
+    put('spread','Reparto de las tomas',F.hourOn?'Tu hora tipo':S.feedMode==='manual'?'Cada '+S.every+' min':'Inteligente','f-reparto');
+    put('fluid','Bebida por hora',F.mlh==null?'La del motor':at(F.mlh)+' ml/h','f-agua');put('salt','Sodio por litro',F.naTarget==null?'El del motor':at(F.naTarget)+' mg/l','f-bidones');
+    const home=(F.bottles||[]).filter(b=>!b.pick);
+    put('bottles','Bidones de salida',F.bottlesMode==='manual'?home.map(b=>b.ml+' ml'+(b.hc?' con '+at(b.hc)+' g':'')).join(', ')||'Ninguno':F.bottleSize?'Los del motor, de '+F.bottleSize+' ml':'Los del motor','f-bidones');
+    put('mix','Contenido de los rellenos',refillName(),'f-bidones');put('stock','Solo con lo que llevo',F.onlyStock?'Sí':'No','f-despensa');put('official','Solo avituallamientos oficiales',F.officialOnly?'Sí':'No','f-paradas');
+    put('gels','Geles y barritas',(F.habits?.gels||[]).map(g=>g.name).join(', ')||'Los de la despensa','f-despensa');
+    for(const f of pantry())put('p-'+f.id,f.name,f.on?'Lo llevas'+(f.hc?', '+f.hc+' g':''):'No lo llevas','f-despensa');
+    withPlan(()=>{
+      points.food=F.tomas?meals(feeding()):null;
+      points.water=drinkMode()==='manual'?refillsNow().map(r=>({d:r.d,label:r.name||'Relleno',to:'go:agua:water:'+at(r.d)})):null;
+    });
+    points.bottle=(F.bottles||[]).filter(b=>b.pick).map(b=>({d:b.pick.d,label:b.ml+' ml',to:'go:agua:bottle:'+at(b.pick.d)}));
+    points.avoid=(F.avoid||[]).map(d=>({d,label:'Fuente',to:'f-agua'}));
+  }else Object.assign(points,{food:null,water:null,bottle:[],avoid:[]});
+  const start=kind=>{
+    const list=motorStart(kind==='food'?F.tomasMotor:F.rellenosMotor);if(!list)return null;
+    return kind==='food'?meals(withFuel({F:{tomas:list}},()=>feeding())):list.map(r=>({d:r.d,label:r.name||'Relleno'}));
+  };
+  return {shape:Math.round(S.tl.total/1000)+'|'+S.start,facts,points,start};
+}
+/** Anota lo que ha cambiado desde el último guardado. Nunca impide guardar. */
+function recordHistory(){
+  if(!S.track||!S.tl||S.stage!=='plan'||S.evaluating)return;
+  try{
+    const state=historyState(),same=HIST?.id===S.id;
+    const rows=same?historyDiff(HIST.state,state):[];
+    HIST={id:S.id,state};
+    if(rows.length)S.history=addHistory(S.history||[],rows,Date.now());
+  }catch(e){HIST=null;console.warn('Historial',e);}
+}
+/** Marca el principio de una estrategia: lo que se decidió al crearla no son cambios. */
+function startHistory(name,clean){
+  HIST=null;S.history=[...(clean?[]:S.history||[]),{k:'new',at:Date.now(),name:plain(name),was:'',now:''}].slice(-60);
+}
+
 function saveLast() {
   if(S.raceView||S.stage==='strategy')return true;
   if(!S.id)return;
+  recordHistory();
   const timeline=S.track&&S.tl?stepTimeline():null;
   const plan = { id: S.id, sources:S.sources, routeFormat:S.routeFormat, exp: S.exp, workKj: routeWork(timeline)?.total ?? null, start: S.start, strategyLock:!!S.strategyLock, strategyRevision:S.strategyRevision||null, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, demFrom:S.demFrom||null, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapStops: S.mapStops, mapGoals: S.mapGoals, mapNotes: S.mapNotes, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, versions:S.versions, strategyName:S.strategyName, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, gain: S.track.hasEle ? S.track.gain : null } : null };
+    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapStops: S.mapStops, mapGoals: S.mapGoals, mapNotes: S.mapNotes, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, versions:S.versions, strategyName:S.strategyName, history:S.history, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
   LIB_PLANS.set(S.id,plan);
@@ -594,14 +655,14 @@ const K_PREV = 'tv-prevision';
 const savedWx = (key) => { if(S.sources?.weather===false)return null; const v = store.get(K_PREV, null); return v && v.key === key && v.json ? v : null; };
 const wxWhen = (at) => `${dayName(at)} ${new Date(at).toLocaleDateString('es-ES', { day: 'numeric', month: 'numeric' })} a las ${hm(at)}`;
 let weatherCtl = null;
-async function fetchWeather() {
+async function fetchWeather(force = false) {
   if (S.sources?.weather===false || !S.track || ROUTE_CTL.signal.aborted) return;
   weatherCtl?.abort();
   const wasLoading = S.wxLoading;
   S.wxLoading = false;
   const from = startOfDay(S.start), to = startOfDay(S.start) + 86400000 + planTotal();
   const key = wxKeyNow();
-  if (key === S.wxKey && S.wx && !S.wxStale) {
+  if (!force && key === S.wxKey && S.wx && !S.wxStale) {
     if (wasLoading) update();
     return;
   }
@@ -2100,13 +2161,14 @@ async function readFile(file) {
 function loadRouteInputs(name,points,settings,preserveStart,raceView) {
   const pts = Array.isArray(points[0]) ? points : points.map(p=>[p.lat,p.lon,p.ele??null]);
   const id = settings?.id || `r${Date.now().toString(36)}`;
+  HIST=null;
   // Se puede reutilizar el ritmo al abrir otro track, pero no su dificultad ni la compañía.
   if(!settings?.pace)S.pace=withCompany(withMtbTrail(S.pace,'auto'),'solo');
   if(!settings?.pace&&S.pace.climbs){S.pace={...S.pace};delete S.pace.climbs;}
   Object.assign(S, { id, name, raw: pts, sources:Wizard.preferences(settings?.sources), view:'sencilla',
     stepSession:null, pendingSurface:null, surfaceAttempted:false, routeFormat:settings?.routeFormat==='FIT'?'FIT':'GPX', exp: exportSettings(settings?.exp), simpCache: null,
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
-    dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, feedMode:'smart', every:30, custom: null, fuel: null, versions:normalizeStrategies(settings?.versions), strategyName:typeof settings?.strategyName==='string'?settings.strategyName.slice(0,40):'', cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
+    dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, feedMode:'smart', every:30, custom: null, fuel: null, versions:normalizeStrategies(settings?.versions), strategyName:typeof settings?.strategyName==='string'?settings.strategyName.slice(0,40):'', history:normalizeHistory(settings?.history), cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'mapFood', 'mapWps', 'mapClimbs', 'mapStops', 'mapGoals', 'mapNotes', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     if(S.dem&&['ign','om'].includes(settings.demFrom))S.demFrom=settings.demFrom;
@@ -2945,7 +3007,7 @@ function cambiosView(){
   if(marks)places.push({name:'Puntos del recorrido',mine:marks===1?'1 punto':marks+' puntos',motor:'No pone puntos',to:'puntos'});
   if(named)places.push({name:'Nombres de subidas',mine:named===1?'1 nombre tuyo':named+' nombres tuyos',motor:'El del mapa, si lo tiene',to:'climbs'});
   groups.push({name:'Paradas y puntos',rows:places});
-  return {engine:engineName(),groups};
+  return {engine:engineName(),groups,log:historyHtml(S.history||[],S.track.distance)};
 }
 // Lo que proponía el motor justo antes del primer cambio a mano. Compararse con su propuesta de ahora no sirve: un relleno o un
 // ritmo nuevos recolocan sus tomas, y parecerían cambios del ciclista. Vale solo para el mismo recorrido y sentido.
@@ -3995,10 +4057,10 @@ function stepFresh(on){
 function openMyStrategies(){
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
-  const data=()=>({name:strategyName(),facts:strategyFacts(),saved:S.versions}),find=id=>S.versions.find(v=>v.id===id);
+  const data=()=>({name:strategyName(),facts:strategyFacts(),saved:S.versions,info:tacticInfoHtml()}),find=id=>S.versions.find(v=>v.id===id);
   openStrategies({data,say:toast,run(op,id,value){
     if(op==='name'){
-      if(id)S.versions=S.versions.map(v=>v.id===id?{...v,name:value}:v);else S.strategyName=value;
+      if(id)S.versions=S.versions.map(v=>v.id===id?{...v,name:plain(value).slice(0,40)}:v);else S.strategyName=plain(value).slice(0,40);
       saveLast();renderTop();return false;
     }
     if(op==='copy'){
@@ -4060,12 +4122,13 @@ function finishStep(save){
     SMART_UNDO.stepBefore=session.before;weatherTableMode='';
     if(session.fresh){
       S.versions=[...S.versions,session.current];S.strategyName=nextName(S.versions.map(v=>v.name));
-      store.del(K_INV(S.id));
+      store.del(K_INV(S.id));SMART_UNDO.fresh=session.current;
       toast('Estrategia nueva creada. «'+session.current.name+'» está en Mis estrategias.');
     }
     if(session.surface){SMART_UNDO.surfaceBefore={surf:session.surface.surf};rememberSurface(surfKey(),S.surf);}
     if(S.sources.surface&&S.sLoading&&S.surf)rememberSurface(surfKey(),S.surf);
     S.newWorkRoute=false;S.stage='plan';
+    if(!session.editing||session.fresh)startHistory('Estrategia creada',true);
   }else{
     if(S.start!==session.before.start||!S.sources.weather){
       weatherCtl?.abort();S.wxLoading=false;Object.assign(S,session.weather);
@@ -5224,10 +5287,10 @@ function dashboardTacticHtml() {
   const saved=!!S.strategyRevision;
   const busy=strategyBusy?.route===S.id;
   const label=busy?'Calculando…':saved?'Actualizar estrategia':'Crear estrategia';
-  // Sin cambios que recalcular no hace falta el botón: compartir y lo demás está en la barra de abajo.
-  const primary=!busy&&strategyUpToDate()
-    ?''
-    :`<button type="button" class="tv-action is-navy dash-tac-btn" data-act="tactica" aria-label="${label}"${busy?' disabled aria-busy="true"':''}>${ic('bolt')}<span>${label}</span></button>`;
+  // Sin cambios que recalcular el botón grande no hace falta.
+  // El rayo siempre calcula: con cambios lleva el texto; al día queda el icono, que vuelve a consultar la previsión.
+  const ready=!busy&&strategyUpToDate(),again='Volver a calcular con la previsión de ahora';
+  const run=`<button type="button" class="tv-action is-navy ${ready?'tv-strategy-info':'dash-tac-btn'}" data-act="tactica" aria-label="${ready?again:label}"${ready?` title="${again}"`:''}${busy?' disabled aria-busy="true"':''}>${ic('bolt')}${ready?'':`<span>${label}</span>`}</button>`,primary=ready?'':run;
   const data=strategyDataNotices();
   const recent=strategyLastCheck;
   const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
@@ -5240,7 +5303,7 @@ function dashboardTacticHtml() {
   // Al bajar por la página el botón se queda a mano bajo la cabecera; ver watchStrategyButton.
   const floating=primary?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
   return `<div class="dash-tactic${primary?'':' is-ready'}">
-    <div class="tv-ui tv-strategy-bar">${primary}<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button><button type="button" class="tv-action is-navy tv-strategy-info" data-act="tactica-info"  aria-haspopup="dialog" aria-label="Información y opciones de Crear tu TactikVelo">${primary?'i':ic('bolt')}</button></div>
+    <div class="tv-ui tv-strategy-bar">${primary}<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button>${ready?run:''}</div>
     ${S.pendingSurface?'<button type="button" class="btn block" data-act="step-review-data">Nuevo firme de OpenStreetMap · Comparar</button>':''}
     ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}${floating}
   </div>`;
@@ -5285,7 +5348,7 @@ function tacticStateHtml() {
     ${hints.length ? `<ul class="tactic-state-hints">${hints.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>` : ''}
     ${summary}
     ${S.feeding?tacticWaterHtml():''}
-    ${undoOk() ? '<button type="button" class="btn block" data-act="smart-undo">Deshacer</button>' : ''}
+    ${undoOk() ? '<button type="button" class="tv-action es-wide" data-act="smart-undo">Deshacer la última actualización</button>' : ''}
   </section>`;
 }
 /** Los valores del plan creado y del resumen salen de una sola estrategia. */
@@ -5302,18 +5365,19 @@ function tacticWorkHtml() {
     ${review}
   </section>`;
 }
+/** Lo que hay que saber de la estrategia de ahora. Sale en «Mis estrategias». */
 function tacticInfoHtml() {
-  return `<div class="dlg dashboard-help tactic-help"><h3>Crear tu TactikVelo <button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">×</button></h3>
+  return `<div class="dashboard-help">
     ${tacticStateHtml()}
-    ${tacticWorkHtml()}
-    <button type="button" class="btn block" data-act="strategy-details">Detalles de estrategia y horarios</button>
+    <button type="button" class="tv-action es-wide" data-act="strategy-details">Detalles de estrategia y horarios</button>
+    <details class="nt-adv" data-nt-open="help"><summary><span><b>Qué calcula y qué conserva</b><small>Tomas, bidones, agua y paradas</small></span></summary><div class="nt-why1">
     <p>Crear estrategia calcula y guarda en un toque con los datos disponibles. La salida y los ajustes manuales se mantienen. Consulta los avisos en la campana.</p>
     <dl><dt>Reparto de las tomas</dt><dd>Organiza las tomas según tu despensa y los objetivos que hayas configurado. Intenta situarlas en tramos adecuados del recorrido.</dd>
     <dt>Bidones y agua</dt><dd>Con previsión completa y en automático, comprueba los tramos según las horas de paso, ajusta la reserva de bidones y adelanta recargas si es necesario. Respeta las comprobaciones del plan de referencia, los huecos de la bici y los puntos descartados. Sin previsión completa, conserva el plan de referencia.</dd>
     <dt>Totales e inventario de salida</dt><dd>Actualiza los totales, el material de avituallamiento a llevar y la hoja de ruta. Las tomas quedan disponibles para exportar.</dd>
     <dt>Paradas, puntos de agua y servicios</dt><dd>Conserva las paradas y servicios que hayas añadido, busca fuentes si aún no hay datos y tiene en cuenta las fuentes descartadas. No confirma que estén abiertas ni que tengan agua potable.</dd>
     <dt>Lo que conserva</dt><dd>Conserva el GPX, la bici, el ritmo, la despensa y los ajustes manuales. Solo cambia la hora de salida si aceptas la propuesta. Puedes fijar esa hora. Las opciones de avituallamiento avanzadas continúan disponibles por separado.</dd></dl>
-    <p class="hint">Revisa siempre los avisos, las paradas y los puntos de agua antes de salir. La estrategia es una estimación, no una garantía de seguridad.</p></div>`;
+    <p class="hint">Revisa siempre los avisos, las paradas y los puntos de agua antes de salir. La estrategia es una estimación, no una garantía de seguridad.</p></div></details></div>`;
 }
 
 
@@ -5499,7 +5563,8 @@ function pvSuggestion(flow){
 /** Lo que has cambiado frente al motor, a un toque. Sin cambios no sale. */
 function pvChanges(){
   const groups=cambiosView()?.groups.filter(g=>g.rows.length)||[],n=countChanges(groups);
-  return n?plannerButton('cambios','<b>'+(n===1?'1 cambio tuyo':n+' cambios tuyos')+'</b><span>'+groups.map(g=>g.name).join(' · ')+'</span>'+pvArrow,'pv-next is-mine'):'';
+  const last=lastText(S.history||[]);
+  return n||last?plannerButton('cambios','<b>'+(!n?'Historial':n===1?'1 cambio tuyo':n+' cambios tuyos')+'</b><span>'+(last?'Último: '+esc(last):groups.map(g=>g.name).join(' · '))+'</span>'+pvArrow,'pv-next is-mine'):'';
 }
 /** Toda la ruta en una gráfica: perfil, viento, tomas, agua y paradas. Se recorre con el dedo, como en el Brífing. */
 function pvGlance(track,arrival){
@@ -6458,15 +6523,24 @@ async function tacticaStart(fromHeader = false) {
   // Un toque es la confirmación de crear/actualizar. No abrir una propuesta
   // ni comparar otros horarios automáticamente.
   const route=S.id, job=++strategyJob;
+  const again=strategyUpToDate(),undo=again?SMART_UNDO:null,arrival=S.start+stepTimeline().total;
   strategyBusy={route,job};strategyDraft=null;
   renderTop();
   await new Promise(resolve=>setTimeout(resolve,0));
   try{
+    if(again&&S.id===route)await fetchWeather(true);
     if(S.id!==route||strategyJob!==job)return;
     const selected=strategyEvaluate(S.start), status=strategyStatus(selected);
     if(!status.canSave){toast('Horario no disponible. Revisa los datos de ruta.',true);return;}
     strategyBusy=null;
-    return commitStrategy(selected,status,true);
+    const saved=commitStrategy(selected,status,true);
+    if(saved&&again){
+      // Si no cambia nada, «Deshacer» sigue llevando al plan de antes de crear esta estrategia.
+      if(undo&&undo.applied===strategyUndoStamp())SMART_UNDO=undo;
+      const end=S.start+stepTimeline().total,min=Math.round(end/60000)-Math.round(arrival/60000),old=S.sources?.weather!==false&&(!S.wx||S.wxStale||S.wxErr);
+      toast((old?'Sin previsión nueva. ':'')+(min?'Llegas '+Math.abs(min)+' min más '+(min>0?'tarde':'pronto')+': '+pvClock(end):'Recalculado, sin cambios. Llegada a las '+pvClock(end)));
+    }
+    return saved;
   }catch(e){toast('No se pudo crear la estrategia. Revisa los datos de la ruta.',true);}
   finally{
     if(strategyBusy?.job===job){strategyBusy=null;if(S.track&&S.stage==='plan')renderTop();}
@@ -6689,12 +6763,12 @@ function mealSchedules(config,base) {
   return [S.exp.engine?scenario(engineName(),S.tl):scenario('Central',S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean);
 }
 /** Avisos de comida y trabajo. Con el plan de nutrición creado, solo se tocan en su ventana; el formulario queda para elegirlos antes de crearlo. */
-function foodAlerts(options) {
-  if(!S.feeding||S.stage!=='plan')return workSettings(options);
+function foodAlerts() {
+  if(!S.feeding||S.stage!=='plan')return workSettings();
   if(dialog.open)dialog.close();
   openAt('f-avisos');
 }
-function workSettings({fromTactic=false}={}) {
+function workSettings() {
   const id=S.id, original=workConfig();
   const base=S.feeding?withPlan(feedingPlan):[], total=routeWork()?.total;
   if (!S.fuel?.strategy && S.firstWorkChoice) {
@@ -6713,7 +6787,6 @@ function workSettings({fromTactic=false}={}) {
     dialog.close();
     update();
     toast(ok?'Estrategia actualizada en Planner. Las versiones fijadas se conservan.':'Aplicada a la ruta. No se pudo guardar la preferencia.',!ok);
-    if(fromTactic) { dialog.innerHTML=tacticInfoHtml(); dialog.showModal(); }
   }, config=>{
     const drinks=drinkRemindersFor(mealTimeline(),null,config);
     return [...mealSchedules(config,base),config.drinkPortion?drinks.length+' recordatorios de bebida previstos.':''].filter(Boolean).join('\n');
@@ -8614,7 +8687,7 @@ document.addEventListener('click', async (e) => {
     if(S.track&&S.stage==='setup')renderSetup();return garageOpen();
   }
   if (act === 'work-settings') return foodAlerts();
-  if (act === 'tactica-work-settings') return foodAlerts({fromTactic:true});
+  if (act === 'tactica-work-settings') return foodAlerts();
   if (act === 'tactica-create-configured') { dialog.close(); return tacticaStart(); }
   if (act === 'tactica-review-tomas') { if (dialog.open) dialog.close(); return goTo('f-tomas'); }
   if (act === 'file') document.getElementById('file').click();
@@ -8913,8 +8986,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'hour-add-slot') hourEdit((h) => { const used = new Set(h.slots.map((x) => x.min)); h.slots.push({ min: [15, 45, 0, 30, 5, 10, 20, 25, 35, 40, 50, 55].find((m) => !used.has(m)) ?? 0, items: [] }); h.slots.sort((x, y) => x.min - y.min); });
   else if (act === 'hour-del-slot') hourEdit((h) => { h.slots.splice(+b.dataset.s, 1); });
   else if (act === 'hour-step') hourEdit((h) => { const sl = h.slots[+b.dataset.s], it = sl?.items[+b.dataset.i]; if (!it) return; it.n += +b.dataset.d; if (it.n < 1) sl.items.splice(+b.dataset.i, 1); else it.n = Math.min(6, it.n); });
-  else if (act === 'view-info' || act === 'tactica-info') {
-    dialog.innerHTML = act === 'view-info' ? viewInfoHtml() : tacticInfoHtml();
+  else if (act === 'view-info') {
+    dialog.innerHTML = viewInfoHtml();
     dialog.showModal();
   }
   else if (act === 'tactica' || act === 'tactica-float') tacticaStart();
@@ -8923,11 +8996,11 @@ document.addEventListener('click', async (e) => {
   else if (act === 'strategy-apply') strategyApply();
   else if (act === 'tactica-run') { dialog.close(); tacticaRun(b.dataset.m, b.dataset.h === '1'); }
   else if (act === 'smart-undo') {
-    if (dialog.open && dialog.querySelector('.tactic-help')) dialog.close();
     if (!undoOk()) { SMART_UNDO = null; return update(); }
     if(SMART_UNDO.what==='strategy'&&SMART_UNDO.applied!==strategyUndoStamp())return toast('La ruta ha cambiado después de revisar la estrategia. Conserva los cambios actuales.',true);
     if(SMART_UNDO.what==='strategy'){S.start=SMART_UNDO.start;S.strategyRevision=SMART_UNDO.revision;S.strategyLock=SMART_UNDO.lock;}
     SMART_SHOWN = null;
+    if(SMART_UNDO.fresh){S.versions=S.versions.filter(v=>v.id!==SMART_UNDO.fresh.id);S.strategyName=SMART_UNDO.fresh.name;}
     S.fuel = SMART_UNDO.fuel; S.feedMode = SMART_UNDO.feedMode; S.feeding = SMART_UNDO.feeding; S.exp.tomas = SMART_UNDO.expTomas;
     if(SMART_UNDO.stepBefore){restoreStep(SMART_UNDO.stepBefore);startStepSearches();}
     if(SMART_UNDO.surfaceBefore){

@@ -5,7 +5,7 @@ import {control} from './sheet-rows.js';
 
 export const STRATEGIES_MAX=8;
 /** Lo que distingue a una estrategia de otra sobre la misma ruta. */
-export const STRATEGY_KEYS=['start','pace','bikeChoice','outing','priority','wps','exp','feeding','feedMode','view','gph','gphAuto','every','fuel','sources','cutoffs','arrivalGoal','range','rangeArchive','reversed','strategyRevision','strategyLock'];
+export const STRATEGY_KEYS=['start','pace','bikeChoice','outing','priority','wps','history','exp','feeding','feedMode','view','gph','gphAuto','every','fuel','sources','cutoffs','arrivalGoal','range','rangeArchive','reversed','strategyRevision','strategyLock'];
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v),line=(v,d)=>typeof v==='string'&&v.trim()?v.trim().slice(0,40):d;
 /** Las guardadas que se pueden usar: sin repetir y sin las que lleguen rotas. */
 export function normalizeStrategies(rows){
@@ -50,7 +50,8 @@ export function strategiesHtml(D,pick){
       <label class="es-name">Nombre de la guardada ${rename(other.id,other.name)}</label>
       <div class="es-acts"><button type="button" class="tv-action" data-es="del">Borrar</button><button type="button" class="tv-action is-navy" data-es="use">Usar esta</button></div>
       <p class="tv-meta">Al usarla, la de ahora pasa a guardadas.</p>`
-    :'<p class="rm-empty">Aún no hay otra con la que comparar. Guarda una copia y sigue cambiando esta, o crea otra de cero: la de ahora se guardará sola.</p>'}`;
+    :'<p class="rm-empty">Aún no hay otra con la que comparar. Guarda una copia y sigue cambiando esta, o crea otra de cero: la de ahora se guardará sola.</p>'}
+    ${D.info?`<h3 class="tv-section es-more">Más sobre la de ahora</h3>${D.info}`:''}`;
 }
 /** `run(op,id,value)` devuelve true si la ventana debe cerrarse. */
 export function openStrategies({data,run,say,onExit}){
@@ -63,6 +64,8 @@ export function openStrategies({data,run,say,onExit}){
   body.addEventListener('change',e=>{const t=e.target;if(t.dataset.esName===undefined)return;if(t.value.trim())run('name',t.dataset.esName,t.value.trim());else say('Escribe un nombre');setTimeout(render);});
   body.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
+    // Deshacer y los detalles los atiende la app, con esta ventana ya cerrada.
+    if(b.dataset.act)return el.close();
     if(b.dataset.esPick){pick=b.dataset.esPick;render();return body.querySelector('[aria-checked=true]')?.focus({preventScroll:true});}
     const saved=data().saved,id=(saved.find(v=>v.id===pick)||saved[0])?.id;
     if(run(b.dataset.es,id))return el.close();

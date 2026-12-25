@@ -23,7 +23,7 @@ export const MENU_INDEX=[
     ['bici','Bici','Tipo, pesos, neumáticos y postura','garaje peso cubiertas cda'],
     ['fatiga','Fatiga','Bajar los vatios con las horas','cansancio deriva'],
     ['!engine','Motor','Comparar los motores con tu ruta','automático prudente calibración'],
-    ['cambios','Tus cambios','Lo tuyo frente a lo que propone el motor','deshacer volver']]],
+    ['cambios','Tus cambios e historial','Lo tuyo frente al motor y qué has tocado, por hora o por km','deshacer volver modificaciones último registro']]],
   ['Tiempo',[
     ['!start-calendar','Fecha y hora de salida','Calendario','día'],
     ['!best','Mejor hora de salida','Comparar horas y días',''],

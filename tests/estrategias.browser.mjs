@@ -33,6 +33,15 @@ try{
     assert.equal(made.versions.length,1);assert.equal(made.versions[0].name,'Tranquila');assert.equal(made.strategyName,'Estrategia 1');
     assert.equal(made.fuel?.tomas??null,null);assert.equal(made.pace.climbs,undefined);assert.deepEqual(made.cutoffs,[]);assert.equal(made.wps.filter(w=>!w.file).length,0);
     assert.equal(made.start,before.start,'la salida no cambia');
+    // Deshacer sigue llevando al plan de antes aunque se pulse el rayo, que solo vuelve a calcular.
+    const bolt=page.locator('#top .tv-strategy-bar [data-act="tactica"]');
+    assert.equal((await bolt.innerText()).trim(),'','al día, solo el icono');const seen=await plan();
+    await bolt.click();await page.waitForFunction(()=>/Recalculado, sin cambios|Llegas \d+ min/.test(document.getElementById('toast')?.textContent));
+    const twice=await plan();for(const k of ['wps','cutoffs','versions','feedMode','start'])assert.deepEqual(twice[k],seen[k],k);assert.deepEqual(twice.fuel.tomas,seen.fuel.tomas);
+    await act('strategies').click();await W.locator('[data-act="smart-undo"]').click();await W.waitFor({state:'detached'});
+    await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('tv-ultima'));return p.strategyName==='Tranquila'&&!p.versions.length&&p.pace.climbs?.[0]?.w===231});
+    assert.deepEqual((await plan()).wps,before.wps);
+    await act('step-configure').click();await act('step-fresh').click();await act('step-create').click();await act('strategies').waitFor();
     // Se cambia la intensidad de la nueva y se comparan.
     await page.locator('[data-pv="pace"]:visible').first().click();
     const M=page.locator('#race-mobile[data-ritmo]');await M.waitFor();

@@ -18,3 +18,6 @@
 /* En el Planner: qué estrategia se usa y la puerta a las demás. */
 .pv-plans{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 2px;border:0;background:transparent;color:var(--muted);font:520 var(--tv-meta)/1.3 var(--font);text-align:left}
 .pv-plans b{min-width:0;color:var(--navy);font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pv-plans span{flex:none;margin-left:auto;color:var(--navy);font-weight:620}
+#race-mobile[data-estrategias] .es-wide{width:100%;min-height:46px;margin:8px 0}
+#race-mobile[data-estrategias] .tactic-state{border-radius:var(--tv-radius)}
+.es-more{margin-top:20px}

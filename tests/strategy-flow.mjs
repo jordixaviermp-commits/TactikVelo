@@ -31,8 +31,8 @@ export async function confirmStrategy(page, {mode='sencilla', undo=false}={}) {
   assert.equal(plan.feeding,mode!=='sencilla');
   assert.equal(await page.locator('#top [data-view="'+mode+'"]').getAttribute('aria-pressed'),'true');
   if(undo){
-    await page.locator('#top [data-act="tactica-info"]').click();
-    await page.locator('#dialog [data-act="smart-undo"]').click();
+    await page.locator('#top [data-act="strategies"]').click();
+    await page.locator('#race-mobile [data-act="smart-undo"]').click();
     const previous=await saved();
     assert.equal(previous.strategyRevision??null,null);
     assert.equal(previous.feeding,false);

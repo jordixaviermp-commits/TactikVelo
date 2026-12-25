@@ -59,10 +59,8 @@ try {
     await act('go');
     const created=await confirmStrategy(page,{mode:'completa'});
     assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
-    await page.locator('#top [data-act="tactica-info"]').click();
-    assert.match(await ui.locator('.tactic-work').innerText(),/Trabajo de la ruta.*kJ previstos/s);
-    assert.ok(await ui.locator('[data-act="tactica-work-settings"]').isVisible());
-    await act('strategy-details',ui);
+    await page.locator('#top [data-act="strategies"]').click();
+    await act('strategy-details',page.locator('#race-mobile[data-estrategias]'));
     await ui.locator('.strategy-kpis').waitFor({timeout:20000});
     assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await act('close',ui.locator('.strategy-dlg h3'));
@@ -95,8 +93,7 @@ try {
     // Al cerrarla, el acceso del Planner recupera el foco.
     await closeSheet(page);
     await page.waitForFunction(()=>document.activeElement?.matches('.pv-route-title [data-pv="ruta"]'));
-    await page.locator('#top [data-act="tactica-info"]').click();
-    await act('tactica-work-settings',ui);
+    await page.locator('#top [data-pv="f-avisos"]').click();
     // Con el plan creado, los avisos de comida solo se tocan en Nutrición: no hay una segunda ventana con lo mismo.
     const form=page.locator('#race-mobile[data-nutri][open]'),setWork=(key,value)=>form.locator('[data-nt-work="'+key+'"]').evaluate((el,v)=>{if(typeof v==='boolean')el.checked=v;else el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))},value);
     await form.waitFor();
@@ -111,10 +108,7 @@ try {
     assert.match(await form.locator('.nt-body').innerText(),/Central · [1-9][0-9]* tomas/);
     const submit=()=>closeSheet(page);
     await submit();
-    await page.locator('#top [data-act="tactica-info"]').click();
-    await ui.locator('.tactic-work').waitFor();
-    assert.match(await ui.locator('.tactic-work').innerText(),/tomas previstas/);
-    await act('tactica-review-tomas',ui);
+    await page.locator('#top [data-pv="sec-avit"]').first().click();
     const sheet=page.locator('#race-mobile[data-nutri][open]');
     await sheet.waitFor();
     assert.ok(await sheet.locator('.rm-point.rm-food').count()>0);
@@ -204,8 +198,7 @@ try {
     await act('close',ui);
     // Una revisión debe dejar intactos el FIT y el TD hasta que se acepte.
     const revise=async(live)=>{
-      await page.locator('#top [data-act="tactica-info"]').click();
-      await act('tactica-work-settings',ui);
+      await page.locator('#top [data-pv="f-avisos"]').click();
       await form.waitFor();
       await setWork('mode','time');
       await setWork('firstMin','21');

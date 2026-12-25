@@ -35,7 +35,7 @@ export function changesHtml(C,undo=0){
     <button type="button" class="cb-motor" data-act="planner-link" data-pv="motor"><span>${n?`<b>${plural(n,'cambio tuyo','cambios tuyos')}</b>El resto lo decide el motor ${esc(C.engine)}.`:`<b>Sigues al motor ${esc(C.engine)} en todo</b>Lo que cambies saldrá aquí, junto a su propuesta.`}</span><em>Comparar motores ›</em></button>
     ${C.groups.filter(g=>g.rows.length).map(g=>`<h4>${esc(g.name)}<small>${g.rows.length}</small></h4>${g.rows.map(line).join('')}`).join('')}
     ${undo?'<button type="button" class="cb-undo" data-nt-op="undo">Deshacer el último cambio</button>':''}
-    <p class="tv-meta">La intensidad, la bicicleta y la hora de salida las eliges siempre tú: no cuentan como cambios.</p></div>`;
+    <p class="tv-meta">La intensidad, la bicicleta y la hora de salida las eliges siempre tú: no cuentan como cambios.</p>${C.log||''}</div>`;
 }
 /** Las funciones de volver al motor, en el orden de sus botones. */
 export const changeRuns=C=>C.groups.flatMap(g=>g.rows).filter(r=>r.run).map(r=>r.run);

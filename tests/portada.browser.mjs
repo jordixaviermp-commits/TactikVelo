@@ -14,7 +14,7 @@ async function run(size){
   assert.ok(await top.locator('#view button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth+1)),'modos sin cortar');
   // Todos los accesos que tenía la portada.
   const has=await top.evaluate(n=>new Set([...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act)).size&&[...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act));
-  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','tactica-info','view-info','!start-calendar','tiempo','pace','vatios','step-engine','altitud','confianza','trabajo','f-paradas','sec-avit','f-hidratos'])assert.ok(has.includes(k),'falta '+k);
+  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','strategies','view-info','!start-calendar','tiempo','pace','vatios','step-engine','altitud','confianza','trabajo','f-paradas','sec-avit','f-hidratos'])assert.ok(has.includes(k),'falta '+k);
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'sin desbordar');
   // La gráfica dice qué hay en cada km.
   const range=top.locator('[data-glance="planner"]'),read=top.locator('[data-glance-out="planner"]');

@@ -250,9 +250,10 @@ try {
     await page.locator('#dialog').getByText('Completa',{exact:true}).waitFor();
     await page.locator('#dialog [data-act="close"]').click();
     if(mode==='sencilla')await top.locator('[data-view="completa"]').click();
-    await top.locator('[data-act="tactica-info"]').click();
-    await page.locator('#dialog').getByText('Totales e inventario de salida',{exact:true}).waitFor();
-    await page.locator('#dialog [data-act="close"]').click();
+    await top.locator('[data-act="strategies"]').click();
+    const mine=page.locator('#race-mobile[data-estrategias]');
+    await mine.locator('[data-nt-open="help"] summary').click();await mine.getByText('Totales e inventario de salida',{exact:true}).waitFor();
+    await mine.locator('[data-rm-back]').click();await mine.waitFor({state:'detached'});
     // Una salida de noche debe anunciar NO-GO sin dedicar espacio a sus motivos.
     const start=top.locator('.pv-intro [data-pv="!start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
     const changeTime=async(h,m)=>{
@@ -322,8 +323,8 @@ try {
     const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     const strategy=page.locator('#dialog .strategy-dlg');
     const openStrategyDetails=async()=>{
-      await top.locator('[data-act="tactica-info"]').click();
-      await page.locator('#dialog [data-act="strategy-details"]').click();
+      await top.locator('[data-act="strategies"]').click();
+      await page.locator('#race-mobile [data-act="strategy-details"]').click();
       await strategy.locator('.strategy-kpis').waitFor({timeout:20000});
     };
     await openStrategyDetails();
@@ -349,8 +350,8 @@ try {
     assert.deepEqual(reviewed.wps,beforeReview.wps);
     // El resto de esta prueba histórica verifica el flujo manual de avituallamiento.
     // Se conserva para verificar la compatibilidad con los planes anteriores.
-    await top.locator('[data-act="tactica-info"]').click();
-    await page.locator('#dialog [data-act="smart-undo"]').click();
+    await top.locator('[data-act="strategies"]').click();
+    await page.locator('#race-mobile [data-act="smart-undo"]').click();
     await top.locator('[data-view="completa"]').click();
     await openStrategyDetails();
     await strategy.locator('[data-act="strategy-existing"]').waitFor({timeout:20000});
@@ -577,8 +578,8 @@ try {
     await fitDialog.locator('[data-act="llevar"]').click();
     await page.locator('#dialog [data-act="close"]').first().click();
     // Deshacer devuelve la ruta al estado anterior a elegir motor.
-    await page.locator('#top [data-act="tactica-info"]').click();
-    await page.locator('#dialog [data-act="smart-undo"]').click();
+    await page.locator('#top [data-act="strategies"]').click();
+    await page.locator('#race-mobile [data-act="smart-undo"]').click();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),undefined);
     assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);
     await top.locator('.dash-tac-btn').getByText('Crear estrategia',{exact:true}).waitFor();
@@ -669,7 +670,7 @@ try {
       assert.ok(await top.locator('[data-act="step-configure"]').isVisible());
       const tactic=top.locator('.dash-tactic');
       assert.deepEqual(await tactic.locator('.tv-strategy-bar button').evaluateAll(nodes=>nodes.map(el=>el.dataset.act)),
-        ['tactica','step-configure','tactica-info']);
+        ['tactica','step-configure']);
       assert.ok(await tactic.evaluate(el=>el.firstElementChild.matches('.tv-strategy-bar')&&
         [...el.children].slice(1).every(child=>child.matches('.tv-strategy-status,.pv-float'))&&
         el.closest('.pv-actions').nextElementSibling.matches('.pv-board')));
@@ -691,12 +692,12 @@ try {
     assert.equal(await book.locator('[data-rm-link="roadbook"]').count(),0);
     await book.locator('[data-rm-back]').click();await book.waitFor({state:'detached'});
     await top.locator('#view [data-view="sencilla"]').click();
-    await top.locator('[data-act="tactica-info"]').click();
-    const tacticHelp=page.locator('#dialog .tactic-help');
+    await top.locator('[data-act="strategies"]').click();
+    const tacticHelp=page.locator('#race-mobile[data-estrategias]');
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
     // El cambio de motor ya se deshizo: no queda otro paso que deshacer.
     assert.equal(await tacticHelp.locator('[data-act="smart-undo"]').count(),0);
-    await page.locator('#dialog [data-act="close"]').first().click();
+    await tacticHelp.locator('[data-rm-back]').click();await tacticHelp.waitFor({state:'detached'});
     if(width===390) {
       await top.locator('[data-pv="mapcard"]').click();
       await page.locator('#race-mobile[data-mapa][open]').waitFor();
