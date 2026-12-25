@@ -1,5 +1,5 @@
 /* Perfil de un vistazo (glance.js), Brífing (briefing.js) e Inicio (home.js). */
-.gl-plot{--more:calc(22px*var(--lanes,0));position:relative;isolation:isolate;height:calc(74px + var(--more));padding-top:6px}
+.gl-plot{--more:calc(22px*var(--lanes,0) + 19px*var(--axis,0));position:relative;isolation:isolate;height:calc(74px + var(--more));padding-top:6px}
 /* Cada fila de símbolos suma 25 px por encima del perfil. */
 .gl-plot.has-pins{--h:74px;--up:calc(5px + 25px*var(--rows));height:calc(var(--h) + var(--more) - 6px + var(--up));padding-top:var(--up)}.gl-plot .gl-wall{stroke:var(--bad);stroke-width:5;stroke-linecap:round}
 /* Líneas que dicen lo que son: viento de cara; tragos y tramo sin agua */
@@ -7,7 +7,8 @@
 .gl-cell{position:absolute;top:0;bottom:0;overflow:hidden;container-type:inline-size;display:grid;place-items:center;background:var(--bad);color:var(--surface);font:680 var(--tv-meta)/1 var(--font);white-space:nowrap}
 .gl-cell b{display:none;font-weight:inherit}.gl-cell em{display:none;align-items:center;gap:3px;font-style:normal}
 .gl-cell svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2}
-@container (min-width:36px){.gl-cell em{display:inline-flex}}
+@container (min-width:16px){.gl-cell em{display:inline-flex}}
+@container (max-width:35px){.gl-cell em{font-size:0;gap:0}}
 @container (min-width:118px){.gl-cell b{display:block}.gl-cell em{display:none}}
 .gl-lane>i{position:absolute;top:2px;transform:translateX(-50%);color:var(--k-lluvia)}.gl-lane>i svg{display:block;width:15px;height:15px;fill:currentColor;stroke:var(--surface);stroke-width:1}
 .gl-pin.rm-wall{width:auto;min-width:24px;padding:0 5px;border-radius:12px;font:700 var(--tv-meta)/1 var(--font);white-space:nowrap}
@@ -100,3 +101,9 @@
   .hub .hub-module b{font-size:clamp(.95rem,4.4vw,1.2rem);overflow-wrap:normal}
 }
 .library-brief .briefing :disabled{opacity:1;color:inherit;cursor:default}.library-brief .bf-foot,.library-brief .br-actions{display:none}
+/* Escala de kilómetros, con su raya hasta el perfil */
+.gl-axis{position:relative;height:19px;border-top:1px solid var(--line-strong);color:var(--navy);font:600 var(--tv-meta)/1 var(--mono);letter-spacing:-.04em}
+.gl-axis span{position:absolute;top:5px;transform:translateX(-50%);white-space:nowrap}
+.gl-axis span::before{content:'';position:absolute;left:50%;top:-5px;height:4px;border-left:1px solid var(--navy)}
+.gl-axis .is-start{transform:none}.gl-axis .is-start::before{left:0}
+.gl-axis .is-end{transform:translateX(-100%)}.gl-axis .is-end::before{left:auto;right:0}

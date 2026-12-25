@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v164';
+const APP_VERSION = 'v165';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -397,7 +397,6 @@ function historyState(){
   const points={stop:stops.map(w=>({d:w.d,label:[w.name||'Parada',w.stop?w.stop+' min':''].filter(Boolean).join(', '),to:'go:agua:stop:'+at(w.d)})),
     mark:marks.map(w=>({d:w.d,label:w.name||'Punto',to:'puntos'})),clock:(S.cutoffs||[]).map(c=>({d:c.d,label:(c.name||'Control')+' '+hm(c.at),to:'!deadlines'}))};
   const meals=list=>list.map(f=>({d:f.d,label:tomaLabel(f),to:'go:nutri:food:'+at(f.d)}));
-  put('feeding','Plan de nutrición',S.feeding?'Activado':'Sin activar','sec-avit');
   if(S.feeding){
     put('gph','Hidratos por hora',S.gphAuto?'Los del motor':S.gph+' g/h','f-hidratos');
     put('spread','Reparto de las tomas',F.hourOn?'Tu hora tipo':S.feedMode==='manual'?'Cada '+S.every+' min':'Inteligente','f-reparto');
@@ -5439,7 +5438,7 @@ function pvGlance(track,arrival){
     const places=[...stations(),...S.wps.filter(w=>w.type!=='oficial'&&(w.stop>0||w.water))];
     return {marks:[...places.map(x=>({d:x.d,kind:x.stop||x.type===undefined?'stop':'water',label:x.name||'Parada'})),
       ...(feed?[...refillsNow().filter(r=>!places.some(p=>p.water&&Math.abs(p.d-r.d)<300)).map(x=>({d:x.d,kind:'water',label:x.font?'Rellenar en '+x.font:'Rellenar bidones'})),...picksNow().map(x=>({d:x.d,kind:'bottle',label:'Coger un bidón'})),...feeding().map(x=>({d:x.d,kind:'food',label:tomaLabel(x)}))]:[]),
-      ...signs.map(w=>({d:w.d,kind:'wall',text:int(w.avg*100)+' %',label:w.n>1?w.n+' muros, hasta el '+int(w.avg*100)+' %':'Muro del '+int(w.avg*100)+' %'}))].filter(K),
+      ...signs.map(w=>({d:w.d,avg:w.avg,kind:'wall',text:int(w.avg*100)+' %',label:w.n>1?w.n+' muros, hasta el '+int(w.avg*100)+' %':'Muro del '+int(w.avg*100)+' %'}))].filter(K),
     sips:feed?drinkRemindersFor(S.tl,null,{...workConfig(),drinkPortion:workConfig().drinkPortion||2}).map(x=>({d:x.d,label:x.label})).filter(K):[],
     dry:feed?R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)})):[]};
   });
@@ -5448,8 +5447,10 @@ function pvGlance(track,arrival){
     const w=rows.filter(w=>w.d<=d).at(-1),here=[...marks,...sips].filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to),g=segs.find(g=>g.cls&&d>=g.d0&&d<=g.d1);
     return hm(S.start+R.timeAt(P,tl.t,d))+' · '+heightText(track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||''):'')+(g?' · '+SURF[g.cls].toLowerCase():'')+(here.length?' · <b>'+esc([...new Set(here)].join(', '))+'</b>':'')+(out?' · <b class="pv-out">sin agua</b>':'');
   });
+  // En montaña hay muchos: todos van en rojo sobre el perfil, pero solo llevan cartel los tres más duros que no se pisen.
+  const tall=[];for(const w of marks.filter(p=>p.kind==='wall').sort((a,b)=>b.avg-a.avg))if(tall.length<3&&tall.every(x=>Math.abs(x.d-w.d)>=T*.17))tall.push(w);
   const wind=headwinds(rows,T,4).map(s=>({from:s.from,to:s.to,text:'De cara '+int(s.wind)+' km/h',short:int(s.wind)}));
-  return '<section class="pv-glance">'+glanceHtml('planner',track,{walls,lanes:[...(wind.length?[{kind:'wind',cells:wind}]:[]),...(feed&&(sips.length||dry.length)?[{kind:'drink',dots:sips.filter(x=>!dry.some(s=>x.d>=s.from&&x.d<=s.to)).map(x=>x.d),cells:dry.map(x=>({...x,text:'Sin agua',short:x.to-x.from>T*.22?'Sin agua':''}))}]:[])],order:[['stop','water','bottle'],['food'],['wall']],pins:marks,label:'Perfil de la ruta con los muros, el viento de cara, las tomas, el agua y las paradas'})
+  return '<section class="pv-glance">'+glanceHtml('planner',track,{axis:true,walls,lanes:[...(wind.length?[{kind:'wind',cells:wind}]:[]),...(feed&&(sips.length||dry.length)?[{kind:'drink',dots:sips.filter(x=>!dry.some(s=>x.d>=s.from&&x.d<=s.to)).map(x=>x.d),cells:dry.map(x=>({...x,text:'Sin agua',short:x.to-x.from>T*.22?'Sin agua':''}))}]:[])],order:[['stop','water','bottle'],['food'],['wall']],pins:marks.filter(p=>p.kind!=='wall'||tall.includes(p)),label:'Perfil de la ruta con los muros, el viento de cara, las tomas, el agua y las paradas'})
     +(S.feeding||officialOnly()?'':plannerButton('sec-avit','<span>Comida y agua sin calcular</span><b>Añadirlas</b>','pv-nofood'))+'<div class="pv-glance-end">'+glanceKey([...marks,...sips.map(x=>({...x,kind:'drink'}))],true)+arrival+'</div></section>';
 }
 /** Lo que se abre con el plan hecho, siempre a mano: no se va con el scroll. */

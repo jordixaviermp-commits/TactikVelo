@@ -307,3 +307,44 @@
 /* El aviso flotante queda por encima de la barra, no la tapa. */
 #race-mobile:has(.rm-bottom:not([hidden]))>.toast{bottom:calc(102px + env(safe-area-inset-bottom))}
 @media(max-width:359px){#race-mobile:is([data-nutri],[data-ruta]) .nt-tabs button{padding-inline:2px;letter-spacing:-.03em}#race-mobile .nt-tabs em{min-width:15px;height:15px;margin-left:2px;font-size:.66rem}#race-mobile[data-ruta] .nt-bar .nt-tool{width:36px;min-width:36px;padding:0}}
+
+/* Móvil · los botones de la ventana, abajo y al alcance del pulgar. Es la misma cabecera: en pantallas anchas sigue arriba. */
+#race-mobile .rm-top [data-rm-back]>:is(.ic+.ic,span),#race-mobile .rm-top [data-rm-options]>span{display:none}
+.rm-bottom .nt-now em{font-style:normal}
+@media(max-width:860px) and (min-height:561px),(max-width:600px){
+  #race-mobile[data-sheet]:not([data-comida]){--nav:calc(58px + env(safe-area-inset-bottom));padding-bottom:0;background:var(--navy)}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top{order:9;position:relative;z-index:1001;align-items:stretch;gap:0;min-height:58px;padding:0 0 env(safe-area-inset-bottom);border-top:1px solid color-mix(in srgb,var(--navy) 78%,var(--surface))}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top :is([data-rm-back],[data-rm-options],.nt-faces button){flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:auto;min-width:0;min-height:57px;margin:0;padding:5px 1px;border:0;border-radius:0;background:transparent;color:var(--surface);font:640 var(--tv-meta)/1.1 var(--font);letter-spacing:-.01em;white-space:nowrap}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top .nt-faces button{flex:1 1 auto}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-back]{order:-1;flex:0 0 56px;border-right:1px solid color-mix(in srgb,var(--navy) 70%,var(--surface))}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options]{flex:0 0 58px}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-options][hidden]{display:none!important}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top :is([data-rm-back],[data-rm-options])>span{display:block}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-back]>.ic{display:none}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-back]>.ic+.ic{display:block}
+  #race-mobile[data-sheet]:not([data-comida]) .nt-faces{border:0;border-radius:0;overflow:visible}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top .nt-faces .ic{display:block;width:20px;height:20px;color:var(--volt)}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top .nt-faces [aria-pressed=true]{background:var(--surface);color:var(--navy);box-shadow:inset 0 4px var(--volt)}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top .nt-faces [aria-pressed=true] .ic{color:var(--navy)}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top .nt-faces .has-alert::after{position:absolute;top:4px;left:calc(50% + 8px);width:15px;height:15px;margin:0;font-size:.7rem}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-top [data-rm-options][data-count]::after{top:3px;right:6px}
+  /* Lo que se añade va en una fila; el km ya se lee en la gráfica. */
+  #race-mobile[data-sheet]:not([data-comida],.nt-acting) .rm-bottom{flex-wrap:nowrap;padding:6px 8px}
+  #race-mobile[data-sheet]:not([data-comida],.nt-acting) .rm-bottom .nt-now{flex:0 0 auto;font-size:var(--tv-meta)}
+  #race-mobile[data-sheet]:not([data-comida],.nt-acting) .rm-bottom .nt-now:has(+[data-nt-add]) :is(b,em){display:none}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-bottom [data-nt-add]::before{content:'+';font-weight:760}
+  /* Un punto elegido: sus botones ocupan la barra y «Atrás» sigue en su esquina. */
+  #race-mobile[data-sheet].nt-acting:not([data-comida]) .rm-top{position:absolute;left:0;bottom:0;width:56px;border:0;background:transparent}
+  #race-mobile[data-sheet].nt-acting:not([data-comida]) .rm-top :is(.nt-faces,[data-rm-options]){display:none!important}
+  #race-mobile[data-sheet].nt-acting:not([data-comida]) .rm-bottom:not([hidden]){padding:8px 10px calc(7px + env(safe-area-inset-bottom)) 64px}
+  #race-mobile[data-sheet].nt-acting .rm-bottom .nt-now{margin-left:-54px;width:calc(100% + 54px);flex-basis:calc(100% + 54px)}
+  #race-mobile[data-sheet]:not([data-comida]) .rm-settings{top:env(safe-area-inset-top);bottom:var(--nav)}
+  #race-mobile[data-sheet]:not([data-comida])>.toast{bottom:calc(var(--nav) + 10px)}
+  #race-mobile[data-sheet]:not([data-comida],.nt-acting):has(.rm-bottom:not([hidden]))>.toast{bottom:calc(var(--nav) + 70px)}
+  #race-mobile[data-sheet].nt-acting>.toast{bottom:calc(112px + env(safe-area-inset-bottom))}
+}
+@media(max-width:350px){#race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-back]{flex-basis:46px}#race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top [data-rm-options]{flex-basis:52px}#race-mobile[data-sheet]:not([data-comida],.nt-acting) .rm-bottom .nt-now{display:none}}
+@media(min-width:351px) and (max-width:430px){#race-mobile[data-sheet].nt-acting .rm-bottom .is-drop .ic{display:none}}
+@media(max-width:350px){#race-mobile[data-sheet].nt-acting .rm-bottom .is-drop{flex:0 0 42px;font-size:0;gap:0}#race-mobile[data-sheet].nt-acting .rm-bottom [data-nt-nudge]{flex:1.3}}
+@media(max-width:860px) and (min-height:561px),(max-width:600px){#race-mobile[data-sheet].nt-acting .rm-bottom button{padding-inline:3px;gap:4px}#race-mobile[data-sheet].nt-acting .rm-bottom [data-nt-nudge]{flex-grow:1.25}}
+@media(max-width:350px){#race-mobile[data-sheet]:not([data-comida]) .rm-top.rm-top :is([data-rm-back],[data-rm-options]){font-size:.75rem;letter-spacing:-.03em}}

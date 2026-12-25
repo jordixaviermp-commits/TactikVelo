@@ -1225,3 +1225,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Altitud** ocupa una línea. Invertir el sentido está en Ruta › Datos y la explicación de la altitud, también.
 - **Gráfica del Planner:** es un recordatorio visual, sin leyenda e igual en las tres vistas. Arriba, una fila de símbolos por clase (paradas y agua, comida, muros con su pendiente). Bajo el perfil, una línea con el viento de cara y otra con los tragos y el tramo sin agua, escritos dentro. Lo demás se lee al pasar el dedo. Los tragos salen cada medio bidón si no se ha elegido otra porción.
 - **Historial:** un valor que aparece o desaparece entero (activar la comida, otra altitud) no se apunta. `normalizeHistory` limpia lo que se apuntó así hasta la v163.
+
+## v165 · Los botones de las ventanas, abajo en el móvil
+
+- En una columna, la cabecera de Ruta, Ritmo, Tiempo, Mapa, Nutrición, Avituallamiento y Avisos es una barra inferior: «Atrás», los apartados y «Cambios». Es el mismo elemento (`.rm-top`) con otro sitio en `css/sheet.css`; en pantallas anchas sigue arriba.
+- Con un punto elegido (`nt-acting`), moverlo y quitarlo ocupan el sitio de los apartados. «Atrás» no se mueve nunca. Vuelven con «Listo».
+- **Gráfica del Planner:** lleva escala de kilómetros. Todos los muros van en rojo sobre el perfil, pero solo tienen cartel los tres más duros que no se pisen: en MTB puede haber decenas.
+- **Historial:** activar la comida ya no se apunta.

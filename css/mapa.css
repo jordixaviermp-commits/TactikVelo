@@ -54,3 +54,5 @@
   #race-mobile[data-mapa].mp-open .rm-grid{grid-template-columns:minmax(0,1fr) 390px}
   #race-mobile[data-mapa].mp-open :is(.mp-modes,.mp-set){display:none}
 }
+/* En el móvil, mientras se añade un punto manda la ruta: la leyenda de colores vuelve al acabar. */
+@media(max-width:860px){#race-mobile[data-mapa] .rm-foot:has(.mp-adding) .rm-legend{display:none}}

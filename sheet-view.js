@@ -45,6 +45,9 @@ function makeView(faces,name){
     </div>
     <section class="rm-settings" aria-label="Opciones" hidden><div class="nt-options"></div>
       <button type="button" class="tv-action is-navy" data-rm-done></button></section>`;
+  // En el móvil la cabecera es la barra de abajo: volver lleva flecha y nombre.
+  el.querySelector('[data-rm-back]').insertAdjacentHTML('beforeend',icon('back')+'<span>Atrás</span>');
+  el.querySelector('[data-rm-options]').insertAdjacentHTML('beforeend','<span>Cambios</span>');
   return el;
 }
 
@@ -162,7 +165,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   }
   /** La barra de abajo responde a lo que se toca: con un punto elegido, moverlo o quitarlo; si no, qué añadir donde está la línea. */
   function pointBar(adds){
-    const p=chosen(),here=p&&Math.abs(p.d-cur)<1,drop=here?F.drop?.(p):null,where=`km <i>${numberKm(cur)}</i> · ${D.clock(cur)}`;
+    const p=chosen(),here=p&&Math.abs(p.d-cur)<1,drop=here?F.drop?.(p):null,where=`km <i>${numberKm(cur)}</i> <em>· ${D.clock(cur)}</em>`;
     if(here&&(p.move||drop)){
       const step=(n,t,g)=>`<button type="button" data-nt-nudge="${n}" aria-label="${t} medio kilómetro ${esc(p.label)}" ${n<0&&p.d<=300||n>0&&p.d>=total-300?'disabled':''}>${n<0?icon(g):''}0,5 km${n>0?icon(g):''}</button>`;
       return `<p class="nt-now">${badge(p.kind)}<b>${esc(p.label)}</b><span>${where}</span></p>${p.move?step(-500,'Atrasar','back')+step(500,'Adelantar','next'):''}${drop?`<button type="button" class="is-drop"${attrs(drop)} aria-label="Quitar ${esc(p.label)}">${icon('trash')}Quitar</button>`:''}<button type="button" data-nt-done>Listo</button>`;
@@ -173,6 +176,8 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   function drawBottom(){
     const adds=F.adds?.()||[],box=find('.rm-bottom'),html=adds.length?pointBar(adds):F.bottom?.()||'';
     box.hidden=!html;box.innerHTML=html;
+    // Con un punto elegido, moverlo y quitarlo ocupan el sitio de los apartados (solo en el móvil).
+    modal.classList.toggle('nt-acting',!!box.querySelector('[data-nt-done]'));
   }
   function drawMap(){
     if(!mapped())return;

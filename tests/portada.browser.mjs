@@ -4,7 +4,7 @@ import {launch,openPlan} from './detalle.mjs';
 import {closeSheet} from './ventanas.mjs';
 const browser=await launch();
 async function run(size){
-  const {page,errors}=await openPlan(browser,size),top=page.locator('#top'),dock=top.locator('.pv-end');
+  const {page,errors}=await openPlan(browser,{...size,inject:'globalThis.TV={update,get S(){return S}};'}),top=page.locator('#top'),dock=top.locator('.pv-end');
   // Las descargas del principio repintan la portada: se espera a que acaben.
   await page.waitForLoadState('networkidle').catch(()=>{});await page.evaluate(()=>new Promise(done=>{let t=setTimeout(done,1200);new MutationObserver(()=>{clearTimeout(t);t=setTimeout(done,1200)}).observe(document.querySelector('#top'),{childList:true,subtree:true})}));
   const inside=()=>dock.evaluate(e=>{const b=e.getBoundingClientRect();return b.top>0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1});
@@ -36,10 +36,16 @@ async function run(size){
   assert.equal(await top.locator('.gl-plot .rm-food').count(),meals,'todas las tomas se ven en la gráfica')
   // Un recordatorio visual, sin leyenda, igual en las tres vistas: marcas, muros y viento de cara con su texto dentro.
   {const G=top.locator('.pv-glance'),all=await G.locator('.gl-pin').count();assert.ok(await G.locator('.gl-lane.is-drink').count()===1);
-  assert.equal(await G.locator('.pv-lanes,.gl-band').count(),0);assert.ok((await G.locator('.pv-glance-end').boundingBox()).height<=64,'debajo, una sola línea');
+  assert.equal(await G.locator('.pv-lanes,.gl-band').count(),0);
+  {const km=await G.locator('.gl-axis span').evaluateAll(n=>n.map(e=>[e.textContent,e.getBoundingClientRect().left,e.getBoundingClientRect().right]));assert.equal(km[0][0],'0');assert.equal(km.at(-1)[0],'km 69,6');assert.ok(km.length>=4&&km.every((k,i)=>!i||k[1]>km[i-1][2]),'kilómetros sin pisarse');}assert.ok((await G.locator('.pv-glance-end').boundingBox()).height<=64,'debajo, una sola línea');
   const was=await top.locator('#view .on').getAttribute('data-view');await top.locator('[data-view="sencilla"]').click();await page.waitForTimeout(250);
   assert.equal(await G.locator('.gl-pin').count(),all,'Sencilla enseña lo mismo');
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await top.locator(`[data-view="${was}"]`).click();await page.waitForTimeout(250);}
+  // Una ruta de montaña con muchos muros no llena la gráfica de carteles.
+  {await page.evaluate(()=>{const {S,update}=TV,T=S.track.distance;S.walls=Array.from({length:14},(_,i)=>({start:T*(.05+i*.066),end:T*(.05+i*.066)+250,avg:.12+(i*7%9)/100}));update()});
+    const G=top.locator('.pv-glance');assert.equal(await G.locator('.gl-pin.rm-wall').count(),3);assert.equal(await G.locator('.gl-wall').count(),14);
+    const xs=await G.locator('.gl-pin.rm-wall').evaluateAll(n=>n.map(e=>e.getBoundingClientRect()).map(r=>[r.left,r.right]).sort((a,b)=>a[0]-b[0]));assert.ok(xs.every((r,i)=>!i||r[0]>=xs[i-1][1]),'carteles sin pisarse');
+  }
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
   const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);
   const LINKS={ruta:[['climbs','ruta:subidas'],['firme','ruta:datos','firme'],['puntos','ruta:datos','puntos'],['analisis','ruta:analisis']],

@@ -7,20 +7,23 @@ import {esc,clamp} from './sheet-rows.js';
 
 const READ={},AT={},say=(id,d)=>'<b>km '+numberKm(d)+'</b> · '+READ[id](d);
 export const glanceRead=(id,read)=>{READ[id]=read};
-/** `bands`: [{from,to,color}] · `walls`: muros, en grueso sobre el perfil, `{from,to,text}` · `lanes`: líneas bajo el perfil, `[{kind,cells:[{from,to,text,short}],dots:[d]}]`, con el texto dentro de cada tramo · `order`: una fila de símbolos por clase · `dry`: tramos sin agua · `pins`: [{d,kind,label}], todas con su símbolo · `ends`: textos bajo los extremos. */
-export function glanceHtml(id,track,{bands=[],walls=[],lanes=[],order=null,dry=[],pins=[],ends=null,rest='',label='Perfil de la ruta'}={}){
+/** `bands`: [{from,to,color}] · `walls`: muros, en grueso sobre el perfil, `{from,to,text}` · `lanes`: líneas bajo el perfil, `[{kind,cells:[{from,to,text,short}],dots:[d]}]`, con el texto dentro de cada tramo · `axis`: escala de kilómetros · `order`: una fila de símbolos por clase · `dry`: tramos sin agua · `pins`: [{d,kind,label}], todas con su símbolo · `ends`: textos bajo los extremos. */
+export function glanceHtml(id,track,{bands=[],walls=[],lanes=[],axis=false,order=null,dry=[],pins=[],ends=null,rest='',label='Perfil de la ruta'}={}){
   const T=track?.distance;if(!T)return '';
   const pts=track.points.length>800?simplifyRoute(track.points,800).map(i=>track.points[i]):track.points,X=d=>(clamp(d/T,0,1)*320).toFixed(1),low=track.minEle,rise=Math.max(120,track.maxEle-low);
   const spot=p=>X(p.d)+','+(48-(p.es-low)/rise*44).toFixed(1),line=track.hasEle?pts.map(spot).join(' '):'0,30 320,30';
-  const steep=track.hasEle?walls.map(w=>{const part=pts.filter(p=>p.d>=w.from-30&&p.d<=w.to+30);return part.length>1?`<polyline class="gl-wall" points="${part.map(spot).join(' ')}" vector-effect="non-scaling-stroke"/>`:''}).join(''):'';
+  const steep=track.hasEle?walls.map(w=>{const part=[pointAt(track.points,w.from),...pts.filter(p=>p.d>w.from&&p.d<w.to),pointAt(track.points,w.to)].filter(p=>p&&Number.isFinite(p.es));return part.length>1?`<polyline class="gl-wall" points="${part.map(spot).join(' ')}" vector-effect="non-scaling-stroke"/>`:''}).join(''):'';
   // Si la página se repinta, se sigue leyendo el mismo km de la misma ruta.
   const at=READ[id]&&AT[id]?.track===track?AT[id].d:null;AT[id]={track,d:at};
   // Las que se pisarían bajan a otra fila: en el móvil caben menos por fila que en una pantalla ancha.
   const shown=[...pins].sort((a,b)=>a.d-b.d).map(p=>({...p,x:clamp(p.d/T*100,4,96)}));
   const rows=(gap,key)=>{let base=0;for(const kinds of order||[null]){const ends=[];for(const p of shown){if(kinds&&!kinds.includes(p.kind))continue;let i=ends.findIndex(x=>p.x-x>=gap);if(i<0)i=ends.length;ends[i]=p.x;p[key]=base+i}base+=ends.length}return base};
   const few=rows(8.6,'a'),wide=rows(3,'b');
-  return `<div class="gl-plot${shown.length?' has-pins':''}" style="--rows:${few};--wide:${wide};--lanes:${lanes.length}" data-glance-box="${id}">${shown.map(p=>`<i class="gl-stem" style="left:${p.x.toFixed(2)}%;--row:${p.a};--row-wide:${p.b}"></i>`).join('')}${shown.map(p=>`<span class="gl-pin rm-${p.kind}" style="left:${p.x.toFixed(2)}%;--row:${p.a};--row-wide:${p.b}" title="${esc(p.label)}">${p.text?esc(p.text):icon(p.kind)}</span>`).join('')}
+  // Escala con marcas redondas, ocho como mucho; la última es la distancia total y aparta a la que se le acerque.
+  const step=[1,2,5,10,20,25,50,100,200].find(n=>T/1000/n<=8)||500,ticks=axis?[...Array.from({length:Math.ceil(T/1000/step)},(_,i)=>i*step*1000).filter(d=>d<T*.8),T]:[];
+  return `<div class="gl-plot${shown.length?' has-pins':''}" style="--rows:${few};--wide:${wide};--lanes:${lanes.length};--axis:${axis?1:0}" data-glance-box="${id}">${shown.filter(p=>p.kind!=='wall').map(p=>`<i class="gl-stem" style="left:${p.x.toFixed(2)}%;--row:${p.a};--row-wide:${p.b}"></i>`).join('')}${shown.map(p=>`<span class="gl-pin rm-${p.kind}" style="left:${p.x.toFixed(2)}%;--row:${p.a};--row-wide:${p.b}" title="${esc(p.label)}">${p.text?esc(p.text):icon(p.kind)}</span>`).join('')}
     <svg viewBox="0 0 320 50" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><polygon points="0,50 ${line} 320,50"/><polyline points="${line}" vector-effect="non-scaling-stroke"/>${steep}</svg>
+    ${axis?`<div class="gl-axis" aria-hidden="true">${ticks.map((d,i)=>`<span class="${i?i===ticks.length-1?'is-end':'':'is-start'}" style="left:${(d/T*100).toFixed(2)}%">${i===ticks.length-1?'km ':''}${(d/1000).toLocaleString('es-ES',{maximumFractionDigits:i===ticks.length-1&&T<1e5?1:0})}</span>`).join('')}</div>`:''}
     ${bands.length?`<svg class="gl-band" viewBox="0 0 320 8" preserveAspectRatio="none" aria-hidden="true">${bands.map(b=>`<rect x="${X(b.from)}" width="${(X(b.to)-X(b.from)).toFixed(1)}" height="8" style="fill:${b.color}"/>`).join('')}</svg>`:''}
     ${lanes.map(l=>`<div class="gl-lane is-${l.kind}" aria-hidden="true">${l.cells.map(b=>`<span class="gl-cell" style="left:${(b.from/T*100).toFixed(2)}%;width:${((b.to-b.from)/T*100).toFixed(2)}%"><b>${esc(b.text)}</b><em>${icon(l.kind)}${esc(b.short)}</em></span>`).join('')}${(l.dots||[]).map(d=>`<i style="left:${clamp(d/T*100,2,98).toFixed(2)}%">${icon('drink')}</i>`).join('')}</div>`).join('')}
     ${dry.length?`<svg class="gl-dry" viewBox="0 0 320 4" preserveAspectRatio="none" aria-hidden="true">${dry.map(b=>`<rect x="${X(b.from)}" width="${(X(b.to)-X(b.from)).toFixed(1)}" height="4"/>`).join('')}</svg>`:''}

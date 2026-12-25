@@ -8,7 +8,7 @@ const JOIN=2*60000;
 /** El texto viaja en las copias, que no admiten comillas ni marcas. */
 export const plain=t=>String(t??'').replace(/'/g,'’').replace(/"/g,'”').replace(/[<>`]/g,'').slice(0,120);
 /** Hasta la v163 se apuntaba como cambio lo que aparecía al activar la comida: valores sin «antes». */
-const noise=(r,all)=>r.k!=='new'&&!r.k.includes(':')&&!/^n\d/.test(r.k)&&(!r.was||!r.now)&&!(r.k.startsWith('p-mio-')&&all.filter(x=>x.k.startsWith('p-')&&Math.abs(x.at-r.at)<1000).length===1);
+const noise=(r,all)=>r.k==='feeding'||r.k!=='new'&&!r.k.includes(':')&&!/^n\d/.test(r.k)&&(!r.was||!r.now)&&!(r.k.startsWith('p-mio-')&&all.filter(x=>x.k.startsWith('p-')&&Math.abs(x.at-r.at)<1000).length===1);
 export function normalizeHistory(rows){
   return (Array.isArray(rows)?rows:[]).filter(r=>r&&typeof r==='object'&&Number.isFinite(r.at)&&typeof r.name==='string'&&typeof r.k==='string').filter((r,i,all)=>!noise(r,all)).slice(-HISTORY_MAX)
     .map(r=>({k:r.k.slice(0,60),at:r.at,name:plain(r.name),was:plain(r.was),now:plain(r.now),...(typeof r.to==='string'?{to:r.to.slice(0,60)}:{}),...(Number.isFinite(r.d)?{d:r.d}:{})}));
