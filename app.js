@@ -4726,7 +4726,11 @@ function riskListPlan() {
   const all = R.riskRules({ along: S.sources?.weather===false?[]:S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), level: fluidSweat(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+(S.exp?.engine?' ('+engineName()+')':' (escenario conservador)'),hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
   const w=waterAssessment();
-  if(w.state==='deficit'&&(!dry.length||w.integrated&&w.runOut!==null&&R.distAtTime(P,S.tl.t,w.runOut)<dry[0].d0-1))all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'});
+  if(w.state==='deficit'&&(!dry.length||w.integrated&&w.runOut!==null&&R.distAtTime(P,S.tl.t,w.runOut)<dry[0].d0-1)){
+    // Es la misma falta de agua vista con dos horarios: un solo aviso, con el km que llega antes y el otro en su nota.
+    const other=dry.length?all.splice(all.findIndex(r=>r.id==='agua-conservadora'),1)[0]:null;
+    all.unshift({id:'agua-deficit',level:'bad',ref:'agua',d:0,text:waterStatusText(w),hint:'Revisa los suministros disponibles antes de salir.'+(other?' '+(S.exp?.engine?'Con '+engineName():'En el escenario conservador')+', desde el km '+km(other.d)+'.':'')});
+  }
   if(w.state==='pending')all.unshift({id:'agua-pendiente',level:'warn',ref:'agua',d:0,text:waterStatusText(w),hint:'Confirma los rellenos previstos antes de salir.'});
   const climateNotice=w.integrated?null:weatherWaterNotice(w.climate);
   if(climateNotice)all.unshift(climateNotice);
@@ -4934,6 +4938,8 @@ const lateBy=ms=>{const m=Math.max(1,Math.round(ms/60000));return m<60?m+' min':
 function avisosView(){
   const prefs=store.get(NOTICE_PREF,{})||{},P=S.track.points,off=S.range?.[0]||0,L=R.VERDICT_LIMITS,sun=sunTimes(),onRoute=ms=>Number.isFinite(ms)&&ms>S.start&&ms<S.start+planTotal()?R.distAtTime(P,planTime(),ms-S.start):null;
   const kind=r=>r.weatherEvent?NOTICE_KIND[r.weatherEvent]||'alert':r.category==='agua'?r.level==='bad'?'dry':'water':r.category==='avituallamiento'?'food':r.source==='tiempo'&&r.category==='horarios'?'moon':r.category==='horarios'?'clock':r.category==='clima'?r.ref==='ropa'?'shirt':'wind':'alert';
+  // Dónde se acaba el agua, para situarlo en el mapa.
+  const w=waterAssessment(),dryAt=ms=>Number.isFinite(ms)?R.distAtTime(P,planTime(),ms):null,ends={'agua-deficit':w.over?null:dryAt(w.runOut),'agua-pendiente':dryAt(w.confirmedRunOut)};
   // El resumen del tiempo reúne varios avisos. Lo que es falta de datos va con las demás descargas, donde se puede repetir.
   const list=noticeEntries(),entries=list.flatMap(r=>{
     const late=r.weatherDetails?.filter(x=>NOTICE_DATA[x.id])||[];if(!late.length)return [r];
@@ -4945,7 +4951,7 @@ function avisosView(){
     const parts=r.weatherDetails?.map(x=>({level:x.level,kind:NOTICE_KIND[x.weatherEvent]||'alert',text:x.text,hint:x.hint||'',d:x.d}));
     // Los controles a los que se llega tarde, uno a uno.
     const late=r.category==='horarios'&&/fuera del límite/.test(r.text)?cutoffResults().filter(x=>x.margin<0).map(x=>({level:'bad',kind:'clock',text:x.name+': pasas '+lateBy(-x.margin)+' tarde',hint:'Límite '+hm(x.at)+' · paso '+(!S.exp?.engine&&S.tlSlow?'conservador ':'')+hm(x.eta),d:x.d})):null;
-    return {id:r.id,key:r.key,level:r.level,category:r.category,text,hint:r.hint||'',read:r.read,badge:r.badge,kind:kind(r),link:noticeDestination(r),d:Number.isFinite(r.d)?r.d:/ocaso|noche/i.test(r.text)?onRoute(sun?.set):null,parts:late?.length?late:parts?.length?parts:null,
+    return {id:r.id,key:r.key,level:r.level,category:r.category,text,hint:r.hint||'',read:r.read,badge:r.badge,kind:kind(r),link:noticeDestination(r),d:ends[r.id]??(Number.isFinite(r.d)?r.d:/ocaso|noche/i.test(r.text)?onRoute(sun?.set):null),parts:late?.length?late:parts?.length?parts:null,
       data:data?{name:data[0],what:data[1],loading:!!r.loading,note:r.id==='forecast'?'Guardada el '+wxWhen(S.wxStale||Date.now()):r.loading?'':'No ha llegado. El plan sigue sin ese dato.',detail:r.loading||r.id==='forecast'?'':r.hint}:null};
   });
   const last=strategyLastCheck;

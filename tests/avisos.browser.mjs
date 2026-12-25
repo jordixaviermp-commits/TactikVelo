@@ -28,6 +28,7 @@ async function run(width,height){
   for(const k of ['agua','horarios','clima'])assert.ok(keys.some(x=>x[0]===k),k);
   assert.equal(+await P.locator('[data-nt-tab="pendiente"] em').innerText(),badge,'la campana y la ventana cuentan lo mismo');
   assert.match(await theme('horarios').innerText(),/Control del puente: pasas .*tarde[\s\S]*Límite 16:15 · paso conservador/,'los controles, uno a uno');
+  assert.equal(await theme('agua').locator('.av-row.lv-bad').count(),1,'una falta de agua es un solo aviso, aunque la vean dos horarios');
   const failed=theme('datos');await failed.locator(':scope > summary').click();assert.ok(await failed.locator('.av-data').count()>=2);
   assert.equal(await failed.getByText('504 Gateway Timeout').first().isVisible(),false,'el error técnico queda plegado');await failed.locator('.av-data',{hasText:'Firme del recorrido'}).locator('summary').click();assert.ok(await failed.getByText('504 Gateway Timeout').first().isVisible());
   await fits('datos');assert.ok(await failed.locator('[data-av-load]').count()>=2);

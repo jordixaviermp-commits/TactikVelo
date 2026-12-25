@@ -10,6 +10,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - **Ruta tiene dentro lo que faltaba:** viento animado, tu ubicación (con el mapa ampliado), perfil a pantalla completa y el tramo arrastrando dos marcas en la gráfica. `wind-flow.js` es el mismo dibujo para el mapa completo y el de la ventana.
 - **Avisos** (`avisos.js`: Revisar, Vistos, Qué avisa) sustituye a la lista de la campana. Una línea por tema, lo crítico delante y desplegado, y cada aviso en su km del mapa y del perfil. Ir a arreglar algo y volver devuelve a los avisos.
 - **Las descargas que fallan son un solo tema**, con «Reintentar» y el error técnico plegado. En la campana cuentan una vez entre todas, y las que están en marcha no cuentan (`R.noticeCount`).
+- **La misma falta de agua ya no sale dos veces.** Si el plan y el escenario conservador la sitúan en km distintos, hay un aviso con el que llega antes y el otro queda en su nota (`riskListPlan`).
 - Con siete avisos, la lista ocupaba 1990 px de alto en un móvil de 390 px; ahora, unos 600.
 - `noticeOpen()` conserva la lista antigua como reserva: se usa sin mapa y fuera del Planner. Qué es un aviso y cuándo caduca lo leído no ha cambiado (`noticeEntries`).
 - **Ganchos nuevos de una cara** (`sheet-view.js`): `quit()` al dejar su pestaña, `fresh()` al llegar otro plan, `explored()` al mover la línea, `holds()` para que la gráfica no se esconda y `flow()` para animar el viento.
