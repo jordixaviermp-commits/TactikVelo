@@ -41,7 +41,7 @@ import { mapaFace } from './mapa.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
-import { glanceHtml, glanceRead, heightText } from './glance.js';
+import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
 import { heroHtml, othersHtml, untilText } from './home.js';
@@ -5420,14 +5420,14 @@ function pvGlance(track,arrival){
     marks:S.view==='sencilla'?[]:[...stations().map(x=>({d:x.d,kind:'stop',label:x.name||'Parada'})),
       ...(feed?[...refillsNow().map(x=>({d:x.d,kind:'water',label:'Rellenar bidones'})),...picksNow().map(x=>({d:x.d,kind:'bottle',label:'Coger un bidón'})),...feeding().map(x=>({d:x.d,kind:'food',label:tomaLabel(x)}))]:[])].filter(p=>Number.isFinite(p.d)&&p.d<=T),
     dry:feed?R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)})):[]}));
-  // Donde no caben todas las marcas mandan las paradas y el agua. Las demás se leen igual al pasar el dedo.
+  // Donde no caben todas las marcas mandan las paradas y el agua. Las demás quedan como un punto de su color.
   const pins=[];for(const p of marks)if(pins.every(q=>Math.abs(q.d-p.d)>=T*.085))pins.push(p);
   glanceRead('planner',d=>{
     const w=rows.filter(w=>w.d<=d).at(-1),here=marks.filter(p=>Math.abs(p.d-d)<T*.012).map(p=>p.label),out=dry.some(x=>d>=x.from&&d<=x.to);
     return hm(S.start+R.timeAt(P,tl.t,d))+' · '+heightText(track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||''):'')+(here.length?' · <b>'+esc([...new Set(here)].join(', '))+'</b>':'')+(out?' · <b class="pv-out">sin agua</b>':'');
   });
   const key=[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])];
-  return '<section class="pv-glance">'+glanceHtml('planner',track,{bands,dry,pins,label:'Perfil de la ruta con el viento, las tomas y las paradas'})+
+  return '<section class="pv-glance">'+glanceHtml('planner',track,{bands,dry,pins,more:marks.filter(p=>!pins.includes(p)),label:'Perfil de la ruta con el viento, las tomas y las paradas'})+glanceKey(marks)+
     '<div class="pv-glance-end">'+(key.length?'<p>'+key.map(([c,t])=>'<span><i style="background:'+c+'"></i>'+t+'</span>').join('')+'</p>':'<p>'+(S.wxLoading?'Cargando el viento…':'Sin previsión de viento')+'</p>')+arrival+'</div></section>';
 }
 /** Lo que se abre con el plan hecho, siempre a mano: no se va con el scroll. */

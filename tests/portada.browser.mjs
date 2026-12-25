@@ -28,6 +28,12 @@ async function run(size){
   await dock.locator('[data-pv="mapcard"]').click();await page.locator('#race-mobile[data-mapa][open]').waitFor();await closeSheet(page);
   await dock.locator('[data-act="llevar"]').click();await page.locator('dialog[open] .share-list').first().waitFor();await page.locator('#dialog [data-act="close"]').first().click();
   await dock.locator('[data-pv="briefing"]').click();await top.locator('.pv-detail').waitFor();assert.equal(await dock.count(),0,'la barra es de la portada');await top.locator('[data-pv="back"]').click();await dock.waitFor();
+  // Cada símbolo de la gráfica lleva el color que tiene en las ventanas, y la leyenda dice qué es y cuántos hay.
+  const pin=await top.locator('.pv-glance .gl-pin.rm-food').first().evaluate(e=>getComputedStyle(e).backgroundColor);
+  assert.notEqual(pin,'rgb(255, 255, 255)');
+  assert.equal(await top.locator('.gl-key .rm-food').evaluate(e=>getComputedStyle(e).backgroundColor),pin);
+  const meals=+/(\d+) tomas?/.exec(await top.locator('.gl-key').innerText())[1];
+  assert.equal(await top.locator('.gl-plot .rm-food').count(),meals,'todas las tomas se ven en la gráfica')
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
   const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);
   const LINKS={ruta:[['climbs','ruta:subidas'],['firme','ruta:datos','firme'],['puntos','ruta:datos','puntos'],['analisis','ruta:analisis']],
