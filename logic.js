@@ -3679,4 +3679,9 @@ export function noticeRows(risks,read={},prefs={}){
   const rank={bad:0,warn:1,info:2};
   return [...rows.values()].sort((a,b)=>(rank[a.level]??3)-(rank[b.level]??3)||Number(a.read)-Number(b.read));
 }
+/** Cuántas cosas quedan por revisar. Las descargas fallidas cuentan como una sola y las que están en marcha, como ninguna. */
+export function noticeCount(rows){
+  const data=r=>r.id?.startsWith('data-')||r.id==='forecast',own=rows.filter(r=>r.badge);
+  return own.filter(r=>!data(r)).length+Number(own.some(r=>data(r)&&r.level!=='info'));
+}
 export function confirmedWaterCues(points){return (points||[]).filter(p=>p.confirmed&&!p.unavailable&&Number.isFinite(p.d)).map(p=>({type:'W',d:p.d}));}

@@ -23,7 +23,7 @@ function makeView(faces,name){
       <section class="rm-view" aria-label="Resumen">
         <div class="rm-mapbox"><div class="rm-map" aria-label="Mapa del recorrido"></div>
           <div class="rm-guidance"><div class="nt-status" role="status"></div></div>
-          <div class="rm-map-tools">${control('fit','Ampliar mapa','fit')}</div>
+          <div class="rm-map-tools">${control('fit','Ampliar mapa','fit')}${control('me','Dónde estoy','locate')}</div>
           <div class="rm-mapnote"><span class="rm-offline" hidden></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
           <div class="rm-foot"><div class="rm-legend" aria-label="Leyenda del mapa"></div></div></div>
         <div class="rm-metrics rm-glance nt-tiles"></div>
@@ -50,6 +50,8 @@ function makeView(faces,name){
  * Cada cara: `{key,label,glyph,title,list,make(api)}`, y `make` devuelve qué enseña:
  * `points` elegibles, `verdict`, `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `layer`, `pois`, `read`,
  * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `pick`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
+ * Una cara que enseña un plan de prueba usa `quit` (se deja la pestaña), `fresh` (ha llegado otro plan) `explored` (se mueve la línea) y
+ * `holds` (la gráfica no se esconde aunque no haya nada elegido).
  * Un punto con `quiet` se elige en la lista y se resalta en el mapa, pero no tiene icono propio.
  */
 export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,onExit}){
@@ -76,7 +78,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(type==='click')el.click();else el.dispatchEvent(new Event('change',{bubbles:true}));
     el.remove();
   }
-  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,
+  const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
     leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
@@ -141,7 +143,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     map.setEvents(F.points().filter(p=>!p.quiet));
     const l=F.layer?.();map.setLayer(l?.cells||[],l?.order||[]);
     map.setPois(F.pois?.()||[]);
-    map.setMarks(F.marks?.()||[]);
+    map.setMarks(F.marks?.()||[]);map.setFlow(F.flow?.()||null);
     const p=chosen();
     if(p)map.inspect(p);else map.fit();
   }
@@ -171,7 +173,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   const mark=el=>el&&modal.contains(el)&&Object.keys(el.dataset).length+el.id.length?el.tagName+(el.id?'#'+el.id:'')+[...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join(''):'';
   const where=el=>['.nt-plot','.nt-body','.nt-tiles','.nt-tabs','.nt-back','.nt-state','.rm-bottom','.rm-read','.nt-options','.nt-status','.nt-faces'].find(s=>el?.closest(s))||'';
   function render(){
-    if(!sel&&!aiming)flow.pin(false);
+    if(!sel&&!aiming&&!F.holds?.())flow.pin(false);
     const place=flow.place,had=document.activeElement,key=mark(had),part=where(had);
     // Lo que se acaba de tocar, o la fila elegida, no se mueve de debajo del dedo aunque lo de encima cambie de alto.
     const used=mark(acting?.closest?.('button,input,select')),still=[()=>used&&body.querySelector(used),()=>sel&&rowOf(sel)].map(get=>({get,y:get()?.getBoundingClientRect?.().top})).filter(a=>a.y!==undefined);
@@ -196,15 +198,15 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(p){strip.show(p.d);const el=rowOf(p.id);flow.reveal(el,!listed,el?.nextElementSibling)}
   }
   /** Abre una pestaña desde el principio y con todo el alto. */
-  function show(k){const smooth=!flow.folded();aiming=false;tab=k;sel=null;render();flow.start(smooth);F.shown?.(tab)}
+  function show(k){F.quit?.();const smooth=!flow.folded();aiming=false;tab=k;sel=null;render();flow.start(smooth);F.shown?.(tab)}
   /** Pone el cursor en mitad de la ruta, con el perfil a la vista, para elegir dónde añadir. */
   function aim(){aiming=true;flow.pin(true);if(!flow.seen())flow.home();explore(total/2);strip.show(cur);strip.focus()}
   /** Mueve la línea y lo que depende de ella. */
-  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();map.update(cur)}
+  function explore(d){cur=clamp(d,0,total);drawRead();drawBottom();map.update(cur);F.explored?.()}
   /** Pasa a la otra cara. El mapa, la línea y la gráfica se quedan donde estaban. */
   function swap(key,paint=true){
     const f=made.find(f=>f.key===key);if(!f||f===F)return;
-    if(F)kept[F.key]=tab;
+    if(F){F.quit?.();kept[F.key]=tab}
     for(const x of made)delete modal.dataset[x.key];
     F=f;sel=null;aiming=false;tab=kept[key]||F.tabs()[0][0];
     modal.dataset[key]='';find('#rm-title').textContent=F.title;find('[data-rm-done]').textContent='Volver a '+F.title;
@@ -235,7 +237,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(pressing||!acting&&!text&&document.activeElement?.matches?.('.nt-body :is(input:not([type=checkbox]),select)')){waiting={fresh,extra:{open,text,undo:can}};return}
     waiting=null;
     const before=chosen(),kin=()=>F.points().filter(p=>p.kind===before?.kind),n=kin().length;
-    D=fresh;undo=can||0;copy();
+    D=fresh;undo=can||0;copy();F.fresh?.();
     const list=F.points(),near=(kind,d)=>list.filter(p=>p.kind===kind).sort((a,b)=>Math.abs(a.d-d)-Math.abs(b.d-d))[0];
     // Si no se ha añadido ni quitado nada, lo elegido es lo mismo aunque haya vuelto a su sitio. Si no, lo que quede cerca.
     const same=before&&kin().length===n&&kin().find(p=>p.id===before.id),moved=!!F.opens?.(open,list)||!!wanted;
@@ -288,6 +290,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   });
   find('[data-rm-points]').onchange=render;
   find('[data-rm-fit]').onclick=()=>setBig(!big);
+  find('[data-rm-me]').onclick=()=>map.me(text=>{const s=find('.rm-offline');s.hidden=!text;s.textContent=text});
   find('[data-rm-options]').onclick=()=>setOptions(true);
   find('[data-rm-done]').onclick=()=>setOptions(false);
   find('[data-rm-back]').onclick=()=>settings.hidden?back():setOptions(false);

@@ -14,7 +14,7 @@ function fixture(){
   const signals=[];
   const env={R,S,dialog,ROUTE_CTL:new AbortController(),AbortController,AbortSignal,Date,
     startOfDay:ms=>new Date(ms).setHours(0,0,0,0),surfKey:()=>1,sunTimes:()=>null,
-    int:Math.round,nf1:new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}),hm:t=>new Date(t).toISOString().slice(11,16),esc:String,
+    int:Math.round,nf1:new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}),hm:t=>new Date(t).toISOString().slice(11,16),esc:String,bookRefresh(){},
     fetch:(url,{signal})=>new Promise((_,reject)=>{
       signals.push(signal);signal.addEventListener('abort',()=>reject(Error('Cancelada')),{once:true});
     })};

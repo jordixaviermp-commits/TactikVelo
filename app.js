@@ -38,6 +38,9 @@ import { nutriFace } from './nutri.js';
 import { aguaFace } from './agua.js';
 import { ritmoFace } from './ritmo.js';
 import { rutaFace, joinCells } from './ruta.js';
+import { tiempoFace } from './tiempo.js';
+import { avisosFace } from './avisos.js';
+import { windFlow } from './wind-flow.js';
 import { fillCells, longCells } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
@@ -59,7 +62,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v152';
+const APP_VERSION = 'v153';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1365,7 +1368,7 @@ async function fetchWeek() {
   weekCtl?.abort();
   weekCtl=childCtl(ROUTE_CTL.signal);
   const {signal}=weekCtl;
-  WEEK.loading = true; WEEK.err = ''; if (BEST.open && dialog.open) renderBest();
+  WEEK.loading = true; WEEK.err = ''; if (BEST.open && dialog.open) renderBest(); else bookRefresh();
   try {
     const samples = R.samplePoints(S.track.points, { max: 12, minStep: 3000 });
     const res = await fetch(R.weekUrl(samples, startOfDay(Date.now()), 8), { signal }), json = await res.json();
@@ -1373,7 +1376,7 @@ async function fetchWeek() {
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
     Object.assign(WEEK, { json, samples, at: Date.now(), key, memo: null }); // la clave de cuando se pidió, no la de la ruta de ahora
   } catch (e) { if (signal.aborted) return; WEEK.err = `No se ha podido cargar la previsión de los próximos días (${e.message}).`; }
-  WEEK.loading = false; if (BEST.open && dialog.open) renderBest();
+  WEEK.loading = false; if (BEST.open && dialog.open) renderBest(); else bookRefresh();
 }
 function weekDays() {
   if (S.sources?.weather===false || WEEK.err || WEEK.loading || !WEEK.json || WEEK.key !== weekKey()) return null;
@@ -1421,13 +1424,13 @@ function weekHtml() {
 }
 // ---------- Viento por hora de salida ----------
 /** Salidas candidatas de un día (cada hora, con luz y con previsión para toda la ruta): km de cara, a favor y racha máxima. */
-function windCands(day) {
-  const first = Array.isArray(S.wx) ? S.wx[0] : S.wx, last = first?.hourly?.time?.length ? first.hourly.time[first.hourly.time.length - 1] * 1000 : 0;
-  const ds = S.samples.map((q) => q.d), total = S.track.distance, out = [];
+function windCands(day, samples = S.samples, response = S.wx) {
+  const first = Array.isArray(response) ? response[0] : response, last = first?.hourly?.time?.length ? first.hourly.time[first.hourly.time.length - 1] * 1000 : 0;
+  const ds = samples.map((q) => q.d), total = S.track.distance, out = [];
   for (let st = Math.max(day, Math.ceil(Date.now() / 3600000) * 3600000); st < day + 86400000; st += 3600000) {
     if (st + planTotal() > last) break;
     if (darkMinutes(st, st + planTotal()) > 15) continue;
-    const wx=R.weatherAlong(S.samples,etasFor(st),S.wx);
+    const wx=R.weatherAlong(samples,samples===S.samples?etasFor(st):samples.map(q=>st+R.timeAt(S.track.points,planTime(),q.d)),response);
     if(!wx.every(w=>Number.isFinite(w.wind)&&Number.isFinite(w.windFrom)))continue;
     const gusts=wx.map(w=>w.gust).filter(Number.isFinite);
     out.push({st,...R.windKm(ds,wx,total),gust:gusts.length?Math.max(...gusts):null,partial:gusts.length<wx.length});
@@ -2484,9 +2487,13 @@ function bookChange(c){
   if(!BOOK||BOOK.id!==S.id||!S.track)return;
   if(c.type==='load'){
     // Una capa sin datos los pide como en el Planner; al llegar, la pantalla se repinta sola.
+    if(c.what==='week'){void fetchWeek();return;}
+    if(c.what==='weather')void fetchWeather();else if(c.what==='elevation')void fetchDem();else
     if(c.what==='surface')void fetchSurface();else if(c.what==='water')void fetchFountains();else void fetchServices();
     return bookRefresh();
   }
+  // Leer un aviso no toca el plan.
+  if(c.type==='read'){noticeMark(c.keys,c.on);return bookRefresh();}
   const before=bookSnapshot(),arrival=plannerTimeline().total,start=S.start;
   let open=null;
   if(c.type==='undo'){
@@ -2582,11 +2589,12 @@ function bookRefresh(extra={}){
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
-const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
+const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo',tiempo:'Tiempo'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
 /** Pantallas de detalle: su nombre, cómo se abren y las páginas de su vista anterior, desde las que no deben volver a abrirse. */
 const SCREENS={
   nutri:{name:'Nutrición',pages:()=>[...pvFood,...pvWater],open:(from,prev)=>openNutri(from,prev)},
-  ritmo:{name:'Ruta',pages:()=>['pace','ruta','mapcard','profbox','climbs'],open:(from,prev)=>openRitmo(from,prev)}
+  ritmo:{name:'Ruta',pages:()=>['pace','ruta',...pvMaps,...pvWeather],open:(from,prev)=>openRitmo(from,prev)},
+  avisos:{name:'Avisos',pages:()=>[],open:(from,prev)=>openAvisos(from,prev)}
 };
 /** Sale de una pantalla hacia otra página o diálogo. `prev` es de dónde se había llegado a ella. */
 function bookLeave(id,from,library,screen='',prev=null){
@@ -2933,8 +2941,15 @@ const RUTA_OPS={
   view:c=>{
     if(!['mode','profAxis','profColor','arrowsKm'].includes(c.key)&&!LAYERS.some(([k])=>k===c.key))return false;
     S[c.key]=c.value;if(c.key==='mode'&&c.value==='superficie'&&!S.surf&&!S.sLoading)void fetchSurface();
+    if(c.key==='mapArrows'&&!c.value)S.windAnim=false;
   },
-  layers:c=>{for(const [k] of LAYERS)S[k]=!!c.on;},
+  layers:c=>{for(const [k] of LAYERS)S[k]=!!c.on;if(!c.on)S.windAnim=false;},
+  anim:c=>{S.windAnim=!!c.on;if(c.on)S.mapArrows=true;},
+  // Tiempo: las gráficas elegidas son las mismas que salen en ruta.
+  charts:c=>{S.charts=c.list.filter(k=>Object.hasOwn(CHARTS,k));},
+  'wx-mode':c=>{if(!Object.hasOwn(REFERENCES,c.mode))return false;weatherTableMode=c.mode;},
+  /** Otra salida, con su día. */
+  depart:c=>{if(!(c.st>0)||c.st===S.start)return false;S.start=c.st;},
   put:c=>{wpDialog(c.d,c.turn?'cruce':null,-1,[c.d]);return false;}
 };
 /** Color de cada tramo del recorrido, con la misma regla y los mismos colores que el mapa completo. */
@@ -2956,25 +2971,88 @@ function rutaView(){
     temp:temp?(()=>{const [lo,hi]=tempRange();return [[tempColor(lo),int(lo)+' °C'],[tempColor(hi),int(hi)+' °C']];})():[],superficie:['carretera','pista','sendero',''].map(k=>[surfColor(k),SURF[k]]),precision:Object.entries(precisionColors).map(([k,c])=>[c,k])}[S.mode]||[];
   const marks=[];
   if(S.showKm)for(let d=5000;d<T;d+=5000)marks.push({d,gap:46,html:'<b>'+d/1000+'</b>'});
-  if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:'<svg viewBox="0 0 24 24" style="transform:rotate('+(w.windFrom+180)%360+'deg);color:'+kinds[w.rel.kind]+'"><path d="M12 20.5V4M6 10l6-6 6 6"/><path d="M12 20.5V4M6 10l6-6 6 6"/></svg>'});}
+  if(S.mapArrows)for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=wxAt(d);if(w?.windFrom!=null)marks.push({d,gap:52,html:windSign(w)});}
   const count=v=>R.climbFilter(S.climbs,v).length;
   return {range:S.range,full:S.full.distance,gain:t.gain,loss:t.loss,hard:R.difficulty(t),noisy:S.eleSrc==='file'&&S.full?.quality?.noise>=4,known,searching:!!S.sLoading,surfErr:S.sErr||'',share:sh,
     colors:{carretera:surfColor('carretera'),pista:surfColor('pista'),sendero:surfColor('sendero'),none:surfColor('')},view:S.climbView,counts:{todas:count('todas'),medianas:count('medianas'),grandes:count('grandes')},
     hardest:h?(climbName(h)?climbName(h)+', ':'')+km(h.length)+' km al '+pct(h.avg):'',
     climbs:shown().map(c=>{const i=S.climbs.indexOf(c);return {i,no:climbNo(c),name:climbName(c)||'',title:climbName(c)?climbName(c)+' · '+cat(c):cat(c),start:c.start,end:c.end,avg:c.avg,gain:c.gain,ms:at(c.end)-at(c.start),color:catColor(c),ink:catInk(c),watts:ownPower(c)?.w??watts().climb,card:()=>climbCard(i,true)};}),
     walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,modes,cells:routeCells(),order:S.mode==='viento'?[kinds.cara,kinds.lateral,kinds.poco,kinds.favor]:[],legend,
-    layers:LAYERS.map(([k,name])=>({k,name:k==='mapArrows'?'Flechas de viento':k==='mapWps'?'Giros y puntos':name,on:!!S[k],note:''})),arrows:S.mapArrows,arrowsKm:S.arrowsKm,axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,marks,
+    layers:LAYERS.map(([k,name])=>({k,name:k==='mapArrows'?'Flechas de viento':k==='mapWps'?'Giros y puntos':name,on:!!S[k],note:''})),arrows:S.mapArrows,arrowsKm:S.arrowsKm,anim:!!S.windAnim,flow:S.windAnim&&S.mapArrows?(S.along||[]).filter(w=>w.wind!==undefined):null,axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,marks,
     points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
     goals:cutoffResults().map(g=>({d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),
     pois:[...(S.showFont?fountains().map(f=>({lat:f.lat,lon:f.lon,d:f.d,name:f.name||'Fuente',kind:'water'})):[]),...(S.showServ?services().map(v=>({lat:v.lat,lon:v.lon,d:v.d,name:v.name||'Servicio',kind:'service'})):[])],
     read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',S.mode==='rachas'&&w?.gust!=null?'rachas '+int(w.gust):'',w?.temp!=null?int(w.temp)+' °C':'',g?.cls?SURF[g.cls].toLowerCase():''].filter(Boolean).join(' · ');},
     folds:confidenceHtml(true)+precisionHtml()+workSummary()+fitStatusHtml()};
 }
-/** Ruta y Ritmo son dos caras de la misma ventana: comparten los datos del plan. */
+/** Colores de Tiempo para lo que no tenía uno en el mapa: un solo tono, más oscuro cuanto más. */
+const shadeOf=(h,sat,f)=>`hsl(${h} ${sat}% ${Math.round(90-46*Math.max(0,Math.min(1,f)))}%)`;
+const WX_COLOR={viento:w=>w.kind?pal()[w.kind]:pal().poco,temp:w=>tempColor(w.temp),lluvia:w=>shadeOf(221,61,w.pop/80),mm:w=>shadeOf(221,61,w.mm/4),humedad:w=>shadeOf(192,60,w.hum/100),uv:w=>shadeOf(46,80,w.uv/8)};
+const windSign=w=>'<svg viewBox="0 0 24 24" style="transform:rotate('+(w.windFrom+180)%360+'deg);color:'+pal()[w.rel.kind]+'"><path d="M12 20.5V4M6 10l6-6 6 6"/><path d="M12 20.5V4M6 10l6-6 6 6"/></svg>';
+/** Un punto de la previsión, con lo que enseña Tiempo. */
+function wxPoint(w){
+  const [glyph,sky]=Number.isFinite(w.code)?R.weatherLabel(w.code):['','—'];
+  return {d:w.d,eta:w.eta,t:Number.isFinite(w.eta)?hm(w.eta):'—',out:!!w.outsideForecast,temp:w.temp,feels:w.feels,pop:w.rainProb,mm:w.rain,wind:w.wind,gust:w.gust,dir:Number.isFinite(w.windFrom)?compass(w.windFrom):'',kind:Number.isFinite(w.windFrom)&&w.rel?.kind||'',
+    clouds:w.clouds,code:w.code,hum:w.hum,dew:w.dew,uv:w.uv,day:w.isDay,sky,icon:glyph?ic(glyph):''};
+}
+/** Lo que se ve de un día al elegir la salida: la previsión en el punto de partida, las horas posibles y la que propone el motor. */
+function departDay(day){
+  const own=day===startOfDay(S.start),response=own?S.wx:WEEK.json,h=(Array.isArray(response)?response[0]:response)?.hourly,row=own?null:weekDays()?.find(r=>r.day===day);
+  const name=dayName(day)+', '+new Date(day).toLocaleDateString('es-ES',{day:'numeric',month:'long'});
+  const ready=own?dayForecastReady():!!row&&!!h?.time?.length;
+  if(!ready)return {day,name,ready:false,why:own?S.wxErr||(S.wxLoading?'Cargando la previsión…':S.wxStale?'La previsión guardada no permite recomendar una hora. Actualízala en «Ropa y luz».':'Sin previsión para este día.'):WEEK.loading?'Mirando los próximos días…':'Todavía no hay previsión para este día.',cands:[]};
+  const best=own?bestOfDay(day)?.st:row&&!row.none?row.st:null,limits=R.VERDICT_LIMITS;
+  const base=own?windOfReal(S.start):null,pre=base&&best?R.windInsight([base,windOfReal(best)],base):null;
+  return {day,name,ready:true,why:'',best:best??null,sun:sunTimes(day+12*3600000),insight:pre?R.windInsight([base,windOfReal(pre.st)],base):null,
+    hours:h.time.map((t,i)=>({ms:t*1000,temp:h.temperature_2m?.[i],wind:h.wind_speed_10m?.[i],gust:h.wind_gusts_10m?.[i],pop:h.precipitation_probability?.[i]})).filter(r=>r.ms>=day&&r.ms<=day+86400000),
+    cands:windCands(day,own?S.samples:WEEK.samples,response).map(c=>({...c,level:!Number.isFinite(c.gust)||c.gust<=limits.gustWarn?'':c.gust>limits.gustBad?'bad':'warn'}))};
+}
+/** Previsión en el punto de salida a esa hora y, si la hay, la pega de salir entonces. */
+function departCheck(st){
+  const own=startOfDay(st)===startOfDay(S.start),response=own?S.wx:WEEK.json,samples=own?S.samples:WEEK.samples,h=(Array.isArray(response)?response[0]:response)?.hourly;
+  if(!h?.time?.length||!samples)return {level:'',text:''};
+  const v=R.weatherAlong([samples[0]],[st],{hourly:h})[0]||{},c=departureCandidate(st,samples,response);
+  const [level,text]=c.verdict?.level==='bad'?['bad','No conviene: '+(c.verdict.reasons?.find(r=>r.level==='bad')?.text||'fuera del horario límite')]:!c.valid?['warn','La previsión no cubre toda la ruta a esta hora.']:c.verdict?.level==='warn'?['warn',c.verdict.line]:['',''];
+  return {temp:v.temp,wind:v.wind,gust:R.gustAt(h.time,h.wind_gusts_10m,st),pop:v.rainProb,level,text};
+}
+function departWeek(){
+  if(WEEK.err)return {error:WEEK.err};
+  const rows=weekRows();if(!rows)return {};
+  const cand=rows.map((d,i)=>({d,i})).filter(x=>!x.d.none&&x.i<=4),best=cand.length?cand.reduce((b,x)=>x.d.score<b.d.score?x:b).i:-1;
+  return {days:rows.map((d,i)=>({day:d.day,none:!!d.none,label:i===0?'Hoy':i===1?'Mañana':dayShort(d.day),best:i===best,...(d.none?{}:{st:d.st,tmin:d.tmin,tmax:d.tmax,head:d.headShare,wind:d.maxWind,rain:d.rain,dark:d.darkMin,reliability:d.reliability,sky:R.weatherLabel(d.code)[1]||'',icon:R.weatherLabel(d.code)[0]?ic(R.weatherLabel(d.code)[0]):''})}))};
+}
+const WX_BLANK={wind:undefined,gust:undefined,feels:undefined,air:'—',pop:undefined};
+/** Lo que enseña la cara Tiempo, con el horario del Planner. */
+function tiempoView(verdict){
+  const off=S.sources?.weather===false,f=plannerWeather(),raw=f.rows,good=raw.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,end=S.start+planTotal(),sun=sunTimes(),kinds=pal();
+  const max=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.max(...v):undefined;},min=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.min(...v):undefined;};
+  const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start),temps=tempRange();
+  const mode=Object.hasOwn(REFERENCES,weatherTableMode)&&referenceTimeline(weatherTableMode)?weatherTableMode:f.key,marks=[];
+  for(let d=S.arrowsKm*500;d<T;d+=S.arrowsKm*1000){const w=good.reduce((b,q)=>!b||Math.abs(q.d-d)<Math.abs(b.d-d)?q:b,null);if(w?.windFrom!=null&&w.rel)marks.push({d,gap:52,html:windSign(w)});}
+  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
+    stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
+    rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
+    rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
+    sky:{main:skyMain,sub:skySub},head:good.length?headShare(good):0,km:good.length?R.windKm(raw.map(w=>w.d),raw,T):{head:0,favor:0},dark:darkMinutes(S.start,end),sun:Number.isFinite(sun?.rise)&&Number.isFinite(sun?.set)?sun:null,lightNote:'con la llegada '+(S.exp?.engine?'de '+engineName():'conservadora'),
+    final:{text:Number.isFinite(fw?.head)?Math.round(Math.abs(fw.head))?int(Math.abs(fw.head))+' km/h '+(fw.head>0?'de cara':'a favor'):'Sin viento neto':'Sin datos'},mud:mudChip(),
+    clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,marks:S.mapArrows?marks:[],flow:S.windAnim&&S.mapArrows?good:null,
+    legend:k=>k==='viento'?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:k==='temp'?[[tempColor(temps[0]),int(temps[0])+' °C'],[tempColor(temps[1]),int(temps[1])+' °C']]:({lluvia:[[0,'0 %'],[40,'40 %'],[80,'80 %']].map(([v,t])=>[WX_COLOR.lluvia({pop:v}),t]),mm:[[0,'0'],[2,'2'],[4,'4 mm']].map(([v,t])=>[WX_COLOR.mm({mm:v}),t]),humedad:[[20,'20 %'],[60,'60 %'],[100,'100 %']].map(([v,t])=>[WX_COLOR.humedad({hum:v}),t]),uv:[[0,'UV 0'],[4,'4'],[8,'8']].map(([v,t])=>[WX_COLOR.uv({uv:v}),t])})[k]||[],
+    best:off?{s:'error'}:bestHourState(),week:departWeek,day:departDay,check:departCheck,
+    /** La ventana entera si se saliera a esa hora. Otro día usa la previsión de la semana, con menos puntos. */
+    at:st=>{try{return withPace(()=>{
+      const other=startOfDay(st)!==startOfDay(S.start);S.start=st;
+      if(other&&WEEK.json&&WEEK.key===weekKey()){S.wx=WEEK.json;S.samples=WEEK.samples;S.wxKey=wxKeyNow();S.wxStale=null;S.wxErr='';S.wxLoading=false;}
+    },rutaData);}catch{return null;}}};
+}
+function tiempoData(){
+  const v=S.sources?.weather===false?null:weatherVerdict(riskList());
+  return withPlanner(()=>tiempoView(v&&{level:v.level,reasons:v.reasons.map(r=>({level:r.level==='bad'?'bad':'warn',text:r.text,hint:r.hint||'',d:r.d}))}));
+}
+/** Ruta, Ritmo y Tiempo son caras de la misma ventana: comparten los datos del plan. */
 function rutaData(){
-  const ruta=withPlanner(rutaView);
-  // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de Ruta.
-  const both=D=>D&&{...D,ruta,preview:c=>both(D.preview(c))};
+  const ruta=withPlanner(rutaView),wx=tiempoData();
+  // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de Ruta y la de Tiempo.
+  const both=D=>D&&{...D,ruta,wx,preview:c=>both(D.preview(c))};
   return both(ritmoData());
 }
 /** Cambiar el tramo o el sentido rehace el recorrido: la ventana se vuelve a abrir en el mismo sitio. */
@@ -3009,7 +3087,7 @@ function ritmoData(){
   });
 }
 /** Al tocar Ritmo en el Planner. Si no se puede abrir, queda la página de siempre. */
-const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{}};
+const RUTA_AT={ruta:{},climbs:{},mapcard:{tab:'mapa'},profbox:{},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',tab:'ropa'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
@@ -3017,7 +3095,7 @@ function openRitmo(from=null,prev=null){
   const key=document.activeElement?.dataset?.pv,again=()=>bookRefresh();
   try{
     BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS},name:'Ruta',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[rutaFace,ritmoFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
+    BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace],face:'ritmo',data:rutaData(),from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
       onExit:leaving=>{
         BOOK=null;dialog.removeEventListener('close',again);
         if(leaving)return;
@@ -4634,13 +4712,16 @@ function riskList() {
   }
   return list.sort((a,b)=>Number(b.level==='bad')-Number(a.level==='bad'));
 }
+/** Tramos sin agua con el horario del plan. */
+function drySpans() {
+  if (!S.feeding) return [];
+  const T = S.tl.total, P = S.track.points;
+  try { const drink = drinkObj(), dry = R.bottleSpans(drink, T).filter(x=>x.dry).map(x=>({d0:R.distAtTime(P,S.tl.t,x.ms0),d1:R.distAtTime(P,S.tl.t,x.ms1),ms:x.ms1-x.ms0})); return !dry.length && drink.runOut !== null ? [{d0:R.distAtTime(P,S.tl.t,drink.runOut),d1:P.at(-1).d,ms:T-drink.runOut}] : dry; } catch { return []; }
+}
 function riskListPlan() {
   if (!S.track || !S.tl) return [];
   const T = S.tl.total, P = S.track.points;
-  let dry = [];
-  if (S.feeding) {
-    try { const drink = drinkObj(); dry = R.bottleSpans(drink, T).filter(x=>x.dry).map(x=>({d0:R.distAtTime(P,S.tl.t,x.ms0),d1:R.distAtTime(P,S.tl.t,x.ms1),ms:x.ms1-x.ms0})); if (!dry.length && drink.runOut !== null) dry = [{d0:R.distAtTime(P,S.tl.t,drink.runOut),d1:P.at(-1).d,ms:T-drink.runOut}]; } catch { dry = []; }
-  }
+  const dry = drySpans();
   const nt = S.feeding ? naTargetNow() : null;
   const all = R.riskRules({ along: S.sources?.weather===false?[]:S.along, climbs: S.climbs || [], walls: S.wallsWhy ? [] : S.walls || [], dry, fountains: !officialOnly() && (S.showFont || S.feeding) ? fountains() : [], mlh: S.feeding ? mlPerHour() : null, na: Number.isFinite(nt) ? { perH: nt, sweat: sweatKind(), level: fluidSweat(), durMin: T / 60000 } : null, off: S.range ? S.range[0] : 0, bike: S.pace.terrain });
   if (dry.length) all.unshift({id:'agua-conservadora',level:'bad',ref:'agua',d:dry[0].d0,text:'Falta agua desde el km '+km(dry[0].d0)+(S.exp?.engine?' ('+engineName()+')':' (escenario conservador)'),hint:officialOnly()?'Comprueba disponibilidad y capacidad entre avituallamientos oficiales.':'Comprueba las fuentes y confirma agua suficiente antes de salir.'});
@@ -4759,6 +4840,7 @@ function refreshDataNotices(){
   if(S.stage!=='plan')return;
   renderTop();
   if(dialog.open&&dialog.querySelector('.notice-center'))noticeOpen();
+  bookRefresh();
 }
 const NOTICE_PREF='tv-notice-prefs-v1';
 const NOTICE_CATEGORIES={agua:'Bidones y agua',clima:'Tiempo',horarios:'Horarios y luz',avituallamiento:'Comida y sodio',plan:'Ruta'};
@@ -4811,8 +4893,81 @@ function noticeDestination(r){
   return r.category==='horarios'?['!deadlines','Revisar horarios']:['ruta','Revisar ruta'];
 }
 function noticeButton(rows){
-  const n=rows.filter(r=>r.badge).length,bad=rows.some(r=>r.level==='bad');
+  const n=R.noticeCount(rows),bad=rows.some(r=>r.level==='bad');
   return `<button type="button" class="notice-bell ${bad?'bad':''}" data-act="notice-open" title="Avisos del plan" aria-label="Avisos del plan: ${n} destacados${bad?', incluye avisos críticos':''}" aria-haspopup="dialog" aria-controls="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9M10 21h4"/></svg>${n?'<b class="notice-count">'+n+'</b>':''}</button>`;
+}
+/** Marca avisos como leídos, o vuelve a avisar. El de agua va con el de su panel. */
+function noticeMark(keys,on){
+  const rows=noticeEntries().filter(r=>keys.includes(r.key));if(!rows.length)return false;
+  S.riskOff||={};
+  for(const r of rows){if(on)S.riskOff[r.key]=true;else delete S.riskOff[r.key];}
+  if(rows.some(r=>r.category==='agua'&&r.id?.startsWith('agua-')))fuel().waterAck=on?waterAckKey(waterAssessment()):'';
+  saveLast();renderTop();return true;
+}
+/** Descargas del plan: su nombre corto y cómo se repite cada una. */
+const NOTICE_DATA={'data-osm-water':['Fuentes y agua','water'],'data-osm-surface':['Firme del recorrido','surface'],'data-osm-services':['Bares, tiendas y talleres','services'],'data-weather':['Previsión del tiempo','weather'],'data-elevation':['Altitud del terreno','elevation'],forecast:['Previsión sin actualizar','weather']};
+const NOTICE_KIND={gust:'wind',wind:'wind',cold:'cold',heat:'sun',rain:'rain',storm:'rain'};
+/** Kilómetros con algún aviso, para pintarlos en el mapa y bajo el perfil. Donde coinciden manda el más grave. */
+function noticeCells(){
+  const T=S.track.distance,L=R.VERDICT_LIMITS,spans=[],add=(from,to,level,text)=>{if(to-from>1)spans.push({from:Math.max(0,from),to:Math.min(T,to),level,text});};
+  for(const x of withPlan(drySpans))add(x.d0,x.d1,'bad','Sin agua');
+  const rows=plannerWeather().rows.filter(w=>!w.outsideForecast),f=plannerWeather();
+  rows.forEach((w,i)=>{
+    const from=i?w.d:0,to=rows[i+1]?.d??T;
+    if(w.gust>L.gustWarn)add(from,to,w.gust>L.gustBad?'bad':'warn','Rachas de '+int(w.gust)+' km/h');
+    if(w.feels<L.feelsWarn)add(from,to,'warn','Sensación de '+int(w.feels)+' °C');
+    if(w.rainProb>L.rainWarn)add(from,to,'warn','Lluvia al '+int(w.rainProb)+' %');
+  });
+  const sun=sunTimes(),end=S.start+(f.tl?.total||planTotal()),at=ms=>R.distAtTime(S.track.points,f.tl?.t||planTime(),ms-S.start);
+  if(sun?.set<end)add(at(sun.set),T,'bad','De noche');
+  if(sun?.rise>S.start)add(0,sun.rise<end?at(sun.rise):T,'warn','Antes del amanecer');
+  const cuts=[...new Set([0,T,...spans.flatMap(x=>[x.from,x.to])])].sort((a,b)=>a-b),out=[];
+  for(let i=1;i<cuts.length;i++){
+    const a=cuts[i-1],b=cuts[i],on=spans.filter(x=>x.from<=a&&x.to>=b).sort((x,y)=>(x.level==='bad'?0:1)-(y.level==='bad'?0:1));if(!on.length)continue;
+    const c={from:a,to:b,level:on[0].level,text:[...new Set(on.map(x=>x.text))].join(' · ')},last=out.at(-1);
+    if(last&&last.to===a&&last.level===c.level&&last.text===c.text)last.to=b;else out.push(c);
+  }
+  return out.map(c=>({...c,color:css(c.level==='bad'?'--bad':'--amber')}));
+}
+/** Lo que enseña la ventana de Avisos. */
+function avisosView(){
+  const prefs=store.get(NOTICE_PREF,{})||{},P=S.track.points,off=S.range?.[0]||0,L=R.VERDICT_LIMITS,sun=sunTimes(),onRoute=ms=>Number.isFinite(ms)&&ms>S.start&&ms<S.start+planTotal()?R.distAtTime(P,planTime(),ms-S.start):null;
+  const kind=r=>r.weatherEvent?NOTICE_KIND[r.weatherEvent]||'alert':r.category==='agua'?r.level==='bad'?'dry':'water':r.category==='avituallamiento'?'food':r.source==='tiempo'&&r.category==='horarios'?'moon':r.category==='horarios'?'clock':r.category==='clima'?r.ref==='ropa'?'shirt':'wind':'alert';
+  // El resumen del tiempo reúne varios avisos. Lo que es falta de datos va con las demás descargas, donde se puede repetir.
+  const list=noticeEntries(),entries=list.flatMap(r=>{
+    const late=r.weatherDetails?.filter(x=>NOTICE_DATA[x.id])||[];if(!late.length)return [r];
+    const rest=r.weatherDetails.filter(x=>!late.includes(x));
+    return [...(rest.length?[{...r,weatherDetails:rest}]:[]),...late.map(x=>({...r,...x,weatherDetails:null}))];
+  });
+  const rows=entries.map(r=>{
+    const data=NOTICE_DATA[r.id],text=r.text.replace(/^(\d+) horario\(s\) fuera del límite/,(m,n)=>n+(n==='1'?' control fuera de hora':' controles fuera de hora'));
+    const parts=r.weatherDetails?.map(x=>({level:x.level,kind:NOTICE_KIND[x.weatherEvent]||'alert',text:x.text,hint:x.hint||'',d:x.d}));
+    // Los controles a los que se llega tarde, uno a uno.
+    const late=r.category==='horarios'&&/fuera del límite/.test(r.text)?cutoffResults().filter(x=>x.margin<0).map(x=>({level:'bad',kind:'clock',text:x.name+': '+analyticsDelta(x.margin),hint:'Límite '+hm(x.at)+' · Paso '+hm(x.eta),d:x.d})):null;
+    return {id:r.id,key:r.key,level:r.level,category:r.category,text,hint:r.hint||'',read:r.read,badge:r.badge,kind:kind(r),link:noticeDestination(r),d:Number.isFinite(r.d)?r.d:/ocaso|noche/i.test(r.text)?onRoute(sun?.set):null,parts:late?.length?late:parts?.length?parts:null,
+      data:data?{name:data[0],what:data[1],loading:!!r.loading,note:r.id==='forecast'?'Guardada el '+wxWhen(S.wxStale||Date.now()):r.loading?'':'No ha llegado. El plan sigue sin ese dato.',detail:r.loading||r.id==='forecast'?'':r.hint}:null};
+  });
+  const last=strategyLastCheck;
+  return {rows,count:R.noticeCount(list),cells:noticeCells(),rules:Object.entries(NOTICE_CATEGORIES).map(([key,name])=>({key,name,fixed:key==='agua',on:key==='agua'||prefs[key]!==false})),
+    check:last&&last.route===S.id&&last.status.level!=='ready'&&last.stamp===strategyStamp()?['Tiene '+last.status.details.length+(last.status.details.length===1?' punto':' puntos')+' por revisar','Abrir']:null,
+    limits:[['Rachas','más de '+L.gustWarn+' km/h <small class="rt-sub">crítico en un puerto con más de '+L.gustBad+'</small>'],['Sensación','menos de '+L.feelsWarn+' °C'],['Lluvia','más del '+L.rainWarn+' %'],['Luz','llegar con menos de '+L.sunMarginMin+' min de día <small class="rt-sub">crítico si llegas de noche</small>'],['Agua','si no llega al siguiente relleno <small class="rt-sub">siempre crítico</small>'],['Horarios','si pasas un control fuera de hora <small class="rt-sub">siempre crítico</small>']]};
+}
+const avisosData=()=>({...ritmoData(),avisos:withPlanner(avisosView)});
+/** Al tocar la campana. Sin mapa o fuera del Planner queda la lista de siempre. */
+function openAvisos(from=null,prev=null){
+  const back=prev||bookBack();BOOK_BACK=null;
+  if(!S.track||!S.tl||S.stage!=='plan'||!window.L)return noticeOpen();
+  closeMenu();
+  try{
+    BOOK={id:S.id,undo:[],data:avisosData,ops:{},name:'Avisos',quiet:true};nutriTrack();
+    BOOK.view=openDetail({faces:[avisosFace],face:'avisos',data:avisosData(),from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'avisos',back),
+      onExit:leaving=>{
+        BOOK=null;if(leaving)return;
+        if(back&&back.screen!=='avisos'){BOOK_BACK=back;return bookReturn();}
+        document.querySelector('#top [data-act="notice-open"]')?.focus({preventScroll:true});
+      }});
+    if(!BOOK?.view){BOOK=null;noticeOpen();}
+  }catch(e){BOOK=null;document.getElementById('race-mobile')?.remove();noticeOpen();toast('No se pudo abrir el mapa de avisos. '+e.message,true);}
 }
 function noticeOpen(){
   const settingsOpen=dialog.open&&dialog.querySelector('.notice-settings')?.open;
@@ -5555,8 +5710,9 @@ function plannerLink(id) {
   if(NUTRI_AT[id]&&![...pvFood,...pvWater].includes(plannerPage)&&S.stage==='plan')return openNutri(NUTRI_AT[id]);
   if(id==='pace'&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo();
   if(RUTA_AT[id]&&!SCREENS.ritmo.pages().includes(plannerPage)&&S.stage==='plan')return openRitmo({face:'ruta',...RUTA_AT[id]});
+  if(id==='!best')return openBest();
   if(id==='guide')return plannerGuide();
-  if(id==='!notices')return noticeOpen();
+  if(id==='!notices')return openAvisos();
   if(id==='!strategy')return strategyOpen();
   if(officialOnly()&&['!pantry-edit','!work-settings'].includes(id)){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
@@ -5568,7 +5724,6 @@ function plannerLink(id) {
     return bookReturn();
   }
   if(id==='!start-calendar')return startPickerOpen();
-  if(id==='!best')return openBest();
   if(id==='!deadlines')return showDeadlines();
   if(id==='!llevar')return document.getElementById('change')?.click();
 
@@ -5832,7 +5987,6 @@ function initMap() {
     map.setView(e.latlng, Math.max(map.getZoom(), 13));
   });
   map.on('locationerror', () => toast('No se ha podido saber dónde estás (permiso de ubicación)', true));
-  map.on('move zoom resize', () => windCanvasReset());
   map.on('click', (e) => {
     if (!S.addingWp) return;
     const turn = S.addingWp === 'turn';
@@ -6192,48 +6346,15 @@ function renderZoom() {
       <span class="hint">Los números son el % de cada tramo. Toca o arrastra para moverte.</span></div></div>`;
 }
 // ---------- Animación del viento (partículas que se mueven con el viento previsto) ----------
-const ANIM = { canvas: null, raf: 0, parts: [], field: [] };
+let FLOW=null,FLOW_MAP=null;
 const mapShown = () => !!S.enruta || (plannerPage==='mapcard' && !!document.getElementById('mapcard')?.open);
 function windAnimToggle() { if (S.windAnim && S.mapArrows && S.along && map?._loaded && mapShown()) windAnimStart(); else windAnimStop(); }
-function windAnimStop() { cancelAnimationFrame(ANIM.raf); ANIM.raf = 0; ANIM.canvas?.remove(); ANIM.canvas = null; ANIM.parts = []; }
-function windCanvasReset() {
-  if (!ANIM.canvas || !map?._loaded) return;
-  const size = map.getSize();
-  ANIM.canvas.width = size.x; ANIM.canvas.height = size.y;
-  ANIM.field = (S.along || []).filter((w) => w.wind !== undefined).map((w) => {
-    const p = map.latLngToContainerPoint([w.lat, w.lon]), to = ((w.windFrom + 180) * Math.PI) / 180;
-    return { x: p.x, y: p.y, u: Math.sin(to) * w.wind, v: -Math.cos(to) * w.wind };
-  });
-  ANIM.parts = [];
-}
+function windAnimStop() { FLOW?.stop(); }
+/** Tras mover el mapa o cambiar la previsión, el viento vuelve a dibujarse donde toca. */
+function windCanvasReset() { if (FLOW?.on && map?._loaded) FLOW.start(S.along || []); }
 function windAnimStart() {
-  if (ANIM.canvas || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const cv = document.createElement('canvas');
-  cv.className = 'windanim';
-  map.getContainer().appendChild(cv);
-  ANIM.canvas = cv; windCanvasReset();
-  const ctx = cv.getContext('2d');
-  const near = (x, y) => { let b = null, bd = Infinity; for (const f of ANIM.field) { const dd = (f.x - x) ** 2 + (f.y - y) ** 2; if (dd < bd) { bd = dd; b = f; } } return b; };
-  const spawn = () => { const f = ANIM.field[Math.floor(Math.random() * ANIM.field.length)]; return { x: f.x + (Math.random() - 0.5) * 220, y: f.y + (Math.random() - 0.5) * 220, age: Math.floor(Math.random() * 80), life: 60 + Math.random() * 60 }; };
-  const step = () => {
-    if (!ANIM.canvas) return;
-    if (!document.hidden && ANIM.field.length) {
-      ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.09)'; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(30,60,90,.55)'; ctx.lineWidth = 1.6;
-      while (ANIM.parts.length < 260) ANIM.parts.push(spawn());
-      ctx.beginPath();
-      for (const p of ANIM.parts) {
-        const f = near(p.x, p.y), k = 0.09; // píxeles por fotograma por km/h
-        const nx = p.x + f.u * k, ny = p.y + f.v * k;
-        ctx.moveTo(p.x, p.y); ctx.lineTo(nx, ny);
-        p.x = nx; p.y = ny; p.age++;
-        if (p.age > p.life || nx < 0 || ny < 0 || nx > cv.width || ny > cv.height) Object.assign(p, spawn(), { age: 0 });
-      }
-      ctx.stroke();
-    }
-    ANIM.raf = requestAnimationFrame(step);
-  };
-  ANIM.raf = requestAnimationFrame(step);
+  if (FLOW_MAP !== map) { FLOW?.stop(); FLOW = windFlow(map); FLOW_MAP = map; }
+  if (!FLOW.on) FLOW.start(S.along || []);
 }
 
 // ---------- Perfil a pantalla completa: ventana que se amplía con los dedos ----------
@@ -10641,15 +10762,12 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
-  else if (act === 'notice-open') noticeOpen();
+  else if (act === 'notice-open') openAvisos();
   else if (act === 'notice-go') plannerLink(b.dataset.to);
-  else if (act === 'notice-read') {
-    const row=noticeEntries().find(r=>r.key===b.dataset.key);
-    if(row){(S.riskOff ||= {})[row.key]=true;if(row.category==='agua'&&row.id?.startsWith('agua-'))fuel().waterAck=waterAckKey(waterAssessment());saveLast();renderTop();noticeOpen();}
-  }
+  else if (act === 'notice-read') { if(noticeMark([b.dataset.key],true))noticeOpen(); }
   else if (act === 'notice-toggle') {
     const k=b.dataset.category;if(k==='agua'||!Object.hasOwn(NOTICE_CATEGORIES,k))return;
-    const prefs=store.get(NOTICE_PREF,{})||{};prefs[k]=!!b.checked;store.set(NOTICE_PREF,prefs);renderTop();
+    const prefs=store.get(NOTICE_PREF,{})||{};prefs[k]=!!b.checked;store.set(NOTICE_PREF,prefs);renderTop();bookRefresh();
   }
   else if (act === 'risk-off') { const risk=riskList().find(r=>r.id===b.dataset.id);if(risk&&risk.level!=='bad'&&risk.ref!=='agua'){(S.riskOff ||= {})[risk.id]=risk.level;update();} }
   else if (act === 'water-ack') { fuel().waterAck=waterAckKey(waterAssessment());for(const r of noticeEntries().filter(r=>r.category==='agua'&&r.id?.startsWith('agua-')))(S.riskOff ||= {})[r.key]=true; S.open.risk=false;update(); }

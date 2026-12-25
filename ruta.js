@@ -27,8 +27,11 @@ export function joinCells(cells){
 
 function make(api){
   const {total,opened,body,change}=api,R=()=>api.D.ruta,todo=()=>routeTodo(api.D);
+  let cut=null;   // tramo que se está eligiendo en la gráfica: [desde, hasta] en metros de lo que se ve
+  const least=Math.min(2000,total/4);
   const points=()=>{
     const r=R();
+    if(cut)return [{id:'from',kind:'start',d:cut[0],label:'Principio del tramo',move:true},{id:'to',kind:'finish',d:cut[1],label:'Final del tramo',move:true}];
     return [...r.climbs.map(c=>({id:'c'+c.i,kind:'climb',d:c.start,end:c.end,label:c.title,c:c.i})),
       ...r.points.map(p=>({id:'p'+p.i,kind:p.turn?'left':'stop',d:p.d,label:p.name,w:p.i})),
       ...r.goals.filter(g=>g.d<total-1).map((g,i)=>({id:'g'+i,kind:'clock',d:g.d,label:g.name,goal:true}))].sort((a,b)=>a.d-b.d);
@@ -63,9 +66,9 @@ function make(api){
     const r=R(),list=r.points;
     return group('Color del recorrido','en el mapa y bajo el perfil','color')+`<div role="radiogroup" aria-label="Color del recorrido">${r.modes.map(m=>`<button type="button" class="ru-mode" role="radio" aria-checked="${!!m.on}" data-ru-mode="${m.k}"><i class="rt-dot"></i><span><b>${m.name}</b><small>${m.what}</small></span><strong>${m.value}</strong></button>`).join('')}</div>`
       +edit(act(r.searching?'Buscando el firme…':r.known<.995?`Firme conocido: ${n0(r.known*100)} %`:'Firme de toda la ruta',r.searching?'':r.known<.005?'Buscar':'Volver a buscar',{'data-act':'surf-reload',disabled:r.searching||false},r.surfErr?'La última búsqueda no se pudo completar':'De OpenStreetMap'))
-      +group('Qué se ve en el mapa','','capas')+edit(...r.layers.map(l=>row(l.name,check({'data-ru-layer':l.k},l.on),l.note)),r.arrows?row('Una flecha cada',pick({'data-ru-set':'arrowsKm'},r.arrowsKm,[2,3,4,5,6,7,8,9,10].map(n=>[n,n+' km']))):'')
+      +group('Qué se ve en el mapa','','capas')+edit(...r.layers.map(l=>row(l.name,check({'data-ru-layer':l.k},l.on),l.note)),r.arrows?row('Una flecha cada',pick({'data-ru-set':'arrowsKm'},r.arrowsKm,[2,3,4,5,6,7,8,9,10].map(n=>[n,n+' km']))):'',row('Animar el viento',check({'data-ru-anim':true},r.anim),'Las partículas van hacia donde sopla'))
       +`<div class="ru-pair"><button type="button" data-ru-all="0">Solo el recorrido</button><button type="button" data-ru-all="1">Todo</button></div>`
-      +group('Gráfica','','grafica')+edit(row('Eje',pick({'data-ru-set':'profAxis'},r.axis,[['km','Kilómetros'],['horas','Horas']])),row('Color del terreno',pick({'data-ru-set':'profColor'},r.color,[['subidas','Por subidas'],['pendiente','Por pendiente']])))
+      +group('Gráfica','','grafica')+edit(act('Perfil a pantalla completa','Abrir',{'data-act':'prof-full'},'Se amplía con los dedos hasta 400 m, con el % de cada tramo'),row('Eje',pick({'data-ru-set':'profAxis'},r.axis,[['km','Kilómetros'],['horas','Horas']])),row('Color del terreno',pick({'data-ru-set':'profColor'},r.color,[['subidas','Por subidas'],['pendiente','Por pendiente']])))
       +group('Giros y puntos',list.length?String(list.length):'','puntos')+(list.length?list.map(p=>{
         const id='p'+p.i,on=api.sel===id;
         return `<div class="nt-pair"><button type="button" class="rm-point rm-${p.turn?'left':'stop'}" data-nt-pick="${id}" aria-expanded="${on}"><span class="rm-number">${numberKm(p.d)}</span><span class="rm-label">${badge(p.turn?'left':'stop')}<span><b>${esc(p.name)}</b><span class="rm-water-note">${esc(p.kind)}</span></span></span><strong>${esc(api.D.clock(p.d))}</strong></button>${remove('Quitar '+p.name,{'data-act':'del-wp','data-i':p.i})}</div>${on&&p.edit?`<div class="rm-detail nt-detail">${edit(act('Giro',p.kind,{'data-act':'edit-turn','data-i':p.i}))}</div>`:''}`;
@@ -79,7 +82,7 @@ function make(api){
     return group('Horario',D.wind?'con el viento previsto':'sin previsión de viento','horario')+edit(act('Salida',D.day+' · '+D.time,{'data-nt-cross':'ritmo:llegada'},'Se cambia en Ritmo'),info('Llegada',`${esc(D.arrive.at)}<small class="rt-sub">${esc(D.arrive.range)}</small>`),info('Duración',span(D.total)+(D.total-D.moving>=60000?`<small class="rt-sub">${span(D.moving)} en marcha</small>`:'')),info('Media',D.moving>0?n1(total/D.moving*3600)+' km/h':'—'))
       +group('Objetivos de paso',r.goals.length?'margen con tu plan':'','objetivos')+edit(...r.goals.map(g=>info(`${esc(g.name)} · km ${numberKm(g.d)}`,`${signed(g.margin)}<small class="rt-sub">límite ${esc(g.at)} · pasas ${esc(g.eta)}</small>`,g.margin<0)),act(r.goals.length?'Cambiar objetivos':'Hora límite o control',r.goals.length?'Abrir':'Añadir',{'data-act':'deadlines'},r.goals.length?'':'Para saber si llegas a tiempo'))
       +group('Recorrido',D.hasEle?`+${n0(r.gain)} m · −${n0(r.loss)} m`:'','recorrido')
-      +edit(row('Desde el km',`<span><input type="number" data-ru-range="0" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[0]/1000).toFixed(1)}"><i>km</i></span>`),row('Hasta el km',`<span><input type="number" data-ru-range="1" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[1]/1000).toFixed(1)}"><i>km</i></span>`,'Para planificar solo una parte'),r.range?act('Ruta entera',numberKm(r.full)+' km',{'data-ru-whole':true}):'',act('Sentido','Invertir',{'data-ru-reverse':true}),info('Dureza',`${esc(r.hard.label)}<small class="rt-sub">${n0(r.hard.points)} puntos</small>`))
+      +edit(row('Desde el km',`<span><input type="number" data-ru-range="0" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[0]/1000).toFixed(1)}"><i>km</i></span>`),row('Hasta el km',`<span><input type="number" data-ru-range="1" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[1]/1000).toFixed(1)}"><i>km</i></span>`,'Para planificar solo una parte'),act('Elegirlo en la gráfica',cut?'Eligiendo…':'Arrastrar',{'data-ru-cut':true},'Mueve el principio y el final con el dedo'),r.range?act('Ruta entera',numberKm(r.full)+' km',{'data-ru-whole':true}):'',act('Sentido','Invertir',{'data-ru-reverse':true}),info('Dureza',`${esc(r.hard.label)}<small class="rt-sub">${n0(r.hard.points)} puntos</small>`))
       +group('Firme',r.known>=.995?'':n0(r.known*100)+' % conocido','firme')+bar()
       +group('Altitud','','altitud')+`<div class="nt-seg" role="group" aria-label="De dónde sale la altitud"><button type="button" data-elesrc="file" aria-pressed="${D.ele.src!=='dem'}" ${D.ele.file?'':'disabled'}>Del archivo</button><button type="button" data-elesrc="dem" aria-pressed="${D.ele.src==='dem'}">Del terreno</button></div><p class="nt-why1">${esc(D.ele.note)}</p>${D.ele.error?`<p class="rm-empty nt-bad">${esc(D.ele.error)}</p>`:''}${D.ele.reload?edit(act('Altitud del terreno','Actualizar',{'data-act':'dem-reload'})):''}`
       +group('Cuánto fiarte','','confianza')+`<div class="ru-folds">${r.folds}</div>`;
@@ -98,6 +101,8 @@ function make(api){
     tile(k){this.go(k)},
     strip(){
       const r=R(),D=api.D,p=points().find(p=>p.id===api.sel);
+      if(cut)return {axis:'km',label:'Perfil de la ruta para elegir un tramo',lanes:[lane()],climbs:D.line.climbs,pins:points().map(p=>({...p,small:numberKm(p.d)})),
+        over:(x,y,base)=>`<rect class="nt-void" x="${x(0)}" width="${Math.max(0,x(cut[0])-x(0))}" height="${base}"/><rect class="nt-void" x="${x(cut[1])}" width="${Math.max(0,x(total)-x(cut[1]))}" height="${base}"/>`};
       return {axis:r.axis==='km'?'km':'time',label:'Perfil de la ruta y, debajo, '+mode().name.toLowerCase(),lanes:[lane()],
         ...(r.color==='subidas'?{fill:d=>D.line.climbs.find(c=>d>=c.d0&&d<c.d1)?.color||''}:{}),
         climbs:D.line.climbs.map(c=>({...c,on:p?.kind==='climb'&&Math.abs(c.d0-p.d)<1})),
@@ -109,12 +114,15 @@ function make(api){
     pois:()=>R().pois,
     poi(p){api.explore(p.d);api.strip.show(p.d)},
     marks:()=>R().marks,
+    flow:()=>R().flow,
+    quit(){cut=null},
+    holds:()=>!!cut,
     tabs(){const n=todo();return [['subidas','Subidas'],['mapa','Mapa'],['datos','Datos']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
     state(){const r=R(),h=r.hardest;return `<span><b>${esc(r.hard.label)} · ${plural(r.counts.todas,'subida','subidas')}</b>${h?`La mayor: ${esc(h)}`:'Sin subidas destacadas'}</span>`},
     sheet:()=>api.tab==='subidas'?climbs():api.tab==='mapa'?mapTab():data(),
-    bottom({at,k}){return api.tab!=='mapa'?'':at?`<button type="button" data-ru-put="turn">${icon('left')}Giro<small>${k}</small></button><button type="button" data-ru-put="point">${icon('stop')}Punto<small>${k}</small></button>`:'<button type="button" class="nt-aim" data-nt-aim>Elige en la gráfica dónde poner un giro o un punto</button>'},
+    bottom({at,k}){return cut?`<button type="button" data-ru-cut-off>Cancelar</button><button type="button" class="wx-go" data-ru-cut-ok>Solo del km ${numberKm(cut[0])} al ${numberKm(cut[1])}</button>`:api.tab!=='mapa'?'':at?`<button type="button" data-ru-put="turn">${icon('left')}Giro<small>${k}</small></button><button type="button" data-ru-put="point">${icon('stop')}Punto<small>${k}</small></button>`:'<button type="button" class="nt-aim" data-nt-aim>Elige en la gráfica dónde poner un giro o un punto</button>'},
     options(){
-      return '<h3 class="tv-section">Vista anterior</h3>'+edit(act('Ruta','Abrir',{'data-nt-link':'ruta'}),act('Mapa completo','Abrir',{'data-nt-link':'mapcard'},'Viento animado y tu ubicación'),act('Perfil a pantalla completa','Abrir',{'data-nt-link':'profbox'},'Lupa y tramo arrastrando'),act('Subidas','Abrir',{'data-nt-link':'climbs'}));
+      return '<h3 class="tv-section">Vista anterior</h3>'+edit(act('Ruta','Abrir',{'data-nt-link':'ruta'}),act('Mapa completo','Abrir',{'data-nt-link':'mapcard'}),act('Perfil','Abrir',{'data-nt-link':'profbox'}),act('Subidas','Abrir',{'data-nt-link':'climbs'}));
     },
     go(to){
       if(['subidas','mapa','datos'].includes(to))return api.show(to);
@@ -122,7 +130,7 @@ function make(api){
     },
     pick(id){if(!id.startsWith('g'))return false;this.go('objetivos');return true},
     opens:(open,list)=>open?.kind==='point'?list.filter(p=>p.w!==undefined).sort((a,b)=>Math.abs(a.d-open.d)-Math.abs(b.d-open.d))[0]:null,
-    place:()=>false,
+    place(p,d){if(!cut)return false;cut=p.id==='from'?[Math.min(d,cut[1]-least),cut[1]]:[cut[0],Math.max(d,cut[0]+least)];if(cut[0]<=310)cut[0]=0;if(cut[1]>=total-310)cut[1]=total;api.render()},
     // Lo que se elige en la lista vuelve a su pestaña.
     listOf:p=>p.c!==undefined?'subidas':'mapa',
     click(s){
@@ -130,10 +138,14 @@ function make(api){
       else if(s.ruAll)change({type:'layers',on:s.ruAll==='1'});
       else if(s.ruPut)change({type:'put',turn:s.ruPut==='turn',d:api.cur});
       else if(s.ruWhole!==undefined)api.leave('!range');
+      else if(s.ruCut!==undefined){cut=[0,total];api.render();if(!api.strip.fit)api.strip.zoom(true);api.find('.nt-plot').scrollIntoView?.({block:'nearest'});api.home?.()}
+      else if(s.ruCutOff!==undefined){cut=null;api.render()}
+      else if(s.ruCutOk!==undefined){const o=R().range?.[0]||0;api.leave(cut[0]<=0&&cut[1]>=total&&!o?'!range':`!range:${Math.round(o+cut[0])}:${Math.round(o+cut[1])}`)}
       else if(s.ruReverse!==undefined)api.leave('!reverse');
     },
     change(t,s){
       if(s.ruLayer)change({type:'view',key:s.ruLayer,value:t.checked});
+      else if(s.ruAnim!==undefined)change({type:'anim',on:t.checked});
       else if(s.ruSet)change({type:'view',key:s.ruSet,value:s.ruSet==='arrowsKm'?+t.value:t.value});
       else if(s.ruName)change({type:'climb-name',i:+s.ruName,name:t.value});
       else if(s.ruRange!==undefined){

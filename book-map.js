@@ -4,6 +4,7 @@ import {passesAt} from './book-layers.js';
 import {readPaths} from './en-ruta-paths.js';
 import {km} from './en-ruta-view.js';
 import {icon} from './book-view.js';
+import {windFlow} from './wind-flow.js';
 const ll=p=>[p.lat,p.lon];
 
 export function makeBookMap(modal,route,points,select,explore,signal,{past=false,snap=1}={}){
@@ -139,6 +140,17 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
       {color:real(color),weight:5,lineCap:'butt',interactive:false}))).addTo(map);
     here.bringToFront();
   }
+  const flow=windFlow(map);signal.addEventListener('abort',()=>flow.stop(),{once:true});
+  /** Partículas que se mueven con el viento previsto. Sin puntos, se apagan. */
+  function setFlow(rows){rows?.length?flow.start(rows):flow.stop()}
+  /** Tu posición, solo si la pides y sin seguirte: un punto azul en el mapa. */
+  let mine=null;
+  function me(say){
+    say('Buscando tu posición…');
+    map.once('locationfound',e=>{mine?.remove();mine=L.circleMarker(e.latlng,{radius:8,color:'white',weight:3,fillColor:'#1e88e5',fillOpacity:1}).bindTooltip('Estás aquí').addTo(map);free=true;whole=false;clearLook();map.setView(e.latlng,Math.max(14,map.getZoom()),{animate:false});say('');offline()});
+    map.once('locationerror',()=>{map.off('locationfound');say('No se ha podido saber dónde estás')});
+    map.locate({enableHighAccuracy:true,timeout:10000});
+  }
   function setPois(list){pois=list;shownPois=[];places.clearLayers();showPins()}
   function setEvents(list){
     events=list;look=null;
@@ -148,5 +160,5 @@ export function makeBookMap(modal,route,points,select,explore,signal,{past=false
   fit();
   /** Con la página deslizante, el dedo y la rueda mueven la página y no el mapa. Dos dedos siguen ampliándolo. */
   function setDrag(on){for(const k of ['dragging','scrollWheelZoom'])on?map[k].enable():map[k].disable()}
-  return {update,locate,inspect,setLayer,setPois,setMarks,setEvents,setDrag,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
+  return {update,locate,inspect,setLayer,setPois,setMarks,setFlow,me,setEvents,setDrag,fit:showAll,setInitial(at){whole=!Number.isFinite(at)}};
 }
