@@ -55,7 +55,7 @@ async function phone(width,height){
   assert.notEqual(await hour(),was,'la toma se ha movido con el dedo');await undo.tap();await page.waitForFunction(([s,t])=>document.querySelector('#race-mobile '+s+' strong').textContent===t,[meals,was]);
   // Un cambio hecho más abajo no mueve la página, y las cifras responden sin volver al resumen.
   // Con la toma elegida, abajo solo están sus botones y «Atrás». «Listo» devuelve los apartados.
-  assert.equal(await N.locator('.nt-faces').isVisible(),false);assert.ok(await N.locator('[data-rm-back]').isVisible());assert.ok((await box('.rm-top')).y>height-70,'la barra está abajo');
+  assert.equal(await N.locator('.nt-faces').isVisible(),false);assert.ok(await N.locator('[data-rm-back]').isVisible());assert.ok((await box('[data-rm-back]')).y>height-70,'la barra está abajo');
   await N.locator('[data-nt-done]').tap();await settle();await N.locator('[data-nt-face="agua"]').tap();const A=page.locator('#race-mobile[data-agua][open]');await A.waitFor();await A.locator('[data-nt-tab="bidones"]').tap();await settle();
   const salt=A.locator('[data-fuel="naTarget"]');await salt.scrollIntoViewIfNeeded();await settle();
   const before=(await box('[data-fuel="naTarget"]')).y;await salt.fill('610');await salt.blur();await A.locator('.nt-tiles').filter({hasText:/de 610/}).waitFor();

@@ -32,7 +32,7 @@ async function run(size){
   // Comida: una toma más. El resto de tomas no cuenta como cambio.
   await page.locator('#top [data-pv="nutri"],#top [data-pv="sec-avit"]').first().click();await N.waitFor();await settle();
   await page.evaluate(()=>document.querySelector('#race-mobile [data-nt-aim]')?.scrollIntoView({block:'center'}));
-  await N.locator('[data-nt-face="mapa"]').click();await settle();
+  await N.locator('.nt-tomap:visible,.mp-wide:visible').first().click();await settle();
   const put=async(kind,x)=>{
     await page.locator('#toast.show').waitFor({state:'hidden',timeout:8000}).catch(()=>{});
     await N.locator('[data-mp-add]').click();await settle();await page.waitForTimeout(250);await page.evaluate(x=>{const e=document.querySelector('#race-mobile [data-nt-cursor]');e.value=e.max*x;e.dispatchEvent(new Event('input',{bubbles:true}))},x);await settle();

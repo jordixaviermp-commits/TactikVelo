@@ -190,7 +190,7 @@ function make(api){
     opens:(open,list)=>open?.kind==='food'?list.find(p=>p.i===open.i):null,
     ops:{larder:()=>api.show('despensa'),reviewed:()=>change({type:'reviewed'}),'gph-auto':()=>change({type:'gph-auto'}),engine:()=>change({type:'engine-food'}),'spread-auto':()=>change({type:'spread',value:'smart'}),
       'work-auto':()=>change({type:'work',key:'auto'}),'work-remember':()=>change({type:'work-remember'}),drop:s=>change({type:'toma',i:+s.i,op:'remove'}),
-      start:()=>change({type:'start'}),'start-own':()=>change({type:'start',own:true}),'start-official':()=>native('change',{officialOnly:''},undefined,true)},
+      start:()=>change({type:'food-start'}),'start-own':()=>change({type:'food-start',own:true}),'start-official':()=>native('change',{officialOnly:''},undefined,true)},
     change(t,s){
       if(s.ntCarbs!==undefined||s.ntGph!==undefined){const v=Math.round(t.valueAsNumber);if(v>0&&v<=200&&v!==api.D.carb.value)change({type:'setup',key:'gph',value:v});else api.render()}
       else if(s.ntSpread!==undefined){change({type:'spread',value:t.value});if(t.value==='hour'&&api.D.spread.hour)api.reveal(api.group('hora'))}
@@ -213,4 +213,4 @@ function make(api){
     input(t,s){if(s.ntCarbs!==undefined)find('[data-nt-gph]').value=t.value;else if(s.ntGph!==undefined&&t.valueAsNumber>0)find('[data-nt-carbs]').value=clamp(t.valueAsNumber,20,120)}
   };
 }
-export const nutriFace={key:'nutri',label:'Nutrición',glyph:'food',title:'Nutrición',list:'tomas',make};
+export const nutriFace={key:'nutri',data:'food',label:'Nutrición',glyph:'food',title:'Nutrición',list:'tomas',make};

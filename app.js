@@ -2521,12 +2521,10 @@ function bookRefresh(extra={}){
 // Al tocar un dato que se cambia en el Planner se recuerda la fila, para volver a ella.
 let BOOK_BACK=null;
 const bookBack=()=>BOOK_BACK?.id===S.id&&S.stage==='plan'?BOOK_BACK:null;
-const backName=b=>({agua:'Avituallamiento',ritmo:'Ritmo',tiempo:'Tiempo',mapa:'Mapa'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
+const backName=b=>({agua:'Avituallamiento',nutri:'Nutrición',avisos:'Avisos',ritmo:'Ritmo',tiempo:'Tiempo',mapa:'Mapa'})[b.from?.face]||SCREENS[b.screen]?.name||'Rutómetro';
 /** Pantallas de detalle: su nombre y cómo se abren. */
 const SCREENS={
-  nutri:{name:'Nutrición',open:(from,prev)=>openNutri(from,prev)},
-  ritmo:{name:'Ruta',open:(from,prev)=>openRitmo(from,prev)},
-  avisos:{name:'Avisos',open:(from,prev)=>openAvisos(from,prev)}
+  ritmo:{name:'Ruta',open:(from,prev)=>openRitmo(from,prev)}
 };
 /** Sale de una pantalla hacia otra página o diálogo. `prev` es de dónde se había llegado a ella. */
 /** Sale de la ventana abierta hacia otra que vuelve a ella, sin perder lo que se podía deshacer. */
@@ -2604,7 +2602,7 @@ const NUTRI_OPS={
   },
   /** Toda el agua vuelve al motor. El tamaño y los sitios de los bidones son del material: se quedan. */
   'engine-water':()=>{Object.assign(fuel(),{mlh:null,naAuto:true,naTarget:null,bottlesMode:'smart',refillWith:'agua',refillPowder:false,drinkMode:'smart',refills:[]});},
-  start:c=>{
+  'food-start':c=>{
     S.feeding=true;S.exp.tomas=true;
     if(!fuel().strategy)applyWorkPreference();
     fuel().tomas=c.own?[]:null;if(c.own)fuel().tomasMotor=motorKeep([]);
@@ -2837,30 +2835,10 @@ function addStops(ds){
   S.wps.push(...ds.map((d,k)=>({d,type:'oficial',name:`Parada ${n0+k+1}`,water:true,food:'no',...(stop>0?{stop}:{})})));
   S.wps.sort((a,b)=>a.d-b.d);
 }
-/** Al tocar Nutrición o Avituallamientos en el Planner. Si no se puede abrir, queda la vista de siempre. */
 /** Una ventana que se está cerrando tarda un instante en quitarse: la siguiente espera a que termine. */
 function afterClose(open){
   const old=document.querySelector('#race-mobile:not([open])');if(!old)return false;
   old.addEventListener('close',()=>setTimeout(open),{once:true});return true;
-}
-function openNutri(from=null,prev=null){
-  if(afterClose(()=>openNutri(from,prev)))return;
-  const back=prev||bookBack();BOOK_BACK=null;
-  if(!S.track||!S.tl||S.stage!=='plan')return;
-  closeMenu();
-  const key=document.activeElement?.dataset?.pv;
-  try{
-    BOOK={id:S.id,undo:[],data:nutriData,ops:{...NUTRI_OPS,...MAP_OPS},name:'la pantalla'};nutriTrack();
-    BOOK.view=openDetail({faces:[nutriFace,aguaFace,mapaFace],data:nutriData(),changes:cambiosView,from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'nutri',back),
-      onExit:leaving=>{
-        BOOK=null;topLater();
-        if(leaving)return;
-        // Se vuelve a la pantalla desde la que se entró.
-        if(back&&back.screen!=='nutri'){BOOK_BACK=back;return bookReturn();}
-        if(key)pvButton(key)?.focus({preventScroll:true});
-      }});
-    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir la pantalla. Vuelve a cargar la app.',true);}
-  }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);}
 }
 /** Sitio de cada apartado de Nutrición y de Avituallamiento en su ventana. */
 const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar','f-trabajo':'nutri:trabajo','f-avisos':'nutri:avisos',
@@ -3207,11 +3185,12 @@ let MEANS=null;
 function MAP_MEANS(P,seg){if(MEANS?.seg!==seg)MEANS={seg,at:paceMeans(P,seg)};return MEANS.at;}
 /** Datos del Mapa, calculados una sola vez y solo si se abre esa pestaña. */
 const mapaOnce=()=>lazy(()=>{const plan=nutriData(),notes=withPlanner(avisosView),load=withPlanner(()=>R.rideLoad(S.tl.seg,S.pace.ftp));return withPlanner(()=>mapaView(plan,notes,load));});
-/** Ruta, Ritmo y Tiempo son caras de la misma ventana: comparten los datos del plan. */
+/** Los cinco apartados, el Mapa y los Avisos son caras de la misma ventana. Nutrición y Avituallamiento leen su propio plan (`food`). */
 function rutaData(){
   const ruta=withPlanner(rutaView),wx=tiempoData();
-  // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de Ruta y la de Tiempo.
-  const mapa=mapaOnce(),both=D=>D&&{...D,ruta,wx,mapa,preview:c=>both(D.preview(c))};
+  // Mientras se arrastra un vataje, cada pantalla provisional sale de la anterior: todas llevan la parte de las demás caras.
+  const mapa=mapaOnce(),food=lazy(nutriData),notes=lazy(()=>({...withPlanner(avisosView),history:S.history||[]}));
+  const both=D=>D&&{...D,ruta,wx,mapa,food,preview:c=>both(D.preview(c)),get avisos(){return notes();}};
   return both(ritmoData());
 }
 /** Cambiar el tramo o el sentido rehace el recorrido: la ventana se vuelve a abrir en el mismo sitio. */
@@ -3252,19 +3231,22 @@ function openRitmo(from=null,prev=null){
   const back=prev||bookBack();BOOK_BACK=null;
   if(!S.track||!S.tl||S.stage!=='plan')return;
   closeMenu();
-  const key=document.activeElement?.dataset?.pv,again=()=>bookRefresh();
+  const key=document.activeElement?.dataset?.pv,bell=document.activeElement?.dataset?.act==='notice-open',again=()=>bookRefresh();
   try{
-    BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS},name:'Ruta',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace,mapaFace],face:'ritmo',data:rutaData(),changes:cambiosView,from,onChange:bookChange,onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
+    // En Nutrición y Avituallamiento la llegada no es una de las cifras: si cambia, lo dice el aviso flotante.
+    BOOK={id:S.id,undo:[],data:rutaData,ops:{...RITMO_OPS,...RUTA_OPS,...NUTRI_OPS,...MAP_OPS},name:'la pantalla',get quiet(){return !['nutri','agua'].includes(this.view?.face);}};nutriTrack();
+    BOOK.view=openDetail({faces:[rutaFace,ritmoFace,tiempoFace,aguaFace,nutriFace,mapaFace,avisosFace],face:'ritmo',data:rutaData(),changes:cambiosView,from,onChange:bookChange,resolve:id=>/^!(range|reverse)/.test(id)?null:planAt(id),onLink:(id,at)=>/^!(range|reverse)/.test(id)?rutaRemake(id,back):bookLeave(id,at,false,'ritmo',back),
       onExit:leaving=>{
         BOOK=null;topLater();dialog.removeEventListener('close',again);
         if(leaving)return;
+        // Se vuelve a la pantalla desde la que se entró.
         if(back&&back.screen!=='ritmo'){BOOK_BACK=back;return bookReturn();}
-        if(key)pvButton(key)?.focus({preventScroll:true});
+        if(bell)document.querySelector('#top [data-act="notice-open"]')?.focus({preventScroll:true});
+        else if(key)pvButton(key)?.focus({preventScroll:true});
       }});
     // El garaje y el calendario se abren encima: al cerrarlos, la pantalla enseña lo que hayan cambiado.
-    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir Ritmo. Vuelve a cargar la app.',true);}else dialog.addEventListener('close',again);
-  }catch(e){BOOK=null;toast('No se pudo abrir Ritmo. '+e.message,true);}
+    if(!BOOK?.view){BOOK=null;toast('No se pudo abrir la pantalla. Vuelve a cargar la app.',true);}else dialog.addEventListener('close',again);
+  }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);}
 }
 /** De Mis rutas a Rutómetro, sin pasar por la portada del Planner. */
 function openLibraryBook(id){
@@ -4723,7 +4705,7 @@ function profileComparisonRows(){
     stale:waterWeatherUnavailable()}));
 }
 /** ¿Está el agua en pantalla? En su página o en la ventana de Avituallamiento. */
-const waterOpen=()=>BOOK?.data===nutriData;
+const waterOpen=()=>['agua','nutri'].includes(BOOK?.view?.face);
 function compareWater(tab='profiles',key=fluidSweat(),focus=false){
   if(!S.feeding||!waterOpen())return;
   const {data,view}=waterComparison();
@@ -5075,24 +5057,6 @@ function avisosView(){
   return {rows,count:R.noticeCount(list),cells:noticeCells(),rules:Object.entries(NOTICE_CATEGORIES).map(([key,name])=>({key,name,fixed:key==='agua',on:key==='agua'||prefs[key]!==false})),
     check:last&&last.route===S.id&&last.status.level!=='ready'&&last.stamp===strategyStamp()?['Tiene '+last.status.details.length+(last.status.details.length===1?' punto':' puntos')+' por revisar','Abrir']:null,
     limits:[['Rachas','más de '+L.gustWarn+' km/h <small class="rt-sub">crítico en un puerto con más de '+L.gustBad+'</small>'],['Sensación','menos de '+L.feelsWarn+' °C'],['Lluvia','más del '+L.rainWarn+' %'],['Luz','llegar con menos de '+L.sunMarginMin+' min de día <small class="rt-sub">crítico si llegas de noche</small>'],['Agua','si no llega al siguiente relleno <small class="rt-sub">siempre crítico</small>'],['Horarios','si pasas un control fuera de hora <small class="rt-sub">siempre crítico</small>']]};
-}
-const avisosData=()=>({...ritmoData(),avisos:{...withPlanner(avisosView),history:S.history||[]},mapa:mapaOnce()});
-/** Al tocar la campana. Sin mapa o fuera del Planner queda la lista de siempre. */
-function openAvisos(from=null,prev=null){
-  if(afterClose(()=>openAvisos(from,prev)))return;
-  const back=prev||bookBack();BOOK_BACK=null;
-  if(!S.track||!S.tl||S.stage!=='plan')return;
-  closeMenu();
-  try{
-    BOOK={id:S.id,undo:[],data:avisosData,ops:MAP_OPS,name:'Avisos',quiet:true};nutriTrack();
-    BOOK.view=openDetail({faces:[avisosFace,mapaFace],face:'avisos',data:avisosData(),changes:cambiosView,from,onChange:bookChange,onLink:(id,at)=>bookLeave(id,at,false,'avisos',back),
-      onExit:leaving=>{
-        BOOK=null;topLater();if(leaving)return;
-        if(back&&back.screen!=='avisos'){BOOK_BACK=back;return bookReturn();}
-        document.querySelector('#top [data-act="notice-open"]')?.focus({preventScroll:true});
-      }});
-    if(!BOOK?.view){BOOK=null;toast('No se pudieron abrir los avisos. Vuelve a cargar la app.',true);}
-  }catch(e){BOOK=null;toast('No se pudieron abrir los avisos. '+e.message,true);}
 }
 // Ayuda contextual: la «i» comparte la línea del título o control asociado.
 const infoOpen = new Set();
@@ -5576,14 +5540,17 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
 
 /** Única puerta a cada apartado del plan: siempre su ventana. Si ya está abierta, va a su sitio sin cerrarla. */
 function openAt(id){
-  // «go:cara:tipo:sitio» elige ese mismo punto en su pestaña.
-  const to=/^go:(\w+):(\w+):(.+)$/.exec(id),windows={nutri:'nutri',agua:'nutri',avisos:'avisos'};
-  const [screen,at]=to?[windows[to[1]]||'ritmo',{face:to[1],pick:{kind:to[2],at:to[3]}}]:NUTRI_AT[id]?['nutri',NUTRI_AT[id]]:id==='pace'?['ritmo',{face:'ritmo'}]:RUTA_AT[id]?['ritmo',{face:'ruta',...RUTA_AT[id]}]:[];
-  if(!screen||S.stage!=='plan')return false;
+  const at=planAt(id);
+  if(!at||S.stage!=='plan')return false;
   if(BOOK?.view?.jump)BOOK.view.jump(at)||BOOK.view.leave(id);
   else if(BOOK?.view)BOOK.view.leave(id);
-  else SCREENS[screen].open(at);
+  else openRitmo(at);
   return true;
+}
+/** Qué apartado de la ventana es ese sitio. «go:cara:tipo:sitio» elige ese mismo punto en su pestaña. */
+function planAt(id){
+  const to=/^go:(\w+):(\w+):(.+)$/.exec(id);
+  return to?{face:to[1],pick:{kind:to[2],at:to[3]}}:id==='!notices'?{face:'avisos'}:id==='pace'?{face:'ritmo'}:NUTRI_AT[id]||(RUTA_AT[id]?{face:'ruta',...RUTA_AT[id]}:null);
 }
 /** Botón de la portada que abre un destino. Si hay varios, el título de su apartado. */
 function pvButton(id){const all=[...document.querySelectorAll('#top [data-pv]')].filter(e=>e.dataset.pv===id);return all.find(e=>e.matches('.pv-head'))||all[0]}
@@ -5597,7 +5564,7 @@ function plannerLink(id) {
   }
   if(id==='roadbook')return openBook();
   if(openAt(id))return;
-  if(id==='!notices')return openAvisos();
+  if(id==='!notices')return openRitmo({face:'avisos'});
   if(id==='!strategy')return openMyStrategies('detalles');
   if(officialOnly()&&id==='!work-settings'){
     toast('Solo avituallamientos oficiales. Revisa esta opción en Paradas.');
@@ -8593,7 +8560,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'surf-reload') { SURF_CTL?.abort(); S.sLoading = false; S.sProg = ''; fetchSurface(true); }
   else if (act === 'menu-close') document.getElementById('menubtn').focus({ preventScroll: true });
   else if (act === 'goto') goTo(b.dataset.to);
-  else if (act === 'notice-open') openAvisos();
+  else if (act === 'notice-open') openRitmo({face:'avisos'});
   else if (act === 'notice-toggle') {
     const k=b.dataset.category;if(k==='agua'||!Object.hasOwn(NOTICE_CATEGORIES,k))return;
     const prefs=store.get(NOTICE_PREF,{})||{};prefs[k]=!!b.checked;store.set(NOTICE_PREF,prefs);renderTop();bookRefresh();

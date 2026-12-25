@@ -5,7 +5,11 @@ const opened=page=>page.locator('#race-mobile[data-sheet][open]');
 export async function closeSheet(page){
   const screen=opened(page);
   await screen.waitFor();
-  await screen.locator('[data-rm-back]').click();
+  // Si se ha llegado por un enlace, «Atrás» vuelve antes a donde se estaba.
+  for(let k=0;k<13&&await screen.count();k++){
+    await screen.locator('[data-rm-back]').click();
+    await page.waitForTimeout(120);
+  }
   await screen.waitFor({state:'detached'});
 }
 /** Ruta › Análisis desde el Planner, en la parte que se pida: trabajo, motor o confianza. */

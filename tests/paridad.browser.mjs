@@ -35,7 +35,7 @@ const ONCE=['fuel:mlh','fuel:naTarget','fuel:holders','fuel:bottleSize','fuel:re
   '#onlystock','pace:ftp','pace:rider','pace:bike','stopsel:refillMin','stopsel:stopMin','driftOn','rtGear:tyre','rtGear:position','rtDescent:road','rtDescent:dirt','rtStart','elesrc:file','elesrc:dem','ruGoal','ruReverse','ruSet:profAxis','ruSet:profColor'];
 
 // Se añade al final de app.js: deja preparar cada situación y leer los controles.
-const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),update,retime,fuel,get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
+const inject=`globalThis.TV={goTo,openNutri:()=>openRitmo({face:'nutri'}),openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),update,retime,fuel,get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
 const reader=()=>{
   const plain=/^(i|s|d|n|id|name|lat|lon|to|v|key|rmS|ntKms|refill|pv|g|ntOpen)$/;
   const byValue=['hb','act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','mpPut','ruAll','wxView','chart'];
@@ -68,9 +68,9 @@ const after=(page,open)=>page.evaluate(async open=>{
   const out={};TV[open]();await wait(120);
   const M=document.querySelector('#race-mobile'),q=s=>M.querySelector(s),own=b=>[...b.attributes].filter(a=>a.name.startsWith('data-nt')).map(a=>'['+a.name+'="'+CSS.escape(a.value)+'"]').join('');
   let where='';const all=()=>{for(let k=0;k<3;k++)for(const d of M.querySelectorAll('.nt-body details:not([open])'))d.open=true;take(M,out,where)};
-  const faces=[...M.querySelectorAll('[data-nt-face]')].map(b=>b.dataset.ntFace);
+  const faces=[...M.querySelectorAll('[data-nt-face]')].map(b=>b.dataset.ntFace).concat('mapa');
   for(const f of faces.length?faces:['']){
-    if(f){q('[data-nt-face="'+f+'"]').click();await wait(50)}
+    if(f){q(f==='mapa'?'.nt-tomap,.mp-wide':'[data-nt-face="'+f+'"]').click();await wait(50)}
     if(q('.mp-set')?.getClientRects().length){const c=q('[data-nt-cursor]');c.value=c.max/2;c.dispatchEvent(new Event('input',{bubbles:true}));await wait(40);take(M,out,f+'/mapa');q('[data-mp-add]').click();await wait(30);take(M,out,f+'/añadir');q('[data-mp-close]').click();q('.mp-set').click();await wait(30)}
     for(const t of [...M.querySelectorAll('[data-nt-tab]:not(:disabled)')].map(b=>b.dataset.ntTab)){
       where=f+'/'+t;q('[data-nt-tab="'+t+'"]').click();await wait(40);

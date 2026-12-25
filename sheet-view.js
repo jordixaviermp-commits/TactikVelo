@@ -19,7 +19,7 @@ function makeView(faces,name){
   el.innerHTML=`
     <header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32">
       <div class="nt-title"><h2 class="tv-title" id="rm-title"></h2><small>${esc(name)}</small></div>
-      ${many?`<nav class="nt-faces" aria-label="Cambiar de apartado">${faces.map(f=>`<button type="button" data-nt-face="${f.key}">${icon(f.glyph)}<span>${f.label}</span></button>`).join('')}</nav>`:''}
+      ${many?`<nav class="nt-faces" aria-label="Cambiar de apartado">${faces.filter(f=>!f.aside).map(f=>`<button type="button" data-nt-face="${f.key}" aria-label="${f.label}">${icon(f.glyph)}<span class="nt-long">${f.label}</span><span class="nt-short">${f.short||f.label}</span></button>`).join('')}</nav>`:''}
       ${control('options','Tus cambios y opciones','edit')}${control('back','Volver','close')}</header>
     <div class="nt-busy" role="status"><p><i aria-hidden="true"></i><span></span></p></div>
     <div class="rm-grid">
@@ -52,7 +52,8 @@ function makeView(faces,name){
 }
 
 /**
- * Cada cara: `{key,label,glyph,title,list,make(api)}`, y `make` devuelve qué enseña:
+ * Cada cara: `{key,label,short,glyph,title,list,data,aside,make(api)}`. `short` es su nombre en el móvil, `data` la parte del plan que lee si
+ * no es la general y `aside` la deja fuera de la barra (Mapa y Avisos). `make` devuelve qué enseña:
  * `points` elegibles, `verdict`, `notices` (avisos de cada pestaña), `tiles`, `strip`, `tabs`, `state`, `sheet` y, si hace falta, `legend`, `read`, `tools`,
  * `drop`, `bottom`, `options`, `go`, `tile`, `add`, `place`, `opens`, `pick`, `ops`, `click`, `change`, `input`, `mounted` y `shown`.
  * Una cara que enseña un plan de prueba usa `quit` (se deja la pestaña), `fresh` (ha llegado otro plan) `explored` (se mueve la línea) y
@@ -60,7 +61,7 @@ function makeView(faces,name){
  * La que lleva `map` enseña además el mapa, con `layer`, `pois`, `poi`, `marks`, `flow`, `modes` (los colores) y `card` (la ficha del
  * punto tocado), y `back` cierra lo que tenga encima. `land` elige lo que otra cara le pide y no es uno de sus puntos.
  */
-export function openSheet({faces,face,tab:first,data,changes=null,from=null,onChange,onLink,onExit}){
+export function openSheet({faces,face,tab:first,data,changes=null,from=null,resolve=null,onChange,onLink,onExit}){
   if(document.getElementById('race-mobile'))return;
   let D=data;
   const total=D.points?.at(-1)?.d;
@@ -70,6 +71,8 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   const origin=document.activeElement,note=document.getElementById('toast'),home=note?.parentElement,body=find('.nt-body'),plot=find('.nt-plot'),settings=find('.rm-settings');
   let F=null,cur=0,sel=null,tab='',undo=0,next=null,committed=false,pressing=false,acting=false,aiming=false,waiting=null,wanted=null;
   const kept={},opened=new Set();
+  // De dónde se ha llegado a esta cara, para volver con «Atrás». Tocar un apartado de la barra empieza de nuevo.
+  let trail=from?.trail||[];
   document.body.append(modal);
   // El aviso inferior tiene que verse encima de esta pantalla.
   if(note)modal.append(note);
@@ -111,7 +114,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     },
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */
     live(data){const place=flow.place;D=data;copy();drawTop();drawStrip();drawRead();flow.measure();flow.restore(place)}};
-  const made=faces.map(f=>({...f,...f.make(api)}));
+  const made=faces.map(f=>({...f,...f.make(f.data?Object.create(api,{D:{get:()=>D[f.data]()}}):api)}));
   F=made.find(f=>f.key===(from?.face||face))||made[0];
 
   function ele(d){const p=pointAt(points,d);return Number.isFinite(p?.es)?p.es:0}
@@ -143,7 +146,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
       const b=find(`[data-nt-face="${f.key}"]`);if(!b)continue;
       const w=f===F?null:f.verdict(),alert=w&&w.level==='bad';
       b.setAttribute('aria-pressed',String(f===F));b.classList.toggle('has-alert',!!alert);
-      alert?b.setAttribute('aria-label',f.label+': '+w.text):b.removeAttribute('aria-label');
+      b.setAttribute('aria-label',f.label+(alert?': '+w.text:''));
     }
   }
   function drawStrip(){
@@ -161,7 +164,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     const zoom=strip.long()?`<button type="button" class="nt-zoom" data-nt-zoom aria-pressed="${strip.fit}" aria-label="${strip.fit?'Ver la gráfica en detalle':'Ver toda la ruta en la gráfica'}" title="${strip.fit?'Ver en detalle':'Ver toda la ruta'}">${icon(strip.fit?'zoom':'wide')}</button>`:'';
     // El punto elegido se puede quitar desde aquí, sin buscarlo en la lista.
     const p=chosen(),drop=p&&!moving&&!F.adds?.().length&&Math.abs(p.d-d)<1?F.drop?.(p):null;
-    find('.rm-read').innerHTML=`<div><p><strong>${numberKm(d)} km</strong><span>${D.clock(d)}</span>${D.hasEle?`<span>${n0(ele(d))} m</span>`:''}</p><p><b>${moving?'Suelta para mover · ':''}${esc(terrain(d))}</b>${F.read?`<span class="nt-extra">${F.read(d)}</span>`:''}</p></div>${drop?remove('Quitar '+p.label,drop):''}${F.tools?.()||''}${zoom}`;
+    find('.rm-read').innerHTML=`<div><p><strong>${numberKm(d)} km</strong><span>${D.clock(d)}</span>${D.hasEle?`<span>${n0(ele(d))} m</span>`:''}</p><p><b>${moving?'Suelta para mover · ':''}${esc(terrain(d))}</b>${F.read?`<span class="nt-extra">${F.read(d)}</span>`:''}</p></div>${drop?remove('Quitar '+p.label,drop):''}${F.tools?.()||''}${F.map||!faces.some(f=>f.key==='mapa')?'':`<button type="button" class="nt-tomap" data-nt-cross="mapa:" aria-label="Abrir el mapa">${icon('map')}<span>Mapa</span></button>`}${zoom}`;
   }
   /** La barra de abajo responde a lo que se toca: con un punto elegido, moverlo o quitarlo; si no, qué añadir donde está la línea. */
   function pointBar(adds){
@@ -274,8 +277,18 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     settings.setAttribute('aria-label','Opciones de '+F.title);
     if(paint){flow.pin(false);render();F.shown?.(tab)}
   }
+  /** Apunta dónde se está antes de seguir un enlace. */
+  const remember=(changes=settings.hidden?'':direct?'direct':'open')=>{trail.push({face:F.key,tab,cur,sel,changes,top:find('.rm-grid').scrollTop,under:body.scrollTop});trail=trail.slice(-12)};
+  /** Vuelve al sitio anterior. Devuelve false si se entró directamente a esta cara. */
+  function retrace(){
+    const at=trail.pop();if(!at)return false;
+    swap(at.face);tab=at.tab;cur=at.cur;sel=F.points().some(p=>p.id===at.sel)?at.sel:null;flow.pin(!!sel);render();strip.show(cur);
+    find('.rm-grid').scrollTop=at.top;body.scrollTop=at.under;
+    if(at.changes){setOptions(true);direct=at.changes==='direct'}
+    return true;
+  }
   /** «cara:sitio»: un dato que se cambia en la otra cara lleva hasta allí sin salir de la ventana. */
-  function cross(at){const [key,...to]=at.split(':');swap(key);F.go?.(to.join(':'))}
+  function cross(at){const [key,...to]=at.split(':');if(key!==F.key)remember('');swap(key);F.go?.(to.join(':'))}
   /** Llega desde otra cara, u otra ventana, a un punto concreto. */
   function land({kind,at}){
     if(F.land?.(kind,at))return;
@@ -321,7 +334,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     const b=e.target.closest('button');if(!b||b.disabled)return;
     const s=b.dataset;
     // Cambiar de cara enseña primero su resumen, como si se abriera.
-    if(s.ntFace){if(s.ntFace!==F.key){swap(s.ntFace);flow.home()}return}
+    if(s.ntFace){trail=[];if(s.ntFace!==F.key){swap(s.ntFace);flow.home()}return}
     if(s.ntPick!==undefined)return choose(s.ntPick,body.contains(b));
     if(s.ntTab){sel=null;return show(s.ntTab)}
     if(s.ntTile)return F.tile?.(s.ntTile);
@@ -362,7 +375,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   find('[data-rm-me]').onclick=()=>map?.me(text=>{const s=find('.rm-offline');s.hidden=!text;s.textContent=text});
   find('[data-rm-options]').onclick=()=>setOptions(true);
   find('[data-rm-done]').onclick=()=>setOptions(false);
-  find('[data-rm-back]').onclick=()=>settings.hidden?F.back?.()?render():back():direct?back():setOptions(false);
+  find('[data-rm-back]').onclick=()=>settings.hidden?F.back?.()?render():retrace()||back():direct?back():setOptions(false);
 
   // ---------- salir ----------
   const observer=new ResizeObserver(()=>drawRead());observer.observe(plot);
@@ -373,15 +386,20 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     const over=[...document.querySelectorAll('dialog[open]')].find(x=>x!==modal);
     if(over){over.close();push();return}
     if(!settings.hidden&&!direct){setOptions(false);push();return}
-    if(F.back?.()){render();push();return}
+    // Quien ya sale hacia otra ventana no se queda en el sitio anterior de esta.
+    if(!next&&F.back?.()){render();push();return}
+    if(!next&&settings.hidden&&retrace()){push();return}
     committed=false;modal.close();
   },{signal});
   function back(){if(committed&&history.state?.raceMobile)history.back();else modal.close()}
-  function leave(id){const changes=direct;if(!settings.hidden)setOptions(false);next=()=>onLink(id,{face:F.key,tab,changes});back()}
+  function leave(id){
+    // Lo que está en otro apartado de esta misma ventana se abre sin salir de ella.
+    const at=resolve?.(id);if(at&&jump(at))return;
+    const changes=direct;if(!settings.hidden)setOptions(false);next=()=>onLink(id,{face:F.key,tab,changes,trail});back()}
   modal.addEventListener('cancel',e=>{
     if(e.target!==modal)return;
     e.preventDefault();
-    if(!settings.hidden&&!direct)setOptions(false);else if(settings.hidden&&F.back?.())render();else back();
+    if(!settings.hidden&&!direct)setOptions(false);else if(settings.hidden&&F.back?.())render();else if(!settings.hidden||!retrace())back();
   });
   modal.addEventListener('close',e=>{
     if(e.target!==modal)return;
@@ -402,6 +420,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   /** Va a un sitio de esta ventana. Devuelve false si es de otra. */
   function jump(at){
     if(!faces.some(f=>f.key===at.face))return false;
+    remember();
     if(!settings.hidden)setOptions(false);
     if(at.face!==F.key)swap(at.face);
     if(at.tab)show(at.tab);
@@ -410,7 +429,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     if(at.changes)setOptions(true);
     return true;
   }
-  return {refresh,leave,jump,get pressing(){return pressing},
+  return {refresh,leave,jump,get face(){return F.key},get pressing(){return pressing},
     /** Repinta con el mismo plan: ha terminado algo que se calculaba aparte. No interrumpe un gesto ni a quien escribe. */
     repaint(){if(modal.open&&!pressing&&!document.activeElement?.matches?.('.nt-body :is(input:not([type=checkbox]),select)'))render();else if(modal.open)setTimeout(()=>this.repaint(),250)}};
 }

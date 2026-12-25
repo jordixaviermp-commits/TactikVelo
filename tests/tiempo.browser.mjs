@@ -14,7 +14,7 @@ async function run(width,height){
   const text=sel=>P.locator(sel).first().innerText(),begin=(await plan()).start,at=h=>new Date(begin).setHours(h,0,0,0);
   await page.locator('#top .pv-head[data-pv="tiempo"]').click();await P.waitFor();await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await fits('inicio');
   assert.ok(await P.getAttribute('data-tiempo')!==null);
-  assert.deepEqual(await P.locator('[data-nt-face]').evaluateAll(els=>els.map(e=>e.dataset.ntFace)),['ruta','ritmo','tiempo','mapa']);
+  assert.deepEqual(await P.locator('[data-nt-face]').evaluateAll(els=>els.map(e=>e.dataset.ntFace)),['ruta','ritmo','tiempo','agua','nutri']);
 
   // Cada cifra colorea la gráfica, con su leyenda.
   for(const [k,legend] of [['temp','°C'],['lluvia','%'],['viento','De cara']]){await P.locator(`[data-nt-tile="${k}"]`).click();await P.locator(`[data-nt-tile="${k}"][aria-pressed="true"]`).waitFor();assert.match(await text('.nt-key'),new RegExp(legend),k)}

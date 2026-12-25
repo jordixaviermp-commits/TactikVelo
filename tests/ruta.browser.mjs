@@ -30,7 +30,7 @@ async function run(width,height){
 
   // Mapa: una pestaña propia, sin repetirse en las demás. Los ajustes se abren encima del mapa y todo se guarda.
   assert.equal(await P.locator('.rm-mapbox:visible').count(),width>860?1:0,'el mapa acompaña solo en pantallas grandes');
-  await P.locator('[data-nt-face="mapa"]').click();await P.locator('.rm-mapbox').waitFor();await fits('mapa');
+  await P.locator('.nt-tomap:visible,.mp-wide:visible').first().click();await P.locator('.rm-mapbox').waitFor();await fits('mapa');
   const settings=async k=>{if(!await P.evaluate(e=>e.classList.contains('mp-open')))if(await P.locator('.mp-set').isVisible())await P.locator('.mp-set').click();await P.locator(`[data-nt-tab="${k}"]`).click();await o.settle()},done=async()=>{if(await P.locator('.mp-done').isVisible())await P.locator('.mp-done').click()};
   await settings('color');
   for(const [k,legend] of [['track',''],['viento','De cara'],['rachas','km/h'],['temp','°C'],['superficie','Pista|Firme sin buscar'],['precision','']]){

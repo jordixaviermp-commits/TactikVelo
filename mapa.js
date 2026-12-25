@@ -1,5 +1,5 @@
-// Mapa: la ruta a pantalla completa, con todos los colores y capas en un solo sitio. Es una pestaña más de la ventana de detalle
-// (sheet-view.js) y sale en las tres: la de Ruta, la de Nutrición y la de Avisos. Las demás pestañas ya no llevan mapa.
+// Mapa: la ruta a pantalla completa, con todos los colores y capas en un solo sitio. Es una cara más de la ventana de detalle
+// (sheet-view.js): se abre con el botón de debajo de la gráfica, y «Atrás» devuelve a donde se estaba.
 // Aquí solo se pinta: qué colores hay, qué puntos y adónde lleva cada uno lo prepara app.js en `D.mapa()`.
 import {numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
@@ -136,4 +136,4 @@ function make(api){
     }
   };
 }
-export const mapaFace={key:'mapa',label:'Mapa',glyph:'map',title:'Mapa',list:'color',make};
+export const mapaFace={key:'mapa',aside:true,label:'Mapa',glyph:'map',title:'Mapa',list:'color',make};

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {launch,openPlan} from './detalle.mjs';
 
-const browser=await launch(),inject=`globalThis.TV={get S(){return S},update,retime,fuel,openAvisos};`;
+const browser=await launch(),inject=`globalThis.TV={get S(){return S},update,retime,fuel,openAvisos:()=>openRitmo({face:'avisos'})};`;
 const sky=h=>({temperature_2m:14,apparent_temperature:2,wind_speed_10m:34,wind_gusts_10m:64,precipitation_probability:62,precipitation:.8,weather_code:61});
 const load=()=>{
   const {S}=TV,L=S.track.distance;

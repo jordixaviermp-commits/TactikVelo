@@ -116,4 +116,4 @@ function make(api){
     }
   };
 }
-export const avisosFace={key:'avisos',label:'Avisos',glyph:'bell',title:'Avisos',list:'pendiente',make};
+export const avisosFace={key:'avisos',aside:true,label:'Avisos',glyph:'bell',title:'Avisos',list:'pendiente',make};

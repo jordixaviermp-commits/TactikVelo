@@ -220,7 +220,7 @@ function make(api){
       const km=(d/1000).toFixed(p.kind==='stop'?3:2),data=p.kind==='water'?{refkm:p.i}:p.kind==='bottle'?{bpickkm:p.i}:{officialKm:p.stop.i};
       return api.want(p.kind,d,()=>native('change',data,km));
     },
-    ops:{engine:()=>change({type:'engine-water'}),start:()=>change({type:'start'}),'start-official':()=>native('change',{officialOnly:''},undefined,true),'refill-auto':()=>native('change',{fuel:'refillWith'},'agua'),
+    ops:{engine:()=>change({type:'engine-water'}),start:()=>change({type:'food-start'}),'start-official':()=>native('change',{officialOnly:''},undefined,true),'refill-auto':()=>native('change',{fuel:'refillWith'},'agua'),
       stops:()=>change({type:'stations',text:body.querySelector('[data-nt-kms]').value}),refills:()=>change({type:'refills',text:body.querySelector('[data-nt-kms]').value})},
     click(s){
       if(s.ntBottle!==undefined){const k='b'+s.ntBottle;opened.has(k)?opened.delete(k):opened.add(k);api.render();const el=body.querySelector(`[data-nt-bottle="${s.ntBottle}"]`)?.parentElement;return api.reveal(el,false,el?.nextElementSibling)}
@@ -242,4 +242,4 @@ function make(api){
     input(t,s){if(s.ntFind!==undefined){find=t.value;filter()}}
   };
 }
-export const aguaFace={key:'agua',label:'Avituallamiento',glyph:'water',title:'Avituallamiento',list:'paradas',make};
+export const aguaFace={key:'agua',data:'food',label:'Avituallamiento',short:'Agua',glyph:'water',title:'Avituallamiento',list:'paradas',make};
