@@ -15,7 +15,7 @@ const SAME={
   'feedmode:smart':'ntSpread=smart','feedmode:manual':'ntSpread=manual','hour:on':'ntSpread=hour','#every':'ntSpread=manual',
   'wm:risk':'ntPick','wm:basic':'ntBottle','wm:refills':'ntPick','wm:full':'rmFit','wm:expand':'rmFit','wm:focus':'ntSrc',wmSource:'ntSrc',
   'act:source-check':'ntState','act:fuente-avoid':'ntAvoid','act:bottle-all':'ntAll','#refill-km':'ntKms','act:refill-pick':'ntOp:refills',
-  'act:drinkmode':['act:drinkmode','ntAdd:water'],'#stkm':'ntKms','act:st-add':'ntOp:stops','act:serv-reload':['act:serv-reload','ntWhat'],'#servq':['ntFind','ntWhat'],
+  'act:drinkmode':['act:drinkmode','ntAdd:water','ntAim'],'#stkm':'ntKms','act:st-add':'ntOp:stops','act:serv-reload':['act:serv-reload','ntWhat'],'#servq':['ntFind','ntWhat'],
   'act:feed-on':['ntOp:start-own','ntOp:start'],'act:water-preview':'act:water-compare','act:water-apply':'act:water-compare',
   'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'ruGoal','act:deadlines':'ruGoal','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':'mpPut:turn','act:addwp':'mpPut:point',
   'act:prof-axis':'ruSet:profAxis','act:prof-full':'ntLink:profbox','act:climb-go':'ntPick','act:climb-rename':'ruName','act:layers-none':'ruAll:0','act:layers-all':'ruAll:1','#arrows':'ruSet:arrowsKm','#windanim':'ruAnim','chip:surface':'ruMode:superficie',

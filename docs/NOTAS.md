@@ -64,7 +64,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 - **Una ventana, dos caras** (`sheet-view.js`): Nutrición (`nutri.js`: Tomas, Ajustes, Llevar) es la comida; Avituallamiento (`agua.js`: Paradas, Bidones, Fuentes) es el agua. Comparten mapa y gráfica, y el botón de arriba pasa de una a otra.
 - **Bicicleta y ritmo** (`ritmo.js`: Ritmo, Tramos, Bici) usa la misma ventana. Los vatios de cada subida se cambian arrastrando su mando en la gráfica. Neumáticos, postura y forma de bajar se editan también con la ruta ya creada.
-- **Ruta** (`ruta.js`: Subidas, Mapa, Datos) comparte ventana con Ritmo. Subidas lleva la ficha, el nombre y los vatios; Mapa, el color (viento, rachas, temperatura, firme, precisión), las capas, los giros y los puntos; Datos, el horario, los objetivos de paso, el tramo, el sentido, el firme, la altitud y cuánto fiarse del cálculo.
+- **Ruta** (`ruta.js`: Datos, Análisis, Subidas, Horarios) comparte ventana con Ritmo. Subidas lleva la ficha, el nombre y los vatios; Mapa, el color (viento, rachas, temperatura, firme, precisión), las capas, los giros y los puntos; Datos, el horario, los objetivos de paso, el tramo, el sentido, el firme, la altitud y cuánto fiarse del cálculo.
 - **Sin repetir entre Ruta y Ritmo:** la altitud se cambia en Ruta y la hora de salida en Ritmo. La otra cara la enlaza.
 - **Escape** en una página de siempre hace lo mismo que su botón de volver: abre la ventana de la que se venía.
 - **Reparto:** cada cara solo pinta. Los controles que ya existían llevan sus mismos `data-*` y los atiende `app.js`; lo propio está en `NUTRI_OPS`, `RITMO_OPS` y `RUTA_OPS`. Una cara nueva exporta `{key,label,glyph,title,list,make}`; mira `ritmo.js` como ejemplo.

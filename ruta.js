@@ -165,7 +165,7 @@ function make(api){
     quit(){cut=null},
     fresh(){latest=undefined},
     holds:()=>!!cut,
-    tabs(){const n=todo();return [['datos','Datos'],['horarios','Horarios'],['subidas','Subidas'],['analisis','Análisis']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
+    tabs(){const n=todo();return [['datos','Datos'],['analisis','Análisis'],['subidas','Subidas'],['horarios','Horarios']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
     state(){
       const r=R(),h=r.hardest;
       if(tab()){const a=A(),L=a.load;return `<span><b>${L?n0(L.kJ)+' kJ'+(a.ftp&&L.if?` · IF ${L.if.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})}`:''):'Trabajo sin estimar'}</b>Motor ${esc(a.engine)} · confianza ${a.trust.level}</span>`}
