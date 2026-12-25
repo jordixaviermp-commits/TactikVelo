@@ -15,7 +15,10 @@ async function run(size){
   for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','tactica-info','view-info','!start-calendar','tiempo','pace','step-engine','f-bidones','f-paradas','f-serv','f-tomas','f-lista','!pantry-edit','!work-settings'])assert.ok(has.includes(k),'falta '+k);
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'sin desbordar');
   // La gráfica dice qué hay en cada km.
-  const range=top.locator('[data-glance="planner"]'),read=top.locator('[data-glance-out="planner"]'),before=await read.innerText(),box=await range.boundingBox();
+  const range=top.locator('[data-glance="planner"]'),read=top.locator('[data-glance-out="planner"]');
+  // Las descargas del principio repintan la portada: se espera a que acaben.
+  await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(600);
+  const before=await read.innerText(),box=await range.boundingBox();
   await page.mouse.click(box.x+box.width*.7,box.y+box.height/2);await page.waitForFunction(t=>document.querySelector('[data-glance-out="planner"]').innerText!==t,before);assert.match(await read.innerText(),/km \d/);
   // Al final de la página la barra no tapa nada y sigue en su sitio.
   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(150);assert.ok(await inside());
