@@ -18,6 +18,9 @@
 .nt-strip::-webkit-scrollbar{display:none}
 .nt-ribbon{position:relative;height:100%;touch-action:pan-x pan-y;cursor:grab}
 .nt-plot.is-fit .nt-ribbon{touch-action:pan-y;cursor:crosshair}
+#race-mobile .nt-plot.is-sweep :is(.nt-strip,.nt-ribbon,.nt-chip){touch-action:none}
+/* Los dos extremos del tramo que se marca: una línea de lado a lado con su asa */
+.nt-grip path{stroke:var(--navy);stroke-width:2.5}.nt-grip rect{fill:var(--volt);stroke:var(--navy);stroke-width:2}.nt-grip text{font-weight:760}
 .nt-plot svg{display:block}
 .nt-plot text{font:620 12px var(--font);fill:var(--navy)}
 .nt-plot .nt-axis{fill:var(--muted);font-family:var(--mono);letter-spacing:-.04em}

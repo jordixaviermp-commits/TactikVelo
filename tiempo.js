@@ -3,22 +3,13 @@
 // hora los calcula app.js con las mismas reglas que el resto de la aplicación.
 import {numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
+import {SERIES,SKY,val,mixAt,skyKind,wxCharts} from './wx-charts.js';
 import {n0,n1,esc,clamp,plural,badge,row,pick,act,info,group,edit,tag} from './sheet-rows.js';
 
 const HOUR=3600000,DAY=24*HOUR,STEP=900000;
 const span=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
 const KINDS=[['cara','De cara'],['lateral','Lateral'],['poco','Poco'],['favor','A favor']],SAID={cara:'de cara',lateral:'lateral',poco:'flojo',favor:'a favor'};
-const SKY={sun:['var(--k-luz)','Sol'],cloud:['var(--line-strong)','Nubes'],night:['var(--navy)','Noche']};
-/** Lo que se puede ver en la gráfica y en el mapa. Las claves son las de las gráficas de siempre. */
-export const SERIES={
-  viento:{name:'Viento',key:'wind',unit:' km/h',also:['gust','Rachas',' km/h'],zero:true},
-  temp:{name:'Temperatura',key:'temp',unit:' °C',also:['feels','Sensación',' °C']},
-  lluvia:{name:'Lluvia y nubes',key:'pop',unit:' %',also:['clouds','Nubes',' %'],range:[0,100]},
-  mm:{name:'Lluvia por hora',key:'mm',unit:' mm',zero:true,fine:true},
-  humedad:{name:'Humedad y rocío',key:'hum',unit:' %',also:['dew','Punto de rocío',' °C']},
-  uv:{name:'Índice UV y luz',key:'uv',unit:'',zero:true,light:true}
-};
-const ok=Number.isFinite,val=(v,unit,fine)=>ok(v)?(fine?n1(v):n0(v))+unit:'—';
+const ok=Number.isFinite;
 /** De un valor al siguiente: «14–20 °C», o uno solo si no cambia. */
 const reach=(vs,unit)=>{const v=vs.filter(ok);if(!v.length)return '—';const a=n0(Math.min(...v)),b=n0(Math.max(...v));return (a===b?a:a+'–'+b)+unit};
 const most=(rows,key,sign=1)=>rows.filter(r=>ok(r[key])).reduce((b,r)=>!b||sign*r[key]>sign*b[key]?r:b,null);
@@ -51,7 +42,7 @@ export function hourGroups(rows,hour=ms=>new Date(ms).getHours()){
 
 function make(api){
   const {opened,body,total,change,find}=api;
-  let mag='viento',view='horas',day=null,sel=null,base=null,frame=0,timer=0,asked=null,facts=null;
+  let mag='viento',view='horas',day=null,sel=null,base=null,frame=0,timer=0,asked=null,facts=null,plots=null;
   api.signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);clearTimeout(timer)},{once:true});
   /** La previsión que se enseña: la de la hora que se prueba o la del plan. Las alternativas se piden siempre al plan. */
   const W=()=>api.D.wx,plan=()=>base||api.D,seen=()=>W().rows.filter(r=>!r.out&&ok(r.wind));
@@ -109,7 +100,6 @@ function make(api){
     }
     return bars+line+text;
   }
-  const skyKind=r=>r.day===0?'night':ok(r.clouds)&&r.clouds<50?'sun':'cloud';
   const sky=x=>cells().map(c=>`<rect x="${x(c.from).toFixed(1)}" width="${Math.max(.6,x(c.to)-x(c.from)+.3).toFixed(1)}" height="6" style="fill:${SKY[skyKind(c.r)][0]}"/>`).join('');
   const roomy=()=>find('.nt-plot').clientHeight>=170;
 
@@ -136,24 +126,25 @@ function make(api){
           ${g.rows.map(r=>`<button type="button" class="wx-line" data-wx-at="${r.d}"><span><b>${esc(r.t)}</b><small>km ${numberKm(r.d)}</small></span>${r.out?'<span></span><span>Sin datos</span>':`<span role="img" aria-label="${esc(r.sky)}" title="${esc(r.sky)}">${r.icon}</span><span><b>${val(r.temp,'°')}</b><small>sens. ${val(r.feels,'°')}</small></span><span>${wind(r)}<small>${r.dir?'del '+r.dir+' · ':''}rachas ${val(r.gust,'')}</small></span><span><b>${wet(r)}</b><small>${r.mm>=.1?n1(r.mm)+' mm':''}</small></span>`}</button>`).join('')}</details>`;
       }).join('')+'<p class="nt-why1">Viento y rachas en km/h. La racha es la máxima de la hora en que pasas.</p>';
   }
-  /** Las gráficas de siempre, una debajo de otra y con la misma línea que el mapa y el perfil. */
+  /** Las gráficas de siempre, una debajo de otra y con la misma línea que el mapa y el perfil (wx-charts.js). */
   function charts(){
-    const w=W(),on=w.charts.filter(k=>SERIES[k]),off=Object.keys(SERIES).filter(k=>!on.includes(k)),width=clamp(body.clientWidth-28,240,900),T=api.D.line.T,x=d=>api.D.line.at(d)/T*width;
-    const kinds=[...new Set(cells().map(c=>skyKind(c.r)))];
-    return group('Toda la ruta de un vistazo','toca una gráfica para mover la línea','graficas')
-      +`<div class="wx-stack" data-wx-stack><i class="wx-cross" aria-hidden="true"></i><svg class="wx-sky" width="${width}" height="6" role="img" aria-label="Cielo: ${kinds.map(k=>SKY[k][1].toLowerCase()).join(', ')}">${sky(x)}</svg>
-      ${on.map(k=>{const s=SERIES[k];return `<div class="wx-chart" data-wx-chart="${k}"><div class="wx-chart-top"><button type="button" data-wx-mag="${k}" aria-pressed="${mag===k}">${s.name}</button><span data-wx-val="${k}"></span><button type="button" class="nt-del" data-wx-hide="${k}" aria-label="Quitar ${s.name}" title="Quitar">${icon('close')}</button></div>
-        <svg width="${width}" height="76" role="img" aria-label="${s.name}: ${reach(seen().map(r=>r[s.key]),s.unit)}">${wave(k,x,76)}<path class="nt-tick" d="M0 75.5H${width}"/></svg></div>`}).join('')}
-      <div class="wx-ends"><span>${esc(api.D.clock(0))} · km 0</span><span>${esc(api.D.clock(total))} · km ${numberKm(total)}</span></div></div>
-      <p class="nt-legend">${kinds.map(k=>`<span><i style="background:${SKY[k][0]}"></i>${SKY[k][1]}</span>`).join('')}<span><i class="is-dash"></i>Segundo dato, a trazos</span></p>`
+    const w=W(),on=w.charts.filter(k=>SERIES[k]),off=Object.keys(SERIES).filter(k=>!on.includes(k));
+    plots=wxCharts({D:api.D,keys:on,width:clamp(body.clientWidth,240,1100),total,cells,ele:api.ele,active:mag});
+    return group('Toda la ruta de un vistazo','','graficas')+'<p class="nt-why1">Pasa el dedo de lado a lado por cualquiera: la línea se mueve en todas, en el mapa y en el perfil.</p>'+plots.html
       +(off.length?group('Más gráficas','','masgraficas')+edit(...(off.length>1?[act('Todas','Añadir las '+off.length,{'data-wx-all':true})]:[]),...off.map(k=>act(SERIES[k].name,'Añadir',{'data-wx-show':k},reach(seen().map(r=>r[SERIES[k].key]),SERIES[k].unit)))):'')
       +'<p class="nt-why1">Toca el nombre de una gráfica para colorear con ella el mapa y el perfil. En ruta salen estas mismas.</p>';
   }
-  function values(){
-    const r=near(api.cur),stack=body.querySelector('[data-wx-stack]');if(!stack||!r)return;
-    for(const el of stack.querySelectorAll('[data-wx-val]')){const s=SERIES[el.dataset.wxVal];el.innerHTML=`<b>${val(r[s.key],s.unit,s.fine)}</b>${s.also?` · ${s.also[1].toLowerCase()} ${val(r[s.also[0]],s.also[2])}`:s.light?(r.day===0?' · de noche':' · de día'):''}`}
-    stack.querySelector('.wx-cross').style.left=`calc(14px + (100% - 28px)*${api.D.line.at(api.cur)/api.D.line.T})`;
-  }
+  const values=()=>plots?.place(body,api.cur,{said:SAID,land:api.under(api.cur)});
+  // Un dedo que va de lado lleva la línea; si baja, está moviendo la página y la línea vuelve a donde estaba.
+  let rub=null;
+  const lead=e=>{const box=body.querySelector('.wx-plots');if(!box||!plots)return;const d=plots.inv(e.clientX-box.getBoundingClientRect().left);api.explore(d);api.strip.show(d,false)};
+  body.addEventListener('pointerdown',e=>{
+    const box=e.target.closest('.wx-plots');if(!box||e.button||e.target.closest('button'))return;
+    rub={was:api.cur,id:e.pointerId};box.setPointerCapture(e.pointerId);lead(e);
+  },{signal:api.signal});
+  body.addEventListener('pointermove',e=>{if(rub?.id===e.pointerId)lead(e)},{signal:api.signal});
+  body.addEventListener('pointerup',()=>{rub=null},{signal:api.signal});
+  body.addEventListener('pointercancel',()=>{if(!rub)return;const d=rub.was;rub=null;api.explore(d);api.strip.show(d,false)},{signal:api.signal});
 
   // ---------- Mejor hora ----------
   const WAIT={loading:'Calculando con la previsión…',out:'La previsión aún no llega a ese día',late:'Ese día no queda ninguna hora sin avisos',error:'Sin previsión para recomendar una hora'};
@@ -269,7 +260,7 @@ function make(api){
       return {label:'Perfil de la ruta y, debajo, '+s.name.toLowerCase()+' a cada hora de paso',lanes:some?[{h,draw:x=>wave(mag,x,h)},{h:6,draw:sky}]:[],
         pins:points().map(p=>({id:p.id,kind:p.kind,d:p.d,label:p.label,small:p.value||p.label}))};
     },
-    read(d){const r=near(d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
+    read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
     layer:()=>({cells:cells().map(c=>({from:c.from,to:c.to,color:c.color,key:c.color})),order:mag==='viento'?KINDS.map(([k])=>W().kinds[k]):[]}),
     marks:()=>mag==='viento'?W().marks:[],

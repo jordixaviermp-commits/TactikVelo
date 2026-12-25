@@ -23,6 +23,7 @@ export function makeSheetFlow(modal,signal){
   }
   function measure(){
     modal.style.setProperty('--nt-cifras',tiles.offsetHeight+'px');
+    modal.style.setProperty('--nt-barra',bar.offsetHeight+'px');
     modal.style.setProperty('--nt-perfil',plot.offsetHeight+'px');
     modal.style.setProperty('--nt-lectura',read.offsetHeight+'px');
     paint();
@@ -41,7 +42,7 @@ export function makeSheetFlow(modal,signal){
     paint();
   }
 
-  const watch=new ResizeObserver(measure);for(const el of [grid,tiles,plot,read])watch.observe(el);
+  const watch=new ResizeObserver(measure);for(const el of [grid,tiles,bar,plot,read])watch.observe(el);
   signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
   grid.addEventListener('scroll',()=>{if(target!==null&&Math.abs(grid.scrollTop-target)<2)target=null;paint()},{passive:true});
   grid.addEventListener('scrollend',()=>{target=null});

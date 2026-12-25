@@ -2995,7 +2995,7 @@ const windSign=w=>'<svg viewBox="0 0 24 24" style="transform:rotate('+(w.windFro
 /** Un punto de la previsión, con lo que enseña Tiempo. */
 function wxPoint(w){
   const [glyph,sky]=Number.isFinite(w.code)?R.weatherLabel(w.code):['','—'];
-  return {d:w.d,eta:w.eta,t:Number.isFinite(w.eta)?hm(w.eta):'—',out:!!w.outsideForecast,temp:w.temp,feels:w.feels,pop:w.rainProb,mm:w.rain,wind:w.wind,gust:w.gust,dir:Number.isFinite(w.windFrom)?compass(w.windFrom):'',kind:Number.isFinite(w.windFrom)&&w.rel?.kind||'',
+  return {d:w.d,eta:w.eta,t:Number.isFinite(w.eta)?hm(w.eta):'—',out:!!w.outsideForecast,temp:w.temp,feels:w.feels,pop:w.rainProb,mm:w.rain,wind:w.wind,gust:w.gust,dir:Number.isFinite(w.windFrom)?compass(w.windFrom):'',kind:Number.isFinite(w.windFrom)&&w.rel?.kind||'',side:Number.isFinite(w.windFrom)?w.rel?.diff:undefined,
     clouds:w.clouds,code:w.code,hum:w.hum,dew:w.dew,uv:w.uv,day:w.isDay,sky,icon:glyph?ic(glyph):''};
 }
 /** Lo que se ve de un día al elegir la salida: la previsión en el punto de partida, las horas posibles y la que propone el motor. */

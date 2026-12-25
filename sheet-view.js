@@ -80,7 +80,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   }
   const api={points,total,opened,body,find,signal,change,native,reveal,show,choose,aim,explore,render,home:()=>{flow.pin(true);if(!flow.seen())flow.home()},
     get D(){return D},get pressing(){return pressing},get tab(){return tab},get strip(){return strip},get cur(){return cur},get sel(){return sel},
-    leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,
+    leave:id=>leave(id),cross,options:on=>setOptions(on),group:id=>body.querySelector(`[data-g="${id}"]`),ele,under:d=>terrain(d),
     /** Tras un cambio que llega por un control del Planner, el punto nuevo queda elegido. */
     want(kind,d,then){wanted={kind,d};try{then()}finally{if(wanted){wanted=null;return false}}return true},
     /** Enseña otro plan en el resumen sin tocar el detalle: para ver el efecto mientras se arrastra. */

@@ -6,8 +6,8 @@ import {numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
 import {esc,clamp,n0,n1} from './sheet-rows.js';
 
-/** Ancho de una hora, sitio de cada punto, margen lateral y espera para distinguir «deslizo» de «arrastro el punto». */
-const HOUR=200,PIN=44,SIDE=18,HOLD=130,LONGEST=9000;
+/** Ancho de una hora, sitio de cada punto, margen lateral, espera para distinguir «deslizo» de «arrastro el punto» y alcance de un extremo del tramo. */
+const HOUR=200,PIN=44,SIDE=18,HOLD=130,LONGEST=9000,REACH=26;
 const hhmm=ms=>{const d=new Date(ms);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 /** Hueco aproximado de un texto de 12 px. */
 const wide=t=>t.length*6.7;
@@ -100,7 +100,7 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
     W=fit?view:full;
     x=spec.axis==='time'?d=>SIDE+(W-2*SIDE)*clamp(spec.at(d)/spec.T,0,1):d=>SIDE+(W-2*SIDE)*clamp(d/total,0,1);
     inv=px=>{const f=clamp((px-SIDE)/(W-2*SIDE),0,1);return spec.axis==='time'?clamp(spec.dAt(f*spec.T),0,total):f*total};
-    ribbon.style.width=W+'px';host.classList.toggle('is-fit',W<=view);
+    ribbon.style.width=W+'px';host.classList.toggle('is-fit',W<=view);host.classList.toggle('is-sweep',!!spec.sweep);
     const lanes=spec.lanes||[],low=lanes.reduce((n,l)=>n+l.h+3,0),tall=H-low>=150,towns=long()&&!fit&&tall?spec.towns||[]:[],base=H-low-16-(towns.length?14:0),top=17;
     const gap=pins.length>1?(W-2*SIDE)/pins.length:PIN,named=tall&&gap>=PIN-1,size=named?34:clamp(gap-4,20,tall?30:26),pinH=named?size+27:size;
     const land=terrain(base,Math.max(tall?26:18,base-top-pinH-9)),places=spread(pins.map(p=>x(p.d)),named?PIN:size+2,SIDE+size/2-8,W-SIDE-size/2+8);
@@ -210,7 +210,37 @@ export function makeStrip(host,signal,{points,total,explore,move,moving}){
   }
   host.addEventListener('pointerup',()=>drop(false));
   host.addEventListener('pointercancel',()=>drop(true));
-  host.addEventListener('click',e=>{if(skip){e.stopImmediatePropagation();e.preventDefault()}},true);
+  host.addEventListener('click',e=>{if(skip||spec?.sweep){e.stopImmediatePropagation();e.preventDefault()}},true);
+
+  // ---------- marcar un tramo ----------
+  // Con `spec.sweep` ({range,set}) toda la gráfica es del dedo: sobre un extremo lo mueve y en cualquier otro sitio marca un tramo
+  // nuevo. Un toque acerca el extremo más próximo. El navegador no puede quedarse el gesto para mover la página.
+  let swept=null;
+  host.addEventListener('pointerdown',e=>{
+    if(!spec?.sweep||e.button)return;
+    e.preventDefault();e.stopPropagation();
+    const px=e.clientX-ribbon.getBoundingClientRect().left,range=spec.sweep.range,whole=range[0]<=0&&range[1]>=total,chip=e.target.closest('[data-nt-pick]')?.dataset.ntPick;
+    const off=range.map(d=>Math.abs(px-x(d))),end=chip?chip==='to'?1:0:!whole&&Math.min(...off)<=REACH?off[1]<off[0]?1:0:null;
+    swept={px,was:range,fixed:end===null?null:range[1-end],on:false};
+    host.setPointerCapture(e.pointerId);
+  },true);
+  host.addEventListener('pointermove',e=>{
+    if(!swept)return;
+    const px=e.clientX-ribbon.getBoundingClientRect().left;
+    if(!swept.on&&Math.abs(px-swept.px)<6)return;
+    swept.on=true;
+    const d=inv(px),from=swept.fixed??inv(swept.px);place(d);spec.sweep.set([Math.min(from,d),Math.max(from,d)],false);
+  });
+  const lift=cancel=>{
+    if(!swept)return;
+    const {on,px,was}=swept;swept=null;
+    if(cancel)return spec.sweep.set(was,true);
+    if(on)return spec.sweep.set(spec.sweep.range,true);
+    const d=inv(px),near=Math.abs(d-was[0])<=Math.abs(d-was[1])?0:1;place(d);spec.sweep.set(near?[was[0],d]:[d,was[1]],true);
+  };
+  host.addEventListener('pointerup',()=>lift(false));
+  host.addEventListener('pointercancel',()=>lift(true));
+  host.addEventListener('touchmove',e=>{if(swept)e.preventDefault()},{passive:false});
 
   const watch=new ResizeObserver(()=>{if(box.clientWidth!==view||box.clientHeight)draw()});watch.observe(host);
   signal.addEventListener('abort',()=>{watch.disconnect();cancelAnimationFrame(frame)},{once:true});
