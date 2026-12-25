@@ -1596,7 +1596,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-head .pv-alert{background:#b52528;color:#fff;padding:3px 7px;border-radius:2px}
 .pv-board>section:nth-child(2) .pv-ico,.pv-board>section:nth-child(3) .pv-ico{color:#006e87}
 .pv-board>section:nth-child(4) .pv-ico{color:#567100}
-.pv-values,.pv-links,.pv-bottom,.pv-forecast{display:flex;align-items:stretch}
+.pv-values,.pv-links,.pv-forecast{display:flex;align-items:stretch}
 .pv-board .pv-stat{flex:1;align-items:flex-start;flex-direction:column;gap:3px;min-height:50px;padding:6px 2px 6px 10px}
 .pv-stat+.pv-stat,.pv-links .pv-btn+.pv-btn{border-left:1px solid #dce4ec}
 .pv-stat small{color:#465a71;font:550 12px/1.15 var(--font);letter-spacing:-.16px}
@@ -1605,9 +1605,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 
 .pv-board .pv-ride{width:100%;border-bottom:1px solid #d2e0be;background:#f1f8d7;justify-content:space-between;min-height:41px;padding:7px 10px;gap:6px;font-size:13px}
 .pv-ride span{flex:1 1 auto;border-left:1px solid #c2d195;padding:0 3px}
-.pv-bottom{align-items:center;gap:9px;padding:0 10px 4px}
-.pv-bottom .pv-plot{flex:1;display:block;text-align:center}.pv-plot svg{display:block;width:100%;height:39px}
-.pv-bottom .pv-arrival{flex-direction:column;gap:2px;align-items:flex-end;font-size:12px;border-left:1px solid #dee5ec;padding-left:9px}
 .pv-arrival strong{font-size:16px}.pv-arrival small{font-size:12px;color:#43566d}
 .pv-board .pv-forecast{width:100%;justify-content:space-between;align-items:center;padding:5px 10px;min-height:34px;font-size:13px;letter-spacing:-.5px;flex-wrap:wrap}
 .pv-forecast span:first-child{font-family:var(--font);letter-spacing:-.2px}
@@ -1660,9 +1657,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-power i{display:none;font:500 11px var(--font);color:#445a71}
 .pv-power .pv-manual{font:680 14px var(--font)}
 .pv-caption{background:#f8fafc;margin:0;padding:5px 8px;min-height:32px;border-top:1px solid var(--pv-line);width:100%;color:#40566a;font:550 12px/1.35 var(--font)}
-.pv-plot{min-width:0}.pv-arrival{max-width:62%;text-align:right}
-.pv-bottom{border-top:1px solid var(--pv-line);padding-block:3px}
-.pv-bottom .pv-arrival small{font-family:var(--mono);letter-spacing:-.4px}
+.pv-arrival{max-width:62%;text-align:right}
 .pv-board .pv-weather{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .pv-weather strong{font-size:clamp(14px,4cqw,18px);letter-spacing:-.6px}
 .pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(4) strong{font:650 13px/1.16 var(--font);letter-spacing:-.3px;overflow-wrap:anywhere}
@@ -1675,12 +1670,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-board .pv-split b{display:inline-block}
 .pv-board>section{display:flex;flex-direction:column;overflow:clip}
 .pv-board>section:not(.pv-route,.pv-sky)>.pv-links{margin-top:auto}
-.pv-board .pv-tools{border:1px solid var(--pv-line);border-radius:2px;overflow:clip;background:white}
-.pv-board .pv-tools{background:#122036;border-color:#122036}
-.pv-board .pv-tools button{color:#fff;font-size:13px;padding:4px;line-height:1.1}
-.pv-board .pv-tools button+.pv-btn{border-color:#3e4f63}
-.pv-board .pv-tools button:hover{background:#2c4157}
-.pv-tools .ic{width:14px;height:14px;flex:none;color:var(--volt)}
 .pv-links.pv-extra button{min-height:39px}
 .pv-pagehead{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px}
 .pv-pagehead h2{color:#101d31;text-transform:uppercase;letter-spacing:-.3px;font:800 clamp(18px,4vw,24px)/1.1 var(--font-display);font-stretch:78%;margin:0;text-align:center;padding-right:0;overflow-wrap:anywhere;outline:none}
@@ -1695,7 +1684,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-detail .tp,#top .pv-new .pv-rail>*,.pv-board .pv-course>*{min-width:0}
 @media(min-width:650px){
  .pv-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .pv-board>.pv-route,.pv-board>.pv-sky,.pv-board>.pv-tools{grid-column:1/-1}
+ .pv-board>.pv-route,.pv-board>.pv-sky{grid-column:1/-1}
  .pv-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  #top .pv-new .pv-rail{gap:10px}
  .pv-intro h2{font-size:26px}
@@ -1705,7 +1694,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-intro .pv-search{padding:0 14px;font-size:14px}
  #top .pv-new .pv-board .pv-stat{padding:9px 5px 9px 14px;min-height:62px}
  .pv-head>b{font-size:21px}
- .pv-head small,.pv-links .pv-btn,.pv-board .pv-tools button{font-size:14px}
+ .pv-head small,.pv-links .pv-btn{font-size:14px}
  .pv-stat small,.pv-power small{font-size:13px}
  .pv-four .pv-stat strong,.pv-stat strong{font-size:22px}
  .pv-board .pv-course{display:grid;grid-template-columns:1.08fr 1fr;align-items:stretch}
@@ -1717,11 +1706,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-power{flex:1}
  .pv-power>span{padding:9px 3px 9px 14px}
  .pv-power strong{font-size:20px}
- .pv-bottom{grid-column:1/-1;padding:5px 14px;gap:20px}
- .pv-bottom .pv-plot svg{height:56px}
- .pv-bottom .pv-arrival{flex-direction:row;align-items:center;gap:15px;padding-left:22px;font-size:14px}
- .pv-bottom .pv-arrival strong{font-size:22px;margin-left:5px}
- .pv-bottom .pv-arrival small{font-size:14px}
  .pv-board .pv-weather .pv-stat{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
  .pv-weather .pv-stat:first-child strong,.pv-weather .pv-stat:nth-child(4) strong{font-size:17px}
  .pv-weather .pv-stat strong{font-size:19px}
@@ -1733,11 +1717,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  #main:has(.pv-new){padding:4px 11px 16px}
  #top .pv-new .pv-rail{gap:6px}
  .pv-board{gap:7px}
- .pv-board .pv-tools button{font-size:12px;min-height:47px}
- .pv-board .pv-tools button:last-child .ic{display:none}
  .pv-links .pv-btn{font-size:12.5px}
- .pv-board .pv-tools button:first-child{flex:.75}
- .pv-board .pv-tools button:nth-child(3){flex:1.19}
 }
 @media(max-width:375px){
  #main:has(.pv-new){padding-inline:7px}
@@ -1748,7 +1728,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-power strong,.pv-four .pv-stat strong{font-size:15px}
  .pv-aux{font-size:11px;gap:3px;padding-inline:5px}
  .pv-ride small{font-size:11px}.pv-ride span{padding-inline:2px}
- .pv-board .pv-tools button{font-size:11.5px}
 }
 
 .pv-route-title{display:flex;align-items:stretch;border-bottom:1px solid var(--pv-line)}
@@ -1796,26 +1775,17 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-head small{color:#425970;line-height:1.28;font-weight:550;min-width:0}
 .pv-head .pv-state{margin-left:3px}
 #top .pv-new .pv-head{min-height:44px}
-.pv-end,.pv-next{grid-column:1/-1}
+.pv-next{grid-column:1/-1}
 .pv-next{width:100%;border:1px solid #c6d6e0;justify-content:flex-start;padding:6px 11px;gap:12px;min-height:40px;font:580 13px/1.3 var(--font);color:#182f44;background:#f3f8fb;text-align:left}
 .pv-next>b{font:800 15px/1 var(--font-display);font-stretch:80%;letter-spacing:.5px;text-transform:uppercase;flex:none}
 .pv-next span{padding-left:12px;border-left:1px solid #b1c6d5}
 .pv-next svg{margin-left:auto}
+.pv-next.is-mine{background:#fff;margin-top:-1px}
+.pv-next.is-mine>b{letter-spacing:0}
 .pv-next.is-bad{color:#932319;background:#fff3f0;border-color:#efb9b1}
 .pv-next.is-bad span{border-color:#e4a599}
 .pv-next:hover{background:#e5f1f5}
 .pv-next.is-bad:hover{background:#ffe5dd}
-.pv-end{min-width:0;display:grid;grid-template-columns:100%;gap:6px}
-.pv-board .pv-book-launch{display:flex;width:100%;justify-content:flex-start;align-items:center;min-height:54px;background:#d6fc17;color:#0d1a2c;gap:10px;padding:7px 11px;border:1px solid #a7cb03;border-radius:2px}
-.pv-book-launch>b{font:850 21px/1.1 var(--font-display);font-stretch:78%;text-transform:uppercase}
-.pv-book-launch .pv-state{margin-left:auto}
-.pv-book-launch .pv-state.is-ok{background:#12203612;color:#163423}
-.pv-open{display:flex;align-items:center;gap:4px;font:700 13px/1.1 var(--font)}
-.pv-board .pv-book-launch:hover{background:#c7ef00}
-@media(min-width:950px){
- .pv-end{grid-template-columns:minmax(0,44fr) minmax(0,56fr);gap:10px}
- .pv-board .pv-tools button{font-size:13px}
-}
 @container(max-width:850px){
  .pv-board .pv-head{gap:6px;padding-inline:8px}
  .pv-board .pv-head small{font-size:12px}
@@ -1836,9 +1806,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-head>.pv-no,.pv-head>.pv-state,.pv-head>svg{grid-row:1/3}
  .pv-head>.pv-state{grid-column:3}
  .pv-head>svg{grid-column:4}
- .pv-board .pv-book-launch{gap:6px;padding-inline:8px}
- .pv-book-launch>b{font-size:19px}
- .pv-open{font-size:12px;gap:1px}
  .pv-board .pv-goal{max-width:29%;font-size:12px}
  .pv-board .pv-next{font-size:12px;gap:8px;padding:6px 8px}
  .pv-next span{padding-left:8px}
@@ -1847,11 +1814,8 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-board .pv-head{padding-inline:6px;column-gap:4px}
  .pv-board .pv-head>b{font-size:16px}
  .pv-board .pv-head small{font-size:11px}
- .pv-head .pv-state,.pv-book-launch .pv-state{font-size:11px;padding:4px;gap:3px}
+ .pv-head .pv-state{font-size:11px;padding:4px;gap:3px}
  .pv-board .pv-route-title .pv-head>svg{display:none}
- .pv-board .pv-book-launch{padding-inline:6px;gap:5px}
- .pv-book-launch>b{font-size:17px}
- .pv-book-launch .pv-open{font-size:0}
  .pv-board .pv-goal{max-width:27%;padding-inline:4px}
 }
 @media(min-width:650px) and (max-width:768px){.pv-board .pv-head>b{font-size:17px}.pv-board .pv-head .pv-state{font-size:11.5px}.pv-board .pv-head{padding-inline:7px;column-gap:4px}}

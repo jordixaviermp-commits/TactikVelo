@@ -5,7 +5,7 @@ const browser=await launch();
 async function run(width){
   const {page,errors,plan:F,over,shot,box}=await openPlan(browser,{width});
   const N=page.locator('#race-mobile[data-nutri][open]'),tab=k=>N.locator(`[data-nt-tab="${k}"]`).click(),opens=()=>page.waitForFunction(()=>document.querySelectorAll('dialog[open]').length===2);
-  const state=N.locator('.nt-state'),tiles=N.locator('.nt-tiles'),undo=N.locator('[data-nt-op="undo"]'),meals=N.locator('.nt-body .rm-point.rm-food'),chips=N.locator('.nt-plot .nt-chip.rm-food');
+  const state=N.locator('.nt-state'),tiles=N.locator('.nt-tiles'),undo=N.locator('.nt-back [data-nt-op="undo"]'),meals=N.locator('.nt-body .rm-point.rm-food'),chips=N.locator('.nt-plot .nt-chip.rm-food');
   const fits=async n=>{assert.deepEqual(await over(),[],n+' se sale a '+width);await shot('nutri-'+n)};
   const type=async(sel,v)=>{await N.locator(sel).fill(String(v));await N.locator(sel).blur()};
   // Mover el cursor en un solo paso: entre dos, un redibujo puede cambiar el control por otro igual.

@@ -39,6 +39,8 @@ const reader=()=>{
   const plain=/^(i|s|d|n|id|name|lat|lon|to|v|key|rmS|ntKms|refill|pv|g|ntOpen)$/;
   const byValue=['act','fuel','bottle','pace','drift','stopsel','elesrc','officialRate','hour','bringpre','feedmode','wm','rtInt','rtW','rtGear','rtDescent','rtOk','ntOp','ntWork','ntAdd','ntLink','mode','chip','layer','climbview','profcolor','ruMode','ruLayer','ruSet','mpPut','ruAll','wxView','chart'];
   const read=el=>{
+    // La lista de «Tus cambios» son atajos dentro de la misma ventana: los prueba cambios.browser.
+    if(el.closest('.cb-list'))return '';
     const d=el.dataset;let k='';
     for(const x of Object.keys(d))if(!plain.test(x)||x==='ntKms'){k=x+(byValue.includes(x)&&d[x]&&d[x]!=='true'?':'+d[x]:'');break}
     if(!k&&el.id)k='#'+el.id;

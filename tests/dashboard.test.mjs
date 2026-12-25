@@ -4,6 +4,7 @@ import * as layers from '../book-layers.js';
 import {windFlow} from '../wind-flow.js';
 import * as bookEdit from '../book-edit.js';
 import {trustHtml} from '../analisis.js';
+import {diffPoints,countChanges} from '../cambios.js';
 import {courseStops} from '../race-event.js';
 import {glanceHtml,glanceRead,heightText} from '../glance.js';
 import {moments,momentsHtml,dayHtml,skyHtml,wearHtml,sheetHtml,packText,headMs,headwinds} from '../briefing.js';
@@ -50,7 +51,7 @@ function dashboard(view='completa') {
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
-    getComputedStyle:()=>({getPropertyValue:()=>''}), glanceHtml, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    getComputedStyle:()=>({getPropertyValue:()=>''}), glanceHtml, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -66,14 +67,15 @@ function dashboard(view='completa') {
 // Se valida el HTML real emitido para cada destino. La portada no debe
 // necesitar una segunda tira de pestañas ni editores fuera de sus paneles.
 function routePower(html,view){
-  const cards=[...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/g)].map(m=>m[0]);
+  const cards=[...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/g)].map(m=>m[0]).filter(c=>!c.includes('pv-glance'));
   const names=view==='sencilla'?['Ruta','Tiempo']:['Ruta','Tiempo','Avituallamientos','Nutrición'];
   assert.equal(cards.length,names.length,'paneles de portada en '+view);
   for(const [i,name] of names.entries()){
     assert.match(cards[i],new RegExp('>\\s*'+name+'\\s*<','i'),name);
   }
   const route=cards[0];
-  for(const key of ['pv-ride','pv-power','pv-arrival']){
+  assert.equal((html.match(/class="[^"]*\bpv-arrival\b[^"]*"/g)||[]).length,1,'llegada sin duplicar');
+  for(const key of ['pv-ride','pv-power']){
     const re=new RegExp('class="[^"]*\\b'+key+'\\b[^"]*"','g');
     assert.equal((html.match(re)||[]).length,1,key+' sin duplicar');
     assert.match(route,re);
@@ -789,7 +791,7 @@ test('Los pasos de cada modo están ordenados y el rutómetro se abre sin plan n
   for(const mode of ['sencilla','rapida','completa']){
     S.view=mode;
     const h=render('');
-    const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
+    const steps=mode==='sencilla'?['1','2']:['1','2','3','4'];
     assert.deepEqual([...h.matchAll(/data-step="(\d)"/g)].map(m=>m[1]),steps);
     assert.match(h,/data-pv="roadbook"/);
     assert.match(h,/data-step="2"[^<]*<i[^>]*>–<\/i>Sin datos/);

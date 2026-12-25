@@ -6,7 +6,7 @@ import {launch,openPlan,springs} from './detalle.mjs';
 const browser=await launch(),water=await springs(),relief=(a,o)=>300+200*Math.sin(a*40)*Math.cos(o*40);
 async function run(width,height){
   const o=await openPlan(browser,{width,height,water,relief}),{page,errors,saved,plan}=o;
-  const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('[data-nt-op="undo"]');
+  const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('.nt-back [data-nt-op="undo"]');
   const fits=async n=>{const x=await o.over();assert.deepEqual(x,[],`${width} · ${n}: se sale`);await o.shot('ruta-'+n)};
   const text=sel=>P.locator(sel).first().innerText();
   await page.locator('#top [data-pv="ruta"]').first().click();await P.waitFor();await fits('inicio');

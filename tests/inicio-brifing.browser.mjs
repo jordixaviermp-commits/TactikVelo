@@ -15,7 +15,7 @@ async function run(width,height){
   await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
 
   // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
-  await page.locator('#top .pv-board [data-pv="briefing"]').first().tap();
+  await page.locator('#top .pv-end [data-pv="briefing"]').first().tap();
   const cheat=page.locator('.bf-sheet'),tile=k=>cheat.locator('.is-'+k);await cheat.waitFor();await page.locator('.briefing [data-glance]').waitFor({state:'attached'});
   assert.equal(await page.evaluate(()=>scrollY),0);
   assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);

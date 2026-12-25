@@ -157,7 +157,7 @@ try {
     assert.ok(await book.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await book.locator('[data-rm-back]').click();await rows.first().waitFor();
     await act('close');
-    await page.locator('.pv-board .pv-book-launch').click();await book.waitFor();
+    await page.locator('.pv-end .pv-book-launch').click();await book.waitFor();
     await book.locator('.rm-point.rm-finish').first().waitFor({state:'attached'});
     assert.deepEqual(errors,[]);
     await page.close();

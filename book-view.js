@@ -3,6 +3,8 @@
 import {pointAt} from './lib/track.js';
 import {icon as shared,numberKm,km,gap} from './en-ruta-view.js';
 const added={
+  share:'M12 15V3M8 7l4-4 4 4M5 11v10h14V11',
+  edit:'M4 20l1-5L16 4l4 4L9 19ZM13 7l4 4',
   wind:'M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5',
   map:'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14',
   wall:'M2 20h20V4Z',layers:'m12 3 9 5-9 5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',surf:'M8 3 4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',

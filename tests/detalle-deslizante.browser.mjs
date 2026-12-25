@@ -40,7 +40,7 @@ async function room(face,entry,tabs,width,height,share){
   assert.deepEqual(errors,[]);await page.close();
 }
 async function phone(width,height){
-  const {page,N,errors,at,swipe,settle,box,shot,fold,tab}=await open('nutri','sec-avit',width,height),start=await at(),undo=N.locator('[data-nt-op="undo"]');
+  const {page,N,errors,at,swipe,settle,box,shot,fold,tab}=await open('nutri','sec-avit',width,height),start=await at(),undo=N.locator('.nt-back [data-nt-op="undo"]');
   // Un dedo sobre la gráfica, hacia arriba, mueve la página. El cursor no se mueve solo.
   const plot=await box('.nt-plot'),cursor=N.locator('[data-nt-cursor]'),km=await cursor.inputValue();
   await swipe(60,plot.y+plot.height-12,-90);assert.ok((await at()).scroll>50);assert.equal(await cursor.inputValue(),km,'el cursor no se mueve al deslizar');
@@ -58,7 +58,7 @@ async function phone(width,height){
   const salt=A.locator('[data-fuel="naTarget"]');await salt.scrollIntoViewIfNeeded();await settle();
   const before=(await box('[data-fuel="naTarget"]')).y;await salt.fill('610');await salt.blur();await A.locator('.nt-tiles').filter({hasText:/de 610/}).waitFor();
   near((await box('[data-fuel="naTarget"]')).y,before,'lo que se cambia sigue donde estaba');
-  const back=A.locator('[data-nt-op="undo"]');await back.waitFor();assert.ok((await box('[data-nt-op="undo"]')).y<(await at()).barEnd,'Deshacer sigue a mano');
+  const back=A.locator('.nt-back [data-nt-op="undo"]');await back.waitFor();assert.ok((await box('[data-nt-op="undo"]')).y<(await at()).barEnd,'Deshacer sigue a mano');
   await back.tap();await A.locator('.nt-tiles').filter({hasText:/de 450/}).waitFor();
   await A.locator('[data-nt-face="nutri"]').tap();await N.waitFor();await settle();
   // Con el detalle ampliado, añadir enseña la gráfica: primero para elegir el sitio y luego con lo añadido.

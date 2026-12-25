@@ -67,9 +67,9 @@ try {
     assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await act('close',ui.locator('.strategy-dlg h3'));
     await ui.waitFor({state:'hidden'});
-    // Sin cambios, la acción principal es usar el plan. Al cambiar la hora vuelve Actualizar estrategia.
+    // Sin cambios no hay nada que actualizar. Al cambiar la hora vuelve Actualizar estrategia.
     const main=page.locator('#top .dash-tac-btn');
-    assert.equal(await main.getAttribute('aria-label'),'Llevar y compartir');
+    assert.equal(await main.count(),0);
     await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
     const hour=ui.locator('#start-hour');
     await hour.fill(String((Number(await hour.inputValue())+1)%24).padStart(2,'0'));
@@ -82,7 +82,7 @@ try {
       return !!revision?.stamp && revision.at!==previous;
     },created.strategyRevision.at,{timeout:20000});
     assert.equal(await ui.count(),0);
-    await page.locator('#top .dash-tac-btn[aria-label="Llevar y compartir"]').waitFor();
+    await page.locator('#top .dash-tactic.is-ready').waitFor();
     const noOverflow=async element=>assert.ok(await element.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Ancho de trabajo a '+width);
     const analysis=async()=>{const body=await openAnalysis(page,'trabajo');await body.locator('.ax-chart').waitFor();return body};
     const work=await analysis();

@@ -48,7 +48,7 @@ try{
   await openExample(a);
   await a.locator('[data-act=go]').click();
   await confirmStrategy(a,{mode:'completa'});
-  await a.locator('.pv-board [data-act="er-open"]').click();
+  await a.locator('.pv-end [data-act="er-open"]').click();
   const ride=a.locator('#race-mobile');
   const expected=await ride.locator('[data-rm-row] .rm-label b').allTextContents();
   assert.ok(expected.length>2);

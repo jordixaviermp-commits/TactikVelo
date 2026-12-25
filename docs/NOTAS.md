@@ -2,9 +2,19 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v156 · Ritmo, más corto
+## v156 · La portada, tus cambios y Ritmo más corto
 
 - La pestaña Ritmo empieza por el estado del plan, los datos por confirmar y quién decide. Siguen los **vatios** de llano, subida y bajada, con el FTP debajo, y después la **intensidad del día**, que es un desplegable: plegado enseña la elegida y la hora de llegada.
+
+- La franja «Sigues al motor…» dice qué motor es y abre el comparador y el porqué, en Ruta › Análisis.
+- **Portada del Planner** (`css/portada.css`, `pvGlance` y `pvDock` en `app.js`): arriba, toda la ruta en una gráfica que se recorre con el dedo (perfil, viento, tomas, agua, paradas y tramo sin agua) con la hora de llegada; después, los cuatro apartados con sus accesos. Rutómetro, Mapa, Brífing, Compartir y En ruta van en una barra fija abajo. Con la estrategia al día desaparece el botón grande de compartir, que repetía el de la barra, y sus dos ajustes pasan a la línea de los modos. El conflicto se dice una vez en la cabecera.
+- **Tus cambios** (`cambios.js`, `cambiosView` en `app.js`): el botón del lápiz de todas las ventanas de detalle abre la lista de lo que ha decidido el ciclista frente a lo que pone el motor. Cada fila lleva a su sitio y se puede devolver al motor. El Planner enseña «N cambios tuyos».
+  - Las tomas y los rellenos se comparan con la propuesta que había al empezar a editarlos (`fuel().tomasMotor` y `rellenosMotor`), no con la de ahora: si no, un relleno añadido haría pasar por movidas tomas que nadie ha tocado. En los planes anteriores no existe esa copia y sale una fila con los totales.
+  - Si se abre desde el Planner, al cerrar se vuelve al Planner (`direct` en `sheet-view.js`).
+- **Ruta** se abre en Datos.
+- **Mapa en ordenador:** solo el mapa, los colores y el perfil. Las capas y los datos están en Ajustes; con el panel abierto se esconde la barra de colores, que repetía lo mismo.
+- Pendiente de decidir: añadir o quitar una parada con minutos rehace las tomas y descarta las puestas a mano, con aviso previo.
+- Pruebas: `tests/portada.browser.mjs`, `tests/cambios.browser.mjs` y `tests/cambios.test.mjs`.
 
 ## v155 · Una sola versión de cada pantalla
 

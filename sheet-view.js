@@ -9,6 +9,7 @@ import {makeBookMap} from './book-map.js';
 import {icon} from './book-view.js';
 import {makeSheetFlow} from './sheet-flow.js';
 import {makeStrip} from './strip.js';
+import {changesHtml,countChanges,changeRuns} from './cambios.js';
 import {n0,n1,esc,clamp,control,remove} from './sheet-rows.js';
 
 function makeView(faces,name){
@@ -19,7 +20,7 @@ function makeView(faces,name){
     <header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32">
       <div class="nt-title"><h2 class="tv-title" id="rm-title"></h2><small>${esc(name)}</small></div>
       ${many?`<nav class="nt-faces" aria-label="Cambiar de apartado">${faces.map(f=>`<button type="button" data-nt-face="${f.key}">${icon(f.glyph)}<span>${f.label}</span></button>`).join('')}</nav>`:''}
-      ${control('options','Opciones','options')}${control('back','Volver','close')}</header>
+      ${control('options','Tus cambios y opciones','edit')}${control('back','Volver','close')}</header>
     <div class="nt-busy" role="status"><p><i aria-hidden="true"></i><span></span></p></div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Resumen">
@@ -57,7 +58,7 @@ function makeView(faces,name){
  * La que lleva `map` enseña además el mapa, con `layer`, `pois`, `poi`, `marks`, `flow`, `modes` (los colores) y `card` (la ficha del
  * punto tocado), y `back` cierra lo que tenga encima. `land` elige lo que otra cara le pide y no es uno de sus puntos.
  */
-export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,onExit}){
+export function openSheet({faces,face,tab:first,data,changes=null,from=null,onChange,onLink,onExit}){
   if(document.getElementById('race-mobile'))return;
   let D=data;
   const total=D.points?.at(-1)?.d;
@@ -210,11 +211,19 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     // Lo que se acaba de tocar, o la fila elegida, no se mueve de debajo del dedo aunque lo de encima cambie de alto.
     const used=mark(acting?.closest?.('button,input,select')),still=[()=>used&&body.querySelector(used),()=>sel&&rowOf(sel)].map(get=>({get,y:get()?.getBoundingClientRect?.().top})).filter(a=>a.y!==undefined);
     drawTop();drawStrip();drawRead();drawSheet();
-    find('.nt-options').innerHTML=F.options?.()||'';find('[data-rm-options]').hidden=!F.options||!settings.hidden;
+    drawOptions();
     drawMap();
     flow.measure();flow.restore(place);
     const kept=still.find(a=>a.get());if(kept)flow.hold(kept.y,kept.get().getBoundingClientRect().top);
     if(key&&part&&!document.activeElement?.matches(key))modal.querySelector(part+' '+key)?.focus({preventScroll:true});
+  }
+  // El panel de la cabecera: tus cambios frente al motor y, debajo, lo propio de cada cara. Solo se rehace con un plan nuevo.
+  let mine=null,mineOf=null,runs=[];
+  function drawOptions(){
+    if(changes&&mineOf!==D){mineOf=D;mine=changes();runs=mine?changeRuns(mine):[]}
+    const b=find('[data-rm-options]'),n=mine?countChanges(mine.groups):0,t=n?`Tus cambios (${n}) y opciones`:'Tus cambios y opciones';
+    find('.nt-options').innerHTML=(mine?changesHtml(mine,undo):'')+(F.options?.()||'');
+    b.hidden=!mine&&!F.options||!settings.hidden;b.title=t;b.setAttribute('aria-label',t);n?b.dataset.count=n:delete b.dataset.count;
   }
   const rowOf=id=>body.querySelector(`[data-nt-pick="${CSS.escape(id)}"]`);
   /** Elegir un punto. Si se veía el perfil, se queda a la vista mientras se edita. Una fila de la lista no se mueve si su editor cabe. */
@@ -253,9 +262,12 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     const p=F.points().filter(p=>p.kind===kind).sort((a,b)=>Math.abs(a.d-at)-Math.abs(b.d-at))[0];
     if(p&&Math.abs(p.d-at)<2000){sel=null;choose(p.id)}
   }
+  // Quien abre «Tus cambios» desde fuera vuelve a donde estaba al cerrarlos.
+  let direct=false;
   function setOptions(on){
+    direct=false;
     settings.hidden=!on;find('.rm-grid').inert=on;
-    const b=find('[data-rm-options]');b.setAttribute('aria-expanded',String(on));b.hidden=on||!F.options;
+    const b=find('[data-rm-options]');b.setAttribute('aria-expanded',String(on));b.hidden=on||!mine&&!F.options;
     if(on){settings.scrollTop=0;find('[data-rm-back]').focus({preventScroll:true})}else if(settings.contains(document.activeElement))b.focus({preventScroll:true});
   }
   /** Mueve un punto al soltarlo en la gráfica. Un km no válido no recalcula nada: el punto vuelve a su sitio. */
@@ -297,6 +309,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(s.ntCross)return cross(s.ntCross);
     if(s.ntLink)return leave(s.ntLink);
     if(s.ntZoom!==undefined){strip.zoom();return drawRead()}
+    if(s.cbBack!==undefined)return change({type:'back',run:runs[+s.cbBack]});
     if(s.ntOp==='undo')return change({type:'undo'});
     if(s.ntOp)return F.ops?.[s.ntOp]?.(s);
     if(s.ntAim!==undefined)return aim();
@@ -327,7 +340,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   find('[data-rm-me]').onclick=()=>map?.me(text=>{const s=find('.rm-offline');s.hidden=!text;s.textContent=text});
   find('[data-rm-options]').onclick=()=>setOptions(true);
   find('[data-rm-done]').onclick=()=>setOptions(false);
-  find('[data-rm-back]').onclick=()=>settings.hidden?F.back?.()?render():back():setOptions(false);
+  find('[data-rm-back]').onclick=()=>settings.hidden?F.back?.()?render():back():direct?back():setOptions(false);
 
   // ---------- salir ----------
   const observer=new ResizeObserver(()=>drawRead());observer.observe(plot);
@@ -337,16 +350,16 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     // «Atrás» cierra primero el editor que esté encima.
     const over=[...document.querySelectorAll('dialog[open]')].find(x=>x!==modal);
     if(over){over.close();push();return}
-    if(!settings.hidden){setOptions(false);push();return}
+    if(!settings.hidden&&!direct){setOptions(false);push();return}
     if(F.back?.()){render();push();return}
     committed=false;modal.close();
   },{signal});
   function back(){if(committed&&history.state?.raceMobile)history.back();else modal.close()}
-  function leave(id){next=()=>onLink(id,{face:F.key,tab});back()}
+  function leave(id){const changes=direct;if(!settings.hidden)setOptions(false);next=()=>onLink(id,{face:F.key,tab,changes});back()}
   modal.addEventListener('cancel',e=>{
     if(e.target!==modal)return;
     e.preventDefault();
-    if(!settings.hidden)setOptions(false);else if(F.back?.())render();else back();
+    if(!settings.hidden&&!direct)setOptions(false);else if(settings.hidden&&F.back?.())render();else back();
   });
   modal.addEventListener('close',e=>{
     if(e.target!==modal)return;
@@ -362,6 +375,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
   if(tab!==F.tabs()[0][0])flow.start(false);
   if(from?.go)F.go?.(from.go);else F.shown?.(tab);
   if(from?.pick)land(from.pick);
+  if(from?.changes){setOptions(true);direct=true}
   find('[data-rm-back]').focus({preventScroll:true});
   /** Va a un sitio de esta ventana. Devuelve false si es de otra. */
   function jump(at){
@@ -371,6 +385,7 @@ export function openSheet({faces,face,tab:first,data,from=null,onChange,onLink,o
     if(at.tab)show(at.tab);
     if(at.go)F.go?.(at.go);
     if(at.pick)land(at.pick);
+    if(at.changes)setOptions(true);
     return true;
   }
   return {refresh,leave,jump,get pressing(){return pressing},

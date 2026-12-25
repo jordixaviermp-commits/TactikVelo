@@ -170,14 +170,15 @@ try {
     const openWater=async()=>{await board.locator('.pv-links [data-pv="f-bidones"]').click();await page.locator('#race-mobile[data-agua][open]').waitFor();await tab('bidones');};
     const assertBoard=async(mode='completa')=>{
       await board.waitFor();
-      const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
+      const steps=mode==='sencilla'?['1','2']:['1','2','3','4'];
+      assert.equal(await top.locator('.pv-end button').count(),5);
       assert.deepEqual(await board.locator('[data-step]').evaluateAll(nodes=>nodes.map(el=>el.dataset.step)),steps);
       assert.equal(await board.locator('.pv-head[data-pv="f-paradas"],.pv-head[data-pv="sec-avit"]').count(),mode==='sencilla'?0:2);
       assert.equal(await top.locator('.pv-ride').count(),1);
       assert.equal(await top.locator('.pv-power').count(),1);
       assert.equal(await top.locator('.toptabs,.dash-pace').count(),0);
       assert.equal(await page.locator('#sec-avit:visible,#sec-tiempo:visible,#sec-resumen:visible,#sec-mapa:visible').count(),0);
-      const headers=board.locator('.pv-head,.pv-book-launch');
+      const headers=board.locator('.pv-head');
       assert.equal(await headers.count(),steps.length);
       assert.ok(await headers.evaluateAll(nodes=>nodes.every(el=>{
         const title=el.querySelector('b').getBoundingClientRect(), badge=el.querySelector('.pv-state').getBoundingClientRect();
@@ -349,7 +350,7 @@ try {
     assert.equal(reviewed.feeding,false);
     assert.equal(reviewed.exp.tomas,false);
     assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await create.getAttribute('aria-label'),'Llevar y compartir');
+    assert.ok(await top.locator('.dash-tactic.is-ready').isVisible());
     assert.ok(reviewed.strategyRevision?.stamp);
     assert.deepEqual(reviewed.pace,beforeReview.pace);
     assert.deepEqual(reviewed.wps,beforeReview.wps);
@@ -385,7 +386,7 @@ try {
     await waterDialog.locator('[data-act="close"]').first().click();
     await closeSheet(page);
     assert.ok(await page.locator('#change').isVisible());
-    assert.ok(await top.locator('.dash-tac-btn').isVisible());
+    assert.ok(await top.locator('.pv-end [data-act="llevar"]').isVisible());
     await page.locator('#change').click();
     const share=page.locator('dialog[open] .share-list');
     assert.equal(await share.locator('button').count(),10);
@@ -618,8 +619,8 @@ try {
     await openWeather();
     assert.ok(await sheet.isVisible());
     await closeSheet(page);
-    assert.ok(await create.isVisible());
-    await board.locator('[data-pv="briefing"]').click();
+    assert.ok(await top.locator('.dash-tactic').isVisible());
+    await top.locator('[data-pv="briefing"]').click();
     const briefing=top.locator('#tp-briefing');
     await briefing.getByText('Inventario de salida',{exact:true}).waitFor();
     const cheat=briefing.locator('.bf-sheet');
@@ -663,7 +664,7 @@ try {
     await top.locator('.pv-back').press('Escape');
     await board.waitFor();
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
-    await board.locator('[data-pv="briefing"]').press('Enter');
+    await top.locator('[data-pv="briefing"]').press('Enter');
     assert.equal(await briefing.locator('input[data-inv="'+id+'"]').isChecked(),true);
     assert.equal(await prepared(),packedBefore+1);
     assert.equal(await progressText(),(packedBefore+1)+'/'+packTotal);
@@ -691,7 +692,7 @@ try {
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
     await top.locator('#view [data-view="completa"]').click();
-    await board.locator('[data-pv="roadbook"]').click();
+    await top.locator('.pv-end [data-pv="roadbook"]').click();
     const book=page.locator('#race-mobile[open]');
     await book.locator('.rm-point').first().waitFor();
     assert.equal(await book.locator('[data-rm-link="roadbook"]').count(),0);
@@ -704,12 +705,12 @@ try {
     assert.equal(await tacticHelp.locator('[data-act="smart-undo"]').count(),0);
     await page.locator('#dialog [data-act="close"]').first().click();
     if(width===390) {
-      await board.locator('[data-pv="mapcard"]').click();
+      await top.locator('[data-pv="mapcard"]').click();
       await page.locator('#race-mobile[data-mapa][open]').waitFor();
       assert.ok(await sheet.locator('.mp-set').isVisible());
       await closeSheet(page);
       assert.equal(await board.locator('[data-act="qv-open"]').count(),0);
-      const fromPlanner=board.locator('[data-act="er-open"]');
+      const fromPlanner=top.locator('.pv-end [data-act="er-open"]');
       await fromPlanner.click();
       const mobile=page.locator('#race-mobile');
       await mobile.locator('[data-rm-mode="consult"][aria-pressed="true"]').waitFor();
@@ -894,7 +895,7 @@ try {
       await page.locator('#homebtn').click();
     }
     await welcome.locator('[data-act="resume"]').click();
-    await top.locator('.dash-tac-btn').waitFor();
+    await top.locator('.dash-tactic').waitFor();
     if (width===320) {
       await page.locator('#homebtn').click();
       await welcome.locator('[data-act="forget"]').click();
@@ -1038,7 +1039,7 @@ try {
   await page.reload();
   await page.locator('[data-act="recent"]').click();
   await page.locator('#dialog [data-act="open-rec"][data-id="'+first.id+'"]').click();
-  await top.locator('.dash-tac-btn').waitFor();
+  await top.locator('.dash-tactic').waitFor();
   assert.equal((await readPlan()).wps[0].name,'Bar de prueba');
   assert.deepEqual((await readPlan()).exp,firstOptions);
   await openExport();

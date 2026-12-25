@@ -7,7 +7,7 @@ const ONE=()=>document.querySelectorAll('dialog[open]').length===1,TWO=()=>docum
 async function screen(options){
   const o=await openPlan(browser,options),{page}=o,P=page.locator('#race-mobile[data-ritmo][open]');
   await page.locator('#top [data-pv="pace"]').first().click();await P.waitFor();await P.locator('.nt-tiles').filter({hasText:/W/}).waitFor();
-  return {...o,P,undo:P.locator('[data-nt-op="undo"]'),tab:k=>P.locator(`[data-nt-tab="${k}"]`).click(),
+  return {...o,P,undo:P.locator('.nt-back [data-nt-op="undo"]'),tab:k=>P.locator(`[data-nt-tab="${k}"]`).click(),
     adv:async()=>{const d=P.locator('[data-nt-open="adv"]');if(!await d.evaluate(e=>e.open))await d.locator('summary').click()},
     type:async(sel,v)=>{await P.locator(sel).first().fill(String(v));await P.locator(sel).first().blur()},
     clock:async()=>(await P.locator('[data-nt-tile="arrive"] strong').innerText()).trim(),
@@ -41,7 +41,7 @@ async function run(width){
   await undo.click();await saved(p=>hhmm(p.start)===405&&!p.pace.drift.on);await undo.click();await saved(p=>p.start===first.start);
   // Altitud del terreno: se cambia en Ruta, y Ritmo lleva allí.
   await adv();await fits('avanzado');await P.locator('[data-nt-cross="ruta:altitud"]').click();const both=k=>page.locator('#race-mobile[open] '+k);
-  await both('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await both('[data-nt-op="undo"]').click();await saved(p=>p.eleSrc==='file');await both('[data-nt-face="ritmo"]').click();
+  await both('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await both('.nt-back [data-nt-op="undo"]').click();await saved(p=>p.eleSrc==='file');await both('[data-nt-face="ritmo"]').click();
 
   // Tramos: tocar una subida, darle su esfuerzo con el mando o escribiéndolo y volver al del plan.
   await tab('tramos');await fits('tramos');const climb=P.locator('.nt-body .rm-point.rm-climb').first();

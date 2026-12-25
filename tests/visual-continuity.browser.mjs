@@ -56,7 +56,7 @@ try{
     await page.locator('[data-act="go"]').click();
     await checkTitle(page.locator('#strategy-step-title'),'Vamos a crear tu TactikVelo');
     await confirmStrategy(page,{mode:'completa'});
-    const board=page.locator('.pv-board');await board.waitFor();
+    const board=page.locator('#top .pv-overview');await board.waitFor();
     await checkTitle(page.locator('.pv-intro h2'),'Planner');
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');

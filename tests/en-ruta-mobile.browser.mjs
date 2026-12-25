@@ -205,7 +205,7 @@ async function checkEntries(page) {
     assert.equal(restored.id,plan.id);
     assert.equal(restored.strategyRevision?.stamp,plan.strategyRevision.stamp);
   }
-  await visit(page.locator('.pv-board [data-act="er-open"]'));
+  await visit(page.locator('.pv-end [data-act="er-open"]'));
   await page.locator('#homebtn').click();
   await page.locator('.welcome [data-act="recent"]').click();
   await visit(hub.locator('[data-act="lib-enruta"]').first(), hub.locator('[data-act="lib-options"]').first());
@@ -257,7 +257,7 @@ async function checkMtbEntries(page) {
     await modal.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).strategyRevision.stamp),plan.strategyRevision.stamp);
   }
-  await visit(page.locator('.pv-board [data-act="er-open"]'));
+  await visit(page.locator('.pv-end [data-act="er-open"]'));
   await page.locator('#homebtn').click();
   await page.locator('.welcome [data-act="recent"]').click();
   await visit(page.locator('#dialog[open] [data-act="lib-enruta"]').first(), page.locator('#dialog[open] [data-act="lib-options"]').first());

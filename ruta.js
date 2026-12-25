@@ -143,7 +143,7 @@ function make(api){
     legend:()=>cut?'<span>Pasa el dedo por la gráfica para marcar el tramo</span>':tab()&&part==='trabajo'?'<span><i class="ax-swatch"></i>kJ por kilómetro</span>':[...SURFACES,['none','Sin datos']].filter(([k])=>(k==='none'?1-R().known:R().share[k])>=.005).map(([k,t])=>`<span><i style="background:${R().colors[k]}"></i>${t}</span>`).join(''),
     quit(){cut=null},
     holds:()=>!!cut,
-    tabs(){const n=todo();return [['subidas','Subidas'],['analisis','Análisis'],['datos','Datos']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
+    tabs(){const n=todo();return [['datos','Datos'],['subidas','Subidas'],['analisis','Análisis']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
     state(){
       const r=R(),h=r.hardest;
       if(tab()){const a=A(),L=a.load;return `<span><b>${L?n0(L.kJ)+' kJ'+(a.ftp&&L.if?` · IF ${L.if.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})}`:''):'Trabajo sin estimar'}</b>Motor ${esc(a.engine)} · confianza ${a.trust.level}</span>`}

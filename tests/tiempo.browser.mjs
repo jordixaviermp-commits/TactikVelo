@@ -9,7 +9,7 @@ const browser=await launch(),HOUR=3600000;
 const sky=h=>({temperature_2m:h<9?6:h<12?14:19,apparent_temperature:h<9?6:h<12?13:18,wind_speed_10m:h<13?9:34,wind_gusts_10m:h<13?15:62,precipitation_probability:h<15?5:70,precipitation:h<15?0:1.4,cloud_cover:h<12?15:85,weather_code:h<15?1:61});
 async function run(width,height){
   const o=await openPlan(browser,{width,height,sky}),{page,errors,saved,plan}=o;
-  const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('[data-nt-op="undo"]');
+  const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('.nt-back [data-nt-op="undo"]');
   const fits=async n=>{const x=await o.over();assert.deepEqual(x,[],`${width} · ${n}: se sale`);await o.shot('tiempo-'+n)};
   const text=sel=>P.locator(sel).first().innerText(),begin=(await plan()).start,at=h=>new Date(begin).setHours(h,0,0,0);
   await page.locator('#top .pv-head[data-pv="tiempo"]').click();await P.waitFor();await P.locator('.nt-tiles strong',{hasText:/\d/}).first().waitFor();await fits('inicio');
@@ -61,7 +61,7 @@ async function run(width,height){
 
   // Entrar en Ruta y volver, y en Opciones no queda ninguna vista anterior.
   await P.locator('[data-nt-face="ruta"]').click();assert.ok(await P.getAttribute('data-ruta')!==null);await P.locator('[data-nt-face="tiempo"]').click();
-  assert.equal(await P.locator('[data-rm-options]').isVisible(),false,'sin nada que elegir no hay Opciones');
+  assert.ok(await P.locator('[data-rm-options]').isVisible(),'«Tus cambios» está en todas las ventanas');
   assert.deepEqual(errors,[]);await page.close();
 }
 /** Sin previsión hay una explicación, las horas de luz y una salida; desactivada, se activa desde la propia ventana. */

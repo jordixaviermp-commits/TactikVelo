@@ -48,6 +48,9 @@
   #race-mobile[data-mapa] .nt-plot{height:70px}
 }
 @media(min-width:861px){
-  #race-mobile[data-mapa] .rm-grid{grid-template-columns:minmax(0,1fr) 390px}
-  #race-mobile[data-mapa] :is(.mp-set,.mp-done,[data-mp-more]){display:none}
+  /* Solo el mapa. Los ajustes salen al lado al pedirlos y, mientras, los colores están allí y no arriba. */
+  #race-mobile[data-mapa]:not(.mp-open) .rm-grid{grid-template-columns:minmax(0,1fr)}
+  #race-mobile[data-mapa]:not(.mp-open) .rm-sheet{display:none}
+  #race-mobile[data-mapa].mp-open .rm-grid{grid-template-columns:minmax(0,1fr) 390px}
+  #race-mobile[data-mapa].mp-open :is(.mp-modes,.mp-set){display:none}
 }

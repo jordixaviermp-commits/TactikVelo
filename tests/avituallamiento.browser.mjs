@@ -5,7 +5,7 @@ import {closeSheet} from './ventanas.mjs';
 const browser=await launch(),water=await springs();
 async function run(width){
   const {page,errors,plan:F,saved,over,shot,box,settle}=await openPlan(browser,{width,water});
-  const A=page.locator('#race-mobile[data-agua][open]'),body=A.locator('.nt-body'),undo=A.locator('[data-nt-op="undo"]'),tab=k=>A.locator(`[data-nt-tab="${k}"]`).click();
+  const A=page.locator('#race-mobile[data-agua][open]'),body=A.locator('.nt-body'),undo=A.locator('.nt-back [data-nt-op="undo"]'),tab=k=>A.locator(`[data-nt-tab="${k}"]`).click();
   const fits=async n=>{assert.deepEqual(await over(),[],n+' se sale a '+width);await shot('agua-'+n)};
   const type=async(sel,v)=>{await A.locator(sel).fill(String(v));await A.locator(sel).blur()};
   const cursor=d=>page.evaluate(d=>{const e=document.querySelector('#race-mobile [data-nt-cursor]');e.value=d;e.dispatchEvent(new Event('input',{bubbles:true}))},d);

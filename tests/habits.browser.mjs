@@ -127,7 +127,7 @@ try {
     const plan=await confirmStrategy(page,{mode:'rapida'});
     assert.deepEqual(plan.fuel.habits,saved.habits);
     assert.ok(plan.fuel.bottles.length>0&&plan.fuel.bottles.every(b=>b.ml===750&&b.hc===60));
-    await page.locator('#top .pv-board [data-pv="briefing"]').click();
+    await page.locator('#top .pv-end [data-pv="briefing"]').click();
     const pack=page.locator('#tp-briefing .briefing-pack');
     await noOverflow(pack);
     const inventory=await pack.innerText();
