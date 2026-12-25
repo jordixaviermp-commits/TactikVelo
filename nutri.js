@@ -115,7 +115,7 @@ function make(api){
     const K=D.pack,item=r=>`<label class="nt-item"><span class="nt-check"><input type="checkbox" data-inv="${esc(r.id)}" ${r.done?'checked':''}></span><span>${r.html}</span></label>`;
     const zone=z=>z.rows.length?group(esc(z.title),esc(z.note||''))+z.rows.map(item).join(''):'';
     return `<div class="nt-who"><span><b>Llevas ${n0(K.hc)} g de ${n0(K.objective)} g</b>${esc(K.text)}</span><strong class="nt-count" data-briefing-progress>${K.progress}</strong></div>`+(K.warn?`<p class="rm-empty nt-bad">${esc(K.warn)}</p>`:'')
-      +K.zones.map(zone).join('')+edit(act('Lista para llevar','Copiar',{'data-act':'pack-copy'}),row('Organizar por bolsillos',check({'data-inv-pockets':true},K.pockets),'Izquierdo, derecho y central'),act('Qué alimentos puede usar el plan','Despensa',{'data-nt-link':'f-despensa'}));
+      +K.zones.map(zone).join('')+edit(act('Lista para llevar','Copiar',{'data-act':'pack-copy'}),row('Organizar por bolsillos',check({'data-inv-pockets':true},K.pockets),'Izquierdo, derecho y central'),act('Qué alimentos puede usar el plan','Despensa',{'data-nt-op':'larder'}));
   }
   // ---------- Despensa ----------
   const facts=f=>[f.hc?n0(f.hc)+' g de hidratos':'',f.na?n0(f.na)+' mg de sodio':'',f.caf?n0(f.caf)+' mg de cafeína':'',f.kind==='bebida'?n0(f.ml)+' ml':''].filter(Boolean).join(' · ')||(f.kind==='bebida'?'':'Sin gramos: no suma');
@@ -198,7 +198,7 @@ function make(api){
     },
     place:(p,d)=>change({type:'toma',i:p.i,op:'at',d}),
     opens:(open,list)=>open?.kind==='food'?list.find(p=>p.i===open.i):null,
-    ops:{reviewed:()=>change({type:'reviewed'}),'gph-auto':()=>change({type:'gph-auto'}),engine:()=>change({type:'engine-food'}),'spread-auto':()=>change({type:'spread',value:'smart'}),
+    ops:{larder:()=>api.show('despensa'),reviewed:()=>change({type:'reviewed'}),'gph-auto':()=>change({type:'gph-auto'}),engine:()=>change({type:'engine-food'}),'spread-auto':()=>change({type:'spread',value:'smart'}),
       'work-auto':()=>change({type:'work',key:'auto'}),'work-remember':()=>change({type:'work-remember'}),drop:s=>change({type:'toma',i:+s.i,op:'remove'}),
       start:()=>change({type:'start'}),'start-own':()=>change({type:'start',own:true}),'start-official':()=>native('change',{officialOnly:''},undefined,true)},
     change(t,s){

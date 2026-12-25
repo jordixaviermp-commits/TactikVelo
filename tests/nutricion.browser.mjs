@@ -71,7 +71,7 @@ async function run(width){
 await N.locator('[data-act="pack-copy"]').click();
 
   // Despensa: qué llevas, sus gramos y cuántas unidades, sin una segunda ventana.
-  await N.locator('.nt-body [data-nt-link="f-despensa"]').click();assert.equal(await N.locator('[data-nt-tab="despensa"]').getAttribute('aria-selected'),'true');await fits('despensa');
+  await N.locator('[data-nt-op="larder"]').click();assert.equal(await N.locator('[data-nt-tab="despensa"]').getAttribute('aria-selected'),'true');await fits('despensa');
   assert.ok(await N.locator('.nt-tabs button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth)),'ninguna pestaña se corta');
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage['tv-despensa']||'{}'));
   await N.locator('[data-nt-food="gel"]').click();await type('[data-pf="gel"][data-k="hc"]',40);await type('[data-pf="gel"][data-k="name"]','Mi gel');

@@ -11,7 +11,7 @@ const V154=JSON.parse(readFileSync(new URL('./controles-v154.json',import.meta.u
 /** Control de siempre → el que hace lo mismo en la ventana. Los que conservan su atributo se comparan solos. */
 const SAME={
   'act:pv-reviewed':'ntOp:reviewed','act:work-settings':['ntWork:mode','ntLink:f-trabajo'],'act:tactica-review-tomas':'ntLink:f-tomas','act:planner-link>!work-settings':'ntWork:mode',
-  gph:'ntPreset','act:gph-manual':'ntGph','act:pantry-toggle':'pon','act:toma-open':'ntPick','act:hr-go':'ntPick','act:toma-add':['ntAdd:meal','ntAim'],
+  gph:'ntPreset','act:gph-manual':'ntGph','act:pantry-toggle':'pon','act:pantry-edit':'pf:hc','act:toma-open':'ntPick','act:hr-go':'ntPick','act:toma-add':['ntAdd:meal','ntAim'],
   'feedmode:smart':'ntSpread=smart','feedmode:manual':'ntSpread=manual','hour:on':'ntSpread=hour','#every':'ntSpread=manual',
   'wm:risk':'ntPick','wm:basic':'ntBottle','wm:refills':'ntPick','wm:full':'rmFit','wm:expand':'rmFit','wm:focus':'ntSrc',wmSource:'ntSrc',
   'act:source-check':'ntState','act:fuente-avoid':'ntAvoid','act:bottle-all':'ntAll','#refill-km':'ntKms','act:refill-pick':'ntOp:refills',
@@ -43,6 +43,7 @@ const reader=()=>{
     if(el.closest('.cb-list'))return '';
     const d=el.dataset;let k='';
     for(const x of Object.keys(d))if(!plain.test(x)||x==='ntKms'){k=x+(byValue.includes(x)&&d[x]&&d[x]!=='true'?':'+d[x]:'');break}
+    if(d.pf)k='pf:'+d.k;
     if(!k&&el.id)k='#'+el.id;
     if(k==='act:planner-link'||k==='act:goto')k+='>'+(d.to||d.id||d.pv||'');
     return k&&{k,min:el.min||'',max:el.max||'',options:el.tagName==='SELECT'?[...el.options].map(o=>o.value):[],text:(el.closest('label')?.innerText||el.innerText||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,60)};
@@ -81,6 +82,7 @@ const after=(page,open)=>page.evaluate(async open=>{
       }
       const each=async s=>{for(const sel of [...M.querySelectorAll('.nt-body '+s)].map(own).slice(0,6)){const el=q('.nt-body '+sel);if(!el)continue;if(el.getAttribute('aria-expanded')!=='true')el.click();await wait();all()}};
       await each('[data-nt-bottle]');
+      for(const id of ['gel','agua']){const b=q('[data-nt-food="'+id+'"]');if(b){b.click();await wait();all()}}
       if(q('[data-nt-what]'))for(const w of ['water','service']){q('[data-nt-what="'+w+'"]').click();await wait();all();await each('[data-nt-src]')}
       for(const w of ['trabajo','motor','confianza']){if(q('[data-an="'+w+'"]')){q('[data-an="'+w+'"]').click();await wait();all()}}
       for(const w of ['graficas','horas']){if(q('[data-wx-view="'+w+'"]')){q('[data-wx-view="'+w+'"]').click();await wait();all()}}
@@ -122,6 +124,9 @@ const states={
     'carretera por pista, altitud con ruido y ruta antigua':()=>{const S=TV.S,L=S.track.distance;S.surf={segs:[{d0:0,d1:L*.3,cls:'carretera'},{d0:L*.3,d1:L,cls:'pista'}]};S.full.quality.noise=8;S.pace.migrated={kmh:24,w:150};TV.retime();TV.update()}
   }
 };
+/** La ventana «Alimentos y gramos», que ahora es la pestaña Despensa: cada campo con sus topes. */
+const LARDER={'pf:name':'','pf:hc':'0…150','pf:na':'0…2000','pf:caf':'0…400','pf:ml':'100…1000',pon:'','#pn-name':'','#pn-kind':'','#pn-hc':'0…150','act:pantry-add':'','act:pantry-reset':'','act:route-habits':'','#onlystock':''};
+const larder=b=>Object.entries(LARDER).filter(([k,t])=>!b[k]||t&&b[k].min+'…'+b[k].max!==t).map(([k])=>`Despensa: falta ${k} o han cambiado sus topes`);
 /** Todo lo que no cuadra entre las páginas de siempre y la ventana. */
 function differences(a,b,kind){
   const bad=[],labels=Object.keys(a);
@@ -154,7 +159,7 @@ try{
       await page.waitForTimeout(300);await page.evaluate(reader);await page.evaluate(job.set);await page.waitForTimeout(100);
       const a=V154.estados[job.kind][job.name],b=await after(page,{comida:'openNutri',ritmo:'openRitmo',ruta:'openRuta',tiempo:'openTiempo'}[job.kind]);
       counts.push(`${job.kind} · ${job.name}: ${Object.keys(a).length} controles de siempre, ${Object.keys(b).length} en la ventana`);
-      for(const x of differences(a,b,job.kind))fails.push(`${job.kind} · ${job.name} · ${x}`);
+      for(const x of [...differences(a,b,job.kind),...job.kind==='comida'&&!/oficiales/.test(job.name)?larder(b):[]])fails.push(`${job.kind} · ${job.name} · ${x}`);
       for(const e of errors)fails.push(`${job.kind} · ${job.name} · error: ${e}`);
       await page.close();
     }
