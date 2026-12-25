@@ -33,7 +33,7 @@ try{
   await page.locator('.pv-weather').waitFor();
   const text=l=>l.first().innerText().then(t=>t.replace(/\s+/g,' ').trim());
   const arrivals=new Set();
-  for(const engine of ['','central','slow','precision','road','motion']){
+  for(const engine of ['','slow','precision','road','motion']){
     if(engine){
       await board.locator('[data-act="step-engine"]').click();
       await page.locator('#dialog input[name="scenario"][value="'+engine+'"]').check();

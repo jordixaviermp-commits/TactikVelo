@@ -27,7 +27,7 @@ try{
     await page.locator('[data-act=go]').click();
     const engines=await openWindow(page,'scenarios');
     const dialog=page.locator('#dialog[open]');
-    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','central','slow','precision','mtb','motion']);
+    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','slow','precision','mtb','motion']);
     const radio=key=>dialog.locator('[name=scenario][value='+key+']');
     const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
     const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);
@@ -42,7 +42,7 @@ try{
     await radio('slow').check();
     await page.keyboard.press('Escape');
     assert.equal(await chosen(),'mtb');
-    for(const key of ['slow','precision','central','mtb']){
+    for(const key of ['slow','precision','mtb']){
       await motor.click();
       await radio(key).check();
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -60,7 +60,7 @@ try{
     assert.match(await motor.innerText(),/Automático/i);
     // En Ruta solo está el motor del plan. Los demás se comparan en la configuración.
     const route=await openAnalysis(page);
-    assert.equal(await route.locator('[data-sec=mtb-study]').count(),0);
+    assert.equal(await route.locator('[data-sec=mtb-study]').count(),1,'en Automático, el recomendado');
     await route.locator('[data-act=step-compare]').click();
     const panel=page.locator('.strategy-step [data-sec=mtb-study]');
     const summary=panel.locator(':scope > summary');

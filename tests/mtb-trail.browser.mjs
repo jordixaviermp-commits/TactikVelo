@@ -74,7 +74,7 @@ try{
     assert.notEqual(await time(),flow);
     assert.ok(await trail.evaluate(el=>document.activeElement===el));
     assert.ok(await engines.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await engine('central').check();
+    await engine('precision').check();
     assert.equal(await trail.count(),0);
     await engine('mtb').check();
     assert.equal(await trail.inputValue(),'veryTechnical');
@@ -94,7 +94,7 @@ try{
     assert.notEqual(await duration.innerText(),slowest);
     assert.ok(await select.evaluate(el=>document.activeElement===el));
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await radio('central').check();
+    await radio('precision').check();
     assert.equal(await select.isVisible(),false);
     await radio('mtb').check();
     assert.equal(await select.inputValue(),'technical');

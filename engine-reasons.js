@@ -53,9 +53,9 @@ function precisionReason({study,loading,wind}) {
   if(study.crossM>=100)return 'Viento lateral en '+km(study.crossM)+' de asfalto.'+change;
   return (study.physics?'Sin viento lateral destacable en asfalto.':loading?'Firme aún en búsqueda.':'Sin tramos largos de asfalto confirmado para medir el viento lateral.')+change;
 }
-function slowReason({slow,central}) {
+function slowReason({slow,central,name='Central'}) {
   const min=Math.round((slow-central)/60000);
-  return min>0?`Suma ${min} min al Central.`:'';
+  return min>0?`Suma ${min} min al ${name}.`:'';
 }
 const reasons={mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
 

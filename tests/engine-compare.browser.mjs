@@ -26,7 +26,7 @@ function forecast(params){
 }
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 try{
-  for(const [width,profile,best,other,count] of [[320,'mtb','motion','mtb',5],[390,'road_endurance','road','motion',5],[768,'gravel','motion','slow',4],[1280,'mtb','motion','central',5]]){
+  for(const [width,profile,best,other,count] of [[320,'mtb','motion','mtb',4],[390,'road_endurance','road','motion',4],[768,'gravel','motion','slow',3],[1280,'mtb','motion','precision',4]]){
     const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(10000);
@@ -83,8 +83,8 @@ try{
     // Con el teclado: elegir, conservar el foco y ver el horario nuevo.
     await radio('').focus();
     await page.keyboard.press('ArrowDown');
-    assert.equal(await focused(),'radio central');
-    assert.ok(await radio('central').isChecked());
+    assert.equal(await focused(),'radio slow');
+    assert.ok(await radio('slow').isChecked());
     await radio(other).check();
     assert.equal(await focused(),'radio '+other);
     assert.match(await fold(other).locator(':scope > summary').innerText(),/tu plan/);

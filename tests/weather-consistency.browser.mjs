@@ -113,7 +113,7 @@ try{
       const row=weather.locator('.av-row').filter({has:page.locator('.rm-'+event)});
       assert.equal(await row.count(),1);
       const text=await row.innerText();
-      for(const field of [value,/Central/i,/Conservador/i,/\bkm\s*\d/i,/\d{1,2}:\d{2}/])assert.match(text,field);
+      for(const field of [value,/Road 2\.0/i,/Conservador/i,/\bkm\s*\d/i,/\d{1,2}:\d{2}/])assert.match(text,field);
     }
     await weather.locator('[data-av-read]').click();
     await weather.waitFor({state:'detached'});
@@ -126,7 +126,7 @@ try{
     const summary=(await sheet.locator('.nt-tiles').innerText()).replace(/\s+/g,' ');
     for(const value of [/10–12/,/\b1 ?°/,/\b30\b/,/\b56\b/])assert.match(summary,value,value+' en Tiempo');
     const scenario=sheet.locator('select[data-wx-mode]');
-    await scenario.selectOption('central');
+    await scenario.selectOption('road');
     const central=await checkHours(sheet,width);
     if(await scenario.locator('option[value="precision"]').count()){await scenario.selectOption('precision');await checkHours(sheet,width)}
     await scenario.selectOption('slow');
@@ -134,7 +134,7 @@ try{
     assert.ok(await sheet.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Tiempo sin desbordar a '+width+'px');
     await closeSheet(page);
     await sky.waitFor();
-    assert.match(await sky.locator('.pv-head small').textContent(),/Central/);
+    assert.match(await sky.locator('.pv-head small').textContent(),/Road 2\.0/);
     const reference=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.reference);
     assert.equal(reference,saved.exp.reference,'Consultar otro horario mantiene la referencia guardada');
     assert.deepEqual(errors,[]);

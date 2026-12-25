@@ -2958,8 +2958,9 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, dry = false, stale = false, ...opts }) {
-  const scenarios = [['Central',central || []],['Conservador',slow || []]];
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
+  // `base`: el motor de las horas en Automático; `central` son sus filas.
+  const scenarios = [[STRATEGY_ENGINES[base],central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
   if (road) scenarios.push([STRATEGY_ENGINES.road,road]);

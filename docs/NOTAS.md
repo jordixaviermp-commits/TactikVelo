@@ -8,6 +8,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - El Conservador (y el agua y la comida en Automático) sale de ese mismo horario, con el mismo margen de marcha que antes.
 - El Central no se puede elegir. Sigue siendo la base del Motor MTB y del GPT-6.3 Astra, y el respaldo. Los planes que lo tenían pasan a Automático.
 - El GPT-6.3 Astra sigue igual y se puede elegir: se calcula sobre el Central y su margen (`S.tlSlowCentral`).
+- v168: el selector de Tiempo ya no ofrece el Central, y los avisos del tiempo y el texto del Conservador usan el motor recomendado (`S.alongAuto`).
 - Con motores que simulan el movimiento, añadir una parada suma sus minutos y unos segundos de frenar y arrancar.
 
 ## v166 · Reparto de vatios en bici de montaña

@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v167';
+const APP_VERSION = 'v168';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -593,7 +593,7 @@ function applyTimelines(pair,validWx){
     tlSlow:pair.slow,etasSlow:pair.se,alongSlow:pair.sa});
   if(S.exp.reference==='mtb'&&S.pace.profile!=='mtb')S.exp.reference=S.exp.engine;
   if(S.exp.reference==='road'&&!isRoad(S.pace))delete S.exp.reference;
-  S.tlSlowCentral=pair.slow;S.autoKey=null;
+  S.tlSlowCentral=pair.slow;S.autoKey=null;S.alongAuto=null;
   const auto=adviceNow().key,base=referenceTimeline(auto);
   if(base){
     // El mismo margen de marcha que la horquilla del Central, sobre el horario recomendado.
@@ -604,7 +604,8 @@ function applyTimelines(pair,validWx){
     const slow=R.conservativeTimeline(base,range),times=tl=>S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
     const weather=etas=>validWx?R.weatherAlong(S.samples,etas,S.wx):null,etas=times(base),se=times(slow);
     S.autoKey=auto;
-    Object.assign(S,{tl:base,etas,along:weather(etas),timeRange:range,tlSlow:slow,etasSlow:se,alongSlow:weather(se)});
+    const along=weather(etas);
+    Object.assign(S,{tl:base,etas,along,alongAuto:along,timeRange:range,tlSlow:slow,etasSlow:se,alongSlow:weather(se)});
   }
   const engine=S.exp.engine;
   if(!engine)return;
@@ -1362,7 +1363,7 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
   const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],
     surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
   const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
-  let tl,wx,slow,slowWx;
+  let tl,wx,slow,slowWx,auto,autoWx;
   // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
   // en la ruta ni sustituir la comparación que el ciclista está viendo.
   const original=S,memo=precisionMemo;
@@ -1370,11 +1371,11 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
     S={...original,exp:{...original.exp},evaluating:true,start:st,samples,wx:response};
     S.wxKey=wxKeyNow(); // la previsión recibida es la de esas muestras y ese día
     applyTimelines(pair,!!response);
-    tl=S.tl;wx=S.along;slow=S.tlSlow;slowWx=S.alongSlow;
+    tl=S.tl;wx=S.along;slow=S.tlSlow;slowWx=S.alongSlow;auto=S.autoKey;autoWx=S.alongAuto;
   }finally{S=original;precisionMemo=memo;}
   const schedule=engine?tl:slow, end=st+schedule.total;
-  const extra=derivedMode(engine)?{[engine]:wx}:{};
-  let verdict=R.planVerdict({start:st,end,sun,central:pair.a,slow:slowWx,...extra,engine,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
+  const base=autoWx?auto:'central', extra=derivedMode(engine)&&engine!==base?{[engine]:wx}:{};
+  let verdict=R.planVerdict({start:st,end,sun,base,central:autoWx||pair.a,slow:slowWx,...extra,engine,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
   if(R.cutoffRows(P,schedule.t,st,activeCutoffs()).some(r=>r.margin<0))verdict={...verdict,level:'bad',label:'NO-GO // RIESGO'};
   const valid=S.sources?.weather!==false&&!(response===S.wx&&S.wxStale)&&[pair.a,slowWx,wx].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
   const dark=sun?Math.max(0,sun.rise-st)/60000+Math.max(0,end-sun.set)/60000:0;
@@ -3093,7 +3094,7 @@ function tiempoView(verdict){
   const max=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.max(...v):undefined;},min=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.min(...v):undefined;};
   const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start);
   const mode=Object.hasOwn(REFERENCES,weatherTableMode)&&referenceTimeline(weatherTableMode)?weatherTableMode:f.key;
-  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
+  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>k!=='central'&&referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
     stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
     rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
@@ -4044,7 +4045,11 @@ function stepDiagnostics(){
 /** Datos de esta ruta que explican qué aporta cada motor. */
 function engineWhy(key,pace){
   const central=(S.tlCentral||S.tl)?.total;
-  if(key==='slow')return S.tlSlow&&central?engineReason(key,{slow:S.tlSlow.total,central}):'';
+  if(key==='slow'){
+    // El margen se cuenta sobre el motor recomendado, que es de donde sale.
+    const base=S.autoKey?referenceTimeline(S.autoKey).total:central;
+    return S.tlSlow&&base?engineReason(key,{slow:S.tlSlow.total,central:base,name:REFERENCES[S.autoKey]}):'';
+  }
   const study=key==='mtb'?mtbFor():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
   return engineReason(key,{study,loading:!!S.sLoading,hasEle:S.track.hasEle,trail:pace.mtbTrail,company:pace.company,
     climbs:S.climbs.filter(c=>c.kind==='puerto').length,wind:!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()});
@@ -4808,13 +4813,13 @@ function plannerWeather(mode=plannerMode()){
   return {key,name:REFERENCES[key],tl,rows:S.sources?.weather===false?[]:rows||[]};
 }
 function forecastVerdict(dry=false){
+  // En Automático los avisos usan las horas del motor recomendado, no las del Central.
+  const base=S.alongAuto&&S.sources?.weather!==false?S.autoKey:'central';
+  const extra=k=>plannerMode()===k&&base!==k?plannerWeather(k).rows:null;
   return R.planVerdict({
     start:S.start,end:S.start+planTotal(),sun:sunTimes(),dry,stale:!!S.wxStale,
-    central:plannerWeather('central').rows,slow:plannerWeather('slow').rows,
-    precision:plannerMode()==='precision'?plannerWeather('precision').rows:null,
-    mtb:plannerMode()==='mtb'?plannerWeather('mtb').rows:null,
-    road:plannerMode()==='road'?plannerWeather('road').rows:null,
-    motion:plannerMode()==='motion'?plannerWeather('motion').rows:null,engine:S.exp?.engine,
+    base,central:base==='central'?plannerWeather('central').rows:S.alongAuto,slow:plannerWeather('slow').rows,
+    precision:extra('precision'),mtb:extra('mtb'),road:extra('road'),motion:extra('motion'),engine:S.exp?.engine,
     climbs:S.climbs||[],off:S.range?.[0]||0,fmt:pvClock
   });
 }

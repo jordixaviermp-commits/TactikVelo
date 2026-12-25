@@ -21,16 +21,16 @@ try{
     await page.locator('[data-act=go]').click();
     await confirmStrategy(page);
     const panel=await openAnalysis(page);
-    // Ruta explica el motor del plan. El automático usa dos: el Central y el margen del Conservador.
+    // Ruta explica el motor del plan. El automático usa dos: el recomendado y el margen del Conservador.
     const secs=()=>panel.locator('.engine-fold').evaluateAll(el=>el.map(x=>x.dataset.sec));
-    assert.deepEqual(await secs(),['central-study','slow-study']);
-    assert.match(await panel.locator('.engine-fold').first().locator('summary').innerText(),/Automático/i);
+    assert.deepEqual(await secs(),['road-study','slow-study']);
+    assert.match(await panel.locator('.engine-fold').first().locator(':scope > summary').innerText(),/Automático/i);
     const act=name=>page.locator('[data-act="'+name+'"]:visible').first();
     const engines=page.locator('[data-sec="step-scenarios"]');
     const noteOf=async(box,sec)=>(await box.locator('[data-sec='+sec+'-study] > summary .planner-note').innerText()).split(' · ')[0];
     await panel.locator('[data-act=step-compare]').click();
     const folds=engines.locator('.engine-fold');await folds.first().waitFor();
-    assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['central-study','slow-study','precision-study','road-study','motion-study']);
+    assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['slow-study','precision-study','road-study','motion-study']);
     for(const fold of await folds.all()){
       await fold.locator(':scope > summary').click();
       assert.ok(await fold.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
@@ -84,7 +84,7 @@ try{
     await openAnalysis(page);
     await pick('');
     assert.equal(await saved(),undefined);
-    assert.deepEqual(await secs(),['central-study','slow-study']);
+    assert.deepEqual(await secs(),['road-study','slow-study']);
     assert.equal(await page.evaluate(()=>localStorage.getItem('tv-fit-virtual-partner')),null);
     // El mapa de precisión es un color más de la pestaña Mapa.
     await (await openAnalysis(page,'confianza')).locator('[data-act=precision-map]').click();

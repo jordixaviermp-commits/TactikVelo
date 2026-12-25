@@ -63,7 +63,7 @@ try{
     assert.ok(await step.locator('.ss-profile svg').isVisible());
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
-    assert.match(await act('step-data').textContent(),/\b\d\/2\b/);
+    assert.match(await act('step-data').textContent(),/\b\d\/\d\b/);
     assert.equal(await act('step-nutrition').count(),0);
     assert.equal(await act('step-logistics').count(),0);
     assert.equal((await saved())?.strategyRevision??null,null);
@@ -135,7 +135,7 @@ try{
     await close();
     const engines=await openWindow(page,'scenarios');
     assert.deepEqual(await engines.locator('[name="engine"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
-      ['','central','slow','precision','road','motion']);
+      ['','slow','precision','road','motion']);
     const trust=await openWindow(page,'confidence');
     assert.equal(await trust.locator('.confidence-list > li').count(),5);
     assert.match(await trust.locator('[data-confidence=surface]').innerText(),unavailable?/Sin datos/:/Buscando/);
