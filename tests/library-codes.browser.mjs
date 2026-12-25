@@ -69,9 +69,9 @@ try {
     // La última edición de Planner no debe sustituir la preparación ya guardada.
     const before=(await current()).start;
     await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
-    const hour=dialog.locator('#start-hour');
+    const hour=page.locator('#race-mobile[data-salida]').locator('#start-hour');
     await hour.fill(String((Number(await hour.inputValue())+4)%24).padStart(2,'0'));
-    await act('start-apply');
+    await page.locator('[data-sd-apply]').click();
     await page.locator('#homebtn').click();
     const last=await current();
     assert.notEqual(last.start,before);

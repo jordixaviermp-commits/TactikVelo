@@ -20,7 +20,7 @@ test('locked start and unresolved conflicts preserve original',()=>{const curren
 test('start options are bounded, earlier, same constraint and forecast required',()=>{const current=sample({controls:[{margin:-22*M}]});const result=departureOptions(current,{earliest:start-120*M,max:4});assert.ok(result.length<=4&&result.every(t=>t<start&&t>=start-120*M));assert.deepEqual(departureOptions(current,{earliest:start-120*M,locked:true}),[]);assert.deepEqual(departureOptions({...current,weather:false},{earliest:0}),[]);assert.deepEqual(departureOptions(current,{earliest:start}),[]);});
 test('chronological calibration compares held-out rides and will not use unrelated data',()=>{const key='a',rows=Array.from({length:6},(_,i)=>({key,id:String(1000+i),ratio:1.15,terrain:{pista:1.12}}));const r=calibrationEvidence([{key:'b',id:'1',ratio:0.6},...rows.reverse(),rows[0]],key);assert.equal(r.global.n,6);assert.equal(r.global.checks,3);assert.equal(r.global.validated,true);assert.equal(r.terrain.pista.validated,true);assert.equal(r.terrain.sendero.validated,false);assert.equal(calibrationEvidence(rows.slice(0,4),key).global.validated,false);});
 test('unstable chronological estimates are not validated',()=>{const rows=[1.25,1.25,1.25,0.8,0.8,1].map((ratio,i)=>({key:'a',id:String(i+1),ratio}));assert.equal(calibrationEvidence(rows,'a').global.validated,false);});
-test('all views load central engine, offline assets and version match',()=>{const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const app=file('app.js'),sw=file('sw.js'),html=file('index.html');assert.match(app,/async function tacticaStart\(fromHeader = false\)/);assert.match(app,/strategyReview:S\.strategyRevision/);assert.match(app,/if\(SMART_UNDO\.what==='strategy'&&SMART_UNDO\.applied!==strategyUndoStamp\(\)\)/);assert.ok(sw.includes("'strategy-engine.js', 'css/strategy.css'"));assert.ok(html.includes('css/strategy.css'));assert.equal(app.match(/APP_VERSION = '(v\d+)'/)[1],sw.match(/CACHE = 'tv-(v\d+)'/)[1]);});
+test('all views load central engine, offline assets and version match',()=>{const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const app=file('app.js'),sw=file('sw.js'),html=file('index.html');assert.match(app,/async function tacticaStart\(fromHeader = false\)/);assert.match(app,/strategyReview:S\.strategyRevision/);assert.match(app,/if\(SMART_UNDO\.what==='strategy'&&SMART_UNDO\.applied!==strategyUndoStamp\(\)\)/);assert.ok(sw.includes("'strategy-engine.js', 'salida.js', 'css/salida.css'"));assert.ok(html.includes('css/salida.css'));assert.equal(app.match(/APP_VERSION = '(v\d+)'/)[1],sw.match(/CACHE = 'tv-(v\d+)'/)[1]);});
 
 test('La propuesta diferencia el déficit real y el aviso meteorológico sin duplicar la causa',()=>{
  const r=strategyStatus(sample({water:'deficit',verdict:'bad',verdictReasons:[
@@ -55,12 +55,12 @@ test('Warnings alone never shift the selected departure time or launch alternati
 });
 test('Planner saves immediately with available data; advanced review remains optional',()=>{
  const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
- const open=app.slice(app.indexOf('async function strategyOpen('),app.indexOf('async function tacticaStart('));
- const direct=app.slice(app.indexOf('async function tacticaStart('),app.indexOf('function legacyTacticaStart('));
- assert.match(open,/strategyOpen\(locked=true\)/);
- assert.doesNotMatch(open,/while\(!provisional\)|return strategyOpen\(locked,provisional\)/);
+ const open=app.slice(app.indexOf('async function strategyCheck('),app.indexOf('async function tacticaStart('));
+ const direct=app.slice(app.indexOf('async function tacticaStart('),app.indexOf('function tacticaRun('));
+ assert.match(open,/strategyCheck\(locked=true/);
+ assert.doesNotMatch(open,/while\(!provisional\)|return strategyCheck\(locked,provisional\)/);
  assert.match(open,/if\(!status.canSave\)/);
- assert.match(direct,/strategyEvaluate\(S.start\)/);assert.match(direct,/commitStrategy\(selected,status,true\)/);assert.doesNotMatch(direct,/strategyOpen\(|dialog\.showModal\(|departureOptions\(/);assert.match(app,/Aplicar horario propuesto/);
+ assert.match(direct,/strategyEvaluate\(S.start\)/);assert.match(direct,/commitStrategy\(selected,status,true\)/);assert.doesNotMatch(direct,/strategyCheck\(|dialog\.showModal\(|departureOptions\(/);
  assert.match(app,/pacingStamp:pacingInputStamp\(\)/);
  assert.match(app,/const label=state==='ready'\?'Pacing revisado':state==='conflict'\?'Pacing guardado · avisos críticos'/);
 });

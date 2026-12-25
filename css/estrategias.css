@@ -1,9 +1,9 @@
 /* «Mis estrategias»: la que se usa, las guardadas y su comparación. La ventana es la de comida.css. */
 .es-now{margin:12px 0 18px;padding:12px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--bg)}
 .es-now>small{display:block;font:600 var(--tv-meta)/1.3 var(--font);color:var(--muted)}.es-now p{margin:8px 0;color:var(--muted)}
-#race-mobile[data-estrategias] .nt-body{padding-inline:14px}
-#race-mobile[data-estrategias] .nt-who{margin-inline:-14px}
-#race-mobile[data-estrategias] input{width:100%;min-width:0;min-height:44px;margin-top:4px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:660 1rem/1.3 var(--font)}
+.es-mine,.es-pad{padding-inline:14px}
+.es-mine .nt-who{margin-inline:-14px}
+#race-mobile .es-mine input{width:100%;min-width:0;min-height:44px;margin-top:4px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:660 1rem/1.3 var(--font)}
 .es-acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.es-acts .tv-action{flex:1 1 130px;min-height:46px}
 .es-list{display:grid;gap:6px;margin:8px 0 18px}
 #race-mobile .es-list button{min-height:52px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--muted);font:520 var(--tv-meta)/1.4 var(--font);text-align:left}
@@ -21,3 +21,7 @@
 #race-mobile[data-estrategias] .es-wide{width:100%;min-height:46px;margin:8px 0}
 #race-mobile[data-estrategias] .tactic-state{border-radius:var(--tv-radius)}
 .es-more{margin-top:20px}
+/* Pestaña «Detalles». */
+.nt-note>span:last-child{flex:none;font-size:1.3rem;line-height:1}
+.es-hours :is(th,td){font-size:var(--tv-meta)}.es-hours td{font-family:var(--mono);letter-spacing:-.03em}.es-hours td:last-child{font-family:var(--font)}
+@media(min-width:700px){.es-kpis .rm-edit{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}}

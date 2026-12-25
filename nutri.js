@@ -10,15 +10,19 @@ import {n0,esc,clamp,plural,attrs,badge,row,num,pick,check,act,info,group,edit,t
 
 /** Aviso principal: lo más urgente de la comida. `go` dice adónde lleva tocarlo. */
 /** Todo lo que hay que mirar en Nutrición, lo más importante primero. `shown`: la pestaña ya lo dice arriba. */
+/** Lo que de verdad falta o sobra en la comida. Lo usan Nutrición y la campana, con las mismas palabras. */
+export function foodIssues({target,hc,pct,caf,cafMax}){
+  return [...(target>0&&pct<85?[{id:'hidratos',text:'Faltan '+n0(target-hc)+' g de hidratos'}]:[]),...(caf>cafMax?[{id:'cafeina',text:'Demasiada cafeína: '+n0(caf)+' mg'}]:[])];
+}
 export function nutriNotices(D){
   const add=(text,more)=>({tab:'tomas',level:'warn',text,go:'',...more});
   if(!D.feeding&&!D.official)return [add('Nutrición sin configurar',{shown:true})];
   const out=D.review?[add(D.review+': revisa las tomas',{go:'tomas',shown:true})]:[];
   if(D.official)return out;
-  const low=D.hours.filter(h=>h.low);
-  if(D.pct<85)out.push(add('Faltan '+n0(D.target-D.hc)+' g de hidratos'));
+  const low=D.hours.filter(h=>h.low),issues=foodIssues(D),less=issues.find(x=>x.id==='hidratos'),caf=issues.find(x=>x.id==='cafeina');
+  if(less)out.push(add(less.text));
   else if(low.length)out.push(add((low.length>1?low.length+' horas':'Hora '+(low[0].h+1))+' por debajo del objetivo'));
-  if(D.caf>D.cafMax)out.push(add('Demasiada cafeína: '+n0(D.caf)+' mg'));
+  if(caf)out.push(add(caf.text));
   if(D.pct>115)out.push(add('Un '+(D.pct-100)+' % más de hidratos que tu objetivo'));
   return out;
 }

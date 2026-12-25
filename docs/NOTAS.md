@@ -1208,3 +1208,10 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **«Nueva ruta»** (`renderSetup`, `css/setup.css`): resumen con perfil arriba, filas, opciones plegadas y barra fija con la llegada y «Continuar a estrategia».
 - `css/sheet.css`: las ventanas sin gráfica (`data-comida`) ya no heredan el desplazamiento de las que la tienen; las pestañas tapaban el principio de la lista en el móvil.
 - **«¿Cómo vas?»** (`setupCompany`) sustituye a Tipo de salida y Prioridad, que ningún motor leía. Solo sale con bici de carretera; en grupo o en pelotón elige el Motor Road 2.0, el único que cuenta el rebufo, y al volver a «Solo» o cambiar de bici se recupera el motor anterior. `outing` y `priority` se siguen guardando para no cambiar la huella de los planes existentes.
+
+## v163 · Calendario, Detalles de estrategia y campana
+
+- **«Fecha y hora de salida»** (`salida.js`, `css/salida.css`) sustituye al calendario en `#dialog`: días a un toque, hora con ±15 min, llegada y luz arriba; el mes, debajo, marca los días con previsión. Solo se aplica con el botón.
+- **Detalles de estrategia** es ahora una pestaña de «Mis estrategias» (`detailsHtml` en `estrategias.js`; `strategyCheck` y `strategyView` en app.js). Mirarla no guarda nada. Desaparecen `css/strategy.css`, el diálogo «Crear tu TactikVelo» y `tacticWorkHtml`; rehacer las tomas o todo el avituallamiento está al final de la pestaña y avisa de lo que se pierde.
+- **Vuelta entre ventanas:** `leaveBook` guarda el «Deshacer» de la ventana que se cierra y `bookReturn` lo devuelve. Vale para el calendario, los detalles y Mis datos.
+- **Campana:** `foodRisks` avisa de los hidratos que faltan (menos del 85 % del objetivo) y de la cafeína de más, con la regla compartida `foodIssues` de `nutri.js`.

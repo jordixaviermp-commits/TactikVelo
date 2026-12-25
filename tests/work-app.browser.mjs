@@ -60,19 +60,17 @@ try {
     const created=await confirmStrategy(page,{mode:'completa'});
     assert.ok(await picker.evaluate(el=>el.isConnected && !el.value),'El selector sobrevive al cambio de vista y admite repetir el mismo archivo');
     await page.locator('#top [data-act="strategies"]').click();
-    await act('strategy-details',page.locator('#race-mobile[data-estrategias]'));
-    await ui.locator('.strategy-kpis').waitFor({timeout:20000});
-    assert.ok(await ui.locator('.strategy-dlg').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await act('close',ui.locator('.strategy-dlg h3'));
-    await ui.waitFor({state:'hidden'});
+    const mine=page.locator('#race-mobile[data-estrategias]');await mine.locator('[data-es-tab="detalles"]').click();
+    await mine.locator('.es-kpis').waitFor({timeout:20000});
+    assert.ok(await mine.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await mine.locator('[data-rm-back]').click();await mine.waitFor({state:'detached'});
     // Sin cambios no hay nada que actualizar. Al cambiar la hora vuelve Actualizar estrategia.
     const main=page.locator('#top .dash-tac-btn');
     assert.equal(await main.count(),0);
     await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
-    const hour=ui.locator('#start-hour');
+    const leave=page.locator('#race-mobile[data-salida]'),hour=leave.locator('#start-hour');
     await hour.fill(String((Number(await hour.inputValue())+1)%24).padStart(2,'0'));
-    await act('start-apply',ui);
-    await ui.waitFor({state:'hidden'});
+    await leave.locator('[data-sd-apply]').click();await leave.waitFor({state:'detached'});
     assert.equal(await main.getAttribute('aria-label'),'Actualizar estrategia');
     await act('tactica',page.locator('#top'));
     await page.waitForFunction(previous=>{

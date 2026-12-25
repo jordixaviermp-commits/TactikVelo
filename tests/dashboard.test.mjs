@@ -26,6 +26,8 @@ import * as mtbRoute from '../mtb-route.js';
 import * as habits from '../nutrition-habits.js';
 import * as rider from '../rider-profile.js';
 import * as bikeSetup from '../bike-setup.js';
+import * as ROWS from '../sheet-rows.js';
+import * as NUTRI from '../nutri.js';
 import * as strategy from '../strategy-engine.js';
 import * as Wizard from '../strategy-config.js';
 import {hydrationReminders,portionTag,portionName} from '../hydration-reminders.js';
@@ -54,8 +56,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
-    getComputedStyle:()=>({getPropertyValue:()=>''}), ...USERSET, openMyFood(){}, openGarage(){}, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
+    getComputedStyle:()=>({getPropertyValue:()=>''}), ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -323,7 +325,6 @@ test('Sencilla guarda el ritmo sin generar avituallamiento y ofrece deshacer',as
   assert.doesNotMatch(html,/Actualizar estrategia|data-act="smart-undo"|dash-tac-summary|dash-tac-status|Fuentes pendientes/);
   const info=api.tacticInfoHtml();
   assert.match(info,/data-act="smart-undo"/);
-  assert.match(info,/data-act="strategy-details"/);
   assert.doesNotMatch(info,/Fuentes pendientes/);
   assertPower(html,S.pace,'sencilla');
   const pair=api.prepareRacePair('central',true);
@@ -370,11 +371,16 @@ test('Sencilla conserva la nutrición existente y sus avisos al actualizar',asyn
 test('Los detalles avanzados se abren expresamente y no guardan al consultarlos',async()=>{
  const {S,api,dialog}=dashboard();
  const before=JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]);
- await api.strategyOpen();
- assert.match(dialog.innerHTML,/Detalles de estrategia/);
- assert.doesNotMatch(dialog.innerHTML,/data-act="strategy-apply"/);
+ const view=await api.strategyCheck();
+ assert.equal(view.offer,null);assert.equal(view.locked,true);assert.ok(view.facts.some(([n,v])=>n==='Llegada'&&/\d\d:\d\d/.test(v)));
+ assert.equal(await api.strategyCheck(true,()=>false),null,'con la ventana cerrada no se guarda nada');
  assert.equal(JSON.stringify([S.start,S.pace,S.wps,S.fuel,S.exp,S.feeding]),before);
  dialog.close();
+});
+test('Aplicar el horario de los detalles guarda esa salida; si la ruta cambió, no',async()=>{
+ const {S,api}=dashboard();await api.strategyCheck(false);
+ const start=S.start;S.start+=60000;assert.notEqual(api.strategyApply(),true);S.start=start;
+ assert.equal(api.strategyApply(),true);assert.equal(S.start,start);assert.equal(S.strategyLock,false);assert.ok(S.strategyRevision.stamp);
 });
 test('Una estrategia restaurada muestra el estado activo; los ajustes manuales requieren confirmación',()=>{
   const {S,render,api,dialog}=dashboard();
@@ -383,10 +389,8 @@ test('Una estrategia restaurada muestra el estado activo; los ajustes manuales r
   F.bottlesMode='manual';
   const before=JSON.stringify(F);
   assert.match(api.tacticInfoHtml(),/Ajustes manuales activos/);
-  api.legacyTacticaStart();
+  assert.deepEqual([...api.tacticaOwn()],['tus bidones']);
   assert.equal(JSON.stringify(F),before);
-  assert.match(dialog.innerHTML,/Tienes puesto a mano/);
-  assert.match(dialog.innerHTML,/tus bidones/);
 });
 
 
@@ -582,18 +586,12 @@ test('Brífing sin alimentación ofrece configurar la estrategia sin mostrar can
   assert.equal(S.feeding,false);
 });
 
-test('Calendario mensual empieza en lunes, selecciona fecha y acepta hora escrita',()=>{
-  const {api}=dashboard();
-  const day=new Date(2028,1,29).getTime(),month=new Date(2028,1,1).getTime();
-  const cells=api.startCalendarCells(month);
-  assert.equal(cells[0],null);
-  assert.equal(cells.filter(x=>x!==null).length,29);
-  assert.equal(api.startPickerValue({day,h:'07',min:'45'}),new Date(2028,1,29,7,45).getTime());
-  assert.equal(api.startPickerValue({day,h:'24',min:'00'}),null);
-  assert.equal(api.startPickerValue({day,h:'09',min:'60'}),null);
-  const html=api.startPickerHtml({month,day,h:'07',min:'45'});
-  assert.match(html,/data-day="\d+" aria-pressed="true"/);
-  assert.match(html,/id="start-hour" type="text" inputmode="numeric"/);
+test('La campana avisa de los hidratos que faltan, igual que Nutrición',()=>{
+  const {S,api}=dashboard('completa');
+  const food=()=>[...api.noticeEntries()].filter(r=>r.id.startsWith('comida-')).map(r=>r.id);
+  S.feeding=false;assert.deepEqual(food(),[]);
+  S.feeding=true;S.gph=5;const low=food();S.gph=200;const high=[...api.noticeEntries()].find(r=>r.id==='comida-hidratos');
+  assert.ok(!low.includes('comida-hidratos'));assert.match(high.text,/^Faltan [\d.]+ g de hidratos$/);assert.equal(high.source,'comida');assert.equal(high.level,'warn');
 });
 
 test('Menú: buscar, después de la salida y calibración real',()=>{

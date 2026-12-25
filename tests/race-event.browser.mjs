@@ -82,11 +82,11 @@ try {
       // Cambiar el motor en el Planner tampoco puede aceptar una nueva salida implícitamente.
       await act('resume',page.locator('.welcome'));
       await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
-      const hour=hub.locator('#start-hour');
+      const hour=page.locator('#race-mobile[data-salida]').locator('#start-hour');
       const originalHour=await hour.inputValue();
       const otherHour=String((Number(originalHour)+4)%24).padStart(2,'0');
       await hour.fill(otherHour);
-      await act('start-apply');
+      await page.locator('[data-sd-apply]').click();
       await chooseEngine(page,'slow');
       await page.locator('#homebtn').click();
       await open();

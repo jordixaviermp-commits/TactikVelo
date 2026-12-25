@@ -63,7 +63,11 @@ async function run(width){
 
   // Calendario, mejor hora, motor y Mis datos se abren encima y devuelven aquí.
   const over=async(sel,name)=>{await P.locator(sel).click();await page.waitForFunction(TWO);await page.keyboard.press('Escape');await page.waitForFunction(ONE);assert.ok(await P.isVisible(),name)};
-  await over('[data-act="start-calendar"]','calendario');
+  // El calendario vuelve a la misma pestaña, con la hora puesta y sin perder «Deshacer».
+  {const C=page.locator('#race-mobile[data-salida][open]'),was=(await saved(()=>true))?.start??await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).start),start=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).start);
+    await P.locator('[data-act="start-calendar"]').click();await C.waitFor();await C.locator('[data-sd-min="15"]').click();await C.locator('[data-sd-apply]').click();await P.waitFor();
+    assert.equal(await P.locator('[data-nt-tab="ritmo"]').getAttribute('aria-selected'),'true');assert.equal(await start(),was+9e5);
+    await P.locator('.nt-back [data-nt-op="undo"]').click();await page.waitForFunction(s=>JSON.parse(localStorage.getItem('tv-ultima')).start===s,was);}
   // «Mejor hora» está en Tiempo, que es otra cara de esta misma ventana.
   await P.locator('[data-act="best"]').first().click();const W=page.locator('#race-mobile[data-tiempo][open]');await W.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();await W.locator('[data-nt-face="ritmo"]').click();await tab('ritmo');
   await adv();await P.locator('.nt-body [data-nt-link="!engine"]').click();await P.waitFor({state:'detached'});await page.locator('#dialog[open]').waitFor();await page.keyboard.press('Escape');await P.waitFor();
