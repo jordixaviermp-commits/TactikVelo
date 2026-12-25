@@ -14,7 +14,7 @@ async function run(size){
   assert.ok(await top.locator('#view button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth+1)),'modos sin cortar');
   // Todos los accesos que tenía la portada.
   const has=await top.evaluate(n=>new Set([...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act)).size&&[...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act));
-  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','tactica-info','view-info','!start-calendar','tiempo','pace','step-engine','f-bidones','f-paradas','f-serv','f-tomas','f-lista','!pantry-edit','!work-settings'])assert.ok(has.includes(k),'falta '+k);
+  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','tactica-info','view-info','!start-calendar','tiempo','pace','vatios','step-engine','altitud','confianza','trabajo','f-paradas','sec-avit','f-hidratos'])assert.ok(has.includes(k),'falta '+k);
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'sin desbordar');
   // La gráfica dice qué hay en cada km.
   const range=top.locator('[data-glance="planner"]'),read=top.locator('[data-glance-out="planner"]');
@@ -28,6 +28,21 @@ async function run(size){
   await dock.locator('[data-pv="mapcard"]').click();await page.locator('#race-mobile[data-mapa][open]').waitFor();await closeSheet(page);
   await dock.locator('[data-act="llevar"]').click();await page.locator('dialog[open] .share-list').first().waitFor();await page.locator('#dialog [data-act="close"]').first().click();
   await dock.locator('[data-pv="briefing"]').click();await top.locator('.pv-detail').waitFor();assert.equal(await dock.count(),0,'la barra es de la portada');await top.locator('[data-pv="back"]').click();await dock.waitFor();
+  // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
+  const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);
+  const LINKS={ruta:[['climbs','ruta:subidas'],['firme','ruta:datos','firme'],['puntos','ruta:datos','puntos'],['analisis','ruta:analisis']],
+    pace:[['intensidad','ritmo:ritmo','intensidad'],['tramos','ritmo:tramos'],['bici','ritmo:bici'],['fatiga','ritmo:ritmo','fatiga']],
+    tiempo:[['!best','tiempo:salida'],['wx-chart','tiempo:horas','graficas'],['wx-kit','tiempo:ropa','ropa'],['f-equipo','tiempo:ropa','equipo']],
+    'f-paradas':[['f-bidones','agua:bidones'],['f-agua','agua:fuentes'],['f-serv','agua:fuentes']],
+    'sec-avit':[['f-reparto','nutri:ajustes','reparto'],['f-avisos','nutri:ajustes','avisos'],['f-despensa','nutri:llevar','despensa'],['f-lista','nutri:llevar']]};
+  const shown=()=>top.locator('.pv-links').evaluateAll(n=>n.map(x=>[...x.querySelectorAll('[data-pv]')].map(e=>e.dataset.pv)));
+  assert.deepEqual(await shown(),Object.values(LINKS).map(l=>l.map(x=>x[0])));
+  if(size.width===390||size.width===1280)for(const list of Object.values(LINKS))for(const [id,at,part] of list){
+    await top.locator('.pv-links [data-pv="'+id+'"]').click();await P.waitFor();
+    assert.equal(await where(),at,id);
+    if(part){await page.waitForTimeout(350);const y=await P.locator('.nt-body [data-g="'+part+'"]').first().evaluate(e=>{const b=e.getBoundingClientRect();return b.top>0&&b.top<innerHeight-30});assert.ok(y,id+' queda a la vista')}
+    await closeSheet(page);
+  }
   assert.deepEqual(errors,[]);await page.close();
 }
 try{for(const r of await Promise.allSettled([{width:390,height:664,touch:true},{width:320,height:568,touch:true},{width:768,height:900,touch:true},{width:1280,height:800}].map(run)))if(r.status==='rejected')throw r.reason}finally{await browser.close()}

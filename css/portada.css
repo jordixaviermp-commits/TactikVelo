@@ -57,4 +57,11 @@ body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
   body:has(.pv-end)>.toast{bottom:80px}
 }
 @media(min-width:900px){.pv-book-launch small{display:block}}
+/* Ruta y Ritmo van a la par: la más corta reparte el hueco en sus cifras. */
+@media(min-width:650px){
+  .pv-board>:is(.pv-route,.pv-pace){display:flex;flex-direction:column}
+  .pv-route .pv-figures{flex:1;display:flex;flex-direction:column}
+  .pv-route .pv-four{flex:1}
+}
+@media(min-width:650px) and (max-width:899px){#top .pv-new .pv-board .pv-four .pv-stat{padding-inline:8px 2px}.pv-board .pv-four .pv-stat strong{font-size:18px}}
 @media print{.pv-end{display:none}}

@@ -176,7 +176,7 @@ try{
     }else{
       const plan=await confirmStrategy(page);
       assert.equal(plan.exp.tomas,false);
-      for(const selector of ['.pv-route','.pv-ride','.pv-power','.pv-sky'])assert.ok(await board.locator(selector).isVisible());
+      for(const selector of ['.pv-route','.pv-pace','.pv-power','.pv-sky'])assert.ok(await board.locator(selector).isVisible());
       assert.equal(await board.locator('.pv-head[data-pv="f-paradas"],.pv-head[data-pv="sec-avit"]').count(),0);
       assert.ok(await page.locator('#top .dash-tactic.is-ready').isVisible());
       const duration=board.locator('.pv-stat').filter({hasText:'Duración'});

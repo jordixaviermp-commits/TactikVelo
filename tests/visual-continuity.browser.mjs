@@ -64,7 +64,7 @@ try{
     await menu.locator('[data-act="menu-close"]').click();
     const back=async()=>{await page.locator('#top [data-pv="back"]').click();await board.waitFor();};
     const visited=new Set();
-    for(const [dest,name] of [['pace','Bicicleta y ritmo'],['ruta','Ruta'],['profbox','Ruta'],['tiempo','Tiempo'],['mapcard','Mapa'],['f-paradas','Avituallamiento'],['sec-avit','Nutrición'],['roadbook','Rutómetro'],['briefing','']]){
+    for(const [dest,name] of [['pace','Bicicleta y ritmo'],['ruta','Ruta'],['climbs','Ruta'],['tiempo','Tiempo'],['mapcard','Mapa'],['f-paradas','Avituallamiento'],['sec-avit','Nutrición'],['roadbook','Rutómetro'],['briefing','']]){
       await board.locator('[data-pv="'+dest+'"]:visible').first().click();
       if(!name){await checkTitle(page.locator('.pv-pagehead h2'),dest);await back();visited.add(dest);continue}
       const sheet=page.locator('#race-mobile[open]');await sheet.waitFor();

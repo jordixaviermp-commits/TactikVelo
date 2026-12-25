@@ -68,29 +68,30 @@ function dashboard(view='completa') {
 // necesitar una segunda tira de pestañas ni editores fuera de sus paneles.
 function routePower(html,view){
   const cards=[...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/g)].map(m=>m[0]).filter(c=>!c.includes('pv-glance'));
-  const names=view==='sencilla'?['Ruta','Tiempo']:['Ruta','Tiempo','Avituallamientos','Nutrición'];
+  const names=view==='sencilla'?['Ruta','Ritmo','Tiempo']:['Ruta','Ritmo','Tiempo','Avituallamientos','Nutrición'];
   assert.equal(cards.length,names.length,'paneles de portada en '+view);
   for(const [i,name] of names.entries()){
     assert.match(cards[i],new RegExp('>\\s*'+name+'\\s*<','i'),name);
   }
-  const route=cards[0];
+  const pace=cards[1];
   assert.equal((html.match(/class="[^"]*\bpv-arrival\b[^"]*"/g)||[]).length,1,'llegada sin duplicar');
-  for(const key of ['pv-ride','pv-power']){
+  for(const key of ['pv-pace','pv-power','pv-engine']){
     const re=new RegExp('class="[^"]*\\b'+key+'\\b[^"]*"','g');
     assert.equal((html.match(re)||[]).length,1,key+' sin duplicar');
-    assert.match(route,re);
+    assert.match(pace,re);
   }
-  assert.match(route,/data-pv="pace"/);
-  assert.match(cards[1],/data-pv="tiempo"/);
+  assert.match(pace,/data-pv="pace"/);
+  assert.doesNotMatch(cards[0],/data-pv="pace"/);
+  assert.match(cards[2],/data-pv="tiempo"/);
   if(view==='sencilla'){
     assert.doesNotMatch(html,/data-pv="(?:f-bidones|f-paradas|f-serv|sec-avit)"/);
   }else{
-    assert.match(cards[2],/data-pv="f-bidones"/);
-    assert.match(cards[2],/Bidones y fuentes/);
-    assert.doesNotMatch(cards[2],/data-pv="f-agua"/);
-    assert.match(cards[2],/data-pv="f-serv"/);
+    assert.match(cards[3],/data-pv="f-bidones"/);
+    assert.match(cards[3],/Bidones/);
+    assert.match(cards[3],/data-pv="f-agua"/);
+    assert.match(cards[3],/data-pv="f-serv"/);
   }
-  const power=route.slice(route.indexOf('pv-power')).replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ');
+  const power=pace.slice(pace.indexOf('pv-pace')).replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ');
   for(const k of ['llano','subida','bajada'])assert.match(power,new RegExp('\\b'+k+'\\b','i'));
   return power;
 }
@@ -114,7 +115,7 @@ test('Portada adaptada al modo, potencia visible y edición en una sola vista',(
     const html=render('');
     assert.match(html,new RegExp('data-view="'+mode+'" class="on" aria-pressed="true"'));
     assert.doesNotMatch(html,/data-sec="ritmo3"|toptabs|data-toptab|pv-classic|data-pv="classic"|Ver disposición anterior/);
-    assert.ok(html.indexOf('id="view"') >= 0 && html.indexOf('id="view"') < html.indexOf('pv-ride'));
+    assert.ok(html.indexOf('id="view"') >= 0 && html.indexOf('id="view"') < html.indexOf('pv-pace'));
     assertPower(html,S.pace,mode);
     // Las páginas anteriores al rediseño ya no existen: pedirlas deja la portada.
     for(const old of ['pace','ruta','tiempo','roadbook','sec-avit','sec-export'])assert.doesNotMatch(render(old),new RegExp('id="tp-'+old));
@@ -791,13 +792,13 @@ test('Los pasos de cada modo están ordenados y el rutómetro se abre sin plan n
   for(const mode of ['sencilla','rapida','completa']){
     S.view=mode;
     const h=render('');
-    const steps=mode==='sencilla'?['1','2']:['1','2','3','4'];
+    const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
     assert.deepEqual([...h.matchAll(/data-step="(\d)"/g)].map(m=>m[1]),steps);
     assert.match(h,/data-pv="roadbook"/);
-    assert.match(h,/data-step="2"[^<]*<i[^>]*>–<\/i>Sin datos/);
+    assert.match(h,/data-step="3"[^<]*<i[^>]*>–<\/i>Sin datos/);
     if(mode!=='sencilla'){
-      assert.match(h,/data-step="3"[^<]*<i[^>]*>–<\/i>Sin plan/);
       assert.match(h,/data-step="4"[^<]*<i[^>]*>–<\/i>Sin plan/);
+      assert.match(h,/data-step="5"[^<]*<i[^>]*>–<\/i>Sin plan/);
     }
     const book=api.bookData([]);
     assert.ok(Array.isArray(book.climbs));

@@ -170,11 +170,11 @@ try {
     const openWater=async()=>{await board.locator('.pv-links [data-pv="f-bidones"]').click();await page.locator('#race-mobile[data-agua][open]').waitFor();await tab('bidones');};
     const assertBoard=async(mode='completa')=>{
       await board.waitFor();
-      const steps=mode==='sencilla'?['1','2']:['1','2','3','4'];
+      const steps=mode==='sencilla'?['1','2','3']:['1','2','3','4','5'];
       assert.equal(await top.locator('.pv-end button').count(),5);
       assert.deepEqual(await board.locator('[data-step]').evaluateAll(nodes=>nodes.map(el=>el.dataset.step)),steps);
       assert.equal(await board.locator('.pv-head[data-pv="f-paradas"],.pv-head[data-pv="sec-avit"]').count(),mode==='sencilla'?0:2);
-      assert.equal(await top.locator('.pv-ride').count(),1);
+      assert.equal(await top.locator('.pv-pace').count(),1);
       assert.equal(await top.locator('.pv-power').count(),1);
       assert.equal(await top.locator('.toptabs,.dash-pace').count(),0);
       assert.equal(await page.locator('#sec-avit:visible,#sec-tiempo:visible,#sec-resumen:visible,#sec-mapa:visible').count(),0);
@@ -213,7 +213,7 @@ try {
       await top.locator('[data-view="completa"]').click();
     }
     assert.equal(await page.locator('[data-nt-kms]').count(),0);
-    await board.locator('.pv-links [data-pv="f-paradas"]').click();await sheet.waitFor();
+    await board.locator('.pv-head[data-pv="f-paradas"]').click();await sheet.waitFor();
     assert.ok(await body.locator('[data-nt-kms]').first().isVisible(),'Paradas accesibles sin estrategia en Rápida y Completa');
     assert.ok(await body.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await closeSheet(page);
@@ -272,7 +272,7 @@ try {
       await dlg.locator('[data-act="start-apply"]').click();
     };
     await changeTime('23','30');
-    const weatherFlag=board.locator('[data-step="2"]');
+    const weatherFlag=board.locator('[data-step="3"]');
     assert.match(await weatherFlag.innerText(),/NO-GO/);
     await openWeather();
     assert.match(await sheet.locator('.nt-verdict').first().innerText(),/noche|luz|riesgo|NO-GO/i);
@@ -686,7 +686,7 @@ try {
     const sizes=await top.evaluate(el=>{
       const bounding = selector=>el.querySelector(selector).getBoundingClientRect();
       return { overflow:el.scrollWidth-el.clientWidth, mode:bounding('#view').bottom,
-        pace:bounding('.pv-ride').top, title:bounding('.pv-route-title').bottom,
+        pace:bounding('.pv-figures').top, title:bounding('.pv-route-title').bottom,
         createEnd:bounding('.dash-tac-btn').bottom,board:bounding('.pv-board').top};
     });
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
@@ -975,13 +975,13 @@ try {
   assert.equal(firstOptions.tomas,true);
   await dlg.locator('[data-act="close"]').first().click();
   const waterTabs=await board.locator('section:has(.pv-head[data-pv="f-paradas"]) .pv-links button').evaluateAll(nodes=>nodes.map(el=>el.dataset.pv));
-  assert.deepEqual(waterTabs,['f-bidones','f-paradas','f-serv']);
+  assert.deepEqual(waterTabs,['f-bidones','f-agua','f-serv']);
   await board.locator('.pv-head[data-pv="tiempo"]').click();
   await body.locator('[data-act="retry"]').first().waitFor();
   await tab('ropa');await unfold(body);
   assert.match(await body.innerText(),/Amanece|amanecer|Salida del sol/i,'Las horas de luz no dependen de la previsión');
   await closeSheet(page);
-  assert.match(await board.locator('[data-step="2"]').innerText(),/Sin datos|NO-GO/);
+  assert.match(await board.locator('[data-step="3"]').innerText(),/Sin datos|NO-GO/);
   // Se guarda el servicio, pero al activar modo oficial no se contabiliza su pausa ni su agua.
   await openWater('paradas');
   await body.locator('[data-official-only]').check();

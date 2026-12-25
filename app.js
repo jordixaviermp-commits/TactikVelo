@@ -2895,7 +2895,7 @@ function openNutri(from=null,prev=null){
   }catch(e){BOOK=null;toast('No se pudo abrir la pantalla. '+e.message,true);}
 }
 /** Sitio de cada apartado de Nutrición y de Avituallamiento en su ventana. */
-const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar','f-trabajo':'nutri:trabajo',
+const NUTRI_AT=Object.fromEntries(Object.entries({'sec-avit':'nutri','f-tomas':'nutri','f-totales':'nutri','f-plan':'nutri','f-hidratos':'nutri:carbs','f-reparto':'nutri:reparto','f-hora':'nutri:hora','f-despensa':'nutri:despensa','f-lista':'nutri:llevar','f-trabajo':'nutri:trabajo','f-avisos':'nutri:avisos',
   'f-paradas':'agua','f-bidones':'agua:bidones','f-agua':'agua:fuentes','f-serv':'agua:services'}).map(([id,at])=>[id,{face:at.split(':')[0],go:at.split(':')[1]}]));
 
 // ---------- Tus cambios (cambios.js) ----------
@@ -3260,7 +3260,7 @@ function ritmoData(){
   });
 }
 /** Sitio de cada apartado de Ruta y de Tiempo. */
-const RUTA_AT={ruta:{},climbs:{},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'}};
+const RUTA_AT={ruta:{},climbs:{face:'ruta',tab:'subidas'},firme:{face:'ruta',go:'firme'},altitud:{face:'ruta',go:'altitud'},analisis:{face:'ruta',tab:'analisis'},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},tramos:{face:'ritmo',tab:'tramos'},bici:{face:'ritmo',tab:'bici'},intensidad:{face:'ritmo',go:'intensidad'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{face:'ruta',go:'perfil'},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'}};
 function openRitmo(from=null,prev=null){
   if(afterClose(()=>openRitmo(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
@@ -5301,13 +5301,16 @@ function pvStep(n,state,label,to,tip=''){
 function pvRouteStep(){
   const missed=cutoffResults().filter(r=>r.margin<0).sort((a,b)=>a.margin-b.margin)[0];
   if(missed)return pvStep(1,'bad','Fuera de hora','!deadlines',missed.name+' · '+Math.ceil(-missed.margin/60000)+' min fuera del límite');
-  const item=paceQ().items[0];
-  if(item){
-    const why={watts:'Confirma tus potencias',ftp:'Confirma tu FTP',kg:'Confirma el peso y la bici',profile:'Revisa el tipo de bici',ele:'Revisa la altitud'};
-    return pvStep(1,'review','Revisar',item.id==='ele'?'ruta':'pace',why[item.id]||'Revisa el ritmo');
-  }
   if(!S.track.hasEle)return pvStep(1,'review','Sin altitud','ruta','Revisa la altitud del track');
+  if(paceQ().items.some(i=>i.id==='ele'))return pvStep(1,'review','Revisar','ruta','Revisa la altitud');
   return pvStep(1,'ok','Confirmado','ruta');
+}
+/** Bici, FTP y pesos: lo que falta por confirmar para fiarse de los vatios y de las horas. */
+function pvPaceStep(){
+  const items=paceQ().items.filter(i=>i.id!=='ele');
+  if(!items.length)return pvStep(2,'ok','Confirmado','pace');
+  const why={watts:'Confirma tus potencias',ftp:'Confirma tu FTP',kg:'Confirma el peso y la bici',profile:'Revisa el tipo de bici'};
+  return pvStep(2,'review',items.length===1?'1 dato':items.length+' datos','pace',why[items[0].id]||'Revisa el ritmo');
 }
 function weatherVerdict(RL){
   // La evaluación del plan completo se mantiene en verdictData y en la vista rápida.
@@ -5328,7 +5331,7 @@ function pvWeatherStep(RL){
   const v=weatherVerdict(RL);
   const warnings=v?.reasons||[];
   const risk=warnings.find(r=>r.level==='bad');
-  const step=(state,label,tip='')=>pvStep(2,state,label,'tiempo',tip);
+  const step=(state,label,tip='')=>pvStep(3,state,label,'tiempo',tip);
   if(risk||v?.level==='bad')return step('bad','NO-GO',risk?.text||'Revisa las condiciones de la salida');
   if(S.sources?.weather===false)return step('none','Desactivada');
   if(S.wxLoading)return step('none','Consultando');
@@ -5340,8 +5343,8 @@ function pvWeatherStep(RL){
   return step('ok','Calculado');
 }
 function pvSupplySteps(RL){
-  const water=(state,label,tip='',to='f-bidones')=>pvStep(3,state,label,officialOnly()?'f-paradas':to,tip);
-  const food=(state,label,tip='',to='sec-avit')=>pvStep(4,state,label,officialOnly()?'sec-avit':to,tip);
+  const water=(state,label,tip='',to='f-bidones')=>pvStep(4,state,label,officialOnly()?'f-paradas':to,tip);
+  const food=(state,label,tip='',to='sec-avit')=>pvStep(5,state,label,officialOnly()?'sec-avit':to,tip);
   if(!S.feeding&&!officialOnly())return {
     water:stations().length?water('review','Revisar','Revisa las recargas','f-paradas'):water('none','Sin plan','Revisa las paradas','f-paradas'),
     food:food('none','Sin plan','Configura la nutrición')};
@@ -5387,12 +5390,12 @@ function pvHead(s,key,title,detail){
 }
 function pvFlow(RL){
   const supply=S.view==='sencilla'?null:pvSupplySteps(RL);
-  const stages=[pvRouteStep(),pvWeatherStep(RL)];
+  const stages=[pvRouteStep(),pvPaceStep(),pvWeatherStep(RL)];
   if(supply)stages.push(supply.water,supply.food);
   const bad=stages.filter(s=>s.state==='bad');
   const count=stages.filter(s=>s.state==='ok').length;
   const next=bad[0]||stages.find(s=>s.state==='review'&&s.tip)||
-    (supply&&!S.feeding&&!officialOnly()?pvStep(3,'none','','sec-avit','Prepara el agua y la comida'):null)||
+    (supply&&!S.feeding&&!officialOnly()?pvStep(4,'none','','sec-avit','Prepara el agua y la comida'):null)||
     stages.find(s=>s.tip);
   const final=pvStep(stages.length+1,bad.length?'bad':count===stages.length?'ok':'review',bad.length?(bad.length===1?'1 conflicto':bad.length+' conflictos'):count===stages.length?'Calculado':'En revisión','roadbook');
   return {stages,supply,next,final,count};
@@ -5458,11 +5461,11 @@ function plannerSupply(supply, edit=true) {
   const stops=stationsHere+(stationsHere===1?' parada':' paradas');
   const water=makeHead('f-paradas','water','Avituallamientos',stops);
   const nav = items=>!edit?'':'<div class="pv-links">'+items.map(([id,n])=>jump(id,n)).join('')+'</div>';
-  if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-paradas','Editar paradas'],['mapcard','Consultar mapa']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-paradas','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-paradas','Objetivos'],['sec-avit','Ver tramos']])+'</section>';
-  const waterLinks=nav([['f-bidones','Bidones y fuentes'],['f-paradas','Paradas'],['f-serv','Servicios']]);
+  if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-bidones','Consumo'],['f-agua','Fuentes'],['f-serv','Servicios']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-hidratos','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-hidratos','Hidratos por hora']])+'</section>';
+  const waterLinks=nav([['f-bidones','Bidones'],['f-agua','Fuentes'],['f-serv','Servicios']]);
   const c=workConfig(), mode=!c.enabled?'Del plan':c.mode==='adaptive'?'Adaptativa':c.mode==='time'?'Por tiempo':'Por kJ';
-  const actions=nav([['!work-settings','Nutrición'],['f-tomas','Tomas'],['!pantry-edit','Despensa'],['f-lista','Inventario']]);
-  if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Nutrición'],['!pantry-edit','Despensa'],['sec-avit','Ajustar plan']])+'</section>';
+  const actions=nav([['f-reparto','Reparto'],['f-avisos','Avisos'],['f-despensa','Despensa'],['f-lista','Llevar']]);
+  if(!S.feeding) return '<section>'+water+'<div class="pv-note">Elige dónde parar o añade puntos desde el mapa.</div>'+waterLinks+'</section><section>'+makeHead('sec-avit','food','Nutrición',mode)+'<div class="pv-note">Crea la estrategia o ajusta el plan a mano.</div>'+nav([['!work-settings','Avisos'],['!pantry-edit','Despensa']])+'</section>';
   const {schedule,d,ms,total,liquid}=supply;
   return withPlan(()=>{
     const F=fuel(), tk=schedule.tomas;
@@ -5487,24 +5490,27 @@ function pvArrival(end) {
   const earliest = S.timeRange ? pvClock(S.start+Math.floor(S.timeRange.fastTotalMs/60000)*60000) : '';
   return {at: pvClock(end), range: (earliest ? earliest+' – ' : 'Máx. ')+arrivalMax()};
 }
-function pvRide(bpl,I,wt) {
-  const jump=plannerButton, p=S.pace, mtb=['mtb','gravel'].includes(p.terrain), custom=p.intent==='custom';
+// Accesos rápidos de cada apartado: el título abre la primera pestaña de su ventana, así que ningún botón la repite.
+/** Ritmo: bici, intensidad, vatios y motor. */
+function pvPace(step,bpl,I,wt) {
+  const jump=plannerButton, p=S.pace, mtb=['mtb','gravel'].includes(p.terrain), custom=p.intent==='custom', full=S.view==='completa';
   const surf=S.tl.surface, proportion=surf?.senderoShare;
   const trail=Number.isFinite(proportion)?((surf.coverage??0)<.999?'≈ ':'')+int(proportion*100)+' % sendero':'Sendero sin datos';
   const bike=p.profile==='road_endurance'?'Carretera':p.profile==='road_aero'?'Aero':bpl;
   const intent=I.label+(p.profile==='road_endurance'&&p.intent!=='z2'?' · Fondo':'');
-  const ride=jump('pace','<b>'+esc(bike)+'</b><span>'+esc(intent)+'</span>'+(mtb?'<span>'+trail+'</span>':'')+'<small>Ritmo '+pvArrow+'</small>','pv-ride');
   const cell=(title,n,ratio)=>'<span><small>'+title+'</small><strong>'+n+' <em>W</em></strong>'+(ratio?'<i>'+int(ratio*100)+' %</i>':'')+'</span>';
-  const power=jump('pace',cell('Llano',wt.flat,I.flat)+cell('Subida',wt.climb,I.climb)+cell('Bajada',wt.down,I.down)+
+  const power=jump('vatios',cell('Llano',wt.flat,I.flat)+cell('Subida',wt.climb,I.climb)+cell('Bajada',wt.down,I.down)+
     (custom?'<span><small>Ritmo</small><strong class="pv-manual">Manual</strong></span>':cell('FTP',p.ftp)),'pv-power');
   const more=[];
   if(!custom && !p.ok?.ftp)more.push('FTP sin confirmar');
   if(p.drift.on)more.push('Deriva −'+p.drift.pct+' % desde '+nf1.format(p.drift.afterH)+' h o el km '+p.drift.afterKm);
-  if(S.view==='completa')more.push('Ciclista '+p.rider+' kg · Bici '+p.bike+' kg');
-  if(S.view==='completa')more.push('Calibración '+nf1.format(timeFactor()*100)+' %');
+  if(full)more.push('Ciclista '+p.rider+' kg · Bici '+p.bike+' kg');
+  if(full)more.push('Calibración '+nf1.format(timeFactor()*100)+' %');
   const motor=S.raceView?'':`<button type="button" class="pv-btn pv-engine" data-act="step-engine" aria-haspopup="dialog">
     <span>Motor de estrategia</span><b>${engineName()} ${pvArrow}</b></button>`;
-  return '<div class="pv-effort">'+motor+ride+power+(more.length?jump('pace',esc(more.join(' · ')),'pv-caption'):'')+'</div>';
+  return '<section class="pv-pace">'+pvHead(step,'pace','Ritmo',[bike,intent,mtb?trail:''].filter(Boolean).join(' · '))+power+
+    (more.length?jump('pace',esc(more.join(' · ')),'pv-caption'):'')+motor+
+    (full?'<div class="pv-links pv-extra">'+jump('intensidad','Intensidad')+jump('tramos','Tramos')+jump('bici','Bici')+jump('fatiga','Fatiga')+'</div>':'')+'</section>';
 }
 function pvSkyValues(rows,skyMain,rainMain){
   const {air,feels,wind,gust}=R.weatherStats(rows);
@@ -5519,8 +5525,8 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
   const climbN=S.climbs.filter(c=>c.kind==='puerto').length;
   const arrival=pvArrival(ref===S.tl?end:S.start+Math.round(ref.total/60000)*60000);
   const arr=jump('ruta','<span>Llegada <strong>'+arrival.at+'</strong></span><small>'+arrival.range+'</small>','pv-arrival');
-  const stats=pvStat('ruta','Distancia',km(t.distance),'km')+pvStat('profbox','Desnivel',has?'+'+int(t.gain):'—',has?'m':'')+
-    pvStat('climbs','Puertos',has?climbN:'—')+pvStat('ruta','Duración',clockDuration(ref.total),'h');
+  const stats=pvStat('!range','Distancia',km(t.distance),'km')+pvStat('altitud','Desnivel',has?'+'+int(t.gain):'—',has?'m':'')+
+    pvStat('climbs','Puertos',has?climbN:'—')+pvStat('confianza','Duración',clockDuration(ref.total),'h');
   const aux = ['Media <b>'+(mov>0?nf1.format(t.distance*3600/mov)+' km/h':'—')+'</b>',
     'Paradas <b>'+int(S.timeRange?.stopMinutes??Math.max(0,(S.tl.total-mov)/60000))+' min</b>',
     Number.isFinite(work)?'<b>'+int(work)+' kJ</b>':''];
@@ -5530,19 +5536,19 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
   const goalLabel=Number.isFinite(S.arrivalGoal)?'Meta '+pvClock(S.arrivalGoal):'Objetivos';
   const head='<div class="pv-route-title">'+mainTitle+jump('!deadlines',plannerIcon('flag')+goalLabel,'pv-goal','Editar horarios objetivo y hora límite de llegada')+'</div>';
   const statsHtml='<div class="pv-figures"><div class="pv-values pv-four">'+stats+'</div>'+
-    (S.view==='sencilla'?'':jump('ruta',aux.filter(Boolean).map(s=>'<span>'+s+'</span>').join(''),'pv-aux'))+'</div>';
-  const extra = S.view==='completa' ? '<div class="pv-links pv-extra">'+jump('climbs','Subidas')+jump('profbox','Perfil y tramos')+jump('ruta','Precisión')+'</div>':'';
+    (S.view==='sencilla'?'':jump('trabajo',aux.filter(Boolean).map(s=>'<span>'+s+'</span>').join(''),'pv-aux'))+'</div>';
+  const extra = S.view==='completa' ? '<div class="pv-links pv-extra">'+jump('climbs','Subidas')+jump('firme','Firme')+jump('puntos','Puntos')+jump('analisis','Análisis')+'</div>':'';
   const goal = activeCutoffs().length ? deadlineCompact() : '';
-  const route='<section class="pv-route">'+head+'<div class="pv-course">'+statsHtml+pvRide(bpl,I,wt)+'</div>'+goal+extra+'</section>';
-  const weather=flow.stages[1];
+  const route='<section class="pv-route">'+head+statsHtml+goal+extra+'</section>';
+  const weather=flow.stages[2];
   const data=forecast.rows.some(w=>!w.outsideForecast)&&!S.wxErr;
   const note=data?forecast.name+(S.wxStale?' · Guardada':''):'Previsión';
   const wxHead=pvHead(weather,'tiempo','Tiempo',note);
   const wxValues=data?pvSkyValues(forecast.rows,skyMain,rainMain):'';
   const alert=weather.tip&&weather!==flow.next&&weather.state==='bad'?jump('tiempo',esc(weather.tip),'pv-danger'):'';
-  const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-table','Por km')+jump('wx-kit','Ropa')+'</div>':'';
+  const extras=S.view==='completa'&&data?'<div class="pv-links pv-extra">'+jump('!best','Mejor hora'+(bhMain!=='—'&&bhMain!=='…'?' · '+bhMain:''))+jump('wx-chart','Gráficas')+jump('wx-kit','Ropa y luz')+jump('f-equipo','Equipo')+'</div>':'';
   const wx='<section class="pv-sky">'+wxHead+wxValues+alert+extras+'</section>';
-  return '<div class="pv-board">'+pvSuggestion(flow)+pvChanges()+pvGlance(t,arr)+route+wx+plannerSupply(flow.supply)+'</div>'+pvDock(flow);
+  return '<div class="pv-board">'+pvSuggestion(flow)+pvChanges()+pvGlance(t,arr)+route+pvPace(flow.stages[1],bpl,I,wt)+wx+plannerSupply(flow.supply)+'</div>'+pvDock(flow);
 }
 
 const plannerIndex = [

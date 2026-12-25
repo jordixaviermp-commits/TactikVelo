@@ -267,7 +267,7 @@ main:has(> .strategy-step) { max-width:1080px; }
 }
 
 /* El motor de la ruta se puede cambiar junto al ritmo sin entrar en ajustes. */
-#top .pv-effort .pv-engine {
+#top .pv-pace .pv-engine {
   display:flex;
   align-items:center;
   justify-content:space-between;

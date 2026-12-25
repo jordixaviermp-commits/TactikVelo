@@ -1603,8 +1603,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-stat strong{font-size:clamp(17px,5.1cqw,22px);line-height:1.18;font-weight:710;white-space:nowrap;letter-spacing:-1.05px}
 .pv-stat em{font:550 11px var(--font);color:#445a71;letter-spacing:0;margin-left:-3px}
 
-.pv-board .pv-ride{width:100%;border-bottom:1px solid #d2e0be;background:#f1f8d7;justify-content:space-between;min-height:41px;padding:7px 10px;gap:6px;font-size:13px}
-.pv-ride span{flex:1 1 auto;border-left:1px solid #c2d195;padding:0 3px}
 .pv-arrival strong{font-size:16px}.pv-arrival small{font-size:12px;color:#43566d}
 .pv-board .pv-forecast{width:100%;justify-content:space-between;align-items:center;padding:5px 10px;min-height:34px;font-size:13px;letter-spacing:-.5px;flex-wrap:wrap}
 .pv-forecast span:first-child{font-family:var(--font);letter-spacing:-.2px}
@@ -1620,7 +1618,7 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-guide section{margin:10px 0 15px}.pv-guide input{width:100%;min-height:44px}.pv-guide h4{margin:10px 0 5px;text-transform:uppercase;font:750 17px var(--font-display);font-stretch:78%}
 :is(.pv-guide,.pv-index) .pv-dest{width:100%;justify-content:space-between;text-align:left;padding:9px 5px;border-top:1px solid #dce4ec}.pv-dest small{display:block;font-size:12px;font-weight:470;color:#465a71;margin-top:3px}
 .pv-guide [hidden],#main:has(.pv-new) [hidden]{display:none!important}
-@container(max-width:350px){.pv-board .pv-head{padding-inline:6px;gap:4px}.pv-head small{font-size:11.5px}.pv-head>b{font-size:17px}.pv-board .pv-stat{padding-left:6px}.pv-stat small{font-size:11px}.pv-ride,.pv-board .pv-ride,.pv-links .pv-btn,.pv-board .pv-forecast{font-size:12px}.pv-board .pv-ride{padding:5px 6px;gap:4px}.pv-stat em{font-size:10px}.pv-stat strong{font-size:16px}.pv-forecast span:first-child{font-size:11px}}
+@container(max-width:350px){.pv-board .pv-head{padding-inline:6px;gap:4px}.pv-head small{font-size:11.5px}.pv-head>b{font-size:17px}.pv-board .pv-stat{padding-left:6px}.pv-stat small{font-size:11px}.pv-links .pv-btn,.pv-board .pv-forecast{font-size:12px}.pv-board .pv-ride{padding:5px 6px;gap:4px}.pv-stat em{font-size:10px}.pv-stat strong{font-size:16px}.pv-forecast span:first-child{font-size:11px}}
 @media(max-width:365px){.pv-intro{gap:4px}.pv-intro .pv-search{padding-inline:3px}.pv-intro .pv-ico{width:16px}.pv-intro h2{font-size:17px}#top .pv-new #view button{font-size:13px}}
 
 #main:has(.pv-new){--pv-line:var(--line);--pv-ink:var(--navy);--pv-soft:var(--card-2);max-width:820px}
@@ -1635,9 +1633,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-intro .pv-date{padding:0 6px}
 .pv-stat strong,.pv-power strong,.pv-aux b,.pv-arrival strong,.pv-date b{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .pv-intro h2{text-wrap:balance;font-size:clamp(18px,4.7vw,24px)}
-#top .pv-new .pv-ride{min-height:40px;width:100%;display:flex;justify-content:space-between;font-size:13px;font-weight:650;gap:7px;line-height:1.2;padding:6px 10px;background:#eff8d7;border-block:1px solid #d5e5ad}
-#top .pv-new .pv-ride:hover{background:#e5f4b9}
-.pv-ride b{white-space:normal;letter-spacing:-.3px}.pv-ride small{display:flex;align-items:center;gap:3px;font-size:12px}
 #top .pv-new .pv-head{min-height:42px}
 #top .pv-new .pv-board .pv-stat{padding-block:5px;min-height:48px}
 .pv-four{display:grid;grid-template-columns:1.12fr 1.08fr .8fr 1fr}
@@ -1679,12 +1674,11 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-sheet:has(>details.fsub:only-child){border:0;padding:0}
 .pv-sheet>details.sub,.pv-sheet>details.fsub{margin:0}
 .pv-sheet>details.fsub>summary{min-height:42px}
-.pv-detail .pv-effort{border:1px solid var(--pv-line);margin:7px 0}
 #tp-pace .ritmo{border:1px solid #c8d3df;margin:0}
-.pv-detail .tp,#top .pv-new .pv-rail>*,.pv-board .pv-course>*{min-width:0}
+.pv-detail .tp,#top .pv-new .pv-rail>*{min-width:0}
 @media(min-width:650px){
  .pv-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .pv-board>.pv-route,.pv-board>.pv-sky{grid-column:1/-1}
+ .pv-board>.pv-sky{grid-column:1/-1}
  .pv-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  #top .pv-new .pv-rail{gap:10px}
  .pv-intro h2{font-size:26px}
@@ -1697,12 +1691,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  .pv-head small,.pv-links .pv-btn{font-size:14px}
  .pv-stat small,.pv-power small{font-size:13px}
  .pv-four .pv-stat strong,.pv-stat strong{font-size:22px}
- .pv-board .pv-course{display:grid;grid-template-columns:1.08fr 1fr;align-items:stretch}
- .pv-course .pv-figures{border-right:1px solid var(--pv-line);display:flex;flex-direction:column}
- .pv-course .pv-values{flex:1}
- .pv-course .pv-aux{padding-inline:14px;min-height:38px;font-size:13px}
- .pv-course .pv-effort{display:flex;flex-direction:column}
- #top .pv-new .pv-course .pv-ride{border-top:0;font-size:15px;min-height:40px;padding-inline:14px}
  .pv-power{flex:1}
  .pv-power>span{padding:9px 3px 9px 14px}
  .pv-power strong{font-size:20px}
@@ -1723,11 +1711,9 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
  #main:has(.pv-new){padding-inline:7px}
  .pv-intro .pv-search{padding-inline:4px;gap:3px}
  .pv-intro .pv-date{padding-inline:2px}
- #top .pv-new .pv-ride{font-size:12px;padding-inline:6px;gap:3px}
  .pv-power>span,.pv-board .pv-four .pv-stat,.pv-board .pv-weather .pv-stat{padding-inline:5px 1px}
  .pv-power strong,.pv-four .pv-stat strong{font-size:15px}
  .pv-aux{font-size:11px;gap:3px;padding-inline:5px}
- .pv-ride small{font-size:11px}.pv-ride span{padding-inline:2px}
 }
 
 .pv-route-title{display:flex;align-items:stretch;border-bottom:1px solid var(--pv-line)}
@@ -1737,7 +1723,6 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-passes{display:flex;justify-content:space-between;align-items:center;width:100%;padding:5px 12px;border-top:1px solid #e8edf2;font:500 13px var(--font);color:#425368;min-height:38px;gap:10px}
 .pv-passes span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pv-passes b{font:650 13px var(--mono);color:#122036}
-#top .pv-ride small{font-weight:680;flex:none}
 .pv-detail .pv-pagehead .pv-search{width:40px}
 .pv-board .deadline-compact{margin:0;border:0;border-top:1px solid var(--pv-line);background:#f8fafc;padding:6px 12px}
 .pv-weather strong{overflow-wrap:anywhere}
