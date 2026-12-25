@@ -2,7 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldNutrition,openOldWater,openOldPace,closeSheet} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,openOldPace,openOldRoute,closeSheet} from './nutri-anterior.mjs';
 
 // Recorre la aplicación real, no el prototipo. Ruta ficticia, sin red ni GPS.
 const root=resolve(import.meta.dirname,'..');
@@ -71,7 +71,7 @@ try{
         await book.waitFor();
         await book.locator('[data-rm-options]').click();await book.locator('[data-rm-link="roadbook"]').click();
       }
-      const old={'sec-avit':openOldNutrition,'f-paradas':openOldWater,pace:openOldPace}[dest];
+      const old={'sec-avit':openOldNutrition,'f-paradas':openOldWater,pace:openOldPace,ruta:openOldRoute,profbox:openOldRoute}[dest];
       if(old)await old(page,dest);
       await checkTitle(page.locator('.pv-pagehead h2'),dest);
       visited.add(dest);

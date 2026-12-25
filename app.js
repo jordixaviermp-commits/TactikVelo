@@ -10486,7 +10486,10 @@ document.addEventListener('toggle', (e) => {
 
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && !e.defaultPrevented && S.stage==='plan' && plannerPage && !S.enruta &&
-    !menuOpen() && !document.querySelector('dialog[open],.map-wrap.full') && !e.target.matches('input,select,textarea'))goTo('top');
+    !menuOpen() && !document.querySelector('dialog[open],.map-wrap.full') && !e.target.matches('input,select,textarea')){
+    // Hace lo mismo que el botón de volver. Sin esto, la misma tecla cerraría la ventana que se acaba de abrir.
+    e.preventDefault();plannerLink('back');
+  }
 });
 document.addEventListener('click', async (e) => {
   { // tocar una fila de la vista rápida fija ese km también en el mapa, el perfil y las gráficas

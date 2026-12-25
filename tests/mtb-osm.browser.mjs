@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
+import {oldRoute} from './nutri-anterior.mjs';
 import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
@@ -30,7 +31,7 @@ try{
     const dialog=page.locator('#dialog[open]');
     const osm=page.locator('[data-mtb-osm]');
     const openPanel=async()=>{
-      await page.locator('.pv-route-title [data-pv=ruta]').click();
+      await oldRoute(page);
       const study=page.locator('[data-sec=mtb-study]'),all=page.locator('.precision-panel');
       if(!await all.evaluate(e=>e.open))await all.locator(':scope > summary').click();
       if(!await study.evaluate(e=>e.open))await study.locator(':scope > summary').click();

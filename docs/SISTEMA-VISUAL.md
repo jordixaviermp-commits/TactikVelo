@@ -131,7 +131,7 @@ La hoja completa conserva las piezas del Planner y `css/hoja-ruta.css` solo cont
 
 ### Resumen con detalle deslizante · v152
 
-Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usan Nutrición, Avituallamiento y Bicicleta y ritmo. La ventana está en `sheet-view.js`, el movimiento en `sheet-flow.js`, la gráfica en `strip.js`, las filas en `sheet-rows.js` y los estilos en `css/sheet.css`. La demo enseña sus filas en Componentes.
+Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar debajo. Lo usan Ruta, Bicicleta y ritmo, Nutrición y Avituallamiento. La ventana está en `sheet-view.js`, el movimiento en `sheet-flow.js`, la gráfica en `strip.js`, las filas en `sheet-rows.js` y los estilos en `css/sheet.css`. La demo enseña sus filas en Componentes.
 
 - **Primera vista:** mapa, cifras, perfil y pestañas. El detalle asoma.
 - **Al subir:** el mapa y el perfil quedan por debajo. Las cifras y las pestañas se pegan arriba, en ese orden, y las acciones de añadir abajo. El detalle ocupa unos dos tercios del alto en el móvil más pequeño y tres cuartos en los demás.

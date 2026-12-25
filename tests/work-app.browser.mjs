@@ -1,6 +1,6 @@
 import {firstChoice} from '../work-settings.js';
 import {confirmStrategy} from './strategy-flow.mjs';
-import {openOldWater,closeSheet} from './nutri-anterior.mjs';
+import {openOldWater,openOldRoute,oldRoute,leaveOld,closeSheet} from './nutri-anterior.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { COURSE_POINT } from '../fit.js';
@@ -83,7 +83,7 @@ try {
     },created.strategyRevision.at,{timeout:20000});
     assert.equal(await ui.count(),0);
     await page.locator('#top .dash-tac-btn[aria-label="Llevar y compartir"]').waitFor();
-    const showRoute=async()=>page.locator('.pv-route-title [data-pv="ruta"]').click();
+    const showRoute=()=>oldRoute(page);
     const back=async()=>page.locator('.pv-pagehead [data-pv="back"]').click();
     await showRoute();
     const box=page.locator('#tp-ruta');
@@ -123,15 +123,17 @@ try {
     assert.ok(await workFold.getByText(/Un minuto a 300 W/).isVisible());
     await noOverflow(workFold);
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===true);
-    // Al volver al resumen con Escape, el acceso a Ruta recupera el foco.
+    // Escape vuelve a la ventana de Ruta; al cerrarla, el acceso del Planner recupera el foco.
     await workFold.locator(':scope > summary').press('Escape');
+    await closeSheet(page);
     await page.locator('.pv-route-title [data-pv="ruta"]').waitFor();
-    assert.ok(await page.locator('.pv-route-title [data-pv="ruta"]').evaluate(el=>document.activeElement===el));
+    await page.waitForFunction(()=>document.activeElement?.matches('.pv-route-title [data-pv="ruta"]'));
     await page.keyboard.press('Enter');
+    await openOldRoute(page);
     assert.equal(await workFold.evaluate(el=>el.open),true);
     await workFold.locator(':scope > summary').click();
     await page.waitForFunction(()=>JSON.parse(localStorage['tv-open']||'{}')['work-plan']===false);
-    await back();
+    await leaveOld(page);
     await page.locator('#top [data-act="tactica-info"]').click();
     await act('tactica-work-settings',ui);
     const form=ui.locator('#wk-form');

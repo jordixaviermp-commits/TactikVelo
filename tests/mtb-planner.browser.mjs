@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
+import {openOldRoute} from './nutri-anterior.mjs';
 import { decodeRacePlan } from '../race-plan.js';
 import { parseFIT } from '../lib/track.js';
 
@@ -86,6 +87,7 @@ try {
   await confirmStrategy(page);
   await full.click();
   await page.locator('.pv-tools [data-pv="mapcard"]').click();
+  await openOldRoute(page, 'mapcard');
   await page.locator('#mapcard [data-act="add-turn"]').click();
   await page.locator('#maphint').waitFor();
   await page.locator('#map').click({ position: { x: 120, y: 133 } });

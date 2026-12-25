@@ -2,6 +2,7 @@ import {confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
+import {oldRoute} from './nutri-anterior.mjs';
 import {decodeRacePlan} from '../race-plan.js';
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
@@ -19,7 +20,7 @@ try{
     await page.locator('#file').setInputFiles(resolve(root,'ejemplo.gpx'));
     await page.locator('[data-act=go]').click();
     await confirmStrategy(page);
-    await page.locator('.pv-route-title [data-pv=ruta]').click();
+    await oldRoute(page);
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();
     // Ruta explica el motor del plan. El automático usa dos: el Central y el margen del Conservador.
@@ -39,12 +40,12 @@ try{
     }
     const motorTime=await noteOf(engines,'precision');
     await act('step-back').click();
-    await page.locator('.pv-route-title [data-pv=ruta]').click();
+    await oldRoute(page);
     const pick=async value=>{
       await panel.locator('[data-act=step-compare]').click();
       await engines.locator('[name=engine][value="'+value+'"]').check();
       await act('step-create').click();
-      await page.locator('.pv-route-title [data-pv=ruta]').click();
+      await oldRoute(page);
     };
     assert.match(await panel.innerText(),/Horquilla orientativa/i);
     await panel.locator('[data-act=precision-pin]').click();
@@ -81,7 +82,7 @@ try{
     assert.equal(await choice.count(),0);
     assert.equal(await saved(),'precision');
     await dialog.locator('[data-act=close]').click();
-    await page.locator('.pv-route-title [data-pv=ruta]').click();
+    await oldRoute(page);
     if(!await panel.evaluate(el=>el.open))await panel.locator(':scope > summary').click();
     await pick('');
     assert.equal(await saved(),undefined);

@@ -2,20 +2,24 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v152 · Nutrición y Avituallamiento en una ventana, y Bicicleta y ritmo con el mismo diseño
+## v152 · Dos ventanas de detalle: Ruta y Ritmo, Nutrición y Avituallamiento
 
 - **Una ventana, dos caras** (`sheet-view.js`): Nutrición (`nutri.js`: Tomas, Ajustes, Llevar) es la comida; Avituallamiento (`agua.js`: Paradas, Bidones, Fuentes) es el agua. Comparten mapa y gráfica, y el botón de arriba pasa de una a otra.
 - **Bicicleta y ritmo** (`ritmo.js`: Ritmo, Tramos, Bici) usa la misma ventana. Los vatios de cada subida se cambian arrastrando su mando en la gráfica. Neumáticos, postura y forma de bajar se editan también con la ruta ya creada.
-- **Reparto:** cada cara solo pinta. Los controles que ya existían llevan sus mismos `data-*` y los atiende `app.js`; lo propio está en `NUTRI_OPS` y `RITMO_OPS`. Una cara nueva exporta `{key,label,glyph,title,list,make}`; mira `ritmo.js` como ejemplo.
+- **Ruta** (`ruta.js`: Subidas, Mapa, Datos) comparte ventana con Ritmo. Subidas lleva la ficha, el nombre y los vatios; Mapa, el color (viento, rachas, temperatura, firme, precisión), las capas, los giros y los puntos; Datos, el horario, los objetivos de paso, el tramo, el sentido, el firme, la altitud y cuánto fiarse del cálculo.
+- **Sin repetir entre Ruta y Ritmo:** la altitud se cambia en Ruta y la hora de salida en Ritmo. La otra cara la enlaza.
+- **Solo en la vista anterior de Ruta** (Opciones): viento animado, ubicación en el mapa y perfil a pantalla completa con lupa y tramo arrastrando.
+- **Escape** en una página de siempre hace lo mismo que su botón de volver: abre la ventana de la que se venía.
+- **Reparto:** cada cara solo pinta. Los controles que ya existían llevan sus mismos `data-*` y los atiende `app.js`; lo propio está en `NUTRI_OPS`, `RITMO_OPS` y `RUTA_OPS`. Una cara nueva exporta `{key,label,glyph,title,list,make}`; mira `ritmo.js` como ejemplo.
 - **Gráfica corrediza** (`strip.js`): relieve por horas con subidas, pendiente y pueblos. Se desliza, se amplía y sus puntos se arrastran.
 - **Lo que se toca no se mueve:** si al cambiar un valor aparece o desaparece una fila encima, `flow.hold` compensa el desplazamiento.
 - **«Mi hora tipo»** se edita dentro, sin pasar por la página antigua. Los bidones se quitan desde su fila, con el contador o desde la gráfica.
 - **Recuperado:** el aviso «Ya lo he revisado» y «Deshacer» la última estrategia no estaban en la ventana desde la v148. El modo de solo avituallamientos oficiales vuelve a tenerlo todo.
 - **Nombre de las subidas:** se escribe en la fila de la subida, en Rutómetro y en Ritmo (`climbRename`). Vacío, vuelve el de OpenStreetMap. Vale en los dos sentidos, en las hojas y en lo que se exporta.
 - **Corregido:** Ritmo fallaba con rutas antiguas guardadas en km/h.
-- Las páginas de siempre siguen en Opciones. `tests/paridad.browser.mjs` las compara con las ventanas en trece situaciones: falla si falta un control, un tope o una opción, si un ajuste sale dos veces o si algo manda al menú antiguo.
+- Las páginas de siempre siguen en Opciones. `tests/paridad.browser.mjs` las compara con las ventanas en dieciséis situaciones: falla si falta un control, un tope o una opción, si un ajuste sale dos veces o si algo manda al menú antiguo.
 - `css/sheet.css` sustituye a `css/nutri.css`. Toda regla suya con `.rm-*` va bajo `#race-mobile[data-sheet]`.
-- Pruebas: `tests/nutricion`, `avituallamiento`, `ritmo`, `detalle-deslizante` y `paridad` (`.browser.mjs`), con las ayudas de `tests/detalle.mjs`. La descarga `.fit` de `dashboard` y `mtb-planner` necesita `LC_ALL=C.UTF-8`.
+- Pruebas: `tests/nutricion`, `avituallamiento`, `ruta`, `ritmo`, `detalle-deslizante` y `paridad` (`.browser.mjs`), con las ayudas de `tests/detalle.mjs`. Las que siguen comprobando las páginas de siempre entran con `tests/nutri-anterior.mjs`. La descarga `.fit` de `dashboard` y `mtb-planner` necesita `LC_ALL=C.UTF-8`.
 
 ### La tierra no frena igual a todas las bicis
 

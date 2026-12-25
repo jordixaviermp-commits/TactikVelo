@@ -16,6 +16,11 @@ async function openOld(page,face,name,links,tab){
 export const openOldNutrition=(page,tab='sec-avit')=>openOld(page,'nutri','Nutrición',['sec-avit'],tab);
 export const openOldWater=(page,tab='f-bidones')=>openOld(page,'agua','Avituallamiento',['f-bidones','f-paradas'],tab);
 export const openOldPace=page=>openOld(page,'ritmo','Ritmo',['pace'],'pace');
+export const openOldRoute=(page,tab='ruta')=>openOld(page,'ruta','Ruta',[tab],tab);
+/** Abre la página de Ruta de siempre desde el título del Planner. */
+export async function oldRoute(page){await page.locator('.pv-route-title [data-pv=ruta]').click();await openOldRoute(page);}
+/** Vuelve del todo al Planner: de la página de siempre a su ventana, y de ahí al resumen. */
+export async function leaveOld(page){await page.locator('#top [data-pv="back"]').click();await closeSheet(page);}
 /** Cierra la ventana de detalle que esté abierta, sea cual sea su cara. */
 export async function closeSheet(page){
   const screen=opened(page);

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
+import {oldRoute} from './nutri-anterior.mjs';
 import {confirmStrategy,openWindow} from './strategy-flow.mjs';
 
 const root=resolve(import.meta.dirname,'..'),origin='http://localhost/TactikVelo/';
@@ -107,7 +108,7 @@ try{
     assert.equal(plan.exp.engine,best);
 
     // Ruta enseña solo el motor del plan y lleva al comparador. Volver descarta lo que se haya tocado.
-    await page.locator('.pv-route-title [data-pv=ruta]').click();
+    await oldRoute(page);
     const panel=page.locator('.precision-panel');
     await panel.locator(':scope > summary').click();
     assert.equal(await panel.locator('.engine-fold').count(),1);
@@ -129,7 +130,7 @@ try{
     await act('step-back').click();
 
     // La confianza dice qué hay, qué aporta cada dato y qué falta. Cambia al confirmarlo y al incluir salidas.
-    await page.locator('.pv-route-title [data-pv=ruta]').click();
+    await oldRoute(page);
     const card=page.locator('#tp-ruta .confidence');
     assert.match(await card.locator('summary').innerText(),/Confianza media/i);
     await card.locator('summary').click();

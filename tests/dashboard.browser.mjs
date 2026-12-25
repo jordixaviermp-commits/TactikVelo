@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { chromium } from 'playwright';
-import {openOldNutrition,openOldWater,closeSheet} from './nutri-anterior.mjs';
+import {openOldNutrition,openOldWater,openOldRoute,leaveOld,closeSheet} from './nutri-anterior.mjs';
 import * as R from '../logic.js';
 import { freezePlan, analyzeRide } from '../analytics.js';
 
@@ -163,7 +163,7 @@ try {
     // Un recorrido por cinco pasos y un único editor por destino.
     const board=top.locator('.pv-board');
     const back=()=>top.locator('[data-pv="back"]').click();
-    const openRoute=()=>board.locator('.pv-head[data-pv="ruta"]').click();
+    const openRoute=async()=>{await board.locator('.pv-head[data-pv="ruta"]').click();await openOldRoute(page);};
     const openWeather=()=>board.locator('.pv-head[data-pv="tiempo"]').click();
     const assertBoard=async(mode='completa')=>{
       await board.waitFor();
@@ -362,7 +362,7 @@ try {
       assert.ok(row.overflow<=1);
     }
 
-    await back();
+    await leaveOld(page);
     await changeTime(prior[0],prior[1]);
     await top.locator('[data-view="sencilla"]').click();
     const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
@@ -775,12 +775,13 @@ try {
     await page.locator('#dialog [data-act="close"]').first().click();
     if(width===390) {
       await board.locator('[data-pv="mapcard"]').click();
+      await openOldRoute(page,'mapcard');
       const mapEntry=page.locator('.ertoolbar [data-act="er-open"]');
       await mapEntry.waitFor();
       assert.equal((await mapEntry.textContent()).trim(),'');
       assert.equal(await mapEntry.getAttribute('aria-label'),'Abrir el modo En ruta');
       assert.deepEqual(await mapEntry.evaluate(el=>[getComputedStyle(el).width,getComputedStyle(el).height]),['44px','44px']);
-      await back();
+      await leaveOld(page);
       const quickEntry=board.locator('[data-act="qv-open"]');
       await quickEntry.click();
       const quick=page.locator('#qv[open]');
@@ -1046,6 +1047,7 @@ try {
   const leaveFood=async()=>{await back();await closeSheet(page)};
   // Select service layer and open actual marker popup (no real POIs or external calls).
   await board.locator('[data-pv="mapcard"]').click();
+  await openOldRoute(page,'mapcard');
   await page.locator('#mapcard[open]').waitFor();
   const layer=page.locator('[data-chip="showServ"]');
   if(await layer.getAttribute('aria-pressed')!=='true') await layer.click();
@@ -1063,7 +1065,7 @@ try {
   assert.equal(first.wps[0].name,'Bar de prueba');
   assert.equal(first.wps[0].stop,10);
   assert.equal(first.wps[0].water,false);
-  await back();
+  await leaveOld(page);
   await top.locator('[data-view="completa"]').click();
   await top.locator('.dash-tac-btn').click();
   await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision?.stamp,{},{timeout:20000});
