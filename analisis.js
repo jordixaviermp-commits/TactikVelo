@@ -67,7 +67,7 @@ export function workHtml(A,{total,sel}){
 
 /** El motor del plan, por qué da ese horario y la comparación con los demás. */
 export const engineHtml=A=>group('Motor de tu plan',esc(A.engine),'motor')
-  +(A.auto?'<p class="nt-why1">En automático trabajan dos: el Central marca las horas y el Conservador calcula el agua y la comida, para que no falten si vas más lento.</p>':'')
+  +(A.auto?'<p class="nt-why1">En automático, el '+A.autoName+' marca las horas y el Conservador, sobre ese mismo horario, calcula el agua y la comida para que no falten si vas más lento.</p>':'')
   +`<div class="ru-folds">${A.engines}</div>`+edit(act('Comparar motores','Abrir',{'data-act':'step-compare'},'Con tu ruta y su diferencia en minutos'),act('Cambiar de motor',esc(A.engine),{'data-nt-link':'!engine'}))
   +(A.pinned?group('Plan A','guardado en esta sesión')+edit(info('Plan A',A.pinned.total+`<small class="rt-sub">${A.pinned.work}</small>`),info('Ahora',A.pinned.now+`<small class="rt-sub">${A.pinned.change}</small>`),act('Plan A','Quitar',{'data-act':'precision-unpin'})):group('Plan A','para comparar después'))
   +edit(act(A.pinned?'Fijar otro plan A':'Fijar este horario como plan A','Fijar',{'data-act':'precision-pin'},A.pinned?'':'Cambia lo que quieras y verás la diferencia. No modifica la ruta'))+A.fit;

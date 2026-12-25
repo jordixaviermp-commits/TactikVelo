@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v167 · Automático usa el motor recomendado
+
+- En Automático las horas son las del motor recomendado para la bici y la ruta (`activeEngine`, `S.autoKey`). Antes eran las del Central.
+- El Conservador (y el agua y la comida en Automático) sale de ese mismo horario, con el mismo margen de marcha que antes.
+- El Central no se puede elegir. Sigue siendo la base del Motor MTB y del GPT-6.3 Astra, y el respaldo. Los planes que lo tenían pasan a Automático.
+- El GPT-6.3 Astra sigue igual y se puede elegir: se calcula sobre el Central y su margen (`S.tlSlowCentral`).
+- Con motores que simulan el movimiento, añadir una parada suma sus minutos y unos segundos de frenar y arrancar.
+
 ## v166 · Reparto de vatios en bici de montaña
 
 - Con un ritmo preparado (Z2, Tempo, Sweet Spot, Competición) y bici MTB, la subida no cambia y el llano y la bajada bajan (`R.intentShares`): Z2 45/10 % del FTP, Tempo 52/11, Sweet Spot 55/11, Competición 59/12. Los vatios escritos a mano y las demás bicis no cambian.
