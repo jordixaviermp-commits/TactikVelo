@@ -197,11 +197,9 @@ try {
     assert.ok(await menu.locator('.app-version').isVisible());
     assert.equal(await menu.locator('.app-version').textContent(),appVersion);
     assert.equal(await menu.getByText('Ir a',{exact:true}).count(),0);
-    assert.equal(await menu.locator('.menu-actions .mi').count(),8);
-    assert.ok(await menu.locator('[data-act="fit"]').isVisible());
-    assert.ok(await menu.locator('[data-act="reverse"]').isVisible());
+    assert.equal(await menu.locator('.mn-rest .mn-row').count(),3);
     assert.equal(await page.locator('#sec-mapa [data-act="reverse"]').count(),0);
-    assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
+    assert.match(await menu.locator('.mn-cal').innerText(),/0 de 3/);
     assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await menu.locator('[data-act="menu-close"]').click();
     assert.equal(await menu.isVisible(),false);
@@ -221,7 +219,7 @@ try {
     const stableInput=await page.locator('#ridefile').elementHandle();
     await page.locator('#menubtn').click();
     const chooserPromise=page.waitForEvent('filechooser');
-    await menu.getByText('Registrar actividad',{exact:true}).click();
+    await menu.getByText('Subir mi salida',{exact:true}).click();
     const chooser=await chooserPromise;
     assert.equal(await menu.isVisible(),false);
     assert.ok(await stableInput.evaluate(el=>el===document.getElementById('ridefile')));
@@ -242,12 +240,8 @@ try {
     assert.match(await page.locator('#toast').textContent(),/firme/);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-tiempo-cal-v1')||'[]').length),0);
     await page.locator('#menubtn').click();
-    assert.equal(await menu.locator('.menu-cal-status').textContent(),'PENDIENTE');
+    assert.match(await menu.locator('.mn-cal').innerText(),/0 de 3/);
     await menu.locator('[data-act="menu-close"]').click();
-
-    await page.locator('#menubtn').click();
-    await menu.locator('[data-act="sec-all"][data-v="0"]').click();
-    assert.equal(await compare.locator('.an-legacy').evaluate(el=>el.open),false);
     await back();
     assert.equal(await top.locator('[data-view="'+mode+'"]').getAttribute('aria-pressed'),'true');
 
@@ -280,9 +274,8 @@ try {
     assert.equal(await sheet.locator('[data-act="notice-open"],[data-pv="guide"]').count(),0);
     await closeSheet(page);
     await page.locator('#menubtn').click();
-    await page.locator('#menu [data-pv="guide"]').click();
-    await page.locator('#dialog .pv-guide #pv-search').waitFor();
-    await page.locator('#dialog [data-act="close"]').click();
+    await page.locator('#menu #pv-search').waitFor();
+    await page.locator('#menu [data-act="menu-close"]').click();
     if(await sheet.count())await closeSheet(page);
     const bell=top.locator('.pv-intro > [data-act="notice-open"]');
     assert.equal(await board.locator('.notice-bell').count(),0);
@@ -890,7 +883,7 @@ try {
       await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-import-menu .an-legacy summary').click();
       await page.locator('#dialog [data-act="hub-open"]').first().click();
-      await page.locator('#sec-compare .an-legacy[open]').waitFor();
+      await page.locator('#sec-compare').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
       await page.locator('#homebtn').click();
     }
@@ -1164,7 +1157,7 @@ try {
   await src.locator('[data-act="go"]').click();
   await confirmStrategy(src);
   await src.locator('#menubtn').click();
-  await src.locator('#menu [data-act="deadlines"]').click();
+  await src.locator('#pv-search').fill('hora limite');await src.locator('#menu [data-pv="!deadlines"]').click();
   const deadline=src.locator('#race-mobile[data-ruta][open]');
   await deadline.waitFor();
   const goal=await src.evaluate(()=>{

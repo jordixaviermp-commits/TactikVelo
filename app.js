@@ -41,6 +41,7 @@ import { mapaFace } from './mapa.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
+import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
@@ -67,7 +68,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v159';
+const APP_VERSION = 'v160';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -278,12 +279,8 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   warn: 'M12 4l9 16H3zM12 10v4M12 17v.01',
   close: 'M6 6l12 12M18 6 6 18',
   navmenu: 'M22 2 9 15l-6-3L22 2 12 21l-3-6',
-  eyemenu: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   sharemenu: 'M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 16a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.6 10.5l6.8-4M8.6 13.5l6.8 4',
   downloadmenu: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-  clockmenu: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2',
-  foldmenu: 'M4 12h16M12 2v7m-4-4 4 4 4-4M12 22v-7m-4 4 4-4 4 4',
-  unfoldmenu: 'M4 20 20 4M4 13v7h7M13 4h7v7',
   chevronright: 'M9 5l7 7-7 7' };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SVG[k]}"/></svg>`;
 /** Icono de línea suelto (hereda el color del texto). */
@@ -1806,7 +1803,6 @@ async function hubOpen(id,module,codes=false,pin=false) {
     openRoute(r.name,r.pts,{...structuredClone(settings||{id:r.id}),dem:r.dem},{preserveStart:readOnly,raceView:readOnly});
     if(S.id!==r.id||S.stage!=='plan')return;
     if(module==='analytics'){
-      S.open['pv-legacy']=true;
       return goTo('sec-compare');
     }
     S.raceReadError=result.readError;
@@ -5540,35 +5536,6 @@ function plannerOverview({end,I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain}) {
   return '<div class="pv-board">'+pvSuggestion(flow)+pvChanges()+pvGlance(t,arr)+route+pvPace(flow.stages[1],bpl,I,wt)+wx+plannerSupply(flow.supply)+'</div>'+pvDock(flow);
 }
 
-const plannerIndex = [
-  ['Plan', [['!notices','Avisos del plan','Ruta, tiempo, bidones y comida']]],
-  ['Salida y ruta', [['!start-calendar','Fecha y hora de salida','Calendario'],['ruta','Llegada y rango de duración','Precisión, estimación y confianza'],['pace','Bicicleta y ritmo','FTP, potencia, zonas e intensidad'],['!deadlines','Horarios objetivo','Límites de paso y llegada'],['mapcard','Mapa y capas','Firme, servicios y puntos de agua'],['profbox','Perfil de altitud','Seleccionar un tramo'],['climbs','Puertos y repechos','Subidas y pendientes']]],
-  ['Tiempo', [['tiempo','Previsión y horas de luz','Cielo, lluvia, temperatura y viento'],['!best','Mejor hora de salida','Comparar horas'],['wx-chart','Gráficas del tiempo','Viento, temperatura, humedad y UV'],['wx-table','Tiempo por kilómetro','Tabla y hora de paso'],['wx-kit','Qué ponerse','Ropa según la previsión']]],
-  ['Avituallamientos', [['f-paradas','Paradas y avituallamientos','Minutos, recargas y puntos oficiales'],['f-serv','Servicios','Tiendas, talleres y otros servicios'],['f-bidones','Bidones y fuentes','Capacidad, autonomía, sudoración, sales y mapa de agua']]],
-  ['Nutrición', [['!work-settings','Estrategia nutricional y avisos','Tiempo, kJ, adaptativa y bebida'],['f-hidratos','Hidratos por hora','Objetivo y consumo'],['f-despensa','Despensa','Alimentos, gramos, cafeína, productos y existencias'],['sec-avit','Plan de nutrición','Resumen, ajustes y deshacer'],['f-hora','Mi hora tipo','Patrón de comida'],['f-reparto','Reparto de las tomas','Plan automático o manual'],['f-tomas','Tus tomas','Ver y editar una por una'],['f-totales','Totales','Hidratos y cafeína'],['f-lista','Inventario de salida','Qué llevar']]],
-  ['Rutómetro y salida', [['roadbook','Rutómetro','Pasos, acciones y horarios kilómetro a kilómetro'],['briefing','Brífing','Resumen del plan'],['!llevar','Llevar y compartir','Garmin, Race Display, grupeta, ficha y enlace'],['!fit','Al ciclocomputador','FIT, GPX y avisos del trayecto'],['f-equipo','Equipo para la salida','Material y lista de comprobación'],['sec-compare','Después de la salida','Comparar la actividad con el plan']]]
-];
-function plannerGuide() {
-  const links=plannerIndex.map(([title,items])=>'<section><h4>'+title+'</h4>'+items.map(([dest,name,note])=>plannerButton(dest,'<span><b>'+name+'</b><small>'+note+'</small></span>'+pvArrow,'pv-dest')).join('')+'</section>').join('');
-  dialog.innerHTML='<div class="dlg pv-guide"><h3>Guía del Planner <button class="linkbtn" type="button" data-act="close" aria-label="Cerrar">×</button></h3>'+
-    '<input type="search" id="pv-search" aria-label="Buscar una función" placeholder="Buscar fuentes, hora, FTP…" autocomplete="off">'+
-    '<p class="hint">Busca una función para abrirla sin cambiar el modo del plan.</p>'+links+
-    '<p id="pv-empty" hidden>Sin resultados. Prueba con otra palabra.</p></div>';
-  if (!dialog.open) dialog.showModal();
-  const field=document.getElementById('pv-search');
-  const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  field.addEventListener('input',()=>{
-    const terms=norm(field.value).trim().split(/\s+/);
-    for(const s of dialog.querySelectorAll('.pv-guide section')){
-      for(const row of s.querySelectorAll('button')){
-        const t=norm(s.querySelector('h4').textContent+' '+Array.from(row.querySelectorAll('b,small'),n=>n.textContent).join(' '));
-        row.hidden=terms.some(w=>!t.includes(w));
-      }
-      s.hidden=!s.querySelector('button:not([hidden])');
-    }
-    document.getElementById('pv-empty').hidden=!!dialog.querySelector('section:not([hidden])');
-  });
-}
 /** Única puerta a cada apartado del plan: siempre su ventana. Si ya está abierta, va a su sitio sin cerrarla. */
 function openAt(id){
   // «go:cara:tipo:sitio» elige ese mismo punto en su pestaña.
@@ -5592,7 +5559,6 @@ function plannerLink(id) {
   }
   if(id==='roadbook')return openBook();
   if(openAt(id))return;
-  if(id==='guide')return plannerGuide();
   if(id==='!notices')return openAvisos();
   if(id==='!strategy')return strategyOpen();
   if(officialOnly()&&id==='!work-settings'){
@@ -5605,6 +5571,7 @@ function plannerLink(id) {
     return bookReturn();
   }
   if(id==='!start-calendar')return startPickerOpen();
+  if(id==='!engine')return stepPanel('scenarios');
   if(id==='!fit')return openFitMenu();
   if(id==='!llevar')return document.getElementById('change')?.click();
 
@@ -6850,15 +6817,7 @@ function renderRest0() {
   // El modo controla el nivel de información en portada. Un editor pedido de
   // forma explícita siempre conserva todos sus campos, también en Sencilla.
   el.dataset.vista='completa';
-  el.innerHTML=`<section class="pv-sheet" id="sec-compare" data-sec="compare">
-      <div class="an-planner-tools"><button class="btn primary" data-act="analytics-open">Abrir Analytics</button><button class="btn" data-act="analytics-save">Guardar referencia</button></div>
-      <p class="hint">Analytics compara con la referencia guardada o exportada. Para una ruta antigua, puedes reconstruirla con los ajustes actuales.</p>
-      <button class="btn" data-act="analytics-legacy">Reconstruir referencia para Analytics</button>
-      <details class="an-legacy" data-sec="pv-legacy" ${isOpen("pv-legacy")||S.cmp?"open":""}><summary>Comparación rápida y registro</summary><p class="hint">Compara el movimiento con la misma referencia y reglas de Analytics.</p>
-      <button class="btn" data-act="ride-pick">Subir mi salida (.fit o .gpx)</button>
-      <div id="cmpres">${cmpHtml()}</div>
-      </details>
-    </section>`;
+  el.innerHTML=afterRideHtml({ride:rideView(),cal:calibrationView(),rows:timeRows().length,arrow:pvArrow});
 }
 
 /** Selector «Puntos del track» del archivo: la ruta entera o simplificada para ciclocomputadores antiguos. */
@@ -7972,24 +7931,12 @@ function registerTimeActivity() {
   if (!store.set(K_TIME_CAL,[...timeRows(),state.sample].slice(-100))) {toast('No se pudo guardar la actividad',true);return false;}
   retime(); update(); toast('Actividad registrada para calibrar tiempo'); return true;
 }
-function cmpHtml() {
-  const X=S.cmp;
-  if(!X)return '';
-  const c=X.calibrationReport, registration=timeRegistration(X);
-  const diff=c.moving-c.reference;
-  return `<div class="cmp">
-    <p><b>${esc(X.name)}</b> · ${dayShort(c.at)} · ${km(c.distance)} km reconocidos</p>
-    <p class="hint">${X.calibrationPlan.source==='reconstruido'?'Referencia reconstruida: puede aportar datos por firme, no al tiempo global.':'Referencia del plan actual con previsión a la hora de paso.'}</p>
-    <div class="facts"><div><small>Plan común</small><b>${dur(c.reference)}</b></div><div><small>Real en movimiento</small><b>${dur(c.moving)}</b></div><div><small>Desfase</small><b>${analyticsDelta(diff)}</b></div></div>
-    <p class="hint">Paradas reconocidas: <b>${dur(c.stopped)}</b> · Sin clasificar: <b>${dur(c.unknown)}</b></p>
-    ${c.warn.map(w=>`<p class="warn">${esc(w)}</p>`).join('')}
-    <label class="check"><input type="checkbox" id="cmpcomparable" ${X.comparable?'checked':''}> Misma bicicleta y esfuerzo comparable; actividad sin ayudas externas</label>
-    <label class="check"><input type="checkbox" id="cmpgroup" ${X.group?'checked':''}> Fue en grupo</label>
-    <div class="time-registration">
-      <p class="hint">Calibra el tiempo con el mismo método que Analytics. No modifica FTP ni vatios.</p>
-      <p class="time-registration-state ${registration.saved?'ok':registration.reason?'muted':''}" role="status">${registration.saved?'Actividad registrada':registration.reason?esc(registration.reason):'Actividad lista para registrar'} · <span class="num">${R.timeCalibration(timeRows(),X.baselinePace).n}/3</span></p>
-      <button type="button" class="btn small ${registration.sample&&!registration.saved?'primary':''}" data-act="time-cal-save" ${registration.saved?'disabled':''}>${registration.saved?'Registrada':'Registrar para calibrar tiempo'}</button>
-    </div></div>`;
+/** La actividad subida frente al plan. */
+function rideView() {
+  const X=S.cmp;if(!X)return null;
+  const c=X.calibrationReport,g=timeRegistration(X),diff=c.moving-c.reference;
+  return {name:X.name,day:dayShort(c.at),km:km(c.distance),plan:clockDuration(c.reference)+' h',real:clockDuration(c.moving)+' h',delta:analyticsDelta(diff),diffMin:Math.round(diff/60000),diffText:dur(Math.abs(diff)),stopped:dur(c.stopped),unknown:dur(c.unknown),warn:c.warn,
+    comparable:X.comparable,group:X.group,saved:!!g.saved,ready:!!g.sample&&!g.saved,reason:g.reason||'',count:R.timeCalibration(timeRows(),X.baselinePace).n,rebuilt:X.calibrationPlan.source==='reconstruido'};
 }
 async function readRide(file) {
   if(S.stage!=='plan'||!S.track) return;
@@ -8347,49 +8294,29 @@ function wpDialog(d, initialType = null, index = -1, passes = []) {
 
 
 // ---------- Menú del plan (cabecera) ----------
-/** La tarjeta usa solo el historial comparable de esta bici/ritmo, sin valores de ejemplo. */
-function menuCalibrationHtml() {
-  const c=timeCal(), key=R.timeCalibrationKey(S.pace), active=c.n>=3;
-  const unique=new Map();
+/** Solo el historial comparable de esta bici y este ritmo, sin valores de ejemplo. */
+function calibrationView() {
+  const c=timeCal(), key=R.timeCalibrationKey(S.pace), unique=new Map();
   for(const r of timeRows()) if(r?.key===key && typeof r.id==='string' && Number.isFinite(r.ratio) && r.ratio>=.6 && r.ratio<=1.8) unique.set(r.id,r);
-  const recent=[...unique.values()].slice(-5);
-  const dates=recent.map(r=>Number(r.id)).filter(t=>Number.isFinite(t)&&t>0&&Number.isFinite(new Date(t).getTime()));
-  const last=dates.length?new Date(Math.max(...dates)).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):'';
-  const factor=new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c.factor);
+  const dates=[...unique.values()].slice(-5).map(r=>Number(r.id)).filter(t=>Number.isFinite(t)&&t>0&&Number.isFinite(new Date(t).getTime()));
   const pct=Math.round((c.factor-1)*100);
-  return `<section class="menu-cal" aria-label="Calibración de tiempo">
-    <div class="menu-cal-head"><h3>Calibración de tiempo</h3><span class="menu-cal-status ${active?'active':''}">${active?'ACTIVA':c.n?'EN CURSO':'PENDIENTE'}</span></div>
-    <div class="menu-cal-factor"><span>Factor <b class="num">${factor}</b></span><b class="num">${pct>0?'+':''}${pct} %</b></div>
-    <p class="menu-cal-note">${c.n} actividad${c.n===1?'':'es'} comparable${c.n===1?'':'s'}${active?(last?' · Última: '+esc(last):''):' · Mínimo 3'}</p>
-    <button type="button" class="mi menu-cal-register" data-act="ride-pick"><span>Registrar actividad</span>${ic('chevronright')}</button>
-  </section>`;
+  return {n:c.n,active:c.n>=3,factor:new Intl.NumberFormat('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c.factor),pct:(pct>0?'+':'')+pct+' %',
+    last:dates.length?new Date(Math.max(...dates)).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):''};
 }
 function menuHtml() {
-  const act = (a,t,i,extra='',cls='') => `<button type="button" class="mi ${cls}" data-act="${a}" ${extra}><span>${t}</span>${ic(i)}</button>`;
-  return `<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button>${versionHtml()}</div>
-    <div class="menu-actions"><div class="mh">Acciones</div>
-    ${act('er-open','En ruta','navmenu')}
-    ${act('planner-link','Brífing','eyemenu','data-pv="briefing"')}
-    ${act('llevar','Llevar y compartir','sharemenu','','mi-main')}
-    ${act('fit','Descargar FIT','downloadmenu')}
-    ${act('best','Mejor hora de salida','clockmenu')}
-    ${act('deadlines','Horarios objetivo','clockmenu')}
-    ${act('reverse','Invertir el sentido','reverse')}
-    ${act('change-route','Cambiar de ruta','route')}
-    </div>
-    ${menuCalibrationHtml()}
-    <div class="menu-settings"><div class="mh">Ajustes</div>
-    ${act('planner-link','Guía del Planner','unfoldmenu','data-pv="guide"')}
-    ${plannerPage ? act('sec-all','Plegar detalles del panel','foldmenu','data-v="0"')+act('sec-all','Abrir detalles del panel','unfoldmenu','data-v="1"') : ''}
-    ${isStandalone()?'':act('install','Instalar la app','phone')}
-    ${PACING_URL?act('to-pacing','Vatios y nutrición (Pacing)','bolt'):''}</div>`;
+  const act = (a,t,i) => `<button type="button" class="mn-row" data-act="${a}"><span><b>${t}</b></span>${ic(i)}</button>`;
+  return menuPanel({arrow:pvArrow,cal:calibrationView(),install:isStandalone()?'':act('install','Instalar la app','phone'),extra:PACING_URL?act('to-pacing','Vatios y nutrición (Pacing)','bolt'):'',
+    head:`<div class="menu-top"><button type="button" class="brandbtn" data-act="menu-close" aria-label="Cerrar el menú"><span class="burger x" aria-hidden="true"><i></i><i></i><i></i></span><img class="mark" src="icons/mark.svg" alt=""><span class="word">TACTIK<b>VELO</b></span></button>${versionHtml()}</div>`});
 }
 const menuOpen = () => !document.getElementById('menu').hidden;
+let menuWidth = 0;
 function openMenu() {
   const m = document.getElementById('menu');
   m.innerHTML = menuHtml(); m.hidden = false; document.getElementById('menuscrim').hidden = false;
   document.getElementById('menubtn').setAttribute('aria-expanded', 'true'); document.body.classList.add('menuopen');
-  m.scrollTop = 0; m.querySelector('.mi')?.focus({ preventScroll: true });
+  m.classList.remove('is-finding'); m.scrollTop = 0; menuWidth = innerWidth;
+  // Sin poner el foco en el buscador: en el móvil abriría el teclado sin pedirlo.
+  m.querySelector('.brandbtn')?.focus({ preventScroll: true });
 }
 function closeMenu() {
   const m = document.getElementById('menu'); if (m.hidden) return;
@@ -8453,7 +8380,10 @@ document.getElementById('menuscrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && menuOpen()) { closeMenu(); document.getElementById('menubtn').focus(); }
 });
-window.addEventListener('resize', () => { if (menuOpen()) closeMenu(); });
+// El teclado del móvil también cambia el alto: solo se cierra al cambiar el ancho.
+window.addEventListener('resize', () => { if (menuOpen() && innerWidth !== menuWidth) closeMenu(); });
+document.getElementById('menu').addEventListener('input', e => { if (e.target.id === 'pv-search') { menuSearch(e.currentTarget, e.target.value); e.currentTarget.scrollTop = 0; } });
+document.getElementById('menu').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'pv-search') return; e.preventDefault(); /* si no, la misma tecla pulsa el botón de lo que se abre */ if (e.target.value.trim()) e.currentTarget.querySelector('.mn-item:not([hidden]) button')?.click(); });
 dialog.addEventListener('close', () => { BEST.open = false; BEST.previewDay=null; START_PICK = null; if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
@@ -8661,17 +8591,6 @@ document.addEventListener('click', async (e) => {
     else if (what === 'link') linkAction(true);
   }
   else if (act === 'sec-close') goTo('top');
-  else if (act === 'sec-all') {
-    const open=b.dataset.v==='1';
-    if (!plannerPage) return open?plannerGuide():window.scrollTo(0,0);
-    for(const d of main.querySelectorAll('details')){
-      if(d.closest('[hidden]')||d.matches('details.fsub')) continue;
-      d.open=open;
-      if(d.dataset.sec)S.open[d.dataset.sec]=open;
-    }
-    saveLast(); if(!S.raceView)store.set('tv-open',S.open);
-    if(!open)window.scrollTo(0,0);
-  }
   else if (act === 'prof-full') openPfull();
   else if (act === 'ride-pick') { if (S.stage==='plan') document.getElementById('ridefile').click(); }
   else if (act === 'time-cal-save') registerTimeActivity();
@@ -8948,8 +8867,8 @@ document.addEventListener('change', (e) => {
     if (!w || ds.length!==1 || S.wps.some(x=>x!==w && x.type==='oficial' && !x.poi && x.d===ds[0])) { toast('Indica un kilómetro único dentro de la ruta',true); return update(); }
     w.d=ds[0]; S.wps.sort((a,b)=>a.d-b.d); retime(); update();
   }
-  else if (t.id === 'cmpcomparable') { if(S.cmp) {S.cmp.comparable=t.checked; document.getElementById('cmpres').innerHTML=cmpHtml();} }
-  else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = cmpHtml(); } }
+  else if (t.id === 'cmpcomparable') { if(S.cmp) {S.cmp.comparable=t.checked; document.getElementById('cmpres').innerHTML=rideHtml(rideView());} }
+  else if (t.id === 'cmpgroup') { if (S.cmp) { S.cmp.group = t.checked; document.getElementById('cmpres').innerHTML = rideHtml(rideView()); } }
   else if (t.dataset.stopsel) {
     const k = t.dataset.stopsel, v = Math.max(0, Math.min(60, parseInt(t.value, 10) || 0));
     if (k === 'refillMin' && S.feeding) { if (!keepOwn()) { t.value = String(S.pace.refillMin); return; } fuel().tomas = null; }   // cambia las horas de lo que viene después

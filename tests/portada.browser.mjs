@@ -51,8 +51,7 @@ async function run(size){
   }
   // Ningún camino abre la antigua «Estrategia nutricional»: el menú y el icono de la estrategia llevan a Nutrición.
   if(size.width===390){
-    await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
-    await page.locator('.pv-guide [data-pv="!work-settings"]').click();await P.waitFor();assert.equal(await where(),'nutri:ajustes');
+    await page.locator('#menubtn').click();await page.locator('#pv-search').fill('avisos de comida');await page.keyboard.press('Enter');await P.waitFor();assert.equal(await where(),'nutri:ajustes');
     assert.equal(await page.locator('#wk-form').count(),0);await closeSheet(page);
     // Una toma tocada en el perfil a pantalla completa se edita en su ventana.
     await top.locator('.pv-links [data-pv="firme"]').click();await P.locator('.nt-body [data-act="prof-full"]').click();

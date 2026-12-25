@@ -60,7 +60,7 @@ try{
     await checkTitle(page.locator('.pv-intro h2'),'Planner');
     await page.locator('#menubtn').click();
     const menu=page.locator('#menu');
-    const section=await menu.locator('.menu-cal-head h3').evaluate(role);assert.equal(section.family,'Saira');assert.equal(section.stretch,'78%');
+    const section=await menu.locator('.mn-h').first().evaluate(role);assert.equal(section.family,'Saira');assert.equal(section.stretch,'78%');
     await menu.locator('[data-act="menu-close"]').click();
     const back=async()=>{await page.locator('#top [data-pv="back"]').click();await board.waitFor();};
     const visited=new Set();

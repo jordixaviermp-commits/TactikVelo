@@ -131,14 +131,14 @@ try {
     await leaveWater();
 
     // Cada enlace del Planner y de su guía abre algo que cabe y desde lo que se vuelve.
-    await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
-    const keys=await page.locator('#dialog .pv-guide [data-pv]').evaluateAll(els=>[...new Set(els.map(e=>e.dataset.pv))]);
-    await page.locator('#dialog [data-act="close"]').first().click();
+    await page.locator('#menubtn').click();
+    const keys=await page.locator('#menu .mn-index [data-pv]').evaluateAll(els=>[...new Set(els.map(e=>e.dataset.pv))]);
+    await page.locator('#menu [data-act="menu-close"]').click();
     assert.ok(keys.length>=12,keys.join());
     for(const key of keys) {
-      await page.locator('#menubtn').click();await page.locator('#menu [data-pv="guide"]').click();
-      await page.locator('#dialog .pv-guide [data-pv="'+key+'"]').first().click();
-      const page_=page.locator('#top .pv-pagehead [data-pv="back"]'),box=page.locator('#dialog[open]:not(:has(.pv-guide))');
+      await page.locator('#menubtn').click();await page.locator('#menu .mn-index details').filter({has:page.locator('[data-pv="'+key+'"]')}).locator('summary').click();
+      await page.locator('#menu .mn-index [data-pv="'+key+'"]').click();
+      const page_=page.locator('#top .pv-pagehead [data-pv="back"]'),box=page.locator('#dialog[open]');
       await sheet.or(page_).or(box).first().waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,width+' px · '+key);
       if(await sheet.count()){await fits(sheet,key);await sheet.locator('[data-rm-back]').click();await sheet.waitFor({state:'detached'})}

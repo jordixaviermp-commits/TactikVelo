@@ -100,7 +100,7 @@ test('los iconos de línea que usa la interfaz existen y el menú apunta a secci
   for (const k of usados) assert.ok(claves.has(k), `falta el icono «${k}» en SVG`);
   // Las secciones siguen existiendo aunque el menú ya no tenga el bloque «Ir a».
   for (const id of ['sec-compare']) {
-    assert.match(app, new RegExp(`id="${id}"`), `no existe la sección ${id}`);
+    assert.match(read('menu.js'), new RegExp(`id="${id}"`), `no existe la sección ${id}`);
   }
   // Las pantallas anteriores al rediseño no vuelven: sus funciones viven en las ventanas de detalle.
   for (const old of ['id="sec-', 'FA(\'', 'id="mapstore"', 'enrutaEnter', 'Vista anterior', 'planReportHtml']) assert.ok(!app.replace('id="sec-compare"', '').includes(old), 'queda algo de la vista antigua: ' + old);

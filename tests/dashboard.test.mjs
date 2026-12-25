@@ -6,6 +6,7 @@ import * as bookEdit from '../book-edit.js';
 import {trustHtml} from '../analisis.js';
 import {diffPoints,countChanges} from '../cambios.js';
 import {courseStops} from '../race-event.js';
+import {menuPanel,menuSearch,afterRideHtml,rideHtml} from '../menu.js';
 import {glanceHtml,glanceKey,glanceRead,heightText} from '../glance.js';
 import {moments,momentsHtml,dayHtml,skyHtml,wearHtml,sheetHtml,packText,headMs,headwinds} from '../briefing.js';
 import {heroHtml,othersHtml,untilText} from '../home.js';
@@ -50,8 +51,8 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,menuCalibrationHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
-    getComputedStyle:()=>({getPropertyValue:()=>''}), glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyOpen,strategyApply,strategyEvaluate,legacyTacticaStart,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,startCalendarCells,startPickerValue,startPickerHtml,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,adviceNow,setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
+    getComputedStyle:()=>({getPropertyValue:()=>''}), menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner,...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -592,24 +593,19 @@ test('Calendario mensual empieza en lunes, selecciona fecha y acepta hora escrit
   assert.match(html,/id="start-hour" type="text" inputmode="numeric"/);
 });
 
-test('Menú de acciones y calibración real, sin índice Ir a',()=>{
-  const {S,api}=dashboard(), menu=api.menuHtml();
-  assert.doesNotMatch(menu,/Ir a|Los \d+ bloques/);
-  const acts=[...menu.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(acts,['menu-close','er-open','planner-link','llevar','fit','best','deadlines','reverse','change-route','ride-pick','planner-link']);
-  assert.match(menu,/data-pv="guide"/);
-  api.setPanel('ruta');
-  assert.equal((api.menuHtml().match(/data-act="sec-all"/g)||[]).length,2);
-  assert.equal((api.menuHtml().match(/data-pv="guide"/g)||[]).length,1);
-  assert.match(menu,/PENDIENTE/);
+test('Menú: buscar, después de la salida y calibración real',()=>{
+  const {S,api}=dashboard(), menu=api.menuHtml(), rest=menu.slice(menu.indexOf('mn-rest'));
+  assert.match(menu,/id="pv-search"/);
+  // Lo que ya está en la barra de abajo solo sale al buscarlo.
+  assert.deepEqual([...rest.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),['ride-pick','planner-link']);
+  assert.match(menu,/0 de 3 salidas/);
   const key=R.timeCalibrationKey(S.pace);
   api.store.set('tv-tiempo-cal-v1',[1,2,3].map(i=>({key,id:String(Date.UTC(2026,11,i)),ratio:1.02,at:1})));
-  assert.match(api.menuCalibrationHtml(),/ACTIVA/);
-  assert.match(api.menuCalibrationHtml(),/1,02/);
-  assert.match(api.menuCalibrationHtml(),/\+2 %/);
-  assert.match(api.menuCalibrationHtml(),/3 actividades comparables/);
+  assert.match(api.menuHtml(),/Tiempos ajustados a ti/);
+  assert.match(api.menuHtml(),/1,02 · \+2 %/);
+  assert.match(api.menuHtml(),/3 actividades comparables/);
   S.pace.ftp+=50;
-  assert.match(api.menuCalibrationHtml(),/PENDIENTE/);
+  assert.match(api.menuHtml(),/0 de 3 salidas/);
 });
 
 test('Tiempo: conserva el nivel de riesgo con varios motivos, las cifras y el error de previsión',()=>{

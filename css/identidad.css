@@ -247,8 +247,7 @@
 #dialog .an-tabs { border-color: var(--line); }
 #dialog .an-tabs button[aria-pressed=true] { border-color: var(--navy); color: var(--navy); }
 #main :is(.setup-card,.hub-hero,.hub-module,.hub-record,.briefing,.wa-panel,.wm-detail),
-#dialog :is(.an-card,.an-explorer,.an-results,.an-highlight,.library-garmin,.rd-prep-grid,.setup-card),
-#menu .menu-cal {
+#dialog :is(.an-card,.an-explorer,.an-results,.an-highlight,.library-garmin,.rd-prep-grid,.setup-card) {
   border-radius: var(--tv-radius);
   box-shadow: none;
 }
@@ -280,7 +279,6 @@
 #dialog .rd-head .linkbtn:focus-visible { outline: 2px solid var(--meteo); outline-offset: 2px; }
 #main details.fsub > summary h3 { min-width: 0; }
 #main details.fsub > summary h3:has(> .info-trigger) { padding-inline-end: 5px; }
-#menu .menu-cal-head h3 { min-width: 0; }
 #dialog .garmin-heading h4 { text-transform: none; }
 
 #dialog :is(.dlg,.setup-dialog) > h3 .linkbtn:is([aria-label="Cerrar"],[aria-label="Volver"]):not(:has(svg)) { font-size: 20px; }

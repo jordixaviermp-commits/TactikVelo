@@ -175,7 +175,6 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .daycard .dc-h { font: 700 .98rem var(--mono); white-space: nowrap; letter-spacing: -.01em; }
 .daycard small { font-size: .74rem; line-height: 1.25; color: var(--muted); }
 /* Después de la salida */
-.cmp { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); padding: .7rem .8rem; margin: .8rem 0; }
 .cmptab td, .cmptab th { padding: .35rem .3rem; }
 .calnote { background: none; color: var(--text); border-left: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .5rem .7rem; margin: .6rem 0; font-size: .9rem; }
 

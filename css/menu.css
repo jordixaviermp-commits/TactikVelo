@@ -1,0 +1,50 @@
+/* Menú del logo y página «Después de la salida» (menu.js). */
+.menu .mn-find{position:sticky;top:calc(62px + env(safe-area-inset-top));z-index:1;padding:10px 16px;background:var(--navy)}
+.menu .mn-find input{width:100%;min-height:46px;margin:0;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:560 1rem var(--font)}
+.menu .mn-find input:focus-visible{outline:2px solid var(--volt);outline-offset:2px}
+.menu .mn-none{margin:0;padding:18px 16px;color:var(--muted)}
+.menu [hidden]{display:none!important}
+.mn-row,.mn-index summary{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;margin:0;padding:7px 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy);font:inherit;text-align:left;cursor:pointer}
+:is(.mn-row,.mn-index summary)>span{min-width:0}
+:is(.mn-row,.mn-index summary) b{display:block;font:660 1rem/1.3 var(--font)}
+:is(.mn-row,.mn-index summary) small{display:block;margin:1px 0 0;color:var(--muted);font:500 var(--tv-meta)/1.35 var(--font);letter-spacing:0}
+:is(.mn-row,.mn-index summary)>svg{flex:none;width:16px;height:16px;color:var(--meteo)}
+.mn-row:active{background:var(--card-2)}
+:is(.mn-row,.mn-index summary):focus-visible{outline:2px solid var(--meteo);outline-offset:-2px}
+.mn-index summary{list-style:none}
+.mn-index summary::-webkit-details-marker{display:none}
+.mn-index summary small{display:none}
+.mn-index details>summary>svg{transform:rotate(90deg)}
+.mn-index details[open]>summary{background:var(--navy);color:var(--surface)}
+.mn-index details[open]>summary>svg{transform:rotate(-90deg);color:var(--volt)}
+.menu.is-finding .mn-rest{display:none}
+.menu.is-finding .mn-index summary{min-height:32px;padding-block:4px;background:var(--bg);color:var(--muted);pointer-events:none}
+.menu.is-finding .mn-index summary b{font:650 var(--tv-meta)/1.3 var(--font)}
+.menu.is-finding .mn-index summary>svg{display:none}
+.mn-h{margin:0;padding:18px 16px 8px;background:var(--bg);color:var(--navy);font:750 1.06rem/1.2 var(--font-display);font-stretch:var(--tv-condensed);text-transform:uppercase}
+.mn-cal{padding:12px 16px;border-block:1px solid var(--line);background:var(--surface);color:var(--navy)}
+.mn-cal p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin:0}
+.mn-cal p b{font:680 1rem/1.35 var(--font)}
+.mn-cal p span{font:600 var(--tv-label)/1.5 var(--mono)}
+.mn-cal small{display:block;color:var(--muted);font:500 var(--tv-meta)/1.4 var(--font)}
+.mn-steps{display:flex;gap:4px;margin:8px 0}
+.mn-steps i{flex:1;height:8px;background:var(--grid)}
+.mn-steps i.is-on{background:var(--tick)}
+
+.sl{border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--surface);overflow:hidden}
+.sl .mn-h{border-top:1px solid var(--line);margin-top:12px}
+.sl .mn-row:last-child{border-bottom:0}
+.sl>.btn.block,.sl #cmpres>.btn.block{width:calc(100% - 32px);min-height:48px;margin:12px 16px 0}
+.sl .check{margin:0;padding:8px 16px}
+.sl-say{padding:14px 16px;background:var(--navy);color:var(--surface)}
+.sl-say b{font:700 1.15rem/1.3 var(--font)}
+.sl-say p{margin:4px 0 0;color:var(--line);font:500 var(--tv-label)/1.4 var(--font);overflow-wrap:anywhere}
+.sl-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 0 12px;background:var(--navy);color:var(--surface)}
+.sl-tiles>div{padding:0 8px 0 16px}.sl-tiles>div+div{border-left:1px solid var(--line-strong);padding-left:10px}
+.sl-tiles :is(span,small){display:block;color:var(--line);font:560 var(--tv-meta)/1.35 var(--font)}
+.sl-tiles b{font:750 clamp(1.05rem,5vw,1.6rem)/1.25 var(--mono);letter-spacing:-.04em;white-space:nowrap}
+.sl-tiles .is-key b{color:var(--volt)}
+.sl-note{margin:0;padding:10px 16px 0;color:var(--muted);font:500 var(--tv-label)/1.45 var(--font)}
+.sl-note b{color:var(--navy)}
+.sl .sl-note.ok{color:var(--tick)}
+.sl-warn{margin:10px 16px 0;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-bg);color:var(--navy);font:560 var(--tv-label)/1.4 var(--font)}
