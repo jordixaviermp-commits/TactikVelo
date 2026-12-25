@@ -1425,7 +1425,7 @@ try {
   assert.equal(await beta.p.locator('[data-act="cloud-renew-test"]').count(),0);
   await syncNow(beta.p);
   assert.equal(cloudRow.snapshot.routes.length,10);
-  assert.deepEqual(riderRows.get('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')?.garage,garageFixture);
+  {const {settings,...garage}=riderRows.get('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee').garage;assert.deepEqual(garage,garageFixture);assert.deepEqual(settings,{});}
   assert.equal(cloudRow.snapshot.strategies.length,10);
   assert.ok(cloudRow.snapshot.routes.every(r=>r.id!=='tv-pilot-v48-example'));
   const deltaBefore=cloudCalls.filter(x=>x.includes('delta_v3')).length;

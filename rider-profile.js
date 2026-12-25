@@ -80,7 +80,8 @@ export function decideGarageSync(local,remote,base,prefer=null){
     return {action:local==null?'none':'upload'};
   }
   if(local==null||same(local,remote.garage))return {action:'download'};
-  if(!base){if(same(local,null))return {action:'download'};}
+  // Un garaje vacío en la nube y ninguna copia común: subir el de aquí no pisa nada.
+  if(!base){if(same(local,null))return {action:'download'};if(same(remote.garage,null))return {action:'upload'};}
   else {
     if(same(local,base.garage))return {action:'download'};
     if(remote.revision===base.revision)return {action:'upload'};

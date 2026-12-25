@@ -41,6 +41,7 @@ import { mapaFace } from './mapa.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
+import { PANTRY_ON, readSettings, writeSettings, mergeSettings, sameSettings, settingName, planRestore } from './user-settings.js';
 import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
@@ -68,7 +69,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v160';
+const APP_VERSION = 'v161';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -3449,10 +3450,18 @@ async function exportBackup(){
     if(S.track)saveLast();
     const routes=libraryRoutes(),strategies=routes.map(r=>recentPlan(r.id)).filter(Boolean);
     const [plans,reports]=dbAvailable()?await Promise.all([routeDB.all('plans'),routeDB.all('reports')]):[[],[]];
-    const x={format:'tactikvelo-backup',version:1,created:Date.now(),routes,strategies,plans,reports,calibration:timeRows()};
+    const x={format:'tactikvelo-backup',version:1,created:Date.now(),routes,strategies,plans,reports,calibration:timeRows(),settings:{garage:riderGarage(),settings:readSettings(store)}};
     const text=JSON.stringify(x);R.readProjectBackup(text);
     saveBlob('TactikVelo-copia-'+ymd(Date.now())+'.json',new Blob([text],{type:'application/json'}));toast('Copia privada preparada');
   }catch(e){toast('No se pudo crear la copia: '+e.message,true);}
+}
+/** Ajustes de un archivo: añade lo que falta y pregunta antes de cambiar algo que ya tenías. */
+function restoreSettings(file){
+  const plan=planRestore({garage:riderGarage(),settings:readSettings(store)},file);
+  const take=plan.differ.length>0&&confirm('La copia trae otros valores en: '+plan.differ.join(', ')+'. ¿Usar los de la copia? Si cancelas, se conservan los de este dispositivo.');
+  const next=take?plan.take:plan.keep,failed=writeSettings(store,next.settings);
+  if(canonical(next.garage)!==canonical(riderGarage())&&!store.set(RIDER_KEY,next.garage))failed.push('Mis datos y Mi garaje');
+  return failed.length?' No se pudo guardar: '+failed.join(', ')+'.':' Mis datos, garaje y ajustes '+(plan.differ.length?(take?'de la copia.':'de este dispositivo.'):'al día.');
 }
 async function importBackup(file){
   try{
@@ -3472,8 +3481,9 @@ async function importBackup(file){
     const rows=timeRows(),keys=new Set(rows.map(r=>r.key+'|'+r.id));
     const added=x.calibration.filter(r=>!keys.has(r.key+'|'+r.id));
     const calSaved=store.set(K_TIME_CAL,[...rows,...added]);
-    showRecent();if(!S.track)refreshAnalyticsHome();
-    toast('Importadas '+routes.length+' rutas y '+reports.length+' actividades. '+(x.routes.length-routes.length)+' rutas ya existían.'+(!calSaved?' No se pudo guardar la calibración.':''));
+    const own=x.settings?restoreSettings(x.settings):'';
+    showRecent();if(!S.track)refreshAnalyticsHome();else if(own)update();
+    toast('Importadas '+routes.length+' rutas y '+reports.length+' actividades. '+(x.routes.length-routes.length)+' rutas ya existían.'+(!calSaved?' No se pudo guardar la calibración.':'')+own);
   }catch(e){toast('No se pudo recuperar la copia: '+e.message,true);}
 }
 /** Un solo desplegable abierto a la vez; sin fila, los cierra todos. */
@@ -3493,7 +3503,7 @@ function showRecent(){
   dialog.innerHTML=`<div class="dlg library-dlg"><h3>Mis rutas <button class="linkbtn" data-act="close">Cerrar</button></h3>
     <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['proximas','Próximas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="library-list"></div>
-    <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda una copia privada o recupérala en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details>${cloudLibraryEntry()}</div>`;
+    <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda en un archivo tus rutas, Mis datos, Mi garaje, tu despensa y tus ajustes, o recupéralos en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details>${cloudLibraryEntry()}</div>`;
   refreshLibraryList();
   const menu=[...dialog.querySelectorAll('.library-menu')].find(m=>m.dataset.id===openId);
   if(menu)libraryMenu(menu.parentElement);
@@ -3617,13 +3627,13 @@ function showCloud(){
     `<button class="btn primary block" data-act="cloud-sync" ${disabled}>${SYNC.recovery?'Recuperar copia de nube':SYNC.auto?'Sincronizar ahora':'Activar sincronización'}</button>`}
     ${CLOUD_CONFIG?.pilot===true?`<button class="btn block" data-act="cloud-renew-test" ${disabled}>Comprobar renovación de sesión</button>`:''}
     ${SYNC.auto?`<button class="btn block" data-act="cloud-pause" ${disabled}>Pausar sincronización</button>`:''}`}
-    ${user&&!S.track&&SYNC.profileConflict?`<div class="cloud-conflict"><b>Mi perfil y Mi garaje</b><p>Hay dos versiones distintas. No se ha sustituido ninguna.</p><div class="library-actions"><button class="btn small" data-act="cloud-profile-local" ${disabled}>Conservar este equipo</button>${!SYNC.profileConflict.missing?`<button class="btn small" data-act="cloud-profile-remote" ${disabled}>Conservar nube</button>`:''}</div></div>`:''}
+    ${user&&!S.track&&SYNC.profileConflict?`<div class="cloud-conflict"><b>${esc((SYNC.profileConflict.names||[]).join(' · ')||'Mi perfil y Mi garaje')}</b><p>Hay dos versiones distintas. No se ha sustituido ninguna.</p><div class="library-actions"><button class="btn small" data-act="cloud-profile-local" ${disabled}>Conservar este equipo</button>${!SYNC.profileConflict.missing?`<button class="btn small" data-act="cloud-profile-remote" ${disabled}>Conservar nube</button>`:''}</div></div>`:''}
     <p role="status" class="${SYNC.error?'warn':'hint'}">${esc(message)}</p>
-    ${user&&!store.get(garageConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Mi perfil y Mi garaje están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':''}
+    ${user&&!store.get(garageConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Mi perfil y Mi garaje están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':user&&!store.get(settingsConsentKey(user.id),false)&&CLOUD_CONFIG?.pilot!==true?'<p class="hint">Tu despensa, tu hora tipo, tu sudoración y tu equipo están solo en este dispositivo. Pulsa Sincronizar ahora para autorizar su copia privada.</p>':''}
     ${user?`<div class="cloud-capacity">${cloudUsageHtml()}</div>`:''}
     <details class="cloud-info" ${privacyOpen?'open':''}><summary>Qué se sincroniza</summary>
-      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil, incluidos bidón y geles, y Mi garaje. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
-      <p class="hint">Las credenciales, las preferencias del dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
+      <p class="hint">La nube es opcional. Transfiere rutas, estrategias, referencias, informes y calibración. Con tu autorización también guarda Mi perfil, incluidos bidón y geles, y Mi garaje; y, con otro permiso, tu despensa, hora tipo, sudoración, equipo de siempre y avisos de comida. Los archivos pueden contener ubicaciones y datos de actividad. Solo se comparten con tu cuenta.</p>
+      <p class="hint">Las credenciales, el aspecto de la app en cada dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
       <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
     </details>
     <div class="cloud-footer"><a href="privacy.html" target="_blank" rel="noopener">Política de privacidad</a>
@@ -3695,21 +3705,30 @@ async function cloudApply(before,snapshot){
 }
 const garageConsentKey=id=>'tv-garage-consent-v1:'+id;
 const garageBaseKey=id=>'tv-garage-base-v1:'+id;
+// Despensa, hora tipo, sudoración… van en el mismo documento, con su propio permiso.
+const settingsConsentKey=id=>'tv-settings-consent-v1:'+id;
 async function syncRiderGarage(c,user,{prefer=null,manual=false}={}){
   if(CLOUD_CONFIG?.pilot===true||!store.get(garageConsentKey(user.id),false))return;
-  const local=store.get(RIDER_KEY,null),base=store.get(garageBaseKey(user.id),null),remote=await c.readGarage();
-  const token=canonical([user.id,local,remote?.revision||null]);
-  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil cambió durante la sincronización. Vuelve a intentarlo.');
+  const share=store.get(settingsConsentKey(user.id),false)===true;
+  const local=store.get(RIDER_KEY,null),mine=readSettings(store),base=store.get(garageBaseKey(user.id),null),remote=await c.readGarage();
+  const untouched=()=>c.who()?.id===user.id&&cloudMayApply()&&canonical(store.get(RIDER_KEY,null))===canonical(local)&&sameSettings(readSettings(store),mine);
+  const token=canonical([user.id,local,remote?.revision||null,share?mine:null]);
+  if(!untouched())throw Error('El perfil cambió durante la sincronización. Vuelve a intentarlo.');
   const validPrefer=manual&&SYNC.profileConflict?.token===token?prefer:null;
   const {action}=decideGarageSync(local,remote,base,validPrefer);
-  if(action==='conflict'){
-    SYNC.profileConflict={token,missing:!remote};
-    throw Error('Mi perfil y Mi garaje tienen versiones distintas. Elige cuál conservar.');
+  // Sin permiso, lo que otro dispositivo haya guardado se deja como está.
+  const own=share?mergeSettings(mine,remote?.settings,base?.settings,validPrefer):{value:remote?.settings,conflicts:[]};
+  if(action==='conflict'||own.conflicts.length){
+    const names=[...(action==='conflict'?['Mis datos y Mi garaje']:[]),...own.conflicts.map(settingName)];
+    SYNC.profileConflict={token,missing:!remote,names};
+    throw Error('Hay versiones distintas de '+names.join(', ')+'. Elige cuál conservar.');
   }
-  if(action==='none'){SYNC.profileConflict=null;return;}
-  const result=action==='upload'?await c.writeGarage(remote?.revision||null,local):remote;
-  if(c.who()?.id!==user.id||!cloudMayApply()||canonical(store.get(RIDER_KEY,null))!==canonical(local))throw Error('El perfil local cambió. Se conserva; vuelve a sincronizar.');
+  if(action==='none'&&(!share||sameSettings(own.value,{}))){SYNC.profileConflict=null;return;}
+  const garage=action==='download'?remote.garage:normalizeGarage(local);
+  const result=action!=='download'||share&&!sameSettings(own.value,remote.settings)?await c.writeGarage(remote?.revision||null,garage,own.value):remote;
+  if(!untouched())throw Error('El perfil local cambió. Se conserva; vuelve a sincronizar.');
   if(action==='download'&&!store.set(RIDER_KEY,result.garage))throw Error('No se pudo guardar el perfil recuperado en este dispositivo.');
+  if(share){const failed=writeSettings(store,own.value);if(failed.length)throw Error('No se pudo guardar en este dispositivo: '+failed.join(', ')+'.');}
   if(!store.set(garageBaseKey(user.id),result))throw Error('No se pudo registrar la copia del perfil.');
   SYNC.profileConflict=null;
 }
@@ -3790,7 +3809,7 @@ async function cloudAction(act){
   if(act==='cloud-download'&&SYNC.remote){saveBlob('TactikVelo-copia-nube.json',new Blob([JSON.stringify(SYNC.remote)],{type:'application/json'}));return;}
   if(act==='cloud-profile-local'||act==='cloud-profile-remote'){
     const profilePrefer=act==='cloud-profile-local'?'local':'cloud';
-    if(SYNC.profileConflict&&confirm('¿Conservar esa versión de Mi perfil y Mi garaje? La otra versión se sustituirá.'))return cloudCycle({manual:true,profilePrefer,restore:SYNC.recovery});
+    if(SYNC.profileConflict&&confirm('¿Conservar esa versión de '+((SYNC.profileConflict.names||[]).join(', ')||'Mi perfil y Mi garaje')+'? La otra versión se sustituirá.'))return cloudCycle({manual:true,profilePrefer,restore:SYNC.recovery});
     return;
   }
   if(act==='cloud-sync'){
@@ -3801,6 +3820,9 @@ async function cloudAction(act){
     const user=c.who();
     if(user&&CLOUD_CONFIG?.pilot!==true&&!store.get(garageConsentKey(user.id),false)&&confirm('¿Guardar también Mi perfil (FTP, masa, forma de bajar, bidón y geles) y Mi garaje en tu cuenta privada y recuperarlos en otros dispositivos? Puedes seguir usándolos solo en este dispositivo si no aceptas.')){
       if(!store.set(garageConsentKey(user.id),true))return toast('No se pudo guardar la autorización.',true);
+    }
+    if(user&&CLOUD_CONFIG?.pilot!==true&&store.get(garageConsentKey(user.id),false)&&!store.get(settingsConsentKey(user.id),false)&&confirm('¿Guardar también tu despensa, tu hora tipo, tu sudoración, tu equipo de siempre y tus avisos de comida? Si no aceptas, siguen solo en este dispositivo.')){
+      if(!store.set(settingsConsentKey(user.id),true))return toast('No se pudo guardar la autorización.',true);
     }
     return cloudCycle({manual:true,restore:SYNC.recovery});
   }
@@ -3819,7 +3841,7 @@ async function cloudAction(act){
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
-      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
+      cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));store.del(settingsConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
       SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca, perfil y garaje locales conservados.';
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
@@ -6086,7 +6108,7 @@ function pantry() {
   const saved = store.get(K_PANTRY, null) || {};
   const edits = saved.edits || {}, own = saved.own || [];
   const list = [...R.FOODS_DEFAULT.map((f) => ({ ...f, ...(edits[f.id] || {}) })), ...own];
-  const on = saved.on || { gel: true, gelcaf: true, barrita: true, platano: true, gomi: true, sales: true };
+  const on = saved.on || PANTRY_ON;
   return list.map((f) => ({ ...f, on: !!on[f.id] }));
 }
 function savePantry(fn) { const saved = store.get(K_PANTRY, null) || {}; fn(saved); store.set(K_PANTRY, saved); }

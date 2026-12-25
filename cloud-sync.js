@@ -2,6 +2,7 @@
 // La biblioteca sigue siendo local. Nunca se envían credenciales en las copias.
 import { readProjectBackup } from './logic.js';
 import { normalizeGarage } from './rider-profile.js';
+import { normalizeSettings } from './user-settings.js';
 const RIDER_TABLE='tactikvelo_rider_v1';
 
 const TABLE='tactikvelo_sync_v1';
@@ -244,18 +245,19 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
       if(!Array.isArray(data)||data.length>1)throw Error('Respuesta de perfil no válida.');
       if(!data.length)return null;
       if(!uid.test(data[0].revision)||!data[0].garage||typeof data[0].garage!=='object'||Array.isArray(data[0].garage))throw Error('Copia de perfil no válida.');
-      return {revision:data[0].revision,garage:normalizeGarage(data[0].garage)};
+      const own=data[0].garage.settings;
+      return {revision:data[0].revision,garage:normalizeGarage(data[0].garage),...(own&&typeof own==='object'?{settings:normalizeSettings(own)}:{})};
     },
-    async writeGarage(expected,garage){
+    async writeGarage(expected,garage,settings){
       const owner=who()?.id,bearer=await token();await checkBeta(bearer);
       if(who()?.id!==owner)throw new CloudAuth();
-      const revision=crypto.randomUUID(),body={revision,garage:normalizeGarage(garage)};
+      const revision=crypto.randomUUID(),own=settings?{settings:normalizeSettings(settings)}:{},body={revision,garage:{...normalizeGarage(garage),...own}};
       const endpoint='/rest/v1/'+RIDER_TABLE;
       const result=expected
         ?await request(endpoint+'?owner=eq.'+encodeURIComponent(owner)+'&revision=eq.'+encodeURIComponent(expected)+'&select=revision',{method:'PATCH',body,bearer,prefer:'return=representation',accepted:[409]})
         :await request(endpoint+'?select=revision',{method:'POST',body:{...body,owner},bearer,prefer:'return=representation',accepted:[409]});
       if(result.status===409||!Array.isArray(result.data)||result.data.length!==1||result.data[0].revision!==revision)throw new CloudChanged();
-      return {revision,garage:body.garage};
+      return {revision,garage:normalizeGarage(garage),...own};
     },
     async eraseGarage(expected){
       if(!expected)return;

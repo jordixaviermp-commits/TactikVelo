@@ -3540,7 +3540,9 @@ export function readProjectBackup(text){
   // Las lecturas antiguas (v84–v97) usaban JSON como clave de riskOff.
   // Normalizar únicamente ese diccionario antes de validar el resto de la copia.
   for(const p of x.strategies)if(object(p)&&object(p.riskOff))p.riskOff=normalizeNoticeReads(p.riskOff);
-  checkText(x);
+  // Los ajustes del ciclista tienen su propio validador (user-settings.js): aquí solo se comprueba que lo parezcan.
+  if(x.settings!=null&&!object(x.settings))throw Error('Ajustes de la copia no válidos.');
+  checkText({...x,settings:null});
   const optionalNum=(o,keys)=>keys.every(k=>o[k]==null||finite(o[k]));
   const optionalBool=(o,keys)=>keys.every(k=>o[k]==null||typeof o[k]==='boolean');
   const unique=(rows)=>new Set(rows.map(r=>r?.id)).size===rows.length;
