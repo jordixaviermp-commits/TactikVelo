@@ -5,6 +5,8 @@ import {closeSheet} from './ventanas.mjs';
 const browser=await launch();
 async function run(size){
   const {page,errors}=await openPlan(browser,size),top=page.locator('#top'),dock=top.locator('.pv-end');
+  // Las descargas del principio repintan la portada: se espera a que acaben.
+  await page.waitForLoadState('networkidle').catch(()=>{});await page.evaluate(()=>new Promise(done=>{let t=setTimeout(done,1200);new MutationObserver(()=>{clearTimeout(t);t=setTimeout(done,1200)}).observe(document.querySelector('#top'),{childList:true,subtree:true})}));
   const inside=()=>dock.evaluate(e=>{const b=e.getBoundingClientRect();return b.top>0&&b.bottom<=innerHeight+1&&b.left>=0&&b.right<=innerWidth+1});
   assert.ok(await inside(),'la barra se ve al abrir');
   assert.equal(await dock.locator('button').count(),5);
@@ -16,8 +18,6 @@ async function run(size){
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'sin desbordar');
   // La gráfica dice qué hay en cada km.
   const range=top.locator('[data-glance="planner"]'),read=top.locator('[data-glance-out="planner"]');
-  // Las descargas del principio repintan la portada: se espera a que acaben.
-  await page.waitForLoadState('networkidle').catch(()=>{});await page.waitForTimeout(600);
   const before=await read.innerText(),box=await range.boundingBox();
   await page.mouse.click(box.x+box.width*.7,box.y+box.height/2);await page.waitForFunction(t=>document.querySelector('[data-glance-out="planner"]').innerText!==t,before);assert.match(await read.innerText(),/km \d/);
   // Al final de la página la barra no tapa nada y sigue en su sitio.
