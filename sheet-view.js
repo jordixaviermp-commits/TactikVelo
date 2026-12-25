@@ -10,7 +10,7 @@ import {icon} from './book-view.js';
 import {makeSheetFlow} from './sheet-flow.js';
 import {makeStrip} from './strip.js';
 import {changesHtml,countChanges,changeRuns} from './cambios.js';
-import {n0,n1,esc,clamp,control,remove} from './sheet-rows.js';
+import {n0,n1,esc,clamp,control,remove,badge,attrs} from './sheet-rows.js';
 
 function makeView(faces,name){
   const el=document.createElement('dialog'),many=faces.length>1;
@@ -160,11 +160,21 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
   function drawRead(d=cur,moving=null){
     const zoom=strip.long()?`<button type="button" class="nt-zoom" data-nt-zoom aria-pressed="${strip.fit}" aria-label="${strip.fit?'Ver la gráfica en detalle':'Ver toda la ruta en la gráfica'}" title="${strip.fit?'Ver en detalle':'Ver toda la ruta'}">${icon(strip.fit?'zoom':'wide')}</button>`:'';
     // El punto elegido se puede quitar desde aquí, sin buscarlo en la lista.
-    const p=chosen(),drop=p&&!moving&&Math.abs(p.d-d)<1?F.drop?.(p):null;
+    const p=chosen(),drop=p&&!moving&&!F.adds?.().length&&Math.abs(p.d-d)<1?F.drop?.(p):null;
     find('.rm-read').innerHTML=`<div><p><strong>${numberKm(d)} km</strong><span>${D.clock(d)}</span>${D.hasEle?`<span>${n0(ele(d))} m</span>`:''}</p><p><b>${moving?'Suelta para mover · ':''}${esc(terrain(d))}</b>${F.read?`<span class="nt-extra">${F.read(d)}</span>`:''}</p></div>${drop?remove('Quitar '+p.label,drop):''}${F.tools?.()||''}${zoom}`;
   }
+  /** La barra de abajo responde a lo que se toca: con un punto elegido, moverlo o quitarlo; si no, qué añadir donde está la línea. */
+  function pointBar(adds){
+    const p=chosen(),here=p&&Math.abs(p.d-cur)<1,drop=here?F.drop?.(p):null,where=`km <i>${numberKm(cur)}</i> · ${D.clock(cur)}`;
+    if(here&&(p.move||drop)){
+      const step=(n,t,g)=>`<button type="button" data-nt-nudge="${n}" aria-label="${t} medio kilómetro ${esc(p.label)}" ${n<0&&p.d<=300||n>0&&p.d>=total-300?'disabled':''}>${n<0?icon(g):''}0,5 km${n>0?icon(g):''}</button>`;
+      return `<p class="nt-now">${badge(p.kind)}<b>${esc(p.label)}</b><span>${where}</span></p>${p.move?step(-500,'Atrasar','back')+step(500,'Adelantar','next'):''}${drop?`<button type="button" class="is-drop"${attrs(drop)} aria-label="Quitar ${esc(p.label)}">${icon('trash')}Quitar</button>`:''}<button type="button" data-nt-done>Listo</button>`;
+    }
+    if(cur<300||cur>total-300)return `<button type="button" data-nt-aim>${icon('plus')}Elige en la gráfica dónde añadir</button>`;
+    return `<p class="nt-now"><b>Añadir aquí</b><span>${where}</span></p>`+adds.map(([k,g,t])=>`<button type="button" data-nt-add="${k}" aria-label="Añadir ${t.toLowerCase()} en el km ${numberKm(cur)}">${badge(g)}${t}</button>`).join('');
+  }
   function drawBottom(){
-    const box=find('.rm-bottom'),html=F.bottom?.({at:cur>=300&&cur<=total-300,k:`km <i>${numberKm(cur)}</i>`})||'';
+    const adds=F.adds?.()||[],box=find('.rm-bottom'),html=adds.length?pointBar(adds):F.bottom?.()||'';
     box.hidden=!html;box.innerHTML=html;
   }
   function drawMap(){
@@ -195,7 +205,7 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     find('.nt-back').innerHTML=undo?`<button type="button" class="nt-tool" data-nt-op="undo" aria-label="Deshacer el último cambio" title="Deshacer">${icon('undo')}</button>`:'';
     body.setAttribute('aria-label',tabs.find(([k])=>k===tab)[1].replace(/<em.*?<\/em>|<[^>]+>/g,''));
     const time=document.activeElement;
-    if(time?.type==='time'&&body.contains(time)){const next=document.createElement('div');next.innerHTML=F.sheet();around(body,next,time)}
+    if(/^(time|datetime-local)$/.test(time?.type)&&body.contains(time)){const next=document.createElement('div');next.innerHTML=F.sheet();around(body,next,time)}
     else body.innerHTML=F.sheet();
     F.mounted?.();
     drawBottom();
@@ -312,6 +322,8 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,onCh
     if(s.cbBack!==undefined)return change({type:'back',run:runs[+s.cbBack]});
     if(s.ntOp==='undo')return change({type:'undo'});
     if(s.ntOp)return F.ops?.[s.ntOp]?.(s);
+    if(s.ntDone!==undefined)return chosen()&&choose(sel);
+    if(s.ntNudge){const p=chosen();return p&&place(p,p.d+ +s.ntNudge)}
     if(s.ntAim!==undefined)return aim();
     if(s.ntAdd){
       // Lo que se añade se ve en la gráfica, donde se puede arrastrar.

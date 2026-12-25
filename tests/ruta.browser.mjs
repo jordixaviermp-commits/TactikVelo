@@ -71,7 +71,7 @@ async function run(width,height){
   await P.locator('[data-ru-cut-off]').click();await first.waitFor({state:'detached'});assert.ok(!(await plan()).range);
   await P.locator('[data-ru-reverse]').click();await saved(p=>p.reversed);await P.waitFor();await P.locator('[data-ru-reverse]').click();await saved(p=>!p.reversed);await P.waitFor();
   await P.locator('[data-elesrc="dem"]').click();await saved(p=>p.eleSrc==='dem');await P.locator('[data-elesrc="file"]').click();await saved(p=>p.eleSrc==='file');
-  await P.locator('[data-act="deadlines"]').click();await form.waitFor();await form.locator('[data-act="close"]').first().click();await P.waitFor();
+  await P.locator('.nt-body [data-ru-go="objetivos"]').click();await P.locator('[data-ru-goal]').waitFor();await tab('datos');
   await P.locator('.nt-body [data-nt-cross="ritmo:llegada"]').click();await P.locator('[data-rt-start]').waitFor();
   await P.locator('[data-nt-face="ruta"]').click();
 

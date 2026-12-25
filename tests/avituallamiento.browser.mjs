@@ -60,7 +60,7 @@ async function run(width){
   await A.locator('[data-stfood]').selectOption('trae');await A.locator('[data-act="bring-add"]').first().waitFor();await fits('traen');
   await A.locator('.nt-detail [data-act="del-wp"]').click();await picked('stop').waitFor({state:'detached'});
   await cursor(26000);await A.locator('[data-nt-add="bottle"]').click();await saved(p=>p.fuel.bottles.some(b=>b.pick));
-  await toTop();await A.locator('.rm-read .nt-del').click();await saved(p=>!p.fuel.bottles.some(b=>b.pick));
+  await toTop();await A.locator('.rm-bottom .is-drop').click();await saved(p=>!p.fuel.bottles.some(b=>b.pick));
   await A.locator('[data-nt-kms]').fill('12, 44');await A.locator('[data-nt-op="refills"]').click();await saved(p=>[12000,44000].every(d=>p.fuel.refills.some(r=>r.d===d)));
   await A.locator('[data-nt-kms]').fill('33');await A.locator('[data-nt-op="stops"]').click();await saved(p=>p.wps.some(w=>w.d===33000));
   await A.locator('[data-act="drinkmode"]').click();await saved(p=>p.fuel.drinkMode==='smart');

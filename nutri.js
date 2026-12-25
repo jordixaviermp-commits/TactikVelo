@@ -182,7 +182,7 @@ function make(api){
       const slot=body.querySelector('[data-nt-meal]'),p=points().find(p=>p.id===api.sel);
       if(slot&&p){const el=editorFor({kind:'food',i:p.i},{meals:api.D.meals,foods:api.D.foods},c=>change(c),()=>{});if(el)slot.replaceWith(el)}
     },
-    bottom:({at,k})=>api.tab!=='tomas'||!api.D.feeding||api.D.official?'':at?`<button type="button" data-nt-add="meal">${icon('plus')}Toma en el ${k}</button>`:`<button type="button" data-nt-aim>${icon('plus')}Elige en la gráfica dónde añadir</button>`,
+    adds:()=>api.tab!=='tomas'||!api.D.feeding||api.D.official?[]:[['meal','food','Toma']],
     add:(k,d)=>change({type:'add',d}),
     options(){
       const D=api.D;

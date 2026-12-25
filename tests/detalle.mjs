@@ -57,7 +57,7 @@ export async function openPlan(browser,{width=390,height=844,touch=false,inject=
   return {page,errors,
     /** El plan tal como ha quedado guardado, y la espera a que cumpla algo. */
     plan,
-    async saved(check){for(let k=0;k<120;k++){if(check(await plan()))return;await page.waitForTimeout(50)}throw new Error('El plan guardado no cumple '+check)},
+    async saved(check,arg){for(let k=0;k<120;k++){if(check(await plan(),arg))return;await page.waitForTimeout(50)}throw new Error('El plan guardado no cumple '+check)},
     /** Nada de la pantalla de detalle se sale por los lados, salvo la fila de días, que se desliza. */
     over:()=>page.evaluate(()=>{const w=innerWidth;return [...document.querySelectorAll('#race-mobile :is(.nt-body,.nt-tiles,.nt-state,.rm-top,.rm-bottom,.rm-read,.rm-settings) *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right>w+1||r.left<-1)&&!e.closest('.wx-days')}).map(e=>e.className||e.tagName).slice(0,4)}),
     /** Caja de una pieza de la pantalla, leída de una vez: la previsión puede repintarla entre dos consultas. */

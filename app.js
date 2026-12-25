@@ -67,7 +67,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v158';
+const APP_VERSION = 'v159';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2476,7 +2476,7 @@ function bookRoute(){
   });
 }
 const eleNow=()=>S.eleSrc==='dem'&&S.dem?'dem':'file';
-const bookSnapshot=()=>planCopy({start:S.start,eleSrc:eleNow(),bikeChoice:S.bikeChoice||null,base:PACE_BASE,pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,gph:S.gph,gphAuto:S.gphAuto===true,feedMode:S.feedMode,every:S.every,cnames:S.cnames,tomas:!!S.exp.tomas});
+const bookSnapshot=()=>planCopy({start:S.start,eleSrc:eleNow(),bikeChoice:S.bikeChoice||null,base:PACE_BASE,pace:S.pace,fuel:S.fuel||null,wps:S.wps,feeding:S.feeding,gph:S.gph,gphAuto:S.gphAuto===true,feedMode:S.feedMode,every:S.every,cnames:S.cnames,cutoffs:S.cutoffs||[],arrivalGoal:S.arrivalGoal??null,tomas:!!S.exp.tomas});
 /** Un cambio hecho en la pantalla se aplica al plan: se recalcula, se guarda y se repinta con lo nuevo. */
 function bookChange(c){
   if(!BOOK||BOOK.id!==S.id||!S.track)return;
@@ -2494,7 +2494,7 @@ function bookChange(c){
   if(c.type==='undo'){
     const last=BOOK.undo.pop();if(!last)return;
     const ele=last.eleSrc!==eleNow();
-    Object.assign(S,{start:last.start,eleSrc:last.eleSrc,bikeChoice:last.bikeChoice,pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding,gph:last.gph,gphAuto:last.gphAuto,feedMode:last.feedMode,every:last.every,cnames:last.cnames});S.exp.tomas=last.tomas;
+    Object.assign(S,{start:last.start,eleSrc:last.eleSrc,bikeChoice:last.bikeChoice,pace:last.pace,fuel:last.fuel,wps:last.wps,feeding:last.feeding,gph:last.gph,gphAuto:last.gphAuto,feedMode:last.feedMode,every:last.every,cnames:last.cnames,cutoffs:last.cutoffs,arrivalGoal:last.arrivalGoal});S.exp.tomas=last.tomas;
     PACE_BASE=last.base;if(ele)build();
   }else if(c.type==='climb'){
     const climb=climbOwn(c);if(!climb)return;
@@ -3040,6 +3040,20 @@ const MAP_OPS={
 };
 const RUTA_OPS={
   ...MAP_OPS,
+  /** Hora límite de llegada; sin hora, se quita. */
+  goal:c=>{const at=Number.isFinite(c.at)?c.at:null;if(at===(S.arrivalGoal??null))return false;S.arrivalGoal=at;},
+  /** Control de paso. Se guarda en km de la ruta entera y en su sentido, para que valga aunque se cambie el tramo. */
+  control:c=>{
+    const list=S.cutoffs||=[],x=list.find(x=>x.id===c.id),full=d=>{d+=S.surfOffset||0;return S.reversed?S.full.distance-d:d;};
+    if(c.op==='add'){
+      if(list.length>=100)return toast('No caben más de 100 controles',true),false;
+      const eta=S.start+R.timeAt(S.track.points,planTime(),c.d);
+      list.push({id:'c'+Date.now().toString(36),name:'Control',d:full(c.d),at:Math.ceil((eta+1800000)/300000)*300000,reversed:S.reversed});return;
+    }
+    if(!x)return false;
+    if(c.op==='remove')S.cutoffs=list.filter(y=>y!==x);
+    else{if(c.name!==undefined)x.name=c.name.trim().slice(0,60)||'Control';if(c.d>0&&c.d<=S.track.distance)x.d=full(c.d);if(Number.isFinite(c.at))x.at=c.at;}
+  },
   // Tiempo: las gráficas elegidas son las mismas que salen en ruta.
   charts:c=>{S.charts=c.list.filter(k=>Object.hasOwn(CHARTS,k));},
   'wx-mode':c=>{if(!Object.hasOwn(REFERENCES,c.mode))return false;weatherTableMode=c.mode;},
@@ -3065,7 +3079,7 @@ function rutaView(){
     walls:S.walls.map(w=>({d:w.start,avg:w.avg,length:w.length})),wallsWhy:S.wallsWhy||'',how:CLIMB_HOW,cells:surfaceCells(),
     axis:S.profAxis==='horas'?'horas':'km',color:S.profColor,
     kinds:wpKinds(),points:S.wps.map((w,i)=>({i,d:w.d,name:w.name||wpType(w.type)[2],kind:confirmedTurn(w)?turnLabels[w.turn]:wpType(w.type)[2],turn:w.type==='cruce',edit:w.type==='cruce'})),
-    goals:cutoffResults().map(g=>({d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),
+    goals:cutoffResults().map(g=>({id:g.id,d:g.d,name:g.goal?'Llegada':g.name,margin:g.margin,ms:g.at,at:hm(g.at),eta:hm(g.eta),goal:!!g.goal})),start:S.start,engine:S.exp?.engine?engineName():'',safe:hm(S.start+planTotal()),latest:latestStart,
     read:d=>{const w=wxAt(d),g=surfSegs().find(g=>d>=g.d0&&d<g.d1);return [g?.cls?SURF[g.cls].toLowerCase():'',w?.wind!=null&&w.rel?int(w.wind)+' km/h '+(KIND_TXT[w.rel.kind]||''):'',w?.temp!=null?int(w.temp)+' °C':''].filter(Boolean).join(' · ');},
     analysis:lazy(analysisView)};
 }
@@ -3193,7 +3207,7 @@ function mapaView(plan,notes,load){
     points.push({id:p.id,kind:p.kind,d:p.d,end:p.end,label:p.label,note:p.kind==='food'?'':p.note,i:p.kind==='stop'?p.stop.i:p.i,move:!!p.move&&!p.station,
       drop:p.kind==='food'?p.station?null:{'data-mp-drop':p.i}:p.kind==='water'?{'data-act':'refill-del','data-i':p.i}:p.kind==='bottle'?{'data-act':'bottle-del','data-i':p.i}:p.kind==='stop'&&!p.stop.plain?{'data-act':'del-wp','data-i':p.stop.i}:null,links:[[p.kind==='food'?'Cambiar la toma':p.kind==='dry'?'Arreglarlo':'Cambiarlo',go(p.kind==='food'?'nutri':'agua',p.kind,r(p.d))]]});
   }
-  if(S.mapGoals)cutoffResults().forEach((g,i)=>{if(g.d<T-1)points.push({id:'g'+i,kind:'clock',d:g.d,label:g.goal?'Llegada':g.name,note:'límite '+hm(g.at)+', '+(g.margin<0?'llegas '+lateBy(-g.margin)+' tarde':'te sobran '+lateBy(g.margin)),links:[['Cambiar la hora límite',{'data-act':'deadlines'}]]});});
+  if(S.mapGoals)cutoffResults().forEach((g,i)=>{if(g.d<T-1)points.push({id:'g'+i,kind:'clock',d:g.d,label:g.goal?'Llegada':g.name,note:'límite '+hm(g.at)+', '+(g.margin<0?'llegas '+lateBy(-g.margin)+' tarde':'te sobran '+lateBy(g.margin)),links:[['Cambiar la hora límite',go('ruta','clock',r(g.d))]]});});
   if(S.mapNotes)for(const x of notes.rows.filter(x=>x.level==='bad'||x.badge))(x.parts||[x]).forEach((p,i)=>{if(Number.isFinite(p.d)&&p.d>0&&p.d<=T&&p.kind!=='dry')points.push({id:'n'+x.id+i,kind:p.kind,d:p.d,label:p.text,note:p.hint,links:x.link?[[esc(x.link[1]),{'data-nt-link':x.link[0]}],['Ver los avisos',{'data-nt-link':'!notices'}]]:[['Ver los avisos',{'data-nt-link':'!notices'}]]});});
   const place=(face,x,kind)=>({id:kind+x.id,lat:x.lat,lon:x.lon,d:x.d,name:x.name,label:x.name,kind,note:[x.off<30?'en la ruta':'a '+int(x.off)+' m',x.status==='dry'?'marcada sin agua':x.status==='working'?'con agua':'',x.type?.toLowerCase()].filter(Boolean).join(' · '),
     links:[...(kind==='water'&&S.feeding&&!plan.official&&x.refill<0&&!x.station&&x.status!=='dry'&&!x.avoid?[['Rellenar aquí',{'data-act':'refill-add','data-d':x.d,'data-name':x.name}]]:[]),[x.saved?'Editar la parada':'Parar aquí',{'data-act':'poi-edit','data-kind':kind==='water'?'water':'service','data-id':x.id}],['Ver su ficha',go('agua',kind,x.id)]]});
@@ -3267,7 +3281,7 @@ function ritmoData(){
   });
 }
 /** Sitio de cada apartado de Ruta y de Tiempo. */
-const RUTA_AT={ruta:{},climbs:{face:'ruta',tab:'subidas'},firme:{face:'ruta',go:'firme'},altitud:{face:'ruta',go:'altitud'},analisis:{face:'ruta',tab:'analisis'},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},tramos:{face:'ritmo',tab:'tramos'},bici:{face:'ritmo',tab:'bici'},intensidad:{face:'ritmo',go:'intensidad'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{face:'ruta',go:'perfil'},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'}};
+const RUTA_AT={ruta:{},climbs:{face:'ruta',tab:'subidas'},firme:{face:'ruta',go:'firme'},altitud:{face:'ruta',go:'altitud'},analisis:{face:'ruta',tab:'analisis'},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},tramos:{face:'ritmo',tab:'tramos'},bici:{face:'ritmo',tab:'bici'},intensidad:{face:'ritmo',go:'intensidad'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{face:'ruta',go:'perfil'},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'},'!deadlines':{face:'ruta',go:'objetivos'}};
 function openRitmo(from=null,prev=null){
   if(afterClose(()=>openRitmo(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
@@ -5210,46 +5224,14 @@ function activeCutoffs(){
   return active;
 }
 const cutoffResults=()=>R.cutoffRows(S.track.points,planTime(),S.start,activeCutoffs());
-const localDateTime=ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-let DEADLINE_PICK=null;
-function deadlineHtml(){
-  const rows=cutoffResults(),neg=rows.filter(r=>r.margin<0);
-  return `<div class="dlg deadline-dlg"><h3>Horarios objetivo <button class="linkbtn" data-act="close">Cerrar</button></h3>
-    <p class="hint">Calculado sobre la llegada ${S.exp?.engine?'de '+engineName():'conservadora'}, sin acelerar el ritmo ni reducir paradas.</p>
-    <label class="deadline-field">Hora límite de llegada<input id="deadline-goal" type="datetime-local" value="${Number.isFinite(S.arrivalGoal)?localDateTime(S.arrivalGoal):''}"></label>
-    <div class="library-actions"><button class="btn small" data-act="deadline-goal">Guardar meta</button><button class="btn small" data-act="deadline-clear">Quitar meta</button></div>
-    <details class="deadline-entry"><summary>Añadir control horario</summary><label>Nombre<input id="deadline-name" maxlength="60" placeholder="Control"></label><label>Km desde salida<input id="deadline-km" type="number" step=".1" min="0" max="${S.track.distance/1000}"></label><label>Hora de cierre<input id="deadline-time" type="datetime-local" value="${localDateTime(S.start+planTotal())}"></label><button class="btn block" data-act="deadline-add">Añadir control</button></details>
-    <ul class="mini-list deadline-list">${rows.map(r=>`<li><div><b>${esc(r.name)} · km ${km(r.d)}</b><small class="num">Límite ${hm(r.at)} · Paso ${hm(r.eta)}</small></div><b class="num ${r.margin<0?'bad':'ok'}">${analyticsDelta(r.margin)}</b>${r.goal?'':`<button class="iconbtn" data-act="deadline-del" data-id="${esc(r.id)}" aria-label="Quitar control">${ic('close')}</button>`}</li>`).join('')}</ul>
-    ${neg.length?`<p class="warn">${neg.length} horario(s) fuera del límite · ${logisticsLabel()}.</p>`:''}
-    ${rows.length?`<button class="btn primary block" data-act="deadline-find">Buscar última hora de salida compatible</button>`:''}
-    ${DEADLINE_PICK?`<div class="k time-target-result"><b class="num">${hm(DEADLINE_PICK.st)}</b><small>${DEADLINE_PICK.verified?'Con previsión y luz · '+logisticsLabel():'Orientativa: falta previsión completa. No es un veredicto GO.'}</small><button class="btn small" data-act="deadline-apply">Aplicar esta hora</button></div>`:''}</div>`;
-}
-function showDeadlines(reset=true){
-  if(reset)DEADLINE_PICK=null;
-  dialog.innerHTML=deadlineHtml();if(!dialog.open)dialog.showModal();
-}
-function deadlineEdit(act,id){
-  const read=id=>new Date(document.getElementById(id)?.value||'').getTime();
-  if(act==='deadline-goal'){const at=read('deadline-goal');if(!Number.isFinite(at))return toast('Introduce fecha y hora de llegada',true);S.arrivalGoal=at;}
-  else if(act==='deadline-clear')S.arrivalGoal=null;
-  else if(act==='deadline-add'){
-    const el=document.getElementById('deadline-km'),d=Number(el?.value)*1000,at=read('deadline-time');
-    if(!el?.value||!(d>0&&d<=S.track.distance)||!Number.isFinite(at)||(S.cutoffs||[]).length>=100)return toast('Revisa el km y la hora del control',true);
-    const fullD=d+(S.surfOffset||0);(S.cutoffs||=[]).push({id:'c'+Date.now().toString(36),name:document.getElementById('deadline-name').value.trim().slice(0,60)||'Control',d:S.reversed?S.full.distance-fullD:fullD,at,reversed:S.reversed});
-  }else if(act==='deadline-del')S.cutoffs=(S.cutoffs||[]).filter(c=>c.id!==id);
-  update();showDeadlines();
-}
-function findDeadline(){
-  const controls=activeCutoffs(),last=Math.min(...controls.map(c=>c.at)),day=startOfDay(S.start),earliest=Math.max(day,Date.now());
-  const valid=!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()&&S.alongSlow?.length&&S.alongSlow.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
-  let result=null;
-  if(valid)result=R.latestDeparture({points:S.track.points,earliest,latest:Math.min(last,day+86400000-1),controls,evaluate:departureCandidate});
-  else {
-    const st=Math.floor(Math.min(...controls.map(c=>c.at-R.timeAt(S.track.points,planTime(),c.d)))/900000)*900000;
-    if(st>=earliest&&st<day+86400000)result={st};
-  }
-  if(!result){DEADLINE_PICK=null;showDeadlines(false);return toast('No se ha encontrado una salida compatible ese día.',true);}
-  DEADLINE_PICK={...result,verified:valid};showDeadlines(false);
+/** La salida más tarde de ese día con la que se llega a todo. Con previsión cuenta el viento y la luz de cada hora. */
+function latestStart(){
+  const controls=activeCutoffs();if(!controls.length)return null;
+  const last=Math.min(...controls.map(c=>c.at)),day=startOfDay(S.start),earliest=Math.max(day,Date.now());
+  const verified=!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()&&S.alongSlow?.length&&S.alongSlow.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite));
+  if(verified){const r=R.latestDeparture({points:S.track.points,earliest,latest:Math.min(last,day+86400000-1),controls,evaluate:departureCandidate});return r&&{st:r.st,at:hm(r.st),verified:true};}
+  const st=Math.floor(Math.min(...controls.map(c=>c.at-R.timeAt(S.track.points,planTime(),c.d)))/900000)*900000;
+  return st>=earliest&&st<day+86400000?{st,at:hm(st),verified:false}:null;
 }
 function deadlineCompact(){
   const rows=cutoffResults();if(!rows.length)return '';
@@ -5604,7 +5586,7 @@ function plannerLink(id) {
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
-    const sameDialog=id.startsWith('!')&&!(id==='!work-settings'&&S.feeding)&&!['!notices','!best'].includes(id)&&!(officialOnly()&&id==='!work-settings');
+    const sameDialog=id.startsWith('!')&&!(id==='!work-settings'&&S.feeding)&&!['!notices','!best','!deadlines'].includes(id)&&!(officialOnly()&&id==='!work-settings');
     if(sameDialog)dialog.scrollTop=0;
     else dialog.close();
   }
@@ -5623,7 +5605,6 @@ function plannerLink(id) {
     return bookReturn();
   }
   if(id==='!start-calendar')return startPickerOpen();
-  if(id==='!deadlines')return showDeadlines();
   if(id==='!fit')return openFitMenu();
   if(id==='!llevar')return document.getElementById('change')?.click();
 
@@ -8578,10 +8559,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='lib-rename'){const r=libraryRoutes().find(r=>r.id===b.dataset.id);if(r){const name=prompt('Nombre de la ruta',r.name)?.trim().slice(0,120);if(name){libraryMeta(r.id,{name});if(S.id===r.id)S.name=name;showRecent();}}}
   else if(act==='backup-export')await exportBackup();
   else if(act==='backup-import')document.getElementById('backup-file')?.click();
-  else if(act==='deadlines')showDeadlines();
-  else if(['deadline-goal','deadline-clear','deadline-add','deadline-del'].includes(act))deadlineEdit(act,b.dataset.id);
-  else if(act==='deadline-find')findDeadline();
-  else if(act==='deadline-apply'&&DEADLINE_PICK){S.start=DEADLINE_PICK.st;DEADLINE_PICK=null;dialog.close();retime();update();fetchWeather();}
+  else if(act==='deadlines')plannerLink('!deadlines');
   else if (act === 'start-calendar') startPickerOpen();
   else if (act === 'start-month') startPickerMove(+b.dataset.delta);
   else if (act === 'start-day') startPickerDay(+b.dataset.day);

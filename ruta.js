@@ -8,13 +8,14 @@ import {workAt} from './work-plan.js';
 
 const span=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
 const signed=ms=>{const m=Math.round(ms/60000);return (m<0?'−':'+')+Math.abs(m)+' min'};
+const stamp=ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};
 const SURFACES=[['carretera','Carretera'],['pista','Pista'],['sendero','Sendero']];
 
 /** Lo que hay que mirar antes de nada, lo más grave primero. */
 let part='trabajo'; // qué parte del Análisis se lee: se recuerda, para volver del comparador al mismo sitio
 export function routeTodo(D){
   const r=D.ruta,out=[],late=r.goals.filter(g=>g.margin<0).sort((a,b)=>a.margin-b.margin)[0];
-  if(late)out.push({tab:'datos',go:'horario',level:'bad',text:`${late.name}: llegas ${span(-late.margin)} tarde`});
+  if(late)out.push({tab:'horarios',go:'objetivos',level:'bad',text:`${late.name}: llegas ${span(-late.margin)} tarde`});
   if(r.range)out.push({tab:'datos',go:'recorrido',level:'warn',text:`Solo el tramo del km ${numberKm(r.range[0])} al ${numberKm(r.range[1])}`});
   if(!D.hasEle)out.push({tab:'datos',go:'altitud',level:'bad',text:'El archivo no trae altitud'});
   else if(r.noisy)out.push({tab:'datos',go:'altitud',level:'warn',text:'La altitud del archivo tiene ruido'});
@@ -30,6 +31,8 @@ export function joinCells(cells){
 
 function make(api){
   const {total,opened,body,change}=api,R=()=>api.D.ruta,todo=()=>routeTodo(api.D);
+  let latest;     // última salida encontrada: null si no hay ninguna
+  let odd=false;  // se ha escrito una fecha que no puede ser
   let cut=null;   // tramo que se está eligiendo en la gráfica: [desde, hasta] en metros de lo que se ve
   const least=Math.min(1000,total/4),tab=()=>api.tab==='analisis';
   const A=()=>({...api.D.ruta.analysis(),opened});
@@ -38,9 +41,11 @@ function make(api){
     if(cut)return [{id:'from',kind:'start',d:cut[0],label:'Principio del tramo',move:true},{id:'to',kind:'finish',d:cut[1],label:'Final del tramo',move:true}];
     // En «Trabajo» se eligen los tramos del reparto de kJ: se recorren en la lista y se marcan en la gráfica, sin icono propio.
     if(tab()&&part==='trabajo'&&!cut)return (A().study?.sectors||[]).map((s,i)=>({id:'s'+i,kind:s.climb?'climb':'mark',d:s.a,end:s.b,label:s.climb?'Subida '+s.climb:'Tramo del km '+numberKm(s.a),quiet:true}));
+    const goals=r.goals.filter(g=>g.d<total-1).map(g=>({id:'g'+g.id,kind:'clock',d:g.d,label:g.name,goal:g.id,at:g.at,move:true}));
+    if(api.tab==='horarios')return goals;
     return [...r.climbs.map(c=>({id:'c'+c.i,kind:'climb',d:c.start,end:c.end,label:c.title,c:c.i})),
       ...r.points.map(p=>({id:'p'+p.i,kind:p.turn?'left':'stop',d:p.d,label:p.name,w:p.i})),
-      ...r.goals.filter(g=>g.d<total-1).map((g,i)=>({id:'g'+i,kind:'clock',d:g.d,label:g.name,goal:true}))].sort((a,b)=>a.d-b.d);
+      ...goals].sort((a,b)=>a.d-b.d);
   };
 
   /** El tramo que vale: con un mínimo, dentro de la ruta y pegado al principio o al final si queda a un paso. */
@@ -88,12 +93,28 @@ function make(api){
     }).join('')+edit(act(list.length?'Poner otro':'Poner un giro o un punto','En el mapa',{'data-nt-cross':'mapa:poner'},'Toca la ruta donde lo quieras'),...R().kinds.map(k=>act(`Quitar todos: ${esc(k.name)}`,String(k.n),{'data-act':'wp-clear-type','data-type':k.id})));
   }
 
+  // ---------- Horarios ----------
+  function times(){
+    const r=R(),D=api.D,end=r.goals.find(g=>g.goal),list=r.goals.filter(g=>!g.goal),tight=[...r.goals].sort((a,b)=>a.margin-b.margin)[0];
+    const margin=g=>g.margin<0?`${span(-g.margin)} tarde`:`te sobran ${span(g.margin)}`;
+    return `<div class="nt-who${tight?.margin<0?' is-ask':''}"><span><b>${!tight?'Sin horas límite':tight.margin<0?`${esc(tight.name)}: llegas ${span(-tight.margin)} tarde`:`Llegas a tiempo · lo más justo, ${esc(tight.name)}, con ${span(tight.margin)}`}</b>${r.engine?`Cuenta con el motor ${esc(r.engine)}`:`Cuenta con el paso prudente, algo más lento que el previsto: llegada a las ${esc(r.safe)}, no a las ${esc(D.arrive.at)}`}. No aprieta el ritmo ni recorta paradas.</span></div>`
+      +group('Llegada','','objetivos')+edit(row('Hora límite',`<span><input type="datetime-local" data-ru-goal value="${end?stamp(end.ms):''}"></span>`,odd?'<em class="nt-over">Esa fecha queda lejos de tu salida: no se ha guardado</em>':(r.engine?'Con tu plan, a las ':'Paso prudente: ')+esc(r.safe)),
+        info('Margen',end?margin(end):'—',end?.margin<0),`<button type="button" class="rm-set" data-ru-goal-off ${end?'':'disabled'}><span>Hora límite de llegada</span><b>Quitar</b></button>`)
+      +group('Controles de paso',list.length?plural(list.length,'control','controles'):'')+`<div>${list.map(g=>{
+        const id='g'+g.id,on=api.sel===id;
+        return `<button type="button" class="rm-point rm-clock" data-nt-pick="${esc(id)}" aria-expanded="${on}"><span class="rm-number">${numberKm(g.d)}</span><span class="rm-label">${badge('clock')}<span><b>${esc(g.name)}</b><span class="rm-water-note${g.margin<0?' nt-bad':''}">${r.engine?'pasas a las':'prudente'} ${esc(g.eta)} · ${margin(g)}</span></span></span><strong>${esc(g.at)}</strong></button>`
+          +(on?`<div class="rm-detail nt-detail">${edit(row('Nombre',`<input type="text" class="ru-name" data-ru-cname="${esc(g.id)}" value="${g.name==='Control'?'':esc(g.name)}" maxlength="60" placeholder="Control">`),row('Km desde la salida',`<span><input type="number" data-ru-ckm="${esc(g.id)}" inputmode="decimal" min="0" max="${(total/1000).toFixed(1)}" step="0.1" value="${(g.d/1000).toFixed(1)}"><i>km</i></span>`),row('Cierra',`<span><input type="datetime-local" data-ru-cat="${esc(g.id)}" value="${stamp(g.ms)}"></span>`))}</div>`:'');
+      }).join('')||'<p class="rm-empty">Pon la línea de la gráfica donde esté el control y pulsa «Control», abajo.</p>'}</div>`
+      +group('Hora de salida','sales a las '+D.time)+edit(`<button type="button" class="rm-set" data-ru-latest ${r.goals.length?'':'disabled'}><span>Última salida para llegar a tiempo<small>${r.goals.length?'Ese mismo día, de 15 en 15 minutos':'Pon antes una hora límite o un control'}</small></span><b>Buscar</b></button>`)
+      +`<div>${latest===undefined||!r.goals.length?'':latest?edit(act('Salir a las '+esc(latest.at),latest.st===r.start?'Ya la tienes':'Usar',{'data-ru-leave':String(latest.st),disabled:latest.st===r.start},latest.verified?'Con la previsión y la luz de esa hora':'Orientativa: falta la previsión completa')):'<p class="rm-empty nt-bad">Ese día no hay ninguna salida con la que llegues a todo.</p>'}</div>`;
+  }
+
   // ---------- Datos ----------
   const bar=()=>{const r=R(),rest=Math.max(0,1-r.known);return `<div class="ru-bar" role="img" aria-label="Reparto del firme">${[...SURFACES.map(([k])=>[r.share[k],r.colors[k]]),[rest,r.colors.none]].filter(([v])=>v>.004).map(([v,c])=>`<i style="flex:${v};background:${c}"></i>`).join('')}</div><p class="ru-key">${SURFACES.filter(([k])=>r.share[k]>=.005).map(([k,t])=>`<span><i style="background:${r.colors[k]}"></i>${t} ${n0(r.share[k]*100)} %</span>`).join('')}${rest>.005?`<span><i style="background:${r.colors.none}"></i>Sin datos ${n0(rest*100)} %</span>`:''}</p>`};
   function data(){
     const D=api.D,r=R(),range=r.range||[0,r.full];
     return group('Horario',D.wind?'con el viento previsto':'sin previsión de viento','horario')+edit(act('Salida',D.day+' · '+D.time,{'data-nt-cross':'ritmo:llegada'},'Se cambia en Ritmo'),info('Llegada',`${esc(D.arrive.at)}<small class="rt-sub">${esc(D.arrive.range)}</small>`),info('Duración',span(D.total)+(D.total-D.moving>=60000?`<small class="rt-sub">${span(D.moving)} en marcha</small>`:'')),info('Media',D.moving>0?n1(total/D.moving*3600)+' km/h':'—'))
-      +group('Objetivos de paso',r.goals.length?'margen con tu plan':'','objetivos')+edit(...r.goals.map(g=>info(`${esc(g.name)} · km ${numberKm(g.d)}`,`${signed(g.margin)}<small class="rt-sub">límite ${esc(g.at)} · pasas ${esc(g.eta)}</small>`,g.margin<0)),act(r.goals.length?'Cambiar objetivos':'Hora límite o control',r.goals.length?'Abrir':'Añadir',{'data-act':'deadlines'},r.goals.length?'':'Para saber si llegas a tiempo'))
+      +group('Horas límite',r.goals.length?'margen con tu plan':'')+edit(...r.goals.map(g=>info(`${esc(g.name)} · km ${numberKm(g.d)}`,`${signed(g.margin)}<small class="rt-sub">límite ${esc(g.at)} · pasas ${esc(g.eta)}</small>`,g.margin<0)),act(r.goals.length?'Cambiarlos':'Hora límite o control',r.goals.length?'Horarios':'Añadir',{'data-ru-go':'objetivos'},r.goals.length?'':'Para saber si llegas a tiempo'))
       +group('Recorrido',D.hasEle?`+${n0(r.gain)} m · −${n0(r.loss)} m`:'','recorrido')
       +edit(row('Desde el km',`<span><input type="number" data-ru-range="0" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[0]/1000).toFixed(1)}"><i>km</i></span>`),row('Hasta el km',`<span><input type="number" data-ru-range="1" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[1]/1000).toFixed(1)}"><i>km</i></span>`,'Para planificar solo una parte'),act('Marcarlo en la gráfica',cut?'Marcando…':'Con el dedo',{'data-ru-cut':true},'Pasa el dedo por el perfil, de un extremo a otro'),r.range?act('Ruta entera',numberKm(r.full)+' km',{'data-ru-whole':true}):'',act('Sentido','Invertir',{'data-ru-reverse':true}),info('Dureza',`${esc(r.hard.label)}<small class="rt-sub">${n0(r.hard.points)} puntos</small>`))
       +`<details class="nt-adv" data-nt-open="hard" ${opened.has('hard')?'open':''}><summary><span><b>Cómo se mide la dureza</b><small>Desnivel, distancia y rampas</small></span></summary><div class="nt-why1"><p>Un punto por cada 10 m de desnivel, uno por cada 2 km y cinco más por cada km de rampa por encima del 8 % (aquí, ${n1(r.hard.steepKm)} km).</p><p>Muy suave hasta 40, suave hasta 80, moderada hasta 130, exigente hasta 200, muy exigente hasta 300 y extrema por encima.</p>${r.tech?`<p>Geometría: ${n0(r.tech.turnShare*100)} % con giros cerrados${r.tech.steepShare===null?'':` y ${n0(r.tech.steepShare*100)} % con pendiente del 12 % o más`}. No mide obstáculos ni el estado del suelo.</p>`:''}</div></details>`
@@ -110,7 +131,7 @@ function make(api){
       +(part==='trabajo'?workHtml(a,{total,sel:api.sel}):part==='motor'?engineHtml(a):trustHtml(a));
   }
 
-  const AT={horario:'datos',objetivos:'datos',recorrido:'datos',firme:'datos',altitud:'datos',puntos:'datos',perfil:'datos'};
+  const AT={horario:'datos',objetivos:'horarios',recorrido:'datos',firme:'datos',altitud:'datos',puntos:'datos',perfil:'datos'};
   return {
     points,
     verdict(){const t=todo()[0];return t?{level:t.level,text:t.text,go:t.go}:{level:'ok',text:'Ruta revisada',go:''}},
@@ -133,7 +154,7 @@ function make(api){
       return {axis:r.axis==='km'?'km':'time',label:'Perfil de la ruta y, debajo, el firme',lanes:[lane()],
         ...(r.color==='subidas'?{fill:d=>D.line.climbs.find(c=>d>=c.d0&&d<c.d1)?.color||''}:{}),
         climbs:D.line.climbs.map(c=>({...c,on:p?.kind==='climb'&&Math.abs(c.d0-p.d)<1})),
-        pins:points().map(p=>{const c=p.c===undefined?null:r.climbs.find(c=>c.i===p.c);return {id:p.id,kind:p.kind,d:c?(c.start+c.end)/2:p.d,at:p.d,label:p.label,small:c?n1(c.avg*100)+' %':p.goal?'control':''}})};
+        pins:points().map(p=>{const c=p.c===undefined?null:r.climbs.find(c=>c.i===p.c);return {id:p.id,kind:p.kind,d:c?(c.start+c.end)/2:p.d,at:p.d,label:p.label,small:c?n1(c.avg*100)+' %':p.goal?p.at:'',move:p.move}})};
     },
     read(d){
       if(cut)return '';
@@ -142,13 +163,17 @@ function make(api){
     },
     legend:()=>cut?'<span>Pasa el dedo por la gráfica para marcar el tramo</span>':tab()&&part==='trabajo'?'<span><i class="ax-swatch"></i>kJ por kilómetro</span>':[...SURFACES,['none','Sin datos']].filter(([k])=>(k==='none'?1-R().known:R().share[k])>=.005).map(([k,t])=>`<span><i style="background:${R().colors[k]}"></i>${t}</span>`).join(''),
     quit(){cut=null},
+    fresh(){latest=undefined},
     holds:()=>!!cut,
-    tabs(){const n=todo();return [['datos','Datos'],['subidas','Subidas'],['analisis','Análisis']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
+    tabs(){const n=todo();return [['datos','Datos'],['horarios','Horarios'],['subidas','Subidas'],['analisis','Análisis']].map(([k,t])=>{const m=n.filter(x=>x.tab===k).length;return [k,t+(m?`<em aria-label="${m} por mirar">${m}</em>`:'')]})},
     state(){
       const r=R(),h=r.hardest;
       if(tab()){const a=A(),L=a.load;return `<span><b>${L?n0(L.kJ)+' kJ'+(a.ftp&&L.if?` · IF ${L.if.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})}`:''):'Trabajo sin estimar'}</b>Motor ${esc(a.engine)} · confianza ${a.trust.level}</span>`}
       return `<span><b>${esc(r.hard.label)} · ${plural(r.counts.todas,'subida','subidas')}</b>${h?`La mayor: ${esc(h)}`:'Sin subidas destacadas'}</span>`},
-    sheet:()=>api.tab==='subidas'?climbs():tab()?study():data(),
+    sheet:()=>api.tab==='horarios'?times():api.tab==='subidas'?climbs():tab()?study():data(),
+    adds:()=>api.tab==='horarios'&&!cut?[['clock','clock','Control']]:[],
+    add(k,d){api.want('clock',d,()=>change({type:'control',op:'add',d}))},
+    drop:p=>p.goal?{'data-ru-control-off':p.goal}:null,
     bottom:()=>!cut?'':cut[0]<=0&&cut[1]>=total?'<button type="button" data-ru-cut-off>Cancelar</button><button type="button" disabled>Pasa el dedo por la gráfica</button>'
       :`<button type="button" data-ru-cut-off>Cancelar</button><button type="button" class="wx-go" data-ru-cut-ok>Solo del km ${numberKm(cut[0])} al ${numberKm(cut[1])}</button>`,
     go(to){
@@ -157,11 +182,10 @@ function make(api){
       if(PARTS.some(([k])=>k===root)){part=root;api.show('analisis');if(deep)api.reveal(api.group(deep));return}
       if(AT[to]){api.show(AT[to]);api.reveal(api.group(to))}
     },
-    pick(id){if(!id.startsWith('g'))return false;this.go('objetivos');return true},
     opens:(open,list)=>open?.kind==='point'?list.filter(p=>p.w!==undefined).sort((a,b)=>Math.abs(a.d-open.d)-Math.abs(b.d-open.d))[0]:null,
-    place(p,d){if(!cut)return false;cut=fair(p.id==='from'?[Math.min(d,cut[1]-least),cut[1]]:[cut[0],Math.max(d,cut[0]+least)]);api.render()},
+    place(p,d){if(p.goal){return change({type:'control',id:p.goal,d})}if(!cut)return false;cut=fair(p.id==='from'?[Math.min(d,cut[1]-least),cut[1]]:[cut[0],Math.max(d,cut[0]+least)]);api.render()},
     // Lo que se elige en la lista vuelve a su pestaña.
-    listOf:p=>p.c!==undefined?'subidas':p.quiet?'analisis':'datos',
+    listOf:p=>p.goal?'horarios':p.c!==undefined?'subidas':p.quiet?'analisis':'datos',
     click(s){
       if(s.an){part=s.an;api.pickNone(false);api.render()}
       else if(s.ruGo)this.go(s.ruGo);
@@ -169,10 +193,22 @@ function make(api){
       else if(s.ruCut!==undefined){cut=[0,total];api.render();if(!api.strip.fit)api.strip.zoom(true);api.find('.nt-plot').scrollIntoView?.({block:'nearest'});api.home?.()}
       else if(s.ruCutOff!==undefined){cut=null;api.render()}
       else if(s.ruCutOk!==undefined){const o=R().range?.[0]||0;api.leave(cut[0]<=0&&cut[1]>=total&&!o?'!range':`!range:${Math.round(o+cut[0])}:${Math.round(o+cut[1])}`)}
+      else if(s.ruGoalOff!==undefined){odd=false;change({type:'goal',at:null})}
+      else if(s.ruControlOff!==undefined){change({type:'control',op:'remove',id:s.ruControlOff})}
+      else if(s.ruLatest!==undefined)api.think(()=>{latest=R().latest();api.render()});
+      else if(s.ruLeave)change({type:'depart',st:+s.ruLeave});
       else if(s.ruReverse!==undefined)api.leave('!reverse');
     },
     change(t,s){
       if(s.ruSet)change({type:'view',key:s.ruSet,value:t.value});
+      else if(s.ruGoal!==undefined||s.ruCat){
+        // Al teclear la fecha pasan por aquí valores a medias: solo cuenta la que cae cerca de la salida.
+        const at=new Date(t.value).getTime();odd=!(Math.abs(at-R().start)<31*86400000);
+        if(odd)return t.addEventListener('blur',()=>setTimeout(()=>{if(odd)api.render()},350),{once:true});
+        s.ruCat?change({type:'control',id:s.ruCat,at}):change({type:'goal',at});
+      }
+      else if(s.ruCname)change({type:'control',id:s.ruCname,name:t.value});
+      else if(s.ruCkm){const d=t.valueAsNumber*1000;d>0&&d<=total?change({type:'control',id:s.ruCkm,d}):api.render()}
       else if(s.ruName)change({type:'climb-name',i:+s.ruName,name:t.value});
       else if(s.ruRange!==undefined){
         const [a,b]=[0,1].map(i=>body.querySelector(`[data-ru-range="${i}"]`).valueAsNumber*1000),full=R().full;

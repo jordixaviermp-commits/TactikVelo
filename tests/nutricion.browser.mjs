@@ -34,7 +34,7 @@ async function run(width){
   assert.ok((await box(pin)).x>b.x+20,'la toma se ha movido');
   await state.locator('[data-act="fuel-auto"]').click();await automatic();
   await cursor(30000);await N.locator('[data-nt-add="meal"]').click();await mine();assert.equal(await meals.count(),n+1);
-  await N.locator('.rm-read .nt-del').click();await page.waitForFunction(n=>document.querySelectorAll('#race-mobile .nt-body .rm-point.rm-food').length===n,n);
+  await N.locator('.rm-bottom .is-drop').click();await page.waitForFunction(n=>document.querySelectorAll('#race-mobile .nt-body .rm-point.rm-food').length===n,n);
   await state.locator('[data-act="fuel-auto"]').click();await automatic();
 
   // Ajustes: lo que propone el motor frente a lo que decide el ciclista.

@@ -1165,16 +1165,16 @@ try {
   await confirmStrategy(src);
   await src.locator('#menubtn').click();
   await src.locator('#menu [data-act="deadlines"]').click();
-  const deadline=src.locator('#dialog .deadline-dlg');
+  const deadline=src.locator('#race-mobile[data-ruta][open]');
   await deadline.waitFor();
   const goal=await src.evaluate(()=>{
     const p=JSON.parse(localStorage.getItem('tv-ultima')),d=new Date(p.start+p.summary.total+3600000);
     return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
   });
-  await deadline.locator('#deadline-goal').fill(goal);
-  await deadline.locator('[data-act="deadline-goal"]').click();
-  assert.match(await deadline.locator('.deadline-list').textContent(),/Meta/);
-  await deadline.locator('[data-act="close"]').click();
+  await deadline.locator('[data-ru-goal]').fill(goal);
+  await deadline.locator('[data-ru-goal]').blur();
+  await deadline.locator('[data-ru-goal-off]:enabled').waitFor();
+  await deadline.locator('[data-rm-back]').click();
   await src.locator('#top .deadline-compact').waitFor();
   await src.locator('#homebtn').click();
   await src.locator('[data-act="recent"]').click();

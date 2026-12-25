@@ -18,7 +18,7 @@ const shapes={
   finish:'M4 22V3h16v12H4M12 3v12M4 9h16M8 3v6m8 0v6',
   left:'M18 21v-9q0-5-5-5H4m5-5L4 7l5 5',right:'M6 21v-9q0-5 5-5h9m-5-5 5 5-5 5',straight:'M12 21V3m-7 7 7-7 7 7',
   history:'M3 4v6h6M3 10a9 9 0 1 1 1 6m8-9v5l3 2',
-  climb:'M1 20 10 5l5 9 3-5 5 11Z',up:'M5 16l7-7 7 7',minus:'M5 12h14',plus:'M5 12h14M12 5v14'
+  climb:'M1 20 10 5l5 9 3-5 5 11Z',up:'M5 16l7-7 7 7',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',minus:'M5 12h14',plus:'M5 12h14M12 5v14'
 };
 export const icon=k=>'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="'+shapes[k]+'"/></svg>';
 export const badge=k=>'<span class="rm-badge rm-'+k+'">'+icon(k)+'</span>';

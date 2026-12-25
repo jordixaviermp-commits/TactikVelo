@@ -291,5 +291,21 @@
 .nt-foodedit{border-left:4px solid var(--navy);background:var(--card-2)}
 .nt-foodadd{padding:10px 14px 14px}.nt-foodadd .tv-action{width:100%}
 /* Con cuatro pestañas, cada una ocupa lo que pide su nombre: ninguna se corta en un móvil estrecho. */
-#race-mobile[data-nutri] .nt-tabs{grid-auto-columns:minmax(max-content,1fr)}#race-mobile[data-nutri] .nt-tabs button{padding-inline:4px}
-@media(max-width:420px){#race-mobile[data-nutri] .nt-tabs button{font-size:var(--tv-meta);letter-spacing:-.01em}}
+#race-mobile:is([data-nutri],[data-ruta]) .nt-tabs{grid-auto-columns:minmax(max-content,1fr)}#race-mobile:is([data-nutri],[data-ruta]) .nt-tabs button{padding-inline:4px}
+@media(max-width:420px){#race-mobile:is([data-nutri],[data-ruta]) .nt-tabs button{font-size:var(--tv-meta);letter-spacing:-.01em}}
+
+/* Barra de abajo: oscura como la cabecera, con botones que se reconocen por el color de lo que ponen. */
+#race-mobile[data-sheet] .rm-bottom:not([hidden]){display:flex;flex-wrap:wrap;gap:7px;padding:8px 10px;border-top:0;background:var(--navy)}
+#race-mobile[data-sheet] .rm-bottom button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:700 var(--tv-label)/1.15 var(--font);white-space:nowrap}
+#race-mobile[data-sheet] .rm-bottom button:active{background:var(--volt)}
+#race-mobile[data-sheet] .rm-bottom .is-drop{color:var(--bad)!important}
+.rm-bottom .nt-now{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-width:0;margin:0;color:var(--surface);font:560 var(--tv-label)/1.2 var(--font)}
+.rm-bottom .nt-now b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:720}.rm-bottom .nt-now span:last-child{margin-left:auto;white-space:nowrap;font-family:var(--mono);letter-spacing:-.04em}
+.rm-bottom .nt-now .rm-badge{width:24px;height:24px}.rm-bottom .nt-now .rm-badge .ic{width:15px;height:15px}
+#race-mobile[data-ritmo] .rm-bottom .rt-target,#race-mobile[data-ritmo] .rm-bottom .rt-target b{color:var(--surface)}
+#race-mobile .rm-set input[type=datetime-local]{width:auto;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--meteo);font:680 1rem var(--font);text-align:right}
+#race-mobile .rm-set:disabled{opacity:.5}
+@media(max-width:359px){#race-mobile[data-sheet] .rm-bottom{gap:5px;padding-inline:7px}#race-mobile[data-sheet] .rm-bottom button{gap:4px;padding:0 4px;font-size:var(--tv-meta)}#race-mobile .rm-bottom button .ic{width:15px;height:15px}}
+/* El aviso flotante queda por encima de la barra, no la tapa. */
+#race-mobile:has(.rm-bottom:not([hidden]))>.toast{bottom:calc(102px + env(safe-area-inset-bottom))}
+@media(max-width:359px){#race-mobile:is([data-nutri],[data-ruta]) .nt-tabs button{padding-inline:2px;letter-spacing:-.03em}#race-mobile .nt-tabs em{min-width:15px;height:15px;margin-left:2px;font-size:.66rem}#race-mobile[data-ruta] .nt-bar .nt-tool{width:36px;min-width:36px;padding:0}}

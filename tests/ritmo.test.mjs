@@ -33,7 +33,7 @@ test('la altitud ruidosa avisa en Ruta, no en Ritmo',()=>{
 test('en Ruta manda llegar fuera de hora, y luego el tramo y el firme',()=>{
   const ruta={goals:[{name:'Control',margin:-600000},{name:'Llegada',margin:-60000}],range:[0,40000],full:69600,noisy:false,known:.2,searching:false};
   const list=routeTodo({hasEle:true,ruta});
-  assert.deepEqual(list.map(t=>t.go),['horario','recorrido','firme']);assert.match(list[0].text,/^Control: llegas 10 min tarde$/);
+  assert.deepEqual(list.map(t=>t.go),['objetivos','recorrido','firme']);assert.match(list[0].text,/^Control: llegas 10 min tarde$/);
   assert.deepEqual(routeTodo({hasEle:true,ruta:{...ruta,goals:[],range:null,searching:true}}),[],'mientras busca el firme no avisa');
 });
 test('los tramos seguidos del mismo color son uno',()=>{

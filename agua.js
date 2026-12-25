@@ -188,8 +188,7 @@ function make(api){
     sheet:()=>api.tab==='paradas'?stops():api.tab==='bidones'?bottles():sources(),
     mounted(){if(api.tab==='fuentes')filter()},
     shown(k){if(k==='fuentes')need()},
-    bottom:({at,k})=>api.tab!=='paradas'?'':!at?`<button type="button" data-nt-aim>${icon('plus')}Elige en la gráfica dónde añadir</button>`:api.D.official?`<button type="button" data-nt-add="stop">${icon('plus')}Puesto en el ${k}</button>`
-      :off()?`<button type="button" data-nt-add="stop">${icon('plus')}Parada en el ${k}</button>`:`<button type="button" data-nt-add="water">${icon('plus')}Relleno ${k}</button><button type="button" data-nt-add="stop">${icon('plus')}Parada</button><button type="button" data-nt-add="bottle">${icon('plus')}Bidón</button>`,
+    adds:()=>api.tab!=='paradas'?[]:api.D.official?[['stop','stop','Puesto']]:off()?[['stop','stop','Parada']]:[['water','water','Relleno'],['stop','stop','Parada'],['bottle','bottle','Bidón']],
     add(k,d){
       if(k==='fix'||k==='pick'){d=body.querySelector('[data-nt-fixkm]')?.valueAsNumber*1000;k=k==='fix'?'water':'bottle';if(!Number.isFinite(d))return}
       api.want(k,d,()=>k==='stop'?change({type:'station',d}):k==='bottle'?change({type:'pick',d}):native('click',{act:'refill-add',d:String(Math.round(d)),name:''}));

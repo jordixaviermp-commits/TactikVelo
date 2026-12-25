@@ -17,7 +17,7 @@ const SAME={
   'act:source-check':'ntState','act:fuente-avoid':'ntAvoid','act:bottle-all':'ntAll','#refill-km':'ntKms','act:refill-pick':'ntOp:refills',
   'act:drinkmode':['act:drinkmode','ntAdd:water'],'#stkm':'ntKms','act:st-add':'ntOp:stops','act:serv-reload':['act:serv-reload','ntWhat'],'#servq':['ntFind','ntWhat'],
   'act:feed-on':['ntOp:start-own','ntOp:start'],'act:water-preview':'act:water-compare','act:water-apply':'act:water-compare',
-  'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'act:deadlines','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':'mpPut:turn','act:addwp':'mpPut:point',
+  'act:step-engine':'ntLink:!engine','act:planner-link>!deadlines':'ruGoal','act:deadlines':'ruGoal','act:reverse':'ruReverse','act:range-off':'ruWhole','act:add-turn':'mpPut:turn','act:addwp':'mpPut:point',
   'act:prof-axis':'ruSet:profAxis','act:prof-full':'ntLink:profbox','act:climb-go':'ntPick','act:climb-rename':'ruName','act:layers-none':'ruAll:0','act:layers-all':'ruAll:1','#arrows':'ruSet:arrowsKm','#windanim':'ruAnim','chip:surface':'ruMode:superficie',
   'profcolor:subidas':'ruSet:profColor=subidas','profcolor:pendiente':'ruSet:profColor=pendiente',
   // Tiempo: cada gráfica se añade o se quita por su nombre, y la salida se elige por día, por hora o arrastrando.
@@ -31,7 +31,7 @@ for(const l of ['mapArrows','showKm','showFont','showServ','mapFood','mapWps','m
 const NAV=/^act:(planner-link>(back|sec-|f-|pace|mapcard|profbox|climbs|tiempo|wx-)|goto>|best-close)/;
 /** Ajustes de toda la ruta: si salieran dos veces no se sabría cuál manda. */
 const ONCE=['fuel:mlh','fuel:naTarget','fuel:holders','fuel:bottleSize','fuel:refillWith','waterSweat','sweatSalt','ntGph','ntSpread','ntWork:mode','ntWork:drinkPortion','ntWork:budget',
-  '#onlystock','pace:ftp','pace:rider','pace:bike','stopsel:refillMin','stopsel:stopMin','driftOn','rtGear:tyre','rtGear:position','rtDescent:road','rtDescent:dirt','rtStart','elesrc:file','elesrc:dem','act:deadlines','ruReverse','ruSet:profAxis','ruSet:profColor'];
+  '#onlystock','pace:ftp','pace:rider','pace:bike','stopsel:refillMin','stopsel:stopMin','driftOn','rtGear:tyre','rtGear:position','rtDescent:road','rtDescent:dirt','rtStart','elesrc:file','elesrc:dem','ruGoal','ruReverse','ruSet:profAxis','ruSet:profColor'];
 
 // Se añade al final de app.js: deja preparar cada situación y leer los controles.
 const inject=`globalThis.TV={goTo,openNutri,openRitmo,openRuta:()=>openRitmo({face:'ruta'}),openTiempo:()=>openRitmo({face:'tiempo'}),update,retime,fuel,get S(){return S},changed(){pvChecked=pvTiming()},revert:()=>undoOk()&&SMART_UNDO.applied===strategyUndoStamp()};`;
