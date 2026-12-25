@@ -6414,7 +6414,7 @@ function strategyView({current,selected,status,locked,candidates}){
   return {locked,intent:(R.INTENTS[S.pace.intent]||R.INTENTS.custom).label,
     title:!ok?'No se pudo calcular el horario':state==='ready'?'Todo encaja':state==='conflict'?'Hay algo que resolver':plural(status.details.length,'punto','puntos')+' por revisar',
     note:!ok?'Revisa los datos de la ruta.':state==='ready'?'Con los datos disponibles. Comprueba las condiciones antes de salir.':'Los puntos con flecha te llevan a arreglarlos.',
-    issues:status.details.map(r=>{const at=ISSUE_AT[r.category];return {text:r.text,bad:r.level==='bad',kind:at?.[0]||'alert',go:!at?'':r.category==='agua'&&officialOnly()?'f-paradas':at[1]};}),
+    issues:status.details.map(r=>{const at=r.category==='horarios'&&R.noticeSource(r)==='tiempo'?['moon','tiempo']:ISSUE_AT[r.category];return {text:r.text,bad:r.level==='bad',kind:at?.[0]||'alert',go:!at?'':r.category==='agua'&&officialOnly()?'f-paradas':at[1]};}),
     offer:changed?{from:strategyClock(current.start),to:strategyClock(selected.start),ok}:null,
     facts:[['Salida',strategyClock(selected.start)],['Llegada',strategyArrival(selected)],...(S.exp.engine?[]:[['Llegada prudente',strategyArrival(selected,true)]]),['Motor',engineName()],['Tiempo parado',int((selected.total-selected.moving)/60000)+' min'],
       ['Media en marcha',Number.isFinite(speed)?nf1.format(speed)+' km/h':'—'],['Trabajo',metric(selected.kj,'kJ')],['Potencia media',metric(selected.avgW,'W')],['Potencia normalizada',metric(selected.np,'W')],
