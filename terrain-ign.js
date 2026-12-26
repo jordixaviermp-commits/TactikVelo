@@ -94,3 +94,53 @@ async function coverage(points,grid,signal,fetcher,timeout){
   if(elevs.includes(null)||elevs.every(z=>z===0)||elevs.some((z,i)=>i&&(z===0)!==(elevs[i-1]===0)&&Math.abs(z-elevs[i-1])>30))return null;
   return {samples,elevs,source:grid===FINE?'ign5':'ign'};
 }
+
+// El DEM histórico tiene una altura por punto del archivo. Para Astra MTB
+// se guardan aparte las diferencias de cota en decímetros cada 5 m, sin
+// duplicar la geometría ni cambiar los puntos que usan los demás motores.
+export function packAstraGrid(result){
+  if(result?.source!=='ign5')return null;
+  const {samples,elevs}=result,length=samples?.at(-1)?.d;
+  if(!(length>0&&length<=150000)||!Array.isArray(elevs)||samples.length!==elevs.length||
+    elevs.length!==Math.ceil(length/FINE.step)+1)return null;
+  const dh=[];
+  let prev=0;
+  for(let i=0;i<elevs.length;i++){
+    if(!Number.isFinite(elevs[i])||samples[i].d!==Math.min(i*FINE.step,length))return null;
+    const h=Math.round(10*elevs[i]);
+    if(h< -5000||h>90000)return null;
+    dh.push(h-prev);prev=h;
+  }
+  return {length,dh};
+}
+
+// Verificar que la malla coincide con las cotas del track activo. Una
+// copia antigua, truncada o procedente de otra ruta usa el DEM ordinario.
+export function astraElevations(grid,full,offset,total,reversed){
+  const length=grid?.length,dh=grid?.dh,step=FINE.step;
+  if(!Number.isFinite(length)||length<=0||length>150000||!Array.isArray(dh)||dh.length!==Math.ceil(length/step)+1||
+    !Number.isFinite(full?.distance)||Math.abs(full.distance-length)>.001||!Number.isFinite(offset)||offset<0||
+    !(total>0&&total+offset<=length+.001))return null;
+  let h=0;
+  const heights=new Float64Array(dh.length);
+  for(let i=0;i<dh.length;i++){
+    if(!Number.isSafeInteger(dh[i]))return null;
+    h+=dh[i];
+    if(h< -5000||h>90000)return null;
+    heights[i]=h/10;
+  }
+  const along=d=>{
+    const x=Math.min(length,Math.max(0,reversed?length-d:d));
+    const i=Math.min(heights.length-2,Math.floor(x/step)),span=Math.min(step,length-i*step);
+    return heights[i]+(heights[i+1]-heights[i])*(x-i*step)/span;
+  };
+  if(!full.points.every(p=>Number.isFinite(p.ele)&&Math.abs(p.ele-along(p.d))<.11))return null;
+  const out=[{d:0,ele:along(offset)}];
+  // En sentido inverso el intervalo corto final pasa a ser el primero.
+  for(let j=1;j<heights.length-1;j++){
+    const i=reversed?heights.length-1-j:j,d=(reversed?length-i*step:i*step)-offset;
+    if(d>.001&&d<total-.001)out.push({d,ele:heights[i]});
+  }
+  out.push({d:total,ele:along(offset+total)});
+  return out;
+}

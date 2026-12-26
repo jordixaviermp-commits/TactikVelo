@@ -38,34 +38,99 @@ function terrain(cls,k,q,override) {
   return cls==='carretera'?'a':'m';
 }
 
+function slopeAt(z,step,i,radius){
+  const grade=r=>{
+    const a=Math.max(0,i+1-r),b=Math.min(z.length-1,i+r);
+    return (z[b]-z[a])/((b-a)*step);
+  };
+  return mix(grade(radius),grade(2*radius),.25);
+}
+
+// El ruido general mide las desviaciones respecto a una media de ±100 m.
+// En un sube-baja puede medir el propio relieve. Para usar la ventana corta
+// exigimos una rampa coherente en las cotas originales ya depuradas. Nunca
+// contamos las alturas interpoladas de la malla como muestras independientes.
+function supportedRamps(points,ele,z,step,radius,short){
+  const n=z.length-1,active=new Uint8Array(n),ramps=[];
+  let a=0,b=0;
+  for(let i=0;i<n;i++){
+    while(a<points.length&&points[a].d<i*step)a++;
+    if(a>=points.length)break;
+    // Al menos cinco cotas sobre 32–48 m. Un hueco superior a 12 m
+    // impide validar incluso si sus extremos dibujan una subida perfecta.
+    const start=points[a].d;
+    b=Math.max(b,a+4);
+    while(b<points.length&&points[b].d-start<31.99)b++;
+    if(b>=points.length)break;
+    const span=points[b].d-start,rise=ele[b]-ele[a];
+    const tilt=Math.abs(rise)/span;
+    if(span>48.1||tilt<.1-1e-9||tilt>.35)continue;
+    let ok=true;
+    for(let k=a+1;k<=b;k++){
+      const gap=points[k].d-points[k-1].d;
+      const residual=ele[k]-ele[a]-rise*(points[k].d-start)/span;
+      if(gap>12.1||Math.abs(residual)>.5+.04*Math.abs(rise)){ok=false;break;}
+    }
+    if(!ok)continue;
+    const first=Math.round(start/step),end=Math.round(points[b].d/step),sign=Math.sign(rise);
+    const prev=ramps.at(-1);
+    if(prev?.sign===sign&&prev.end>=first)prev.end=end;
+    else ramps.push({first,end,sign});
+  }
+  // Solo recuperar rampas cortas cuya pendiente central cruce el umbral
+  // del muro y pierda al menos 2,5 puntos al aplicar el suavizado general.
+  for(const ramp of ramps){
+    const {first,end,sign}=ramp,mid=Math.floor((first+end)/2);
+    const local=sign*slopeAt(z,step,mid,short),wide=sign*slopeAt(z,step,mid,radius);
+    ramp.lost=(end-first)*step<=120&&local>=.1-1e-9&&wide<.1-1e-9&&local-wide>=.025;
+  }
+  // Dos cambios de signo consecutivos. Conservar los huecos entre las
+  // rampas, las laderas largas y las subidas o bajadas aisladas tal cual.
+  for(let i=2;i<ramps.length;i++){
+    const x=ramps[i-2],y=ramps[i-1],z=ramps[i];
+    if(!x.lost||!y.lost||!z.lost||x.sign===y.sign||y.sign===z.sign)continue;
+    if((y.first-x.end)*step>32||(z.first-y.end)*step>32)continue;
+    for(const ramp of [x,y,z])active.fill(1,ramp.first,ramp.end);
+  }
+  return active;
+}
+
 // Geometría en una malla uniforme. Así una curva muestreada con 50 puntos
 // pesa lo mismo que esa misma curva con un punto cada pocos metros.
-function profile(points,total,hasEle,noise) {
+function profile(points,total,hasEle,noise,elevationProfile) {
   const n=clamp(Math.ceil(total/8),2,80000), step=total/n;
   const x=new Float64Array(n+1),y=new Float64Array(n+1),z=new Float64Array(n+1);
   const base=points[0], kx=111195*Math.cos(base.lat*RAD);
-  const ele=hasEle&&points.every(p=>finite(p.ele))?cleanElevation(points):
-    points.map(p=>finite(p.es)?p.es:finite(p.ele)?p.ele:0);
-  let j=0;
+  // Altura y geometría tienen ejes independientes. Una cota intermedia
+  // del IGN no crea una curva, un punto de exportación ni una parada.
+  const dense=hasEle&&Array.isArray(elevationProfile)&&elevationProfile.length>=2&&
+    elevationProfile[0].d===0&&elevationProfile.at(-1).d===total&&
+    elevationProfile.every((p,i)=>finite(p.ele)&&finite(p.d)&&(!i||p.d>elevationProfile[i-1].d));
+  const heights=dense?elevationProfile:points;
+  const measured=hasEle&&heights.every(p=>finite(p.ele));
+  const ele=measured?cleanElevation(heights):
+    heights.map(p=>finite(p.es)?p.es:finite(p.ele)?p.ele:0);
+  let j=0,k=0;
   for(let i=0;i<=n;i++){
     const d=i*step;
     while(j<points.length-2&&points[j+1].d<d)j++;
     const p=points[j],q=points[j+1],f=(d-p.d)/(q.d-p.d);
     x[i]=(mix(p.lon,q.lon,f)-base.lon)*kx;
     y[i]=(mix(p.lat,q.lat,f)-base.lat)*111195;
-    z[i]=hasEle?mix(ele[j],ele[j+1],f):0;
+    if(dense){
+      while(k<heights.length-2&&heights[k+1].d<d)k++;
+      z[i]=mix(ele[k],ele[k+1],(d-heights[k].d)/(heights[k+1].d-heights[k].d));
+    }else z[i]=hasEle?mix(ele[j],ele[j+1],f):0;
   }
   const head=(a,b)=>Math.atan2(x[b]-x[a],y[b]-y[a]);
   const radius=clamp(Math.round((19+bounded(noise,0,10,0)*9)/step),1,16);
+  const short=clamp(Math.round(19/step),1,16);
+  const supported=measured&&short<radius?supportedRamps(heights,ele,z,step,radius,short):null;
   const slope=new Float64Array(n),heading=new Float64Array(n),bend=new Float64Array(n+1);
   const turns=new Float64Array(n+1),relief=new Float64Array(n+1);
   for(let i=0;i<n;i++){
     // Dos escalas de pendiente. Con ruido crece la ventana de ambas.
-    const grade=r=>{
-      const a=Math.max(0,i+1-r),b=Math.min(n,i+r);
-      return (z[b]-z[a])/((b-a)*step);
-    };
-    slope[i]=clamp(mix(grade(radius),grade(2*radius),.25),-.4,.4);
+    slope[i]=clamp(slopeAt(z,step,i,supported?.[i]?short:radius),-.4,.4);
     heading[i]=head(Math.max(0,i-1),Math.min(n,i+2))/RAD;
     if(i>0){
       const r=Math.min(i,n-i,2),angle=head(i,i+r)-head(i-r,i);
@@ -75,7 +140,7 @@ function profile(points,total,hasEle,noise) {
     relief[i+1]=relief[i]+Math.abs(slope[i]);
     turns[i+1]=turns[i]+bend[i]*step;
   }
-  return {n,step,slope,heading,bend,turns,relief,z};
+  return {n,step,slope,heading,bend,turns,relief,z,supported};
 }
 
 function sections(list) {
@@ -90,7 +155,7 @@ function sections(list) {
 
 function prepare(input,total,stops,gear) {
   const {points,pace,surfaces,ground,quality,hasEle=true,noise=0}=input;
-  const {n,step,slope,heading,bend,turns,relief,z}=profile(points,total,hasEle,noise);
+  const {n,step,slope,heading,bend,turns,relief,z,supported}=profile(points,total,hasEle,noise,input.elevationProfile);
   const surface=sections(surfaces),detail=sections(ground),qualityAt=sections(quality);
   const efforts=sections(pace.efforts),override=mtbTrailKey(pace);
   // Cortes exactos incluso si una parada o un cambio de firme cae entre dos puntos.
@@ -109,10 +174,12 @@ function prepare(input,total,stops,gear) {
   const partial=unit((lengthKnown/total-.25)/.45);
   const dist=[...cuts].sort((a,b)=>a-b),cells=[];
   const cap=new Float64Array(dist.length).fill(Infinity);
+  let gradedTrailM=0,uphillGradeM=0,materialTrailM=0;
   for(let i=0;i<dist.length-1;i++){
     const a=dist[i],b=dist[i+1],d=(a+b)/2,ds=b-a,j=Math.min(n-1,Math.floor(d/step));
     const grade=slope[j],fine=detail.at(d),info=qualityAt.at(d)??fine;
-    const level=trailLevel(info,hasEle&&noise<4?grade:0);
+    const localGrade=hasEle&&(noise<4||supported?.[j])?grade:0;
+    const level=trailLevel(info,localGrade);
     // Un descenso graduado no implica el mismo grado en la subida.
     const code=info?.uphill!=null&&Object.hasOwn(TRAIL,fine?.k)?'s':fine?.k;
     const key=terrain(surface.at(d)?.cls,code,level,override);
@@ -149,6 +216,13 @@ function prepare(input,total,stops,gear) {
     // El material solo matiza la rodadura si no hay ni grado ni elección
     // manual. No añade una segunda penalización por frenadas o tracción.
     const material=trail&&!override&&!level ? trailRolling(info?.material) : 0;
+    // Los mapas antiguos codifican parte de los grados en k. «s» sin
+    // etiqueta significa sendero genérico, sin dificultad declarada.
+    if(trail&&!override&&(TRAIL_TYPES.includes(level)||(code!=='s'&&Object.hasOwn(TRAIL,code)))){
+      gradedTrailM+=ds;
+      if(localGrade>=.02&&TRAIL_TYPES.includes(info?.uphill))uphillGradeM+=ds;
+    }
+    if(material)materialTrailM+=ds;
     const crr=gear.crr+extra+material+traction+linked*(road?0:.005)+(unknown ? .004*partial:0)
       +(unknown?(1-uphill)*.011*terrainRisk-.002*(1-partial)*(1-steep):0);
     // Frenadas y aceleraciones entre obstáculos más pequeños que la malla.
@@ -167,7 +241,7 @@ function prepare(input,total,stops,gear) {
     const decel=Math.max(.65,c.brake*.8+G*c.grade);
     cap[i]=c.pause?0:Math.min(cap[i],Math.sqrt(cap[i+1]**2+2*decel*c.ds));
   }
-  return {cells,cap};
+  return {cells,cap,gradedTrailM,uphillGradeM,materialTrailM};
 }
 
 // El esfuerzo automático se reparte entre marcha sostenida y aceleraciones.
@@ -300,7 +374,7 @@ export function astraStudy(input={}) {
       const i=indexAt(points,d);
       return {d,ms:ms??min*60000,j:points[i].d===d?i:i-1};
     }).sort((a,b)=>a.d-b.d);
-  const {cells,cap}=prepare({...input,hasEle},total,stops,gear);
+  const {cells,cap,...used}=prepare({...input,hasEle},total,stops,gear);
   const {flat,...stats}=simulate(input,cells,cap,gear);
   const timeline=project(points,cells,stops);
   if(!finite(timeline.total)||timeline.moving<=0)return null;
@@ -311,5 +385,5 @@ export function astraStudy(input={}) {
   timeline.surface={coverage,senderoShare:stats.trailM/total};
   // Margen orientativo para los escenarios, pendiente de validación externa.
   const margin=timeline.moving*(.075+.05*(1-coverage)+.05*stats.trailM/total+(hasEle?0:.1)+(timeline.wind?0:.015));
-  return {timeline,base:tl,...stats,margin,competing:pace.goal?pace.goal==='competir':pace.intent==='race'};
+  return {timeline,base:tl,...stats,...used,margin,competing:pace.goal?pace.goal==='competir':pace.intent==='race'};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ignElevation,ignUrl,readTerrain,terrainAt} from '../terrain-ign.js';
+import {ignElevation,ignUrl,readTerrain,terrainAt,packAstraGrid,astraElevations} from '../terrain-ign.js';
 import {applyDem,buildTrack,findWalls,wallsUnavailable} from '../logic.js';
 
 // GeoTIFF sintético como los del servicio: 16 bits, una tira por fila.
@@ -91,4 +91,21 @@ test('sin datos completos devuelve null para no mezclar dos modelos',async()=>{
   assert.equal(await go(route,async()=>{throw Error('sin red');}),null);
   const coast=await go(route,server((lat,lon)=>lon>.07?0:4).fetcher);
   assert.equal(coast.elevs.at(-1),0);
+});
+
+test('El perfil de Astra conserva el último intervalo incompleto al invertir o recortar y rechaza mallas incompatibles',()=>{
+  const samples=[0,5,10,15,20,23].map(d=>({d})),elevs=[20,21,21.5,20,20.5,21];
+  const grid=packAstraGrid({samples,elevs,source:'ign5'});
+  assert.equal(packAstraGrid({samples,elevs,source:'ign'}),null);
+  assert.equal(packAstraGrid({samples,elevs:elevs.slice(1),source:'ign5'}),null);
+  const full={distance:23,points:[{d:0,ele:20},{d:23,ele:21}]};
+  const rev={...full,points:[{d:0,ele:21},{d:23,ele:20}]};
+  assert.deepEqual(astraElevations(grid,full,0,23,false).map(p=>p.ele),elevs);
+  assert.deepEqual(astraElevations(grid,rev,0,23,true).map(p=>p.d),[0,3,8,13,18,23]);
+  assert.deepEqual(astraElevations(grid,rev,0,23,true).map(p=>p.ele),elevs.slice().reverse());
+  assert.deepEqual(astraElevations(grid,rev,4,10,true),[
+    {d:0,ele:20.4},{d:4,ele:20},{d:9,ele:21.5},{d:10,ele:21.4}]);
+  for(const copy of [null,{...grid,dh:[1]}, {...grid,dh:[...grid.dh.slice(0,-1),null]},{...grid,length:22}])
+    assert.equal(astraElevations(copy,full,0,23,false),null);
+  assert.equal(astraElevations(grid,rev,0,23,false),null);
 });

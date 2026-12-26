@@ -1,7 +1,7 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
-import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER, windExposure } from './logic.js';
-import { limitLearning, setLearningBase, timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
+import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER, windExposure, windRelative } from './logic.js';
+import { limitLearning, setLearningBase, timeAt, gradeAt, headingAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const median=a=>{ const x=[...a].sort((a,b)=>a-b); return x.length?(x[Math.floor((x.length-1)/2)]+x[Math.ceil((x.length-1)/2)])/2:null; };
@@ -34,7 +34,9 @@ export function lateralDrag(v,head,cross,rho=1.225,cda=.32) {
 // El Central conserva el viento original. Solo Astra resuelve, a igual
 // potencia, la diferencia por abrigo y por resistencia lateral combinadas.
 function windTimeFactor(v,head,cross,grade,physics,baseHead) {
-  const change=head!==baseHead;
+  // El coseno de 90° no es exactamente cero. Un viento solo lateral no
+  // debe activar el abrigo longitudinal en una pista.
+  const change=Math.abs(head-baseHead)>1e-8;
   if(v<2||(!change&&Math.abs(cross)<.5)||v+head<=0||grade<-.015)return 1;
   const baseline=powerFor(v,grade,{...physics,wind:baseHead});
   if(!(baseline>0))return 1;
@@ -57,14 +59,44 @@ function surfaceCoverage(segs,a,b) {
   const dominant=kinds.reduce((x,k)=>length[k]>length[x]?k:x,'carretera');
   return {known,dominant:known>=.9&&length[dominant]/(b-a)>=.85?dominant:null,asphalt:length.carretera/(b-a)>.999,trail:length.sendero/(b-a)};
 }
+
+// Las fronteras de previsión, firme y bosque no tienen por qué coincidir
+// con un punto del GPX. Se recorren una sola vez, en orden de distancia.
+function windBands(total,meteo,segments,forest,stale){
+  if(stale||!meteo.length)return [{to:total}];
+  const cuts=new Set([total]);
+  function cut(d){if(d>0&&d<total)cuts.add(d);}
+  for(let i=1;i<meteo.length;i++)cut((meteo[i-1].d+meteo[i].d)/2);
+  for(const rows of [segments,forest||[]])for(const g of rows){cut(g.d0);cut(g.d1);}
+  let wi=0,si=0,from=0;
+  return [...cuts].sort((a,b)=>a-b).map(to=>{
+    const d=(from+to)/2;
+    from=to;
+    while(wi+1<meteo.length&&(meteo[wi].d+meteo[wi+1].d)/2<=d)wi++;
+    while(si<segments.length&&segments[si].d1<=d)si++;
+    const w=meteo[wi],cls=segments[si]?.d0<=d?segments[si].cls:null;
+    // Conservar la zona de cada muestra ausente. Nunca rellenarla con la vecina.
+    const valid=!w.outsideForecast&&w.wind>=0&&[w.wind,w.windFrom,w.gust,w.rainProb,w.rel?.head,w.rel?.cross].every(finite);
+    return {to,cls,exposure:windExposure(forest,d),weather:valid?w:null};
+  });
+}
+
+// La intensidad interpolada como vector puede ser inferior a la velocidad
+// escalar horaria. Solo cambia el rumbo de la bici, no el viento atmosférico.
+function localWind(w,heading){
+  if(!finite(heading))return w.rel;
+  return windRelative(heading,w.windFrom,Math.hypot(w.rel.head,w.rel.cross));
+}
 // Las correcciones pertenecen a la ruta y el horario que originaron el estudio.
 // No se serializan con el plan ni se pueden volver a aplicar al resultado.
 const adjustments = new WeakMap();
 export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
   const total=points?.at(-1)?.d;
   if(!(total>0&&tl?.seg?.dt?.length===points.length-1))return null;
-  const step=Math.max(2000,total/150),segments=[...surfaces].filter(s=>finite(s.d0)&&finite(s.d1)).sort((a,b)=>a.d0-b.d0);
+  const step=Math.max(2000,total/150),segments=[...surfaces].filter(s=>finite(s.d0)&&finite(s.d1)&&s.d1>s.d0&&kinds.includes(s.cls)).sort((a,b)=>a.d0-b.d0);
   const meteo=[...weather].filter(w=>finite(w.d)).sort((a,b)=>a.d-b.d);
+  const bands=windBands(total,meteo,segments,forest,stale);
+  const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
   const baseWork=tl.seg.dt.reduce((sum,ms,i)=>sum+(finite(tl.seg.w?.[i])?ms*tl.seg.w[i]/1e6:0),0);
   const slowWork=slow?.seg?.dt?.length===points.length-1?slow.seg.dt.reduce((sum,ms,i)=>sum+(finite(slow.seg.w?.[i])?ms*slow.seg.w[i]/1e6:0),0):null;
   const hasWork=tl.seg.w?.length===points.length-1&&tl.seg.w.every(x=>finite(x)&&x>=0);
@@ -74,13 +106,11 @@ export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],has
   const bend= windingFactors(points), sectors=[],sheltered=[];let i=0,wi=0,extra=0,crossM=0,physicsMs=0,physicsWork=0,passiveMs=0;
   let weighted=0;
   for(let a=0;a<total;a+=step){
-    const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b),mid=(a+b)/2;
-    while(wi+1<meteo.length&&Math.abs(meteo[wi+1].d-mid)<Math.abs(meteo[wi].d-mid))wi++;
-    const w=meteo[wi],validWeather=!stale&&w&&!w.outsideForecast&&[w.wind,w.windFrom,w.gust,w.rainProb,w.rel?.head,w.rel?.cross].every(finite);
+    const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b);
+    let validWeather=true;
     const reasons=[];
     if(s.known<.9)reasons.push('Firme incompleto');
     if(!hasEle||noise>=4)reasons.push('Altitud insuficiente');
-    if(!validWeather)reasons.push('Meteo sin confirmar');
     if(!confirmed)reasons.push('Ritmo sin confirmar');
     const trained=calibration?.global?.validated;
     if(!trained)reasons.push('Sin validación histórica');
@@ -114,33 +144,45 @@ export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],has
       if(bend[j]<1)turnMs+=ms;
       // En pista fiable se ajusta únicamente la componente longitudinal.
       // El lateral se sigue estimando exclusivamente en asfalto.
-      const d0=Math.max(a,points[j].d),d1=Math.min(b,points[j+1].d);
-      const exposure=windExposure(forest,(d0+d1)/2);
-      const path=exposure<1&&s.dominant==='pista'&&s.trail===0;
-      if(validWeather&&(s.asphalt||path)&&hasEle&&bend[j]===1&&speed>0){
-        const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
-        const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
-        const baseHead=w.rel.head*WIND_AT_RIDER/3.6;
-        const head=baseHead*exposure,cross=s.asphalt?w.rel.cross*WIND_AT_RIDER/3.6*exposure:0;
+      const end=Math.min(b,points[j+1].d),mid=(points[j].d+points[j+1].d)/2;
+      let d1=Math.max(a,points[j].d),g,heading;
+      while(d1<end){
+        const d0=d1;
+        while(wi+1<bands.length&&bands[wi].to<=d0)wi++;
+        const {to,cls,exposure,weather:w}=bands[wi];
+        d1=Math.min(end,to);
+        if(!w){validWeather=false;continue;}
+        const asphalt=s.asphalt&&cls==='carretera';
+        const path=exposure<1&&cls==='pista'&&s.dominant==='pista'&&s.trail===0;
+        if(!(asphalt||path)||!hasEle||bend[j]!==1||!(speed>0))continue;
+        if(g===undefined){
+          g=gradeAt(points,mid,100);
+          heading=headingAt(points,mid,100);
+        }
+        const rel=localWind(w,heading),part=(d1-d0)/len;
+        const partMs=tl.seg.dt[j]*part,neutralMs=neutral[j]*part;
+        const baseHead=rel.head*WIND_AT_RIDER/3.6;
+        const head=baseHead*exposure,cross=asphalt?rel.cross*WIND_AT_RIDER/3.6*exposure:0;
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
-        physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
-        if(power<=0)passiveMs+=ms;
-        const windDelay=neutral[j]*frac*(windTimeFactor(speed,head,cross,g,opts,baseHead)-1);
+        physicsMs+=partMs;physicsWork+=Math.max(0,power/.97)*partMs/1e6;
+        if(power<=0)passiveMs+=partMs;
+        const windDelay=neutralMs*(windTimeFactor(speed,head,cross,g,opts,baseHead)-1);
         if(exposure<1&&windDelay!==0){
           const last=sheltered.at(-1);
           if(last?.d1===d0)last.d1=d1;else sheltered.push({d0,d1,wooded:true});
         }
         neutralDt[j]+=windDelay;
         windMs+=windDelay;
-        if(Math.abs(cross)>=.5&&windDelay>ms*.005)crossM+=len*frac;
+        if(Math.abs(cross)>=.5&&windDelay>partMs*.005)crossM+=d1-d0;
         // Si el abrigo reduce el tiempo, el límite de Analytics se mide
         // también sobre la nueva referencia física, no sobre la anterior.
-        const baselineMs=neutral[j]*frac+windDelay, adjustedMs=ms+correction+windDelay;
+        const baselineMs=neutralMs+windDelay, adjustedMs=partMs*adjust+windDelay;
         const bound=windDelay<0?clamp(adjustedMs,.9*baselineMs,1.1*baselineMs)-adjustedMs:0;
         delta[j]+=windDelay+bound;
         personalMs+=bound;
       }
     }
+    if(!validWeather)reasons.push('Meteo sin confirmar');
     if(turnMs>drive*.1&&s.trail>.1)reasons.push('Geometría sinuosa; dificultad real desconocida');
     const level=!hasEle||s.known<.5||!validWeather?'baja':reasons.length?'media':'alta';
     const refined=drive+personalMs+windMs;
