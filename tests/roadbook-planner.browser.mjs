@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {closeSheet} from './ventanas.mjs';
+import {chooseEngine} from './strategy-flow.mjs';
 const root=resolve(import.meta.dirname,'..'),base='http://localhost/TactikVelo/';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 function forecast(q){
@@ -34,12 +35,7 @@ try{
   const text=l=>l.first().innerText().then(t=>t.replace(/\s+/g,' ').trim());
   const arrivals=new Set();
   for(const engine of ['','slow','precision','road','motion']){
-    if(engine){
-      await board.locator('[data-act="step-engine"]').click();
-      await page.locator('#dialog input[name="scenario"][value="'+engine+'"]').check();
-      await page.locator('#dialog form button[type="submit"]:not([name="automatic"])').click();
-      await page.locator('#dialog').waitFor({state:'hidden'});
-    }
+    if(engine)await chooseEngine(page,engine);
     const planner={
       motor:await text(board.locator('[data-act="step-engine"] b')),
       arrival:await text(board.locator('.pv-arrival strong')),
