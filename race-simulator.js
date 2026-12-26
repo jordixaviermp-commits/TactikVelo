@@ -104,7 +104,7 @@ function shell(hasRoute, route) {
           <p>Race muestra las cuatro casillas predeterminadas. Las puedes cambiar en Connect IQ. Las banderas lima indican avituallamientos y las violetas, otras paradas o recargas. El simulador muestra el cambio de vista en subida. La ventana flotante y el sonido se comprueban en el Edge.</p>
           <p>Elige «Fuera de trayecto» y reproduce unos segundos. Al volver al trayecto, la franja superior conserva el tiempo de desvío y el desfase ajustado. En esta prueba el recorrido simulado sigue avanzando.</p>
           <p data-sim-fit hidden>Has elegido los avisos del FIT. El perfil conserva las marcas de las tomas. La banda de avisos del campo queda libre al iniciar la marcha.</p>
-          <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
+          <p class="sim-terrain" hidden>La ruta no tiene altimetría. Cuando haya cotas, el Planner incluirá el desnivel y las subidas automáticamente.</p>
           <label>Señal en carrera<select data-sim-signal>
             <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
             <option value="off">Fuera de trayecto</option>

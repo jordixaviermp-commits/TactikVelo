@@ -333,7 +333,7 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
   if(!chosen){
     if(view||summits.length>40)throw Error('El recorrido supera los 837 caracteres incluso con subidas compactadas. Conservamos todas las subidas: reduce otros datos de pantalla o divide el recorrido.');
     if(work)throw Error('El trabajo y los avisos superan la longitud de 837 caracteres. Reduce los avisos o divide el recorrido.');
-    if(terrain)throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o divide el recorrido.');
+    if(terrain)throw Error('La pantalla supera la longitud máxima de 837 caracteres. Reduce los avisos o divide el recorrido.');
     throw Error('La pantalla supera el límite de 837 caracteres. Reduce los avisos o restablece la banda.');
   }
   const free=DISPLAY_LIMIT-chosen.fixed-8*desiredKnots;

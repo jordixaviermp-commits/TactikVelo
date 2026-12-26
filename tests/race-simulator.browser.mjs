@@ -58,10 +58,10 @@ try {
     await page.locator('[data-act="hub-race"]').click();
     await hub.locator('[data-act="race-demo-guide"]').click();
     assert.equal(await hub.locator('[data-demo="0"]').isDisabled(),true);
-    assert.match(await hub.locator('.rd-sim-tag').textContent(),/DEMO 60X/);
+    assert.match(await hub.locator('.rd-sim-tag').textContent(),/DEMO 30X/);
     await hub.locator('[data-act="race-guide-back"]').click();
     await open('race-demo');
-    assert.equal(await speed.inputValue(), '60');
+    assert.equal(await speed.inputValue(), '30');
     assert.equal(await time.getAttribute('max'), '2160');
     const start = await image();
     await play.click();
@@ -142,7 +142,12 @@ try {
     await hub.locator('.rd-step[data-step="2"]').click();
     await hub.locator('.studio-more > summary').click();
     await hub.locator('[data-act="studio-view"][data-studio-view="original"]').click();
-    await hub.locator('#studio-terrain-format').check();
+    assert.equal(await hub.locator('#studio-terrain-format').count(),0);
+    assert.match(await hub.locator('#studio-terrain-note').textContent(),/TD2/);
+    await hub.locator('[data-act="studio-view"][data-studio-view="climb"]').click();
+    assert.ok(await hub.locator('#studio-autoclimb').isChecked());
+    await hub.locator('#studio-autoclimb').uncheck();
+    await hub.locator('[data-act="studio-view"][data-studio-view="original"]').click();
     await hub.locator('#studio-theme').selectOption('light');
     await hub.locator('[data-studio-field="0"]').selectOption('8');
     await hub.locator('[data-act="studio-view"][data-studio-view="map"]').click();
@@ -177,7 +182,7 @@ try {
     const original=await image();
     await select('kj',/RACE kJ/);
     assert.notEqual(await image(),original);
-    await select('climb',/SUBIDA AUTOMATICA/);
+    await select('climb',/CIMA kJ EST\..* SUBIDA /);
     await select('map',/ESQUEMA.*TRABAJO kJ/);
     await select('race',/TOTAL kJ/);
     assert.equal(await image(),original);

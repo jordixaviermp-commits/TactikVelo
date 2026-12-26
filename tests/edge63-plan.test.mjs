@@ -30,7 +30,7 @@ const water=[{d:1300,confirmed:true},{d:1500,confirmed:true},{d:2200},{d:2500,un
 const prepare=(owner,custom={})=>edgeData(plan,{track,waypoints,events,water,owner,...custom});
 const send=(data,terrain=displayTerrain(points,true,climbs))=>edgeTransfer(plan,{autoClimb:true},data,terrain,null,climbs);
 
-test('La selección previa es compatible y la ficha de tienda es la pública',()=>{
+test('Los avisos se asignan al FIT por defecto y la ficha de tienda es la pública',()=>{
   assert.equal(edgeMode(undefined),'fit');
   assert.equal(edgeMode('legacy'),'fit');
   assert.equal(edgeMode('other'),'fit');
@@ -50,11 +50,11 @@ test('La pantalla v63 comparte plan, puntos y subidas con el FIT y se vuelve a a
   const {cps}=plannerCoursePoints(events,4000,plan.id);
   const bytes=buildCourseFit({name:'TV'+plan.id,points,cps,tSec:[0,200,550,750,850]});
   const fit={stamp:'test',blob:new Blob([bytes])};
-  const snap={routeId:'id',route:{points,timeline},plan,fit,transfer,screen:{edgeMode:'fit'},displayData:{edge63:data}};
+  const snap={routeId:'id',route:{points,timeline},plan,fit,transfer,screen:{edgeMode:'fit'},displayData:{edge63:data,terrain:td.terrain}};
   const copy=fromRecord(structuredClone(asRecord(snap)),'id');
   assert.equal(copy.transfer.code,transfer.code);
   assert.equal(copy.screen.edgeMode,'fit');
-  assert.equal(isEdgePreparation({...copy,displayData:{...copy.displayData,terrain:copy.transfer.decoded.terrain}}),true);
+  assert.equal(isEdgePreparation(copy),true);
   assert.equal(isEdgePreparation({...copy,screen:{edgeMode:'display'}}),false);
   assert.equal(isEdgePreparation({...copy,transfer:{decoded:{}}}),false);
   assert.equal(isEdgePreparation(null),false);

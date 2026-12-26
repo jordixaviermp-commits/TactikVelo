@@ -69,6 +69,7 @@ try{
     await button('race-open').click();
     assert.equal(await owner.inputValue(),'display');
     assert.equal((await check()).td,custom.td);
+    await dlg.locator('[data-act="studio-step"][data-step="2"].rd-step').click();
     await dlg.locator('[data-act="studio-step"][data-step="3"].rd-step').click();
     await owner.selectOption('fit');
     assert.equal((await check()).decoded.edge63.fitAlerts,true);

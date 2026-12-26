@@ -7683,9 +7683,6 @@ function fitNextStep(file, result = 'download') {
 async function transferRaceFit(snap, share, fit=snap.fit, files=snap.files) {
   if(snap.displayData?.edge63?.fitAlerts===false&&(!snap.transfer?.code||snap.transfer.decoded?.edge63?.fitAlerts!==false))
     return toast('Falta la pantalla v63 para las tomas. Revisa Preparar el Garmin o descarga el FIT completo.',true);
-  // Solo preparaciones guardadas antes de v144: su FIT no lleva la comida.
-  if (snap.displayData?.work?.count && !snap.transfer?.code)
-    return toast('Falta el código dinámico. Revisa la configuración antes de enviar este FIT.',true);
   let result = 'download';
   if (share) {
     result = await shareFit(files);
@@ -8896,7 +8893,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-open') await openSharedRace(()=>openRace());
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
   else if (act === 'race-replay') showRaceGuide(false);
-  else if (act === 'race-demo-guide') { const fromMenu=!!dialog.querySelector('.race-actions'); if(!fromMenu)raceSnapshot=null; showRaceGuide(true,60,fromMenu?'menu':'picker'); }
+  else if (act === 'race-demo-guide') { const fromMenu=!!dialog.querySelector('.race-actions'); if(!fromMenu)raceSnapshot=null; showRaceGuide(true,30,fromMenu?'menu':'picker'); }
   else if (act === 'race-guide-type' || act === 'race-guide-rate') {
     const scroll=dialog.scrollTop;
     showRaceGuide(act==='race-guide-type'?b.dataset.demo==='1':rdGuideDemo,act==='race-guide-rate'?+b.dataset.rate:rdGuideRate,rdGuideReturn);

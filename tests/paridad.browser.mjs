@@ -170,7 +170,8 @@ try{
   // La estrategia de avisos estaba en un diálogo aparte: mismos campos, topes y modalidades.
   const {page,errors}=await openPlan(browser,{inject,water});
   const range=e=>[e.min,e.max,e.tagName==='SELECT'?[...e.options].map(o=>o.value).join():''].join(' ');
-  const old=V154.avisos;
+  // En v63 los avisos ya distinguen fracciones de bidón y recargas automáticamente.
+  const old={...V154.avisos,checks:V154.avisos.checks.split(',').filter(k=>k!=='drinkDisplay').join(',')};
   const now=await page.evaluate(async range=>{
     range=eval(range);TV.goTo('top');TV.openNutri();await new Promise(r=>setTimeout(r,150));
     const M=document.querySelector('#race-mobile'),q=s=>M.querySelector(s),wait=()=>new Promise(r=>setTimeout(r,60)),out={},checks=new Set();
