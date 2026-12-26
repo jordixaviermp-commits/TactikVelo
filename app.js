@@ -77,7 +77,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v178';
+const APP_VERSION = 'v179';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2112,6 +2112,12 @@ function loadRouteInputs(name,points,settings) {
   // Una ruta sin objetivo guardado parte del recomendado para su intensidad (retime lo aplica). Las guardadas conservan el suyo.
   if(settings?.gph===undefined)Object.assign(S,{gph:80,gphAuto:true});
   else S.gphAuto=settings.gphAuto===true;
+  // En ruta y el Brífing de la biblioteca calculan sin red. Las fuentes
+  // deben estar presentes antes del primer cálculo de recargas y paradas.
+  if(settings?.id&&S.sources.water!==false){
+    const cached=store.get(K_FONT,{})?.[id];
+    if(Array.isArray(cached?.elements))S.fountains=cached;
+  }
   // El firme guardado ya está disponible al abrir la ficha, sin esperar a consultas externas.
   if(S.sources.surface){
     const cached=store.get(K_SURF,{})?.[surfKey()];

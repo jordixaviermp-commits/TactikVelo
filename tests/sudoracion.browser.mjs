@@ -18,7 +18,7 @@ async function run(width,height){
   await pick.selectOption('low');assert.ok(await rate()<advised,'se puede bajar más');await saved(p=>p.fuel.sweat==='low');await profile();
   // En Avituallamiento sale como decisión tuya, con la propuesta del motor a un toque.
   await page.evaluate(()=>TV.plan());await page.evaluate(()=>TV.agua());await N.waitFor();const level=N.locator('[data-water-sweat]'),back=N.locator('[data-act="sweat-auto"]');
-  assert.equal(await level.inputValue(),'low');assert.match(await back.innerText(),/propone media/);await back.scrollIntoViewIfNeeded();await shot('sudor-agua');assert.deepEqual(await over(),[]);
+  assert.equal(await level.inputValue(),'low');assert.match(await back.innerText(),/propone media/);await back.click({trial:true});await shot('sudor-agua');assert.deepEqual(await over(),[]);
   await back.click();await back.waitFor({state:'detached'});assert.equal(await level.inputValue(),'normal');assert.equal(await rate(),advised);
   await N.locator('[data-sweat-salt]').selectOption('low');await saved(p=>p.fuel.saltSweat==='low');await N.locator('[data-act="salt-auto"]').click();await saved(p=>!p.fuel.saltSweat);
   await profile();
