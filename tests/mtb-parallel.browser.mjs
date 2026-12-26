@@ -27,7 +27,7 @@ try{
     await page.locator('[data-act=go]').click();
     const engines=await openWindow(page,'scenarios');
     const dialog=page.locator('#dialog[open]');
-    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','slow','precision','mtb','motion']);
+    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','slow','precision','mtb','mtb2','motion']);
     const radio=key=>dialog.locator('[name=scenario][value='+key+']');
     const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
     const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);

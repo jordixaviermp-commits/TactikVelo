@@ -4122,7 +4122,7 @@ function stepEngines(){
   return {detail,open,body:engineAdvice(advice,{pace:S.pace,selected,own:advice.own})+engineGuide(isOpen('engine-guide'))+`
       <p class="hint">Marca el círculo para usar un motor. Abre su fila para ver qué ganas y qué pierdes frente a tu plan.</p>
       <div class="engine-choices" role="radiogroup" aria-label="Motor del plan">
-        <label class="engine-choice is-auto">${pick('','Automático')}<span><b>Automático</b><small>Horario del motor recomendado (${referenceLabel(activeEngine())}), con margen para agua y comida.</small></span></label>
+        <label class="engine-choice is-auto">${pick('','Automático')}<span><b>Automático</b><small>Horario del motor recomendado (${referenceLabel(advice.key)}), con margen para agua y comida.</small></span></label>
         ${rows.join('')}</div>`};
 }
 /** Ventana «Confianza»: qué datos hay, qué aporta cada uno y qué falta. La misma lectura sirve en Ruta y en la vista rápida. */
