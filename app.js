@@ -5551,7 +5551,7 @@ function plannerSupply(supply, edit=true) {
   const posts=stations(), official=officialOnly();
   const passes=posts.sort((a,b)=>a.d-b.d).slice(0,2).map(s=>'<span><b>'+pvClock(S.start+s.ms)+'</b> '+esc(s.name||'km '+km(s.d))+'</span>').join('');
   const makeHead=(key,icon,title,sub)=>pvHead(supply[icon],key,title,sub);
-  const stops=Wizard.stopSummary(S).supply||posts.length+(posts.length===1?' puesto':' puestos');
+  const stops=Wizard.stopSummary(S).supply||(posts.length?posts.length+(posts.length===1?' puesto':' puestos'):'0 paradas');
   const water=makeHead('f-paradas','water','Avituallamientos',stops);
   const nav = items=>!edit?'':'<div class="pv-links">'+items.map(([id,n])=>jump(id,n)).join('')+'</div>';
   if(official) return '<section>'+water+'<div class="pv-note">Solo cuentan los avituallamientos oficiales. Puedes cambiarlo en Paradas.</div>'+nav([['f-bidones','Consumo'],['f-paradas','Puestos'],['f-agua','Fuentes'],['f-serv','Servicios']])+'</section><section>'+makeHead('sec-avit','food','Nutrición','Por tramos')+'<div class="pv-values">'+pvStat('f-hidratos','Objetivo',int(officialGph()),'g/h')+pvStat('sec-avit','Total HC',int(officialGph()*planTotal()/3600000),'g')+pvStat('sec-avit','Bebida',nf1.format(mlPerHour()*planTotal()/3600000000),'L')+'</div>'+nav([['f-hidratos','Hidratos por hora']])+'</section>';
@@ -8741,7 +8741,15 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
   else if (act === 'change-route') returnHome();
-  else if (act === 'nav-garmin') await openSharedRace(()=>openRace(defaultRaceMode(),false,false,'share',3));
+  else if (act === 'nav-garmin') {
+    // Desde el buscador todavía no está abierto el diálogo de Compartir.
+    // Si se cierra durante la lectura, withSavedRace descarta la respuesta.
+    dialog.innerHTML=`<div class="dlg"><h3>Códigos Garmin<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p role="status">Abriendo la preparación…</p></div>`;
+    const loading=dialog.firstElementChild;
+    if(!dialog.open)dialog.showModal();
+    await openSharedRace(()=>openRace(defaultRaceMode(),false,false,'share',3));
+    if(dialog.open&&dialog.firstElementChild===loading)dialog.close();
+  }
   else if (act === 'race-open') await openSharedRace(()=>openRace());
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
   else if (act === 'race-replay') showRaceGuide(false);

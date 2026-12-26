@@ -445,6 +445,13 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   },{signal});
   exit.onclick=back;
   if(onPlannerMap)find('[data-rm-planner]').onclick=()=>{if(!wanted){toPlanner=true;finish()}};
+  // El cierre nativo puede dejar de admitir preventDefault tras varios
+  // Escape seguidos. Consumir la tecla antes de que el diálogo se cierre.
+  modal.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented)return;
+    e.preventDefault();
+    if(!e.repeat)back();
+  },{signal});
   modal.addEventListener('cancel',e=>{e.preventDefault();back()});
   modal.addEventListener('close',()=>{
     observer.disconnect();life.abort();stop();void wake();audio?.close().catch(()=>{});
