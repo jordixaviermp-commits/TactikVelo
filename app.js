@@ -8543,7 +8543,12 @@ function planChrome(on) {
   document.querySelector('header.top').classList.toggle('plan-header', on);
   document.getElementById('menubtn').hidden = !on; document.querySelector('.brandstatic').hidden = on;
   const c = document.getElementById('change'); c.hidden = !on; if (!c.firstChild) c.innerHTML = ic('share');
-  if (!on) closeMenu();
+  if (!on) {
+    closeMenu();
+    // Al volver a Inicio, retirar los accesos del plan anterior. Al abrir el
+    // menú se vuelven a generar con la ruta activa y la biblioteca al día.
+    document.getElementById('menu').replaceChildren();
+  }
 }
 /** Un cambio de panel sustituye el contenido en el mismo sitio. La vuelta
  * recupera la posición de lectura y conserva el modo y los cálculos. */
