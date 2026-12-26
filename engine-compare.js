@@ -1,6 +1,8 @@
 // Comparador de motores de «Actualiza tu estrategia»: cuál encaja con la ruta, qué aporta cada uno y dónde
 // se separan dos horarios. Solo explica. Nunca cambia el motor ni recalcula un horario.
-import { gradeAt, STRATEGY_ENGINES } from './logic.js';
+import { gradeAt, selectableEngines, STRATEGY_ENGINES } from './logic.js';
+import { windingFactors } from './lib/track.js';
+import { esc } from './sheet-rows.js';
 import { isRoad, kindAt, motionKinds } from './motion-engine.js';
 import { motionTotals } from './motion-learning.js';
 import { minuteGap } from './engine-fold.js';
@@ -33,8 +35,10 @@ const TRAITS={
   mtb:{plus:same(['En pista fue el que menos falló.','Cuenta rampas, frenadas y relanzamientos.',
       'En salidas largas sube los hidratos y evita huecos sin comer.']),
     minus:same(['En bajadas y senderos falló más que el Opus 5.6.'])},
-  mtb2:{plus:same(['Aprendido de 86 salidas de montaña.','En las pruebas falló algo menos que el Opus 5.6 y el Motor MTB.']),
-    minus:same(['Lo aprendido son las costumbres de un solo ciclista.','La ventaja es pequeña y aún no está comprobada con salidas nuevas.'])},
+  astra:{plus:same(['Estima cómo enlazas las curvas y cuánto cuesta recuperar velocidad en terreno irregular.']),
+    minus:same(['En prueba. Un track con pocos puntos puede ocultar curvas y cambios de pendiente.'])},
+  mtb2:{plus:same(['Ajusta el ritmo cada 200 m a partir de 86 salidas de montaña.']),
+    minus:same(['Se entrenó con un solo ciclista. Comprueba el resultado en tus recorridos.'])},
   road:{plus:same(['Fue el que menos falló en carretera.','Tiene en cuenta si ruedas en grupo.',learns]),
     minus:same(['El efecto del grupo sale de pocas salidas.'])},
   motion:{plus:{road:['Quedó a medio punto del Road 2.0.',learns],
@@ -42,7 +46,7 @@ const TRAITS={
       gravel:['Distingue el estado de cada pista y el viento de cada hora.',learns]},
     minus:{road:['No tiene en cuenta si ruedas en grupo.'],
       mtb:['En pista suele quedarse algo lento.'],
-      gravel:['No se ha medido en gravel.']}}
+      gravel:['Faltan pruebas generales en gravel.']}}
 };
 
 const n1=x=>x.toLocaleString('es-ES',{maximumFractionDigits:1});
@@ -105,6 +109,90 @@ export function trailTime(points,tl,grounds) {
   return total>0?{known:known/total,trail:trail/total,off:off/total}:{known:0,trail:0,off:0};
 }
 
+// Repechos separados y repartidos. Pendiente sobre las cotas suavizadas a
+// 60 m, cada 20 m. Cada muro necesita 40 m al 10 % y 8 m de subida dentro
+// de un esfuerzo de hasta 300 m. Una subida continua cuenta como mucho una vez.
+function repeatedWalls(points,total){
+  let first=0,last=-Infinity,count=0,run=0,steep=0,gain=0,gap=false,i=1;
+  for(let d=20;d<=total+20;d+=20){
+    const grade=d<total?gradeAt(points,d,30):0;
+    if(grade>=.04){
+      while(i<points.length-1&&points[i].d<d)i++;
+      if(points[i].d-points[i-1].d>50||grade>.35)gap=true;
+      run+=20;
+      gain+=20*grade;
+      if(grade>=.1)steep+=20;
+      continue;
+    }
+    if(!gap&&run<=300&&steep>=40&&gain>=8&&d-last>=300){
+      if(!count)first=d;
+      last=d;
+      count++;
+    }
+    run=steep=gain=0;
+    gap=false;
+  }
+  return count>=Math.max(3,total/5000)&&last-first>=.15*total;
+}
+
+// Las mismas curvas enlazadas del Planner. Una horquilla aislada o un
+// camino sin cartografiar no bastan para dar por técnico el recorrido.
+const technical=new WeakMap();
+function technicalRoute(points) {
+  const total=points?.at(-1)?.d;
+  if(!(Number.isFinite(total)&&total>=500))return false;
+  if(!technical.has(points)){
+    const factors=windingFactors(points);
+    let turns=0;
+    for(let i=0;i<factors.length;i++){
+      const step=points[i+1].d-points[i].d;
+      if(factors[i]<1&&step<=50)turns+=step;
+    }
+    technical.set(points,turns>=Math.max(300,total*.1)||repeatedWalls(points,total));
+  }
+  return technical.get(points);
+}
+const contexts={
+  road:'carretera',gravel:'gravel','mtb-technical':'MTB con senderos técnicos, giros enlazados o muros cortos',
+  'mtb-mixed':'MTB mixto','mtb-track':'MTB con poco sendero'
+};
+
+/** Agrupación fijada al guardar la referencia. Nunca se deduce del tiempo real. */
+export function routeKind(pace,{trail=0,off=0,known=0}={},points) {
+  const bike=bikeKind(pace);
+  if(bike!=='mtb')return bike;
+  const mapped=Math.max(0,trail-off);
+  if((mapped>=.05&&['technical','veryTechnical'].includes(pace.mtbTrail))||technicalRoute(points))return 'mtb-technical';
+  if(known-off<.5)return 'mtb-unknown';
+  return trail>=TRAIL_SHARE?'mtb-mixed':'mtb-track';
+}
+
+/** Misma salida y mismos tramos para TODOS los candidatos. Cada actividad
+ * pesa una vez, con independencia de la duración y del número de muestras. */
+export function contestErrors(pace,kind,history=[],before=Infinity) {
+  if(!Object.hasOwn(contexts,kind)||!kind.startsWith(bikeKind(pace))||['pack','group'].includes(pace.company))return [];
+  const keys=selectableEngines(pace);
+  const sums=new Map(keys.map(k=>[k,0])),counted=new Set();
+  for(const {at,end,profile,contest:c} of history){
+    if(!Number.isFinite(at)||!(at<before&&(end??at)<=before)||counted.has(at)||
+      !profile||bikeKind({profile})!==bikeKind(pace)||c?.version!==1||c.kind!==kind||!Array.isArray(c.rows))continue;
+    const errors=new Map(c.rows.map(r=>[r?.key,r?.error]));
+    if(errors.size!==c.rows.length||!keys.every(k=>Number.isFinite(errors.get(k))&&errors.get(k)>=0))continue;
+    counted.add(at);
+    for(const k of keys)sums.set(k,sums.get(k)+errors.get(k));
+  }
+  const n=counted.size;
+  return n?keys.map(key=>({key,n,error:sums.get(key)/n})).sort((a,b)=>a.error-b.error):[];
+}
+
+// La recomendación y el detalle comparten umbral y población.
+function comparableScores(pace,paired){
+  const keys=selectableEngines(pace),n=paired?.[0]?.n;
+  if(!(n>=OWN_RIDES&&Number.isInteger(n))||paired.length!==keys.length||
+      !keys.every(key=>paired.some(r=>r.key===key&&r.n===n&&Number.isFinite(r.error)&&r.error>=0)))return [];
+  return [...paired].sort((a,b)=>a.error-b.error);
+}
+
 /** Error medio de cada motor en las salidas del ciclista con esa clase de bici: [{ key, n, error }], de menor a mayor. */
 export function ownErrors(pace,{motion=[],mtb=[]}={}) {
   const kind=bikeKind(pace),sums=new Map(),counted=new Set();
@@ -131,21 +219,34 @@ export function ownErrors(pace,{motion=[],mtb=[]}={}) {
 
 function byRoute(kind,{trail,off,known,loading}) {
   if(kind==='road')return {key:'road',state:'Medido',why:'Fue el que menos falló en carretera. El Opus 5.6 quedó a medio punto.'};
-  if(kind==='gravel')return {key:'motion',state:'Sin medir',why:'Es el único que distingue el estado de cada pista. Todavía no hay salidas de gravel con las que comprobarlo.'};
+  if(kind==='gravel')return {key:'motion',state:'Sin medir',why:'Distingue el estado de cada pista. Falta una referencia general de error en gravel.'};
   if(known<.5)return {key:'mtb',state:'Provisional',
     why:(loading?'El firme aún se está buscando.':'Falta el firme de buena parte de la ruta.')+' Si hay mucho sendero, encaja mejor el Opus 5.6.'};
-  const time=trail?`El ${share(trail)} del tiempo en marcha va por sendero${off>=.01?' o fuera de los caminos del mapa':''}`:'No hay sendero';
+  const time=off>0&&off>=trail?`El ${share(off)} del tiempo en marcha transcurre sin camino en el mapa`:
+    trail?`El ${share(trail)} del tiempo en marcha va por sendero${off>0?' o fuera de los caminos del mapa':''}`:
+    known<.99?'No hay sendero en la parte identificada':'No hay sendero';
   return trail>=TRAIL_SHARE
     ?{key:'motion',state:'Medido, por poco',why:`${time}. Desde el ${share(TRAIL_SHARE)}, falló algo menos que el Motor MTB.`}
     :{key:'mtb',state:'Medido, por poco',why:`${time}. Por debajo del ${share(TRAIL_SHARE)}, falló algo menos que el Opus 5.6.`};
 }
 /**
  * Motor que mejor encaja con la bici y el terreno: { key, state, why }. `trail`, `off` y `known` salen de `trailTime`.
- * Si las salidas del ciclista (`own`) contradicen con claridad la tabla general, mandan las suyas.
+ * Para una clase de recorrido solo cuentan salidas emparejadas. El historial anterior
+ * (`own`) no compara siempre las mismas salidas y se conserva para referencias antiguas.
  */
-export function recommendEngine({pace,trail=0,off=0,known=0,loading=false,own=[]}) {
+export function recommendEngine({pace,trail=0,off=0,known=0,loading=false,own=[],paired=[],kind}) {
   const usual=byRoute(bikeKind(pace),{trail,off,known,loading});
-  const enough=own.filter(q=>q.n>=OWN_RIDES),mine=enough.find(q=>q.key===usual.key),best=enough[0];
+  const choices=selectableEngines(pace);
+  if(kind||paired.length){
+    if(!Object.hasOwn(contexts,kind)||!kind.startsWith(bikeKind(pace)))return usual;
+    const scores=comparableScores(pace,paired);
+    const [best,second]=scores;
+    if(!second||second.error-best.error<OWN_GAP)return usual;
+    return {key:best.key,state:'Tus salidas',paired:scores,kind,
+      legacyMtb:best.key!=='mtb'&&scores.some(r=>r.key==='mtb'),
+      why:`En tus ${best.n} salidas de ${contexts[kind]} tuvo un error medio del ${n1(best.error)} % frente al ${n1(second.error)} % de ${short(second.key)} en los mismos tramos.`};
+  }
+  const enough=own.filter(q=>q.n>=OWN_RIDES&&choices.includes(q.key)),mine=enough.find(q=>q.key===usual.key),best=enough[0];
   if(!mine||best===mine||mine.error-best.error<OWN_GAP)return usual;
   return {key:best.key,state:'Tus salidas',
     why:`En tus ${best.n} salidas falló menos: ${n1(best.error)} % frente al ${n1(mine.error)} % del ${short(usual.key)}.`};
@@ -167,14 +268,15 @@ export function splitDifference(points,a,b,grounds=[]) {
 }
 
 /** Si elegir uno u otro cambia algo en esta ruta. `diff`: minutos que suma `to` frente a `from`. `name`: el del plan sin motor elegido. */
-export function engineVerdict({from,name='',to,diff,moving,pace}) {
-  const min=Math.abs(diff),error=MEASURED[bikeKind(pace)]?.error;
+export function engineVerdict({from,name='',to,diff,moving,pace,error=MEASURED[bikeKind(pace)]?.error}) {
+  const min=Math.abs(diff);
   if(!min)return {level:'same',text:'Da la misma hora de llegada que tu plan.'};
   if(to==='slow'&&diff>0)return {level:'margin',text:`Añade ${min} min de margen a tu plan. No intenta acertar la hora.`};
   const gap=`Llegas ${min} min ${diff<0?'antes':'después'} que ${name?'en '+name.toLowerCase():'con el '+short(from)}.`;
   if(to==='slow')return {level:'margin',text:gap+' Aquí no añade margen a tu plan.'};
   if(from==='slow')return {level:'margin',text:gap+' El Conservador lleva margen añadido.'};
-  if(!error)return {level:'unknown',text:gap+' En gravel no se ha medido cuál acierta más.'};
+  if(!error)return {level:'unknown',text:gap+' Falta una referencia general de error en gravel.'};
+  if(!Number.isFinite(error[from])||!Number.isFinite(error[to]))return {level:'unknown',text:gap+' Falta un margen de error comparable para estos motores.'};
   const usual=Math.max(1,Math.round(Math.max(error[from],error[to])/100*moving/60000));
   return min<=usual
     ?{level:'close',text:`${gap} Da casi igual: su error habitual en una salida así ronda ${usual===1?'el minuto':`los ${usual} min`}.`}
@@ -191,12 +293,15 @@ export function engineTraits(key,pace,note='') {
 }
 
 /** Comparación de un motor con el que usa ahora el plan. `from` y `to`: { key, tl, load, note }. `from.name`: 'Automático' si no hay motor elegido. */
-export function engineComparison({points,grounds,from,to,pace,arrival}) {
-  const error=MEASURED[bikeKind(pace)]?.error,diff=minuteGap(from.tl.total,to.tl.total);
-  const verdict=engineVerdict({from:from.key,name:from.name,to:to.key,diff,moving:from.tl.moving,pace});
+export function engineComparison({points,grounds,from,to,pace,arrival,paired=[]}) {
+  const scores=comparableScores(pace,paired);
+  const personal=[from.key,to.key].every(key=>scores.some(q=>q.key===key));
+  const error=personal?Object.fromEntries(scores.map(q=>[q.key,q.error])):MEASURED[bikeKind(pace)]?.error;
+  const diff=minuteGap(from.tl.total,to.tl.total);
+  const verdict=engineVerdict({from:from.key,name:from.name,to:to.key,diff,moving:from.tl.moving,pace,error});
   const row=(label,a,b)=>`<tr><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const value=(load,key,unit)=>Number.isFinite(load?.[key])?int(load[key])+' '+unit:'—';
-  const miss=key=>error?.[key]?n1(error[key])+' %':'—';
+  const miss=key=>Number.isFinite(error?.[key])?n1(error[key])+' %':'—';
   const name=({key,name})=>(name||short(key)).replace(/ (?=\d)/g,'&nbsp;');
   const {slope,ground,stops}=splitDifference(points,from.tl,to.tl,grounds);
   const part=r=>`<tr><th scope="row">${r.label}</th><td class="num">${r.metres?n1(r.metres/1000)+' km':'—'}</td><td class="num">${signed(r.ms)}</td></tr>`;
@@ -210,7 +315,7 @@ export function engineComparison({points,grounds,from,to,pace,arrival}) {
       ${row('Llegada',arrival(from.tl.total),arrival(to.tl.total))}
       ${row('Trabajo',value(from.load,'kJ','kJ'),value(to.load,'kJ','kJ'))}
       ${row('Potencia NP',value(from.load,'np','W'),value(to.load,'np','W'))}
-      ${error?row('Error medido',miss(from.key),miss(to.key)):''}</tbody></table>
+      ${error?row(personal?`Error en tus ${scores[0].n} salidas similares`:'Error medido',miss(from.key),miss(to.key)):''}</tbody></table>
       ${parts?`<table class="precision-table engine-parts"><thead><tr><th>Dónde cambia</th><th>Distancia</th><th>${name(to)}</th></tr></thead><tbody>${parts}</tbody></table>`:''}`;
 }
 
@@ -223,16 +328,25 @@ export function engineGuide(open=false) {
       ${row(`MTB con un ${share(TRAIL_SHARE)} o más de sendero`,'motion','mtb')}
       ${row('MTB con menos sendero','mtb','mtb')}
       ${row('Gravel','motion','')}</tbody></table>
-      <p class="hint">Medido con ${MEASURED.road.rides} salidas de carretera y ${MEASURED.mtb.rides} de MTB de un ciclista, con sus vatios y el viento de cada día. En MTB la diferencia es pequeña. Si quieres llegar con margen, elige el Conservador.</p></div></details>`;
+      <p class="hint">Referencia general de ${MEASURED.road.rides} salidas de carretera y ${MEASURED.mtb.rides} de MTB de un ciclista, con sus vatios y el viento de cada día. Tus resultados tienen prioridad a partir de ${OWN_RIDES} salidas similares comparadas en los mismos tramos si un motor aventaja al segundo en al menos un punto de error.</p></div></details>`;
 }
 
 /** Recomendación razonada. El botón solo aparece si el motor recomendado no es el que ya usa el plan. */
-export function engineAdvice(advice,{pace,selected='',own=[]}) {
+export function engineAdvice(advice,{pace,selected='',own=[],metrics,compare=false,expanded=false}) {
   const {key,state,why}=advice,kind=bikeKind(pace),measured=MEASURED[kind];
-  const source=measured?`${measured.rides} salidas de ${measured.label} de un ciclista, con un ${n1(measured.error[key])} % de error medio.`:'';
-  const mine=own.length?`Error en tus salidas incluidas: ${own.map(q=>`${short(q.key)} ${n1(q.error)} % (${q.n})`).join(' · ')}.`:'';
-  return `<div class="precision-choice engine-advice"><small>Recomendado para esta ruta</small><b>${STRATEGY_ENGINES[key]}</b>
+  const choices=selectableEngines(pace);
+  own=own.filter(q=>choices.includes(q.key));
+  const source=Number.isFinite(measured?.error[key])&&state!=='Tus salidas'?`${measured.rides} salidas de ${measured.label} de un ciclista, con un ${n1(measured.error[key])} % de error medio.`:'';
+  const n=advice.paired?.[0]?.n||0;
+  const mine=n?(state==='Tus salidas'?'':n<OWN_RIDES?`Tienes ${n} de ${OWN_RIDES} salidas similares comparadas.`:`En ${n} salidas similares la diferencia entre los dos mejores motores es menor de un punto.`):
+    own.length?`${advice.kind?'Histórico por bicicleta':'Error en tus salidas incluidas'}: ${own.map(q=>`${short(q.key)} ${n1(q.error)} % (${q.n})`).join(' · ')}.`:'';
+  const ready=metrics&&metrics.ready!==false&&metrics.duration&&metrics.duration!=='—';
+  const stats=ready?[metrics.duration,metrics.arrival&&'Llegada '+metrics.arrival,metrics.work,metrics.np&&'NP '+metrics.np]
+    .filter(Boolean).map(s=>`<span class="num">${tight(esc(s))}</span>`).join(' '):'';
+  return `<div class="precision-choice engine-advice"><small>${ready?'Motor recomendado':'Recomendado para esta ruta'}</small><b>${STRATEGY_ENGINES[key]}</b>
+      ${stats?`<span class="step-estimates">${stats}</span>`:''}
       <span>${tight(why)}</span>
-      <small><b>${state}${source&&state!=='Tus salidas'?':':'.'}</b> ${tight([state==='Tus salidas'?'':source,mine].filter(Boolean).join(' '))}</small>
-      ${key===selected?'':`<button type="button" class="tv-action" data-act="step-pick" data-engine="${key}">Usar ${STRATEGY_ENGINES[key]}</button>`}</div>`;
+      <small><b>${state}${source?':':'.'}</b> ${tight([source,mine].filter(Boolean).join(' '))}</small>
+      ${key===selected?'':`<button type="button" class="tv-action" data-act="step-pick" data-engine="${key}">${ready?'Usar recomendado':'Usar '+STRATEGY_ENGINES[key]}</button>`}
+      ${compare?`<button type="button" class="tv-action" data-act="step-list" aria-expanded="${!!expanded}">${expanded?'Ocultar':'Comparar'} motores</button>`:''}</div>`;
 }

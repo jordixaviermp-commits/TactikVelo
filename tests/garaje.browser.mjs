@@ -6,7 +6,15 @@ const browser=await launch(),KEY='tv-rider-garage-v1';
 async function run(width,height){
   const {page,errors}=await openPlan(browser,{width,height}),Y=page.locator('#race-mobile[data-garaje][open]'),asks=[];page.on('dialog',d=>asks.push(d.message()));
   const mine=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),KEY),plan=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
-  const until=(fn,a)=>page.waitForFunction(([k,f,a])=>(0,eval)('('+f+')')(JSON.parse(localStorage.getItem(k)),a),[KEY,fn.toString(),a]);
+  // La página aporta los datos. El predicado se ejecuta en Node, sin
+  // convertir funciones a texto ni pedir que la página evalúe código.
+  const until=async predicate=>{
+    const deadline=Date.now()+30000;
+    while(!predicate(await mine())){
+      if(Date.now()>=deadline)assert.fail('El garaje no guardó el cambio esperado: '+predicate);
+      await page.waitForTimeout(40);
+    }
+  };
   const fits=async n=>{assert.ok(await Y.evaluate(el=>[...el.querySelectorAll('*')].filter(e=>e.offsetWidth).every(e=>e.getBoundingClientRect().right<=innerWidth+1)),width+' se sale '+n);await page.waitForTimeout(80);if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/garaje-${width}-${n}.png`})};
   const put=async(sel,v)=>{await Y.locator(sel).fill(v);await Y.locator(sel).press('Enter')},bike=k=>`[data-gj-bike][data-k="${k}"]`,add=async(name,kind)=>{if(!await Y.locator('#gj-name').isVisible())await Y.locator('[data-gj-new] summary').click();await Y.locator('#gj-name').fill(name);await Y.locator('#gj-kind').selectOption(kind);await Y.locator('[data-gj-add]').click();await Y.locator(bike('name')).waitFor()};
 

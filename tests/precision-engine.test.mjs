@@ -14,7 +14,7 @@ const weather=[{d:0,wind:25,windFrom:90,gust:30,rainProb:0,rel:{head:0,cross:25}
 test('calibración cronológica, desduplicación y rechazo sin mejora',()=>{
  const rows=Array.from({length:5},(_,i)=>({key:'x',id:String(i+1),ratio:1.15,terrain:{carretera:1.1}}));
  const a=precisionCalibration([...rows,rows[0]],'x');
- assert.equal(a.global.n,5);assert.equal(a.global.evaluated,2);assert.ok(a.global.validated);assert.equal(a.global.factor,1.15);
+ assert.equal(a.global.n,5);assert.equal(a.global.evaluated,2);assert.ok(a.global.validated);assert.equal(a.global.factor,1.1);
  assert.equal(precisionCalibration(rows.slice(0,3),'x').global.validated,false);
  assert.equal(precisionCalibration(rows.map((r,i)=>({...r,ratio:i<3?1.2:1})),'x').global.validated,false);
  assert.equal(a.terrain.carretera.validated,true);
@@ -99,7 +99,8 @@ test('Motor GPT-6.3 Astra pondera los sectores que cruza cada segmento y preserv
   const result=precisionTimeline(track,central,study);
   assert.ok(result.movingAt instanceof Float64Array);
   assert.equal(result.movingAt.at(-1),result.moving);
-  for(const [j,factor] of [1.08,1.04,1].entries()){
+  const first=1.1/1.04; // El 4 % del global y el 8 % del firme comparten un solo tope.
+  for(const [j,factor] of [first,(1+first)/2,1].entries()){
     assert.ok(Math.abs(result.seg.dt[j]-central.seg.dt[j]*factor)<1e-6);
     const rest=(t)=>t.t[j+1]-t.movingAt[j+1];
     assert.ok(Math.abs(rest(result)-rest(central))<1e-6);
@@ -132,4 +133,25 @@ test('Todos los motores reducen igual el viento de la previsión',async()=>{
   assert.ok(study.physics);
   const watts=study.physics.work*1e6/study.physics.ms;
   assert.ok(Math.abs(watts-powerFor(v,0,{...physics,rho:1.225,wind:10*WIND_AT_RIDER})/.97)<1,String(watts));
+});
+
+test('el margen de Astra incluye la corrección heredada y conserva el viento lateral y la parada',()=>{
+  const surfaces=[{d0:0,d1:10000,cls:'carretera'}],dwells=[{d:3125,min:4}];
+  const study=(f,learned)=>{
+    const activeCalibration={factor:f,terrain:{carretera:f}};
+    const source=predictScenarios(points,pace,{surfaces,dwells,timeFactor:f,terrainFactors:activeCalibration.terrain}).tl;
+    const calibration={global:{validated:true,factor:learned},terrain:{carretera:{validated:true,factor:learned}}};
+    const analysis=precisionStudy({points,tl:source,weather,surfaces,hasEle:true,activeCalibration,calibration});
+    return {analysis,tl:precisionTimeline(points,source,analysis)};
+  };
+  const clean=study(1,1);
+  assert.ok(clean.analysis.windMs>0);
+  for(const [f,learned] of [[1.03,1.24],[.97,.80],[1.10,1.25],[.90,.85]]){
+    const {analysis,tl}=study(f,learned);
+    assert.equal(analysis.windMs,clean.analysis.windMs);
+    assert.ok(Math.abs(tl.total-tl.moving-240000)<1e-5);
+    assert.ok(tl.seg.dt.every((ms,i)=>ms>=.9*clean.tl.seg.dt[i]-1e-7&&ms<=1.1*clean.tl.seg.dt[i]+1e-7));
+    assert.ok(tl.seg.unlearnedDt.every((ms,i)=>Math.abs(ms-clean.tl.seg.dt[i])<1e-7));
+    assert.ok(Math.abs(tl.seg.personalWorkRatio-analysis.refinedWork/clean.analysis.refinedWork)<1e-7);
+  }
 });

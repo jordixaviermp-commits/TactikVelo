@@ -34,6 +34,8 @@ body:has(#dialog[open] > .analytics-dlg) { overflow:hidden }
 .analytics-dlg small { color:var(--muted) }
 .analytics-dlg .num { letter-spacing:-.04em }
 .analytics-dlg .hint { font-size:13px }
+.analytics-dlg [data-engine-report] > summary { min-height:var(--tv-hit) }
+[data-engine-report] .precision-table thead th + th { text-align:right }
 .an-frame { width:min(1360px,94%); margin:auto; padding-inline:env(safe-area-inset-left) env(safe-area-inset-right) }
 .an-body { padding-block:16px max(26px,env(safe-area-inset-bottom)) }
 .an-bar { color:white; background:var(--navy); padding-top:env(safe-area-inset-top) }

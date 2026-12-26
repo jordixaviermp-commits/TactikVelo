@@ -308,3 +308,15 @@ test('Las fuentes nuevas dicen si se han descargado y si las usa el motor elegid
   s.pace.mtbTrail='flow';
   assert.equal(row(inspect(s),detail).status,'unused','la dificultad elegida a mano sustituye a la del mapa');
 });
+
+test('Astra MTB distingue el firme descargado, el elegido a mano y la estimación sin mapa',()=>{
+  const s=route();
+  Object.assign(s,{exp:{engine:'astra'},surf:{segs:s.raw,detail:[],quality:[]}});
+  assert.equal(row(inspect(s),'Detalle del firme · OpenStreetMap').status,'ok');
+  assert.match(row(inspect(s,[]),'surface').detail,/tierra, según la pendiente y las curvas/);
+  s.exp={engine:'slow',marginBase:'astra'};
+  assert.equal(row(inspect(s),'Detalle del firme · OpenStreetMap').status,'ok');
+  assert.match(row(inspect(s,[]),'surface').detail,/tierra, según la pendiente y las curvas/);
+  s.sources={ground:'sendero'};
+  assert.match(row(inspect(s,[]),'surface').detail,/Sendero a mano/);
+});

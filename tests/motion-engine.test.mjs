@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildTrack,predictScenarios,readProjectBackup} from '../logic.js';
+import {buildTrack,predictScenarios,readProjectBackup,rideLoad} from '../logic.js';
 import {groundCode,matchGround,motionStudy,motionSnapshot,powerAtGrade} from '../motion-engine.js';
-import {motionComparison,motionLearning,validMotionSnapshot} from '../motion-learning.js';
+import {energyFactor,motionComparison,motionLearning,validMotionSnapshot} from '../motion-learning.js';
 import {learningNotice,parallelMotion} from '../motion-planner.js';
 import {freezePlan} from '../analytics.js';
 import {approvedMotion,motionState} from '../analytics-learning.js';
@@ -132,5 +132,52 @@ test('solo enseñan las salidas que el ciclista incluye, una vez aunque tengan c
   assert.equal(motionState(entry('b',{copy:true,canSave:true,primary:{id:'a'}})),'out');
   const list=[entry('a',{saved:true}),entry('b',{copy:true,primary:{id:'a'}},{mtb:{approved:true}}),entry('c',{canSave:true})];
   assert.equal(approvedMotion({entries:new Map(list.map(e=>[e.r.id,e]))}).length,1);
+});
+
+test('Opus y Road mantienen un único límite para la marcha y el trabajo con ajustes combinados',()=>{
+  const stops=[{d:4005,ms:149000},{d:7100,ms:36000}];
+  const within=(a,b)=>a>=.9*b-1e-6&&a<=1.1*b+1e-6;
+  for(const profile of ['mtb','gravel','road_endurance']){
+    const bike={...pace,profile,terrain:profile==='road_endurance'?'road':profile};
+    const args={pace:bike,stops,road:profile==='road_endurance',...air(180)};
+    const base=study(args);
+    assert.equal(base.run,base.raw);
+    assert.equal(base.timeline.seg.personalWorkRatio,undefined);
+    for(const [w,t] of [[1.1,.9],[.9,1.1],[1.1,1.1],[.9,.9]]){
+      const learning={effort:{flat:w,climb:w,down:w},time:{flat:t,up:t,down:t}};
+      const {timeline:tl,raw,run,appliedLearning}=study({...args,learning});
+      assert.deepEqual(raw.T,base.raw.T);
+      assert.deepEqual(raw.J,base.raw.J);
+      assert.equal(learning.effort.flat,w);
+      assert.ok(appliedLearning.capped);
+      assert.deepEqual(tl.t.dw,base.timeline.t.dw);
+      assert.ok(Math.abs(tl.total-tl.moving-185000)<1e-6);
+      assert.ok(within(tl.moving,base.timeline.moving));
+      assert.ok(within(run.J.at(-1),raw.J.at(-1)));
+      assert.ok(tl.seg.dt.every((v,i)=>within(v,base.timeline.seg.dt[i])));
+      const workRatio=tl.seg.personalWorkRatio;
+      assert.ok(Math.abs(workRatio-run.J.at(-1)/raw.J.at(-1))<1e-6);
+      assert.deepEqual(tl.seg.unlearnedDt,base.timeline.seg.dt);
+      assert.deepEqual(tl.seg.unlearnedW,base.timeline.seg.w);
+      const past=[1,5,9].map(at=>({at,end:at+1,m:{version:1,profile,intent:'z2',ftp:pace.ftp,kg:84,routeMs:3000000,
+        rows:[{kind:'up',distance:5000,realMs:900000,rawMs:900000,predictedMs:900000,baseMs:900000,rawW:200,realW:t>1?400:100,elasticity:-.8}]}}));
+      const energy=energyFactor(past,bike,{workRatio});
+      const corrected=rideLoad({...tl.seg,energy},bike.ftp).kJ,nominal=rideLoad(base.timeline.seg,bike.ftp).kJ;
+      assert.ok(within(corrected,nominal));
+    }
+  }
+});
+
+test('el aprendizaje respeta vatios manuales y tramos fijados incluso con un ajuste extremo',()=>{
+  const learning={effort:{flat:.5,climb:2,down:2},time:{up:1.5,flat:.7,down:1.5}};
+  const manual={...pace,intent:'custom',pFlat:160,pClimb:190,pDown:60};
+  const same=study({pace:manual}),mine=study({pace:manual,learning});
+  assert.deepEqual(mine.learned.effort,{flat:1,climb:1,down:1});
+  assert.deepEqual(mine.watts,same.watts);
+  const fixed=study({pace:{...pace,efforts:[{d0:200,d1:1800,w:240}]},learning});
+  for(let i=40;i<140;i++){
+    const {J,T}=fixed.run;
+    assert.ok(Math.abs((J[i+1]-J[i])/(T[i+1]-T[i])-240)<1e-6);
+  }
 });
 

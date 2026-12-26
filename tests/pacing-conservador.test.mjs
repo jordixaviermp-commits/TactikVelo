@@ -147,7 +147,7 @@ test('calibración del tiempo: mínimo tres actividades, deduplicación, perfil 
 test('factor de calibración modifica marcha, conserva parada y limita velocidades',()=>{
   const tr=track(5); const a=R.timeline(tr.points,R.paceTimeline(pace,[{d:1000,min:5}],{surfaces:all(tr,'pista')}));
   const b=R.timeline(tr.points,R.paceTimeline(pace,[{d:1000,min:5}],{surfaces:all(tr,'pista'),timeFactor:1.15}));
-  near(b.moving,a.moving*1.15);near(b.total-b.moving,300000);
+  near(b.moving,a.moving*1.1);near(b.total-b.moving,300000);
   const down=track(2,k=>1000-k*200);
   const t=R.timeline(down.points,R.paceTimeline(pace,[],{surfaces:all(down,'sendero'),timeFactor:.85}));
   for(let i=1;i<down.points.length;i++) assert.ok((down.points[i].d-down.points[i-1].d)*3600/t.seg.dt[i-1]<=22+1e-6);
@@ -206,4 +206,32 @@ test('el vector de viento relativo coincide con el motor y no inventa dirección
   const wx=R.weatherAlong(samples,[1500000],[w]);
   assert.equal(wx[0].windFrom,null);
   assert.equal(R.planVerdict({start:0,end:1600000,sun:{rise:0,set:36000000},central:wx,slow:wx}).level,'warn');
+});
+
+test('la suma del ajuste global y el firme respeta el 10 % por tramo con viento, deriva y paradas',()=>{
+  const tr=track(6),surfaces=all(tr,'pista'),dwells=[{d:3025,min:7}];
+  const options={...R.paceTimeline(pace,dwells,{surfaces}),scenarioFactor:1.16,
+    drift:{afterMs:220000,f:.75},envAt:(d,t)=>({wind:t<220000?0:8,rho:1.225})};
+  const base=R.timeline(tr.points,options);
+  const energy=tl=>tl.seg.dt.reduce((n,dt,i)=>n+dt*tl.seg.w[i],0);
+  for(const f of [.9,1.1]){
+    const chosen=R.timeline(tr.points,{...options,timeFactor:f,routeSurface:{...options.routeSurface,factors:{pista:f}}});
+    assert.deepEqual(chosen.seg.unlearnedDt,base.seg.dt);
+    assert.deepEqual(chosen.seg.unlearnedW,base.seg.w);
+    near(chosen.seg.personalWorkRatio,energy(chosen)/energy(base));
+    near(chosen.total-chosen.moving,420000);
+    near(chosen.seg.dt[0]/base.seg.dt[0],f);
+    assert.ok(chosen.seg.dt.every((dt,i)=>dt>=base.seg.dt[i]*.9-1e-6&&dt<=base.seg.dt[i]*1.1+1e-6));
+  }
+});
+
+test('en velocidad también se respeta el reloj sin ajuste aunque cambie el viento',()=>{
+  const {points}=track(3);
+  const options={mode:'speed',flatKmh:25,envAt:(d,t)=>({wind:t<160000?0:10,rho:1.225})};
+  const base=R.timeline(points,options),learned=R.timeline(points,{...options,timeFactor:1.1});
+  assert.equal(learned.seg,undefined);
+  for(let i=1;i<points.length;i++){
+    const ratio=(learned.t[i]-learned.t[i-1])/(base.t[i]-base.t[i-1]);
+    assert.ok(ratio>=.9-1e-8&&ratio<=1.1+1e-8);
+  }
 });

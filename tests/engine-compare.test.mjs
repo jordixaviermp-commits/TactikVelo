@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MEASURED,TRAIL_SHARE,bikeKind,engineAdvice,engineComparison,engineGuide,engineTraits,engineVerdict,groundParts,ownErrors,recommendEngine,splitDifference,trailTime} from '../engine-compare.js';
+import {MEASURED,TRAIL_SHARE,bikeKind,contestErrors,engineAdvice,engineComparison,engineGuide,engineTraits,engineVerdict,groundParts,ownErrors,recommendEngine,routeKind,splitDifference,trailTime} from '../engine-compare.js';
 import {minuteGap} from '../engine-fold.js';
 import {buildTrack,paceTimeline,timeline,STRATEGY_ENGINES} from '../logic.js';
 import {motionSnapshot} from '../motion-engine.js';
@@ -156,4 +156,105 @@ test('la guía general dice lo mismo que la recomendación',()=>{
   assert.match(text,/Gravel Opus 5\.6 sin medir/);
   assert.doesNotMatch(engineGuide(),/ open>/);
   assert.match(engineGuide(true),/ open>/);
+});
+
+test('comparar GPT 6.3 Astra Mountain Bike no atribuye un margen de error sin medir',()=>{
+  for(const [from,to] of [['astra','motion'],['mtb','astra'],['astra','mtb2']]){
+    const v=engineVerdict({from,to,diff:8,moving:7200000,pace:mtb});
+    assert.equal(v.level,'unknown');
+    assert.match(v.text,/8 min después/);
+    assert.doesNotMatch(v.text,/NaN|undefined|error habitual/);
+  }
+});
+
+test('El historial no vuelve a ofrecer Central ni Astra de otra modalidad como recomendación',()=>{
+  const own=['central','precision','road','motion','mtb'].map((key,i)=>({key,n:8,error:i*2}));
+  const advice=recommendEngine({pace:mtb,known:1,trail:0,own});
+  assert.equal(advice.key,'motion');
+  assert.equal(advice.state,'Tus salidas');
+  const html=engineAdvice(advice,{pace:mtb,own});
+  assert.doesNotMatch(html,/Central|Astra|Road 2/);
+  assert.match(html,/data-engine="motion"/);
+  assert.equal(recommendEngine({pace:road,own:[{key:'central',n:10,error:1},{key:'road',n:10,error:5}]}).key,'road');
+});
+
+test('el tipo de recorrido distingue el ratoneo, la pista y el firme que falta',()=>{
+  assert.equal(routeKind(road),'road');
+  assert.equal(routeKind(gravel),'gravel');
+  assert.equal(routeKind(mtb,{trail:.1,known:.8},points),'mtb-track');
+  assert.equal(routeKind(mtb,{trail:.4,known:.8},points),'mtb-mixed');
+  assert.equal(routeKind(mtb,{trail:.6,off:.6,known:.8},points),'mtb-unknown');
+  const manual={...mtb,mtbTrail:'veryTechnical'};
+  assert.equal(routeKind(manual,{trail:.4,known:.9},points),'mtb-technical');
+  assert.equal(routeKind(manual,{trail:0,known:1},points),'mtb-track');
+  const bends=Array.from({length:101},(_,i)=>({d:i*15,lat:41+Math.floor(i/2)*15*unit,lon:1+Math.ceil(i/2)*20*unit}));
+  assert.equal(routeKind(mtb,{},bends),'mtb-technical');
+  assert.equal(routeKind(mtb,{},bends.slice(0,5)),'mtb-unknown');
+});
+
+test('solo los muros cortos repetidos y repartidos activan la categoría técnica por pendiente',()=>{
+  const hill=d=>Math.max(0,120-Math.abs(d-300))*.15;
+  const kind=(profile,step=10)=>{
+    const {points}=buildTrack(Array.from({length:6000/step+1},(_,i)=>({lat:41+i*step*unit,lon:1,ele:200+profile(i*step)})));
+    return routeKind(mtb,{known:.95},points);
+  };
+  assert.equal(kind(d=>hill(d%1000)),'mtb-technical');
+  assert.equal(kind(hill),'mtb-track');
+  assert.equal(kind(d=>d*.12),'mtb-track');
+  assert.equal(kind(d=>Math.sin(d/18)*3+(d%500===0?20:0)),'mtb-track');
+  assert.equal(kind(d=>hill(d%1000),100),'mtb-track');
+  assert.equal(kind(d=>hill(d%1000)*.4),'mtb-track');
+});
+
+test('la comparativa exige los mismos motores, disciplina y tipo, y salidas terminadas antes del plan',()=>{
+  const kind='mtb-technical';
+  const ride=(at,errors=[1,3,5,8])=>({at,end:at+10,profile:'mtb',contest:{kind,version:1,
+    rows:errors.map((error,i)=>({key:['astra','motion','mtb','mtb2'][i],error}))}});
+  const history=[ride(10),ride(10),ride(20,[3,7,5,6]),ride(30,[1,2]),ride(35,[1,2,NaN,3]),
+    {...ride(40),profile:'gravel'},ride(50),ride(60),ride(95),ride(100)];
+  history[6].contest.kind='mtb-mixed';
+  history[7].contest.rows.push(history[7].contest.rows[0]);
+  assert.deepEqual(contestErrors(mtb,kind,history,100),[
+    {key:'astra',n:2,error:2},{key:'mtb',n:2,error:5},{key:'motion',n:2,error:5},{key:'mtb2',n:2,error:7}]);
+  assert.deepEqual(contestErrors(road,kind,history),[]);
+  assert.deepEqual(contestErrors(mtb,'mtb-unknown',history),[]);
+});
+
+test('el automático distingue las comparaciones de igual recorrido del antiguo histórico por motor',()=>{
+  const kind='mtb-track',own=[{key:'motion',n:6,error:1},{key:'mtb',n:6,error:5}];
+  const choose=(n,margin=1)=>recommendEngine({pace:mtb,known:1,trail:.1,own,kind,
+    paired:['mtb','mtb2','motion','astra'].map((key,i)=>({key,n,error:[6,2+margin,7,2][i]}))});
+  assert.equal(choose(4).key,'mtb','el histórico sin emparejar nunca cambia el motor');
+  assert.equal(choose(5,.9).key,'mtb','un empate práctico conserva la referencia general');
+  const winner=choose(5);
+  assert.equal(winner.key,'astra');
+  assert.equal(winner.legacyMtb,true);
+  assert.match(winner.why,/5 salidas.*MTB con poco sendero.*2 %.*3 %.*mismos tramos/);
+  assert.doesNotMatch(engineAdvice(winner,{pace:mtb,own}),/undefined|NaN|41 salidas|Opus 5.6 1/);
+  const incomplete={pace:mtb,kind,known:1,paired:winner.paired.slice(0,3)};
+  assert.equal(recommendEngine(incomplete).key,'mtb');
+  assert.equal(recommendEngine({...incomplete,paired:winner.paired.map((r,i)=>i?{...r,n:6}:r)}).key,'mtb');
+  assert.equal(recommendEngine({...incomplete,kind:'mtb-unknown',paired:winner.paired}).key,'mtb');
+});
+
+test('el resumen permite elegir y comparar, muestra las cifras existentes y escapa sus textos',()=>{
+  const metrics={duration:'1:15 h',arrival:'10:42',np:'209 W',work:'840 kJ'};
+  const advice=recommendEngine({pace:road});
+  const html=engineAdvice(advice,{pace:road,metrics,compare:true});
+  assert.match(plain(html),/Motor recomendado Motor Road 2\.0 1:15 h Llegada 10:42 840 kJ NP 209 W/);
+  assert.match(html,/data-act="step-pick" data-engine="road">Usar recomendado/);
+  assert.match(html,/data-act="step-list" aria-expanded="false">Comparar motores/);
+  const open=engineAdvice(advice,{pace:road,selected:'road',metrics:{duration:'<img>'},compare:true,expanded:true});
+  assert.match(open,/aria-expanded="true">Ocultar motores/);
+  assert.doesNotMatch(open,/step-pick|undefined|<img>|NP /);
+});
+
+test('los detalles solo muestran el error personal con suficientes comparaciones emparejadas',()=>{
+  const a=plan(mtb),b=plan({...mtb,intent:'custom',pFlat:110,pClimb:135});
+  const html=n=>plain(engineComparison({points,grounds,pace:mtb,arrival:()=>'',from:{key:'motion',tl:a},to:{key:'astra',tl:b},
+    paired:['motion','mtb','mtb2','astra'].map((key,i)=>({key,n,error:3-i}))}));
+  assert.match(html(5),/Error en tus 5 salidas similares 3 % 0 %/);
+  assert.doesNotMatch(html(5),/Falta un margen de error comparable/);
+  assert.match(html(4),/Falta un margen de error comparable/);
+  assert.doesNotMatch(html(4),/Error en tus/);
 });

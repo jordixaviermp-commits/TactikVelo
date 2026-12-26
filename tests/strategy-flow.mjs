@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 export async function chooseEngine(page,key){
   await page.locator('#top [data-act="step-engine"]').first().click();
   const dialog=page.locator('#dialog[open]');
-  await dialog.locator('[name="scenario"][value="'+key+'"]').check();
+  await dialog.locator('[name=conservative]').setChecked(key==='slow');
+  if(key!=='slow')await dialog.locator('[name="scenario"][value="'+key+'"]').check();
   await dialog.locator('button.is-primary[type="submit"]').click();
   await page.locator('#dialog').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).exp.engine),key);
@@ -14,6 +15,11 @@ export async function chooseEngine(page,key){
 export async function openWindow(page,key){
   const box=page.locator('[data-sec="step-'+key+'"]');
   if(!await box.evaluate(el=>el.open))await box.locator(':scope > summary').click();
+  if(key==='scenarios'){
+    const compare=box.locator('[data-act=step-list]');
+    await compare.waitFor();
+    if(await compare.getAttribute('aria-expanded')==='false')await compare.click();
+  }
   await box.locator(key==='scenarios'?'.engine-choices':'.confidence-list').waitFor();
   return box;
 }

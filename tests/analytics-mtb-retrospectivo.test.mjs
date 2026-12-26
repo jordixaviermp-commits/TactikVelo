@@ -59,7 +59,7 @@ test('Motor GPT-6.3 Astra usa firmes parciales y completos en escala absoluta si
   assert.equal(c.terrain.pista.n,5);
   assert.equal(c.terrain.sendero.n,0);
   assert.ok(c.terrain.pista.validated);
-  assert.ok(Math.abs(c.terrain.pista.factor-1.155)<1e-8);
+  assert.ok(Math.abs(c.terrain.pista.factor-1.1)<1e-8);
   assert.equal(calibrationEvidence(rows,key).terrain.pista.n,5);
 });
 

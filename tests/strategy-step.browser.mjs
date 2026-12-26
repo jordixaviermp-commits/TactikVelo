@@ -135,7 +135,8 @@ try{
     await close();
     const engines=await openWindow(page,'scenarios');
     assert.deepEqual(await engines.locator('[name="engine"]').evaluateAll(nodes=>nodes.map(el=>el.value)),
-      ['','slow','precision','road','motion']);
+      ['','precision','road','motion']);
+    assert.ok(await engines.getByRole('checkbox',{name:/Margen conservador/}).isVisible());
     const trust=await openWindow(page,'confidence');
     assert.equal(await trust.locator('.confidence-list > li').count(),5);
     assert.match(await trust.locator('[data-confidence=surface]').innerText(),unavailable?/Sin datos/:/Buscando/);

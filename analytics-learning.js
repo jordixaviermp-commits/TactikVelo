@@ -1,10 +1,11 @@
 // Un informe es una comparación. Su registro como muestra requiere una decisión aparte.
 import { calibrationReview } from './analytics.js';
 import { duplicateGroups } from './analytics-duplicates.js';
-import { calibrationWindow, timeCalibrationKey, terrainCalibrationKey, timeCalibration } from './logic.js';
+import { calibrationWindow, timeCalibrationKey, terrainCalibrationKey, timeCalibration, selectableEngines } from './logic.js';
+import { validContestResult, validContestSnapshot } from './engine-comparison.js';
 import { precisionCalibration } from './precision-engine.js';
 import { mtbProfile, mtbProfileKey, usableMtbRow, reviewMtb } from './mtb-history.js';
-import { motionLearning } from './motion-learning.js';
+import { energyFactor, motionLearning } from './motion-learning.js';
 
 const sampleKey=(key,t)=>JSON.stringify([key,String(t)]);
 const profileId=pace=>JSON.stringify([timeCalibrationKey(pace),mtbProfileKey(pace)]);
@@ -15,8 +16,8 @@ function reportSummary(r){
   return {...summary,splits:splits?.length?[true]:[]};
 }
 function planSummary(p){
-  const {id,pace,start,source,calibrationModel,head,name,routeId}=p;
-  return {id,pace,start,source,calibrationModel,head,name,routeId,distance:p.points?.at(-1)?.d};
+  const {id,pace,start,createdAt,source,calibrationModel,head,name,routeId}=p;
+  return {id,pace,start,createdAt,source,calibrationModel,head,name,routeId,distance:p.points?.at(-1)?.d};
 }
 
 export function approvedMtb(reports,plans=null){
@@ -35,6 +36,40 @@ export function approvedMotion({entries}){
   const rides=new Map();
   for(const e of entries.values())if(motionState(e)==='in')rides.set(e.primary.id,e.r);
   return [...rides.values()].map(r=>({at:r.at,end:r.at+r.elapsed,m:r.motion}));
+}
+
+/** Solo para recomendar un motor. Una salida puede ser útil para ajustar un
+ * firme aunque sus tramos no representen la clase del recorrido completo. */
+export function contestIssue(entry){
+  const {r,plan,saved,copy,contestValid,groupRide}=entry||{},c=r?.contest;
+  if(!c||!plan?.pace)return 'Falta la comparación de motores guardada con el plan.';
+  if(plan.source==='reconstruido'||!Number.isFinite(plan.createdAt)||!Number.isFinite(r.at))
+    return 'Falta una referencia previa a la salida. Solo para consulta.';
+  if(plan.createdAt>r.at)return 'Referencia guardada después del inicio. Solo para consulta.';
+  if(!contestValid||!selectableEngines(plan.pace).every(key=>c.rows.some(row=>row.key===key)))
+    return 'Falta una previsión válida de alguno de los motores compatibles.';
+  if(groupRide||['group','pack'].includes(plan.pace.company))return 'El rodaje en grupo queda fuera de las recomendaciones individuales.';
+  if(copy)return 'Otra copia representa esta salida.';
+  if(c.kind==='mtb-unknown')return 'Faltan datos para identificar recorridos similares de montaña.';
+  if(c.distance<2000||c.realMs<600000||c.distance<plan.distance*.5)
+    return 'Para recomendar se necesitan 2 km, 10 minutos en marcha y al menos la mitad del recorrido en tramos fiables.';
+  // En ausencia de potencia fiable se respeta la confirmación de bici y
+  // esfuerzo comparable que ya exigen tanto la calibración como la vía MTB.
+  if(c.powerMs>=.7*c.realMs&&c.plannedWatts>0&&Math.abs(c.watts-c.plannedWatts)>.2*c.plannedWatts)
+    return 'La potencia medida difiere más de un 20 % de la prevista en los mismos tramos.';
+  if(!saved&&!r.mtb?.approved)return 'Confirma que la bicicleta y el esfuerzo son comparables e incluye la salida en Calibrar.';
+  return '';
+}
+
+/** Historial ligero, sin traza ni tiempos por segmento, con una sola entrada por actividad. */
+export function approvedContests({entries}){
+  const history=[];
+  for(const entry of entries.values()){
+    if(contestIssue(entry))continue;
+    const {r,plan}=entry;
+    history.push({at:r.at,end:r.at+r.elapsed,profile:plan.pace.profile,contest:r.contest});
+  }
+  return history;
 }
 
 export function learningHistory(plans,reports,rows){
@@ -57,7 +92,9 @@ export function learningHistory(plans,reports,rows){
       if(!matches.has(sample))matches.set(sample,[]);
       matches.get(sample).push(r);
     }
-    entries.set(r.id,{r,plan,key,profile,sample,review});
+    const original=originals.get(r.planId);
+    const contestValid=!!(r.contest&&original?.contest&&validContestSnapshot(original)&&validContestResult(r,original));
+    entries.set(r.id,{r,plan,key,profile,sample,review,contestValid});
   }
   for(const p of byPlan.values()){
     if(!p.pace)continue;
@@ -77,6 +114,7 @@ export function learningHistory(plans,reports,rows){
     const {primary,members}=groups.get(r.id);
     entry.primary=primary;
     entry.copy=r!==primary;
+    entry.groupRide=members.some(m=>m.notes?.activityGroup==='yes');
     entry.copies=members.length-1;
     entry.saved=!!sample&&owners.get(sample)===r;
     entry.linked=entry.saved&&matches.get(sample).length===1;
@@ -123,9 +161,11 @@ export function learningProgress(history,profile,focus=null,now=Date.now()){
   const mtb=pace.profile==='mtb'?mtbProfile(history.mtb,pace,{
     distance:plan.distance,trackId:report?.work?.trackId,before:now,used
   }):null;
-  const motion=motionLearning(approvedMotion(history),pace,{before:now});
+  const rides=approvedMotion(history),motion=motionLearning(rides,pace,{before:now});
+  // Es el factor de perfil previo a la combinación con la previsión de cada motor.
+  const energy=pace.profile==='mtb'&&pace.intent!=='custom'&&pace.ftp>0?energyFactor(rides,pace,{before:now}):null;
   const waiting=[...entries.values()].filter(e=>e.key===key&&e.canSave);
   const pending=new Set(waiting.map(e=>e.primary.id)).size;
-  return {current,terrain,validation,mtb,motion,plan,report,used,pending,recent,
+  return {current,terrain,validation,mtb,motion,energy,plan,report,used,pending,recent,
     tested:calibrationWindow(rows,key,true),key};
 }

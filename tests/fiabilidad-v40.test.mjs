@@ -88,3 +88,15 @@ test('FIT simplificado incorpora quiebros temporales aunque el trazado sea recto
     assert.ok(Math.abs(reconstructed-times[i])<=10000.001);
   }
 });
+
+test('Analytics limita al 10 % el efecto conjunto del ajuste global y el firme sin recortar el dato real',()=>{
+  const key=R.timeCalibrationKey(pace);
+  for(const [ratio,cap] of [[.65,.9],[1.6,1.1]]){
+    const rows=[1,2,3].map(id=>({id:String(id),key,ratio,terrain:{pista:ratio}}));
+    const fit=R.timeCalibration(rows,pace);
+    assert.equal(fit.factor,cap);
+    assert.ok(Math.abs(fit.factor*fit.terrain.pista-cap)<1e-9);
+    assert.equal(fit.accuracy.bias,ratio-1);
+    assert.equal(rows[0].ratio,ratio);
+  }
+});
