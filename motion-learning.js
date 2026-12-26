@@ -103,14 +103,14 @@ function estimate(samples,{spread,prior,limits:[lo,hi]}) {
 const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.05,prior:.05,limits:LIMITS};
 
 /**
- * Factor de gasto: kJ medidos entre kJ previstos, en las últimas 12 salidas con potenciómetro del mismo objetivo
+ * Factor de gasto (solo bici de montaña): kJ medidos entre kJ previstos, en las últimas 12 salidas con potenciómetro del mismo objetivo
  * (competir o no). Con menos de 3, o con vatios escritos a mano, es 1. No cambia horas ni vatios: solo los kJ.
  */
 export function energyFactor(rides,pace,{before=Infinity}={}) {
-  if(!pace||pace.intent==='custom'||!positive(pace.ftp))return 1;
+  if(pace?.profile!=='mtb'||pace.intent==='custom'||!positive(pace.ftp))return 1; // en carretera no mejoraba
   const race=pace.intent==='race';
   const past=(rides||[]).filter(r=>r?.m&&positive(r.at)&&positive(r.end)&&r.end<=before&&validMotionComparison(r.m)&&
-    r.m.intent!=='custom'&&(r.m.intent==='race')===race&&family(r.m.profile)===family(pace.profile)&&Math.abs(Math.log(r.m.ftp/pace.ftp))<.08)
+    r.m.intent!=='custom'&&(r.m.intent==='race')===race&&r.m.profile==='mtb'&&Math.abs(Math.log(r.m.ftp/pace.ftp))<.08)
     .sort((a,b)=>a.at-b.at);
   const ratios=past.map(({m})=>{
     const rows=m.rows.filter(row=>positive(row.realW)&&positive(row.rawW));

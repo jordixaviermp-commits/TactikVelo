@@ -3,7 +3,7 @@
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
 ## v175: factor de gasto personal (kJ)
-- `energyFactor` (motion-learning.js): kJ medidos / previstos en las últimas 12 salidas incluidas con potenciómetro, separando competición. Mínimo 3, tope 0,85–1,2; con vatios a mano no se aplica.
+- `energyFactor` (motion-learning.js): kJ medidos / previstos en las últimas 12 salidas incluidas con potenciómetro, separando competición. Mínimo 3, tope 0,85–1,2; con vatios a mano no se aplica. Desde v176 solo en bici de montaña: en 12 salidas de carretera no mejoraba (error en kJ 3,5 → 3,9 %).
 - Se marca en `seg.energy`: solo cambian kJ (carga, curva de trabajo, avisos por kJ, Race Display). Ni horas ni vatios. El plan guardado conserva su `energy`.
 - Medido con un ciclista (76 salidas, solo con las anteriores): error típico en kJ de 6,1 a 4,4 %.
 

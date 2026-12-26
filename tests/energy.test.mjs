@@ -17,6 +17,7 @@ test('el factor sale de tus salidas con potencia y es prudente',()=>{
   assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:null})),pace),1);
   assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:400})),pace),1.2);
   assert.equal(energyFactor(three,pace,{before:15}),1);
+  assert.equal(energyFactor(three.map(x=>ride(x.at,{profile:'road_aero'})),{...pace,profile:'road_aero'}),1);
 });
 
 test('solo mueve los kJ, no los vatios ni el tiempo',()=>{
