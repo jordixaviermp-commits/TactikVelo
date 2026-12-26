@@ -1114,7 +1114,11 @@ try {
   assert.ok(await bike.locator('.fit-dlg .race-update').isVisible());
   assert.equal(await bike.locator('.fit-dlg .btn',{hasText:'Descargar FIT'}).count(),1);
   const send=bike.locator('[data-act="race-share"]'), next=bike.locator('#dialog .garmin-next');
-  const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>p.raceId));
+  // Las dos estrategias ya tienen una referencia, independiente del envío a Garmin.
+  const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>({id:p.id,raceId:p.raceId})));
+  const confirmed=await plans();
+  assert.equal(confirmed.length,2);
+  assert.ok(confirmed.every(p=>p.raceId==null));
   const {decodeRacePlan}=await import('../race-plan.js'), oldId=decodeRacePlan(before).id;
   await bike.evaluate(()=>window.failShare='AbortError');
   await send.click();
@@ -1122,14 +1126,16 @@ try {
   await bike.evaluate(()=>window.failShare='NotAllowedError');
   await send.click();
   assert.match(await next.textContent(),/Pulsa Descargar FIT/);
-  assert.deepEqual(await plans(),[]);
+  assert.deepEqual(await plans(),confirmed,'cancelar el envío conserva las referencias y no registra una exportación');
   await bike.evaluate(()=>window.failShare=null);
   await send.click();
   assert.match(await next.textContent(),/Comprueba/);
-  await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).length>0);
+  await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).some(p=>p.raceId!=null));
   // El viento cambió el horario: el FIT sale con el Planner actual y avisa de copiar los códigos.
   assert.match(await bike.locator('.fit-dlg .race-update:visible').textContent(),/vuelve a copiar los dos códigos/);
-  const [newId]=await plans();
+  const updated=await plans();
+  assert.deepEqual(updated.filter(p=>p.raceId==null),confirmed);
+  const {raceId:newId}=updated.find(p=>p.raceId!=null);
   assert.notEqual(newId,oldId);
   const fitReady=bike.waitForEvent('download');
   await bike.locator('[data-act="race-fit"]').click();
