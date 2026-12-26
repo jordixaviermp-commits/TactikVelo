@@ -11,7 +11,9 @@ try{
         Object.assign(S.pace,{profile:'mtb',terrain:'mtb'});
         S.exp.engine='astra';
         const d1=S.track.distance;
-        S.surf={segs:[{d0:0,d1,cls:'pista'}],quality:[],forest:[{d0:0,d1:d1*.5,wooded:true}]};
+        S.surf={segs:[{d0:0,d1,cls:'sendero'}],
+          quality:[{d0:0,d1:d1*.5,q:'technical'},{d0:d1*.5,d1,material:'rock'}],
+          detail:[{d0:0,d1,k:'s'}],forest:[{d0:0,d1:d1*.5,wooded:true}]};
         retime();update();
       }`});
     page.setDefaultTimeout(20000);
@@ -27,6 +29,9 @@ try{
     assert.match(text,/10 % menor/);
     assert.match(text,/100 % de pistas y senderos con datos/);
     assert.match(text,/34 %/);
+    assert.match(text,/Senderos de Astra MTB/);
+    assert.match(text,/50 % con dificultad del mapa/);
+    assert.match(text,/Rodadura por material en/);
     assert.equal(await extra.locator('input').count(),0);
     assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.step-body').scrollWidth<=el.querySelector('.step-body').clientWidth+1));
     await form.locator('[data-act="close"]').click();

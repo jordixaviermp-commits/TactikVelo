@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v183 · Relieve de Astra MTB y viento local de Astra
+
+- «Datos y buscadores» muestra la longitud de sendero y, con Astra MTB, en qué parte se aplicó una dificultad del mapa. Indica por separado los metros de subida con grado específico y los que usan el material para estimar la rodadura. Un material conocido no determina la dificultad. La elección manual tiene prioridad.
+- Cuando se elige la altitud del terreno y se obtiene el IGN de 5 m, Astra MTB conserva las cotas intermedias aunque el GPX tenga pocos puntos. Solo se añade a la ruta el perfil de elevación en decímetros. Se comprueba su correspondencia con el recorrido y se admite invertir o recortar la ruta. Los planes antiguos mantienen su altitud hasta que se actualice el terreno.
+- En zonas de sube y baja, Astra MTB acorta el suavizado si hay al menos tres rampas breves de signo alterno y suficientes cotas coherentes. Las laderas largas, los huecos de altitud y los picos aislados conservan el filtro habitual. La detección es aproximada y no corrige todas las rampas.
+- Astra de carretera y gravel calcula el viento según el rumbo de cada tramo. Corta el cálculo en los límites del mapa y de las muestras meteorológicas para excluir los metros sin datos. El horario compartido y los demás motores mantienen su comportamiento. El límite de personalización de Analytics sigue siendo del ±10 %.
+- Las pruebas usan recorridos sintéticos. La consulta del bosque y del terreno no requiere nuevas peticiones para esta versión. Los datos del suelo siguen siendo informativos.
+
 ## v182 · Bosque, viento y humedad del suelo
 
 - «Datos y buscadores» separa el mapa de bosque y la humedad como datos complementarios. El porcentaje de mapa se refiere a toda la ruta. El de humedad se refiere solo a las pistas y senderos identificados o indicados por el ciclista. Ninguno bloquea el plan ni cambia el contador de fuentes principales.

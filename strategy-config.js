@@ -42,7 +42,9 @@ export const demNames={ign5:'IGN LiDAR, malla de 5 m',ign:'IGN, malla de 25 m',o
 
 /** Altitud descargada. Si se usa la del archivo, no cuenta como dato pendiente. */
 function terrainRow(S){
-  const from=demNames[S.demFrom]||'Modelo del terreno';
+  const sampling=S.demFrom==='ign5'&&S.astraTerrain
+    ? (S.astraProfile?' · Astra MTB usa el perfil cada 5 m':' · Cotas en los puntos del archivo. Actualiza el terreno para buscar el perfil fino.'):'';
+  const from=(demNames[S.demFrom]||'Modelo del terreno')+sampling;
   if(S.demLoading)return ['Consultando IGN y Open-Meteo','loading'];
   if(S.eleSrc==='dem')return S.dem?[from+(S.demErr?' · No se ha podido actualizar':''),'ok']:[S.demErr||'Pendiente de consulta','missing'];
   if(S.demErr)return [S.demErr+' Se usa la altitud del archivo.','missing'];
@@ -111,6 +113,24 @@ export function stopSummary(S,tl=S.tl){
     .filter(Boolean).join(' + ').replace(/\d+ h(?: \d+)?|\d+ min/g,unit=>unit.replaceAll(' ','\u00a0')):'';
   return {logistics,supply,automatic,breakdown};
 }
+// Reconocer un sendero y conocer su dificultad son datos distintos.
+// El estudio cuenta los metros que usó, en el sentido de marcha elegido.
+function astraTrailSource(S,prefs){
+  const trail=S.astraTerrain;
+  if(!(trail?.trailM>0))return null;
+  const {trailM,gradedTrailM=0,uphillGradeM=0,materialTrailM=0}=trail;
+  const name='Senderos de Astra MTB · OpenStreetMap',total=distance(trailM)+' de sendero';
+  if(mtbTrailKey(S.pace))return {name,detail:total+' · Dificultad elegida a mano',status:'unused'};
+  if(!prefs.surface)return {name,detail:total+' · Consulta de firme desactivada',status:'off'};
+  if(S.sLoading)return {name,detail:total+' hasta ahora · Buscando la dificultad',status:'loading'};
+  const known=Math.min(gradedTrailM,trailM),fromMap=known>0
+    ? pct(known/trailM)+' con dificultad del mapa'+(uphillGradeM>0?' ('+distance(uphillGradeM)+' en subida)':'')
+    : 'Sin dificultad indicada en el mapa';
+  const lines=[total,fromMap];
+  if(materialTrailM>0)lines.push('Rodadura por material en '+distance(materialTrailM));
+  if(trailM-known>.01)lines.push('Dificultad estimada en '+distance(trailM-known));
+  return {name,detail:lines.join(' · '),status:known>=trailM-.01?'ok':known+materialTrailM>0?'partial':'missing'};
+}
 // Son datos adicionales de dos consultas existentes. No añaden casillas,
 // avisos ni requisitos al contador de fuentes del plan.
 function optionalSources(S,prefs){
@@ -138,7 +158,7 @@ function optionalSources(S,prefs){
   else if(!offroadM&&!S.sLoading){soil.status='unused';soil.detail='Solo en pistas y senderos identificados.';}
   else if(!soilM)soil.detail=soil.status==='loading'?'Buscando datos de suelo.':'Sin estimación disponible. El horario se mantiene.';
   else soil.detail=pct(Math.min(1,soilM/offroadM))+' de pistas y senderos con datos · Máxima estimada '+pct(wettest.soil)+' · Solo informativa';
-  return [forest,soil];
+  return [forest,soil,astraTrailSource(S,prefs)].filter(Boolean);
 }
 export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);

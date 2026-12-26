@@ -344,3 +344,33 @@ test('Datos y buscadores muestra las dos aportaciones opcionales sin cambiar fue
   s.sources={};s.environment={...s.environment,offroadM:0,soilM:0,wettest:null,mappedM:0,woodedM:0,windUsedM:0};
   assert.deepEqual(inspect(s).extraSources.map(x=>x.status),['missing','unused']);
 });
+
+test('Astra MTB distingue la dificultad aplicada en cada sentido, el material y la estimación',()=>{
+  const s=route();
+  s.exp={engine:'astra'};
+  s.environment={usesShelter:true,totalM:10000,woodedM:0,mappedM:0,windUsedM:0,offroadM:10000,soilM:0};
+  const base=inspect(s);
+  s.astraTerrain={trailM:5000,gradedTrailM:2000,uphillGradeM:600,materialTrailM:1200};
+  const entry=()=>inspect(s).extraSources.find(x=>x.name.startsWith('Senderos'));
+  assert.equal(entry().status,'partial');
+  assert.match(entry().detail,/5 km de sendero · 40 % con dificultad del mapa \(600 m en subida\)/);
+  assert.match(entry().detail,/Rodadura por material en 1,2 km · Dificultad estimada en 3 km/);
+  assert.equal(inspect(s).total,base.total);
+  assert.equal(inspect(s).notice,base.notice);
+  s.astraTerrain={trailM:5000,materialTrailM:2000};
+  assert.equal(entry().status,'partial');
+  assert.match(entry().detail,/Sin dificultad indicada/);
+  s.astraTerrain={trailM:5000};
+  assert.equal(entry().status,'missing');
+  s.astraTerrain={trailM:5000,gradedTrailM:5000};
+  assert.equal(entry().status,'ok');
+  assert.doesNotMatch(entry().detail,/estimada/);
+  s.pace.mtbTrail='veryTechnical';
+  assert.equal(entry().status,'unused');
+  assert.match(entry().detail,/elegida a mano/);
+  delete s.pace.mtbTrail;
+  s.sources={surface:false};
+  assert.equal(entry().status,'off');
+  s.astraTerrain={trailM:0};
+  assert.equal(entry(),undefined);
+});
