@@ -31,7 +31,7 @@ export function makeView(route){
       <img alt="" src="icons/mark.svg" width="32" height="32">
       <div><h2 class="tv-title" id="rm-title">Rutómetro</h2><small></small></div>
       ${control('options','Más opciones del rutómetro','options')}
-      ${control('back','Volver','close')}
+      <button type="button" class="tv-action" data-rm-back aria-label="Volver" title="Volver">${icon('close')}${icon('back')}<span>Atrás</span></button>
     </header>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Recorrido y perfil">

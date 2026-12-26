@@ -28,3 +28,6 @@ export const inRange=(v,[lo,hi],own)=>`Rango del motor: ${n0(lo)}–${n0(hi)}${o
 export const stepper=(name,value,less,more,note='')=>`<div class="rm-set nt-steps"><span>${name}${note?`<small>${note}</small>`:''}</span><span class="nt-step"><button type="button"${attrs(less)}>${icon('minus')}</button><b>${value}</b><button type="button"${attrs(more)}>${icon('plus')}</button></span></div>`;
 /** Botón pequeño para quitar, siempre visible. */
 export const remove=(label,at)=>`<button type="button" class="nt-del"${attrs(at)} aria-label="${esc(label)}" title="${esc(label)}">${icon('trash')}</button>`;
+
+/** Volver: la equis en pantallas anchas; en el móvil, flecha y nombre en la barra de abajo. */
+export const backButton=(label='Volver',name='Atrás')=>`<button type="button" class="tv-action" data-rm-back aria-label="${label}" title="${label}">${icon('close')}${icon('back')}<span>${name}</span></button>`;

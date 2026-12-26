@@ -117,7 +117,7 @@ function make(api){
     if(D.official)return group('Por tramos',n0(D.target)+' g')+edit(...D.legs.map(l=>info(`Km ${numberKm(l.from)} – ${numberKm(l.to)}`,n0(l.ml)+' ml · '+n0(l.hc)+' g',l.over)))+'<p class="rm-empty">Confirma con la organización la comida y el agua de cada puesto.</p>';
     const K=D.pack,item=r=>`<label class="nt-item"><span class="nt-check"><input type="checkbox" data-inv="${esc(r.id)}" ${r.done?'checked':''}></span><span>${r.html}</span></label>`;
     const zone=z=>z.rows.length?group(esc(z.title),esc(z.note||''))+z.rows.map(item).join(''):'';
-    return `<div class="nt-who"><span><b>Llevas ${n0(K.hc)} g de ${n0(K.objective)} g</b>${esc(K.text)}</span><strong class="nt-count" data-briefing-progress>${K.progress}</strong></div>`+(K.warn?`<p class="rm-empty nt-bad">${esc(K.warn)}</p>`:'')
+    return `<div class="nt-who"><span><b>Llevas ${n0(K.hc)} g de ${n0(K.objective)} g</b>${esc(K.list)}. ${esc(K.text)}</span><strong class="nt-count" data-briefing-progress>${K.progress}</strong></div>`+(K.warn?`<p class="rm-empty nt-bad">${esc(K.warn)}</p>`:'')
       +K.zones.map(zone).join('')+edit(act('Lista para llevar','Copiar',{'data-act':'pack-copy'}),row('Organizar por bolsillos',check({'data-inv-pockets':true},K.pockets),'Izquierdo, derecho y central'),act('Qué alimentos puede usar el plan','Despensa',{'data-nt-op':'larder'}));
   }
   // ---------- Despensa ----------

@@ -2,7 +2,7 @@
 // Las mismas filas salen en Nutrición (para una ruta) y en Mi perfil (para todas, también sin ruta abierta).
 import {icon} from './book-view.js';
 import {normalizeHabits,HABIT_PRODUCTS_MAX} from './rider-profile.js';
-import {n0,esc,plural,attrs,badge,row,num,pick,check,act,group,edit,tag,remove,control} from './sheet-rows.js';
+import {n0,esc,plural,attrs,badge,row,num,pick,check,act,group,edit,tag,remove,backButton} from './sheet-rows.js';
 
 const KINDS=[['gel','Gel'],['solido','Barrita o sólido']];
 export const facts=f=>[f.hc?n0(f.hc)+' g de hidratos':'',f.na?n0(f.na)+' mg de sodio':'',f.caf?n0(f.caf)+' mg de cafeína':'',f.kind==='bebida'?n0(f.ml)+' ml':''].filter(Boolean).join(' · ')||(f.kind==='bebida'?'':'Sin gramos: no suma');
@@ -100,7 +100,7 @@ export function openMyFood({tab='bidon',food=null,data,save,say,onExit}){
   const el=document.createElement('dialog'),opened=new Set(),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;
   let gel=null;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.setAttribute('aria-labelledby','fd-title');
-  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="fd-title">Mi comida y bebida</h2></div>${control('back','Volver','close')}</header>
+  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="fd-title">Mi comida y bebida</h2></div>${backButton()}</header>
     <div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Mi comida y bebida">${TABS.map(([k,t])=>`<button type="button" role="tab" id="fd-tab-${k}" aria-controls="fd-body" data-fd-tab="${k}">${t}</button>`).join('')}</div></div>
     <div class="rm-scroll nt-body" id="fd-body" role="tabpanel" tabindex="-1"></div>`;
   const body=el.querySelector('.nt-body');

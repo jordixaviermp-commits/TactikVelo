@@ -334,7 +334,10 @@ export function openSheet({faces,face,tab:first,data,changes=null,from=null,reso
     const b=e.target.closest('button');if(!b||b.disabled)return;
     const s=b.dataset;
     // Cambiar de cara enseña primero su resumen, como si se abriera.
-    if(s.ntFace){trail=[];if(s.ntFace!==F.key){swap(s.ntFace);flow.home()}return}
+    if(s.ntFace){
+      // Con «Tus cambios» abierto, tocar un apartado lo cierra y va a él.
+      if(!settings.hidden)setOptions(false);
+      trail=[];if(s.ntFace!==F.key){swap(s.ntFace);flow.home()}return}
     if(s.ntPick!==undefined)return choose(s.ntPick,body.contains(b));
     if(s.ntTab){sel=null;return show(s.ntTab)}
     if(s.ntTile)return F.tile?.(s.ntTile);

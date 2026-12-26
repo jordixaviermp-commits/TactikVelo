@@ -180,7 +180,7 @@ async function checkModes(page,width) {
   assert.deepEqual(await calls(),['watch']);
   if (width===320) await page.goBack();
   else if (width===390) await page.keyboard.press('Escape');
-  else await modal.locator('[data-rm-back]').click();
+  else {await modal.locator('[data-rm-back]').click();assert.equal(await modal.count(),1,'con el GPS, un toque no sale');await modal.locator('[data-rm-back]').click()}
   await page.locator('#race-mobile').waitFor({state:'detached'});
   assert.deepEqual(await calls(),['watch',0]);
   assert.deepEqual(await locks(),['screen','release','screen','release']);
@@ -253,7 +253,7 @@ async function checkMtbEntries(page) {
     assert.equal(await modal.locator('.rm-status').getAttribute('data-state'),'active');
     assert.equal(await km.textContent(),'1,1');
     assert.equal(await eta.evaluate(el=>el.hidden),false);
-    await modal.locator('[data-rm-back]').click();
+    await modal.locator('[data-rm-back]').click();await modal.locator('[data-rm-back].is-sure').click();
     await modal.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).strategyRevision.stamp),plan.strategyRevision.stamp);
   }

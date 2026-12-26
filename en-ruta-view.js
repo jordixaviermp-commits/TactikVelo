@@ -31,7 +31,7 @@ export function makeView(route,canMap,canDownload){
       <img alt="" src="icons/mark.svg" width="32" height="32">
       <div><small>En ruta</small><h2 class="tv-title" id="rm-title"></h2></div>
       <button class="tv-action is-primary" data-rm-gps aria-pressed="false">${icon('gps')}<span>Seguir GPS</span></button>
-      ${control('back','Volver','close')}
+      <button type="button" class="tv-action" data-rm-back aria-label="Volver" title="Volver">${icon('close')}${icon('back')}<span>Salir</span></button>
     </header>
     <div class="rm-tabs" role="group" aria-label="Modo de En ruta">
       <button class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Consulta</button>

@@ -1249,3 +1249,11 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Gráfica del Planner:** lleva escala de kilómetros. Todos los muros van en rojo sobre el perfil, pero solo tienen cartel los tres más duros que no se pisen: en MTB puede haber decenas.
 - **Historial:** activar la comida ya no se apunta.
 - **Una sola ventana de detalle:** Ruta, Ritmo, Tiempo, Avituallamiento («Agua» en el móvil) y Nutrición están siempre en la barra, en el orden del Planner. Mapa y Avisos son caras de esa misma ventana sin sitio en la barra (`aside`). `trail` en `sheet-view.js` recuerda de dónde se llega: «Atrás», a la derecha, vuelve ahí; tocar un apartado empieza de nuevo. Nutrición y Avituallamiento leen `D.food()`; el resto, los datos generales. Lo que rehace el recorrido (`!range`, `!reverse`) sí cierra la ventana y la vuelve a abrir.
+
+## v166 · Volver, abajo en todas las ventanas
+- **Móvil:** Rutómetro, Mi comida, Mis datos, Mis estrategias y la salida bajan su cabecera, con «Atrás» en la misma esquina derecha. En ruta junta en una fila Consulta, Navegación, GPS, Ajustes y «Salir». En pantallas anchas no cambia nada.
+- **En ruta:** con el GPS en marcha, «Salir» necesita dos toques en 4 segundos. El gesto de atrás del teléfono sale directamente.
+- **Mapa:** el lápiz de tus cambios va debajo de los otros botones del mapa; arriba tapaba los colores.
+- **«Tus cambios»:** con el panel abierto, la barra lo cierra y va al apartado tocado. El historial anota también la vuelta a los vatios de la intensidad.
+- **Llevar:** el progreso cuenta unidades y no filas, y una diferencia pequeña de hidratos dice «Suficiente».
+- **Marcas:** lo que no tiene color propio (giros, peligros) sale en pizarra. Antes salía negro sobre negro.

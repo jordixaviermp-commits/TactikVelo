@@ -58,7 +58,8 @@ try {
     });
     const modal = page.locator('#race-mobile');
     const close = async () => {
-      await modal.locator('[data-rm-back]').click();
+      const back=modal.locator('[data-rm-back]'),live=await modal.locator('[data-rm-gps][aria-pressed="true"]').count();
+      await back.click();if(live)await back.click();
       await modal.waitFor({state:'detached'});
     };
     const settings=modal.locator('[data-rm-options]');
