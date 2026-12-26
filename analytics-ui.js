@@ -1,4 +1,4 @@
-import { menuHead, latestMenu, compactLearning, groupedHistory, rideProfile } from './analytics-menu.js';
+import { menuHead, latestMenu, compactLearning, groupedHistory, rideProfile, referenceChoice } from './analytics-menu.js';
 import { reminderCoverage } from './hydration-reminders.js';
 import { learningHistory, learningProgress } from './analytics-learning.js';
 import { activityStatus, activityReasons, progressPanel, contributionPanel } from './analytics-panel.js';
@@ -23,7 +23,7 @@ const icons=['panel','route','pin','clockmenu','clockmenu'];
 const filePicker=id=>`<input type="file" id="${id}" accept=".fit,.gpx" hidden>`;
 const feedback='<p id="an-feedback" class="an-feedback" role="status" hidden></p>';
 
-export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,onCal,onMtb,homeRefresh,onReportDelete,ic,version}){
+export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentStrategy,calRows,writeCal,onCal,onMtb,homeRefresh,onReportDelete,ic,version}){
   let plan=null,report=null,tab=0,position=0,group=false,comparable=false,seq=0;
   let homeOpen={import:false,history:false,learning:false};
   let active=false,processing=false,refreshing=false,view='list';
@@ -61,7 +61,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   function controlsBusy(busy){
     const root=find('.analytics-dlg');
     if(!root)return;
-    for(const b of root.querySelectorAll('[data-an="refresh"],[data-an="import"],[data-an="complete"]'))b.disabled=busy;
+    for(const b of root.querySelectorAll('[data-an="refresh"],[data-an="import"],[data-an="complete"]'))b.disabled=busy||b.dataset.an==='import'&&!find('#an-reference')?.value;
   }
   dialog.addEventListener('close',()=>{
     if(dialog.open&&find('.analytics-dlg'))return;
@@ -81,13 +81,13 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   async function history(){
     try{return (await db.all('reports')).sort((a,b)=>b.at-a.at);}catch{return [];}
   }
-  function reportList(reports){
+  function reportList(reports,latestId){
     if(!reports.length)return '<p class="hint">Aquí aparecerá tu primera salida al comparar el archivo grabado con un plan.</p>';
-    return reports.sort((a,b)=>b.at-a.at).map((r,i)=>{
+    return reports.sort((a,b)=>b.at-a.at).map(r=>{
       const diff=r.moving+r.stopped+(r.navigation?.detourMs||0)-r.reference-r.plannedStop;
       const entry=learning.entries.get(r.id);
       return `<article class="an-activity tv-ui"><button type="button" class="an-list" data-an="report" data-id="${esc(r.id)}">
-        <span>${i===0?'<span class="an-kicker">Última salida</span>':''}<b>${esc(r.routeName)}</b>
+        <span>${r.id===latestId?'<span class="an-kicker">Última salida</span>':''}<b>${esc(r.routeName)}</b>
         <small>${date(r.at)} · ${km(r.distance)} km · ${pct(r.coverage)} reconocido</small><small>Ver análisis de la salida</small>
         ${Number.isFinite(r.work?.realKj)?`<small>${kilojoules(r.work.realKj)} ${r.work.missingMs?'medidos · señal parcial':'medidos'}</small>`:''}</span>
         <span><strong class="num ${tone(diff)}">${signed(diff)}</strong><small>${partial(r)?'Tramo común':'En meta'}</small></span>${ic('chevronright')}</button>
@@ -106,6 +106,37 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     }).filter(Boolean);
     return lines.length?`<section class="an-card"><h3>Aprendizaje de los avisos</h3><ul>${lines.join('')}</ul><p class="hint">Valoraciones voluntarias de las salidas. Sirven para revisar los ajustes de los avisos; no cambian las cantidades ni los planes guardados.</p></section>`:'';
   }
+  function routeButton(r,label){
+    return `<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${label}</small></span>${ic('chevronright')}</button>`;
+  }
+  function importMenu(list,current,preselect){
+    const linked=referenceChoice(list,current,preselect);
+    const routes=recentRoutes(),here=routes.find(r=>current?.stage==='plan'&&current.id===r.id);
+    const options=list.map(p=>{
+      const saved=recentPlan?.(p.routeId),version=saved?.versions?.find(v=>v.plan?.strategyRevision?.analyticsId===p.id);
+      const name=saved?.strategyRevision?.analyticsId===p.id?saved.strategyName:version?.name;
+      const detail=[name,date(p.start),mode(p),clock(p.total),origin(p),p.id.slice(-6).toUpperCase()].filter(Boolean).join(' · ');
+      return `<option value="${esc(p.id)}" data-name="${esc(p.name)}" data-detail="${esc(detail)}" ${linked===p?'selected':''}>${esc(p.name)} · ${esc(detail)}</option>`;
+    }).join('');
+    const fallback=!linked&&here?`<p class="hint">No se encuentra la copia confirmada. Puedes comparar con los ajustes actuales.</p>${routeButton(here,'Comparar en Planner')}`:'';
+    const savedIds=new Set(list.map(p=>p.id));
+    const legacy=routes.filter(r=>!savedIds.has(recentPlan?.(r.id)?.strategyRevision?.analyticsId)&&(!fallback||r!==here));
+    return fallback+(list.length?`
+      <label class="an-select">Estrategia de referencia<select id="an-reference">${linked?'':'<option value="" selected>Elige una estrategia</option>'}${options}</select></label>
+      <p class="hint" id="an-chosen" aria-live="polite"></p>
+      ${button('import',ic('up')+' <span></span>','primary block')}`:
+      fallback?'':'<p class="hint">Crea una estrategia en Planner para guardar su horario de referencia.</p><button class="btn primary block" data-act="hub-new">Cargar ruta en Planner</button>')+
+      filePicker('an-file')+'<p id="an-import-status" class="an-feedback" role="status" hidden></p>'+
+      (legacy.length?`<details class="an-legacy"><summary>Rutas sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales.</p>${legacy.map(r=>routeButton(r,'Abrir en Planner')).join('')}</details>`:'');
+  }
+  function showReference(){
+    const option=find('#an-reference')?.selectedOptions[0];
+    if(!option)return;
+    find('#an-chosen').textContent=option.dataset.detail||'Selecciona el plan con el que saliste.';
+    const upload=find('[data-an="import"]');
+    upload.disabled=processing||!option.value;
+    upload.querySelector('span').textContent=option.value?'Comparar con '+option.dataset.name:'Comparar actividad';
+  }
   async function open(preselect=null,{refresh=false}={}){
     view='list';
     replay=replayRoute=null;
@@ -113,6 +144,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
     const scroll=refresh?dialog.scrollTop:0;
     show('<p class="hint" role="status">Cargando salidas…</p>',true);
     try{
+      const current=currentStrategy?.();
+      await db.waitForPlan(preselect||current?.strategyRevision?.analyticsId);
       const [plans,reports]=await Promise.all([db.all('plans'),db.all('reports')]);
       learning=learningHistory(plans,reports,calRows());
       if(!learning.profiles.has(profile))profile=learning.profiles.keys().next().value;
@@ -125,13 +158,8 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       show(`<div class="an-heading an-menu-intro"><div><span class="an-menu-kicker">Analytics</span><h2>Después de la salida</h2></div>
         <button class="tv-action is-navy" data-an="open-import">${ic('up')} Importar</button></div>
         <div id="an-edit-host"></div>
-        <details class="an-menu-card tv-panel an-import-menu" id="an-import-menu" ${homeOpen.import?'open':''}><summary>${menuHead('','Importar actividad','FIT / GPX',ic('chevdn'))}</summary><div class="an-menu-inner">${list.length?`
-          <label class="an-select">Plan de referencia<select id="an-reference">${list.map(p=>`<option value="${esc(p.id)}" ${p.id===preselect?'selected':''}>${esc(p.name)} · ${date(p.start)} · ${mode(p)} · ${esc(origin(p))} · ${clock(p.total)} · ${esc(p.id.slice(-6).toUpperCase())}</option>`).join('')}</select></label>
-          <p class="hint">Comprueba la fecha y el sentido del plan. Elige el FIT grabado en ruta o un GPX con horas.</p>
-          ${button('import',ic('up')+' Importar actividad FIT / GPX','primary block')}`:
-          '<p class="hint">Guarda una referencia en Planner o exporta un FIT con horario para poder comparar tu salida.</p><button class="btn primary block" data-act="hub-new">Cargar ruta en Planner</button>'}
-          ${filePicker('an-file')}<p id="an-import-status" class="an-feedback" role="status" hidden></p>
-          <details class="an-legacy"><summary>Rutas antiguas sin referencia guardada</summary><p class="hint">El plan se reconstruirá con los ajustes actuales. Esta comparación queda fuera de la calibración.</p>${recentRoutes().map(r=>`<button class="an-list" data-act="hub-open" data-module="analytics" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>Abrir en Planner</small></span>${ic('chevronright')}</button>`).join('')||'<p class="hint">No hay rutas recientes.</p>'}</details>
+        <details class="an-menu-card tv-panel an-import-menu" id="an-import-menu" ${homeOpen.import?'open':''}><summary>${menuHead('','Importar actividad','FIT / GPX',ic('chevdn'))}</summary><div class="an-menu-inner">
+          ${importMenu(list,current,preselect)}
         </div></details>
         <div class="an-menu-grid">
           <div>${latestMenu(plans.find(p=>p.id===latest?.planId),latest,ic,date)}</div>
@@ -146,9 +174,14 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
       for(const [key,selector] of [['import','#an-import-menu'],['history','#an-history-menu'],['learning','#an-learning-details']]){
         const d=find(selector);d.addEventListener('toggle',()=>{homeOpen[key]=d.open;});
       }
-      if(previousOpen)find('.an-legacy').open=true;
+      showReference();
+      if(previousOpen&&find('.an-legacy'))find('.an-legacy').open=true;
       if(refresh){message('Actividades actualizadas.');dialog.scrollTop=scroll;find('[data-an="refresh"]')?.focus({preventScroll:true});}
-    }catch(e){if(token===seq&&active)show(`<p class="warn">${esc(e.message||'Almacenamiento no disponible')}</p>`);}
+    }catch(e){
+      if(token!==seq||!active)return;
+      const current=currentStrategy?.(),here=recentRoutes().find(r=>current?.stage==='plan'&&current.id===r.id);
+      show(`<p class="warn">No se pudo leer el historial de Analytics. Puedes comparar en Planner sin guardar el informe.</p>${here?routeButton(here,'Comparar en Planner'):''}`);
+    }
   }
   async function legacy(p){
     if(await savePlan(p)){homeOpen.import=true;open(p.id);}
@@ -409,6 +442,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,calRows,writeCal,on
   dialog.addEventListener('input',e=>{if(e.target.id==='an-position')focusPoint(+e.target.value);});
   dialog.addEventListener('change',async e=>{
     const t=e.target;if(t.id==='an-profile'){profile=t.value;find('#an-learning-home').innerHTML=progressPanel(learning,profile,{overview:true});find('#an-learning-compact').innerHTML=compactLearning(learning,profile,ic);find('#an-profile')?.focus();return;}
+    if(t.id==='an-reference'){showReference();return;}
     if(t.id==='an-file'&&t.files[0]){const f=t.files[0],id=dialog.querySelector('#an-reference')?.value;t.value='';await importFile(f,id);}
     else if(t.matches('[data-mtb-report] select[name="mtbTrail"]'))simulateTrail(t);
     else if(t.id==='an-complete-file'&&t.files[0]){const f=t.files[0];t.value='';await importFile(f,plan.id,true);}

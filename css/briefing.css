@@ -73,7 +73,7 @@
 .bf-tip p{grid-column:1/-1;margin:2px 0 0;color:var(--muted);font:540 var(--tv-meta)/1.4 var(--font)}
 .bf-foot{padding:8px 14px}.bf-foot .pv-btn{width:100%;min-height:var(--tv-hit)}
 .br-can{display:inline-flex;gap:3px;color:var(--meteo)}.br-can svg{width:17px;height:34px}
-@media(max-width:350px){.bf-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bf-tile{padding:6px 8px}.bf-what{min-height:30px;gap:5px}.bf-top{gap:8px}.bf-sheet{gap:6px}.hm-go{grid-template-columns:repeat(2,minmax(0,1fr))}.bf-row{grid-template-columns:48px 30px minmax(0,1fr);gap:8px;padding:8px 10px}}
+@media(max-width:350px){.bf-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bf-tile{padding:6px 8px}.bf-what{min-height:30px;gap:5px}.bf-top{gap:8px}.bf-sheet{gap:6px}.bf-row{grid-template-columns:48px 30px minmax(0,1fr);gap:8px;padding:8px 10px}}
 @media(min-width:760px){.bf-sheet{grid-template-columns:repeat(4,minmax(0,1fr))}#main .briefing{grid-template-columns:repeat(2,minmax(0,1fr))}.briefing>.bf-top{grid-column:1/-1}.bf-col{display:grid;gap:var(--tv-gap);align-content:start}}
 .bf-top,.bf-col{display:grid;gap:var(--tv-gap);align-content:start}
 
@@ -84,8 +84,21 @@
 #main .hub .hm-main .welcome-route-name{display:block;margin:0;font-size:1.3rem;line-height:1.15;overflow-wrap:anywhere}
 .hm-plan .welcome-dismiss{position:absolute;top:6px;right:4px}
 .hm-facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;color:var(--navy);font:660 var(--tv-label)/1.4 var(--mono);letter-spacing:-.03em}
-.hm-go{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
-#main .hm-go .pv-btn{min-height:var(--tv-hit);padding:0 2px;border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--surface);font-size:var(--tv-meta);justify-content:center;text-align:center}
+.hm-clock{display:flex;flex-wrap:wrap;gap:2px 12px;margin:2px 0 0;color:var(--navy);font:560 var(--tv-meta)/1.35 var(--font)}
+.hm-clock b{font-family:var(--mono)}
+.hm-go{display:grid;grid-template-columns:1fr 1.1fr 1.06fr 1.5fr;gap:4px;margin-top:6px}
+#main .hm-go .pv-btn[data-to="enruta"]{background:var(--volt);color:var(--navy);border-color:var(--navy)}
+#main .hub-module span .hm-pinned{display:block;overflow-wrap:anywhere;opacity:1}
+@media(max-width:450px){
+  .hm-plan{padding:0 10px 8px}
+  .hm-main{min-height:70px;padding-block:6px;gap:8px;grid-template-columns:44px minmax(0,1fr)}
+  .hm-main .library-trace{width:44px;height:44px}
+  #main .hub .hm-main .welcome-route-name{font-size:1.12rem}
+  .hm-facts{font-size:var(--tv-meta);gap:2px 9px}
+  .hm-plan .gl-plot{height:60px}
+  .hm-plan .gl-plot>svg:first-of-type{height:42px}
+}
+#main .hm-go .pv-btn{white-space:normal;min-width:0;min-height:var(--tv-hit);padding:0 2px;border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--surface);font-size:var(--tv-meta);justify-content:center;text-align:center}
 .hub>*,.hm-others{min-width:0}
 .hm-others h3{margin:0 0 .45rem;font:700 1rem var(--font-display);text-transform:uppercase}
 .hm-others>div{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}

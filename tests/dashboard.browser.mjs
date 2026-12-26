@@ -728,7 +728,7 @@ try {
     assert.ok(await welcome.locator('.welcome-resume').isVisible());
     assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.hm-facts').textContent(),/km/);
-    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Brífing','Ruta','Tiempo','Nutrición']);
+    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Comparar salida']);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();

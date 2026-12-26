@@ -1,5 +1,6 @@
 // Interfaz compartida por Planner, Mis rutas y Race Display. Las cadenas del
 // plan se insertan como texto, nunca como HTML ni como instrucciones de giro.
+import {arrivalClocks} from './logic.js';
 import {pointAt} from './lib/track.js';
 const decimal = new Intl.NumberFormat('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
 export const numberKm = d=>decimal.format(d/1000);
@@ -33,6 +34,7 @@ export function makeView(route,canMap,canDownload){
       <button class="tv-action is-primary" data-rm-gps aria-pressed="false">${icon('gps')}<span>Seguir GPS</span></button>
       <button type="button" class="tv-action" data-rm-back aria-label="Volver" title="Volver">${icon('close')}${icon('back')}<span>Salir</span></button>
     </header>
+    <div class="rm-plan-clock" hidden></div>
     <div class="rm-tabs" role="group" aria-label="Modo de En ruta">
       <button class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Consulta</button>
       <button class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}Navegación</button>
@@ -119,6 +121,12 @@ export function makeView(route,canMap,canDownload){
       <button class="tv-action is-navy" data-rm-done>Volver a la ruta</button>
     </section>`;
   el.querySelector('h2').textContent=route.name||'En ruta';
+  const arrival=arrivalClocks(route.start,route.timeline?.total,route.timeline?.marginTotal);
+  if(arrival.at){
+    const row=el.querySelector('.rm-plan-clock');
+    row.textContent='Prevista '+arrival.at+(arrival.margin?' · Con margen '+arrival.margin:'');
+    row.hidden=false;
+  }
   return el;
 }
 

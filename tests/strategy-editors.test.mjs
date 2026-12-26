@@ -76,6 +76,22 @@ test('Las tomas y los intervalos propios se conservan salvo que se elija otra op
   assert.equal(s.feedMode,'smart');
 });
 
+test('El editor explica las recargas y pausas del horario sin tratarlas como paradas que se puedan borrar',()=>{
+  const s=route();
+  s.feeding=true;
+  s.stopsKey=JSON.stringify([{d:1500,min:5}]);
+  s.goalStops=[{d:4500,min:2}];
+  const html=editorHtml('logistics',s);
+  assert.match(html,/El horario ya incluye 5 min de recarga \+ 2 min de pausas estimadas/);
+  assert.doesNotMatch(html,/Sin paradas|name="remove"/);
+  s.fuel.officialOnly=true;
+  s.wps=[{d:0,stop:3,type:'oficial'},{d:5000,stop:4,type:'oficial'},{d:6000,stop:7,type:'otro'}];
+  const official=editorHtml('logistics',s);
+  assert.match(official,/4 min/);
+  assert.match(official,/2 min de pausas estimadas/);
+  assert.doesNotMatch(official,/recarga|3 min|7 min|Nueva parada/);
+});
+
 test('Se puede retirar la parada añadida sin borrar las del GPX ni alterar el modo oficial',()=>{
   const s=route(), add={add:'yes',distance:2.5,stop:7}, original={d:5000,name:'<ruta>',stop:10};
   s.wps=[original];

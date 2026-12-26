@@ -29,6 +29,22 @@ export function quickDays(now){
   const today=midnight(now),w=new Date(today).getDay(),out=[['Hoy',today],['Mañana',addDays(today,1)],['Sábado',addDays(today,(6-w+7)%7)],['Domingo',addDays(today,(7-w)%7)]];
   return out.filter(([,d],i)=>out.findIndex(x=>x[1]===d)===i);
 }
+/** Mañana a la hora habitual. Si ya era mañana, propone el día siguiente. */
+export function repeatStart(original,now=Date.now()){
+  const tomorrow=addDays(now,1),date=new Date(Number.isFinite(original)?original:NaN);
+  const day=midnight(date)===tomorrow?addDays(tomorrow,1):tomorrow;
+  return startValue({day,h:date.getHours(),min:date.getMinutes()})??startValue({day,h:9,min:0});
+}
+/** La copia parte del montaje y del ritmo. Los controles absolutos, los
+ * códigos, la actividad y las referencias pertenecen a la salida original. */
+export function repeatPlan(plan,start,id){
+  const copy=structuredClone(plan);
+  for(const key of ['versions','history','strategyName','strategyRevision','strategyLock','exported',
+    'summary','workKj','arrivalGoal','cutoffs','riskOff','cmp','analyticsId'])delete copy[key];
+  if(copy.exp){delete copy.exp.name;delete copy.exp.reference}
+  if(copy.fuel)delete copy.fuel.waterAck;
+  return {...copy,id,start};
+}
 /** Qué supone esa salida: llegada, luz y si habrá previsión. */
 export function startNotes(ms,D){
   const end=ms+D.total,late=midnight(end)!==midnight(ms),dark=D.dark(ms),out=[];
@@ -54,14 +70,16 @@ export function bestHtml(w,day,st,width){
       :`<p class="nt-why1 ${d.thinking?'nt-wait':''}">${d.thinking?'<i aria-hidden="true"></i>':''}${esc(day>=addDays(w.today,8)&&day!==w.dayOf(w.start)?'La comparación llega a 8 días. Aplica esta salida y vuelve a entrar para buscar la mejor hora de ese día.':d.why)}</p>${w.stuck&&day===w.dayOf(w.start)?'<div class="sd-ask"><button type="button" class="tv-action" data-act="retry">Actualizar la previsión</button></div>':''}`)
     +BEST_NOTE;
 }
-export function openStart({data,apply,onExit,best=null,tab='elegir',host}){
+export function openStart({data,apply,onExit,best=null,tab='elegir',host,repeat=false}){
   if(document.getElementById('race-mobile'))return;
   const D=data(),now=new Date(D.start),p={month:monthOf(D.start),day:midnight(D.start),h:two(now.getHours()),min:two(now.getMinutes())};
   const el=document.createElement('dialog'),note=document.getElementById('toast'),home=note?.parentElement,from=document.activeElement;
   el.id='race-mobile';el.className='tv-ui';el.dataset.sheet='';el.dataset.comida='';el.dataset.salida='';el.setAttribute('aria-labelledby','sd-title');
-  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">Fecha y hora de salida</h2></div>${backButton('Volver sin cambiar')}</header>
+  el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">${repeat?'Repetir otro día':'Fecha y hora de salida'}</h2></div>${backButton('Volver sin cambiar')}</header>
     ${best?`<div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Cómo elegir la salida">${[['elegir','Elegir'],['mejor','Mejor hora']].map(([k,t])=>`<button type="button" role="tab" data-sd-tab="${k}">${t}</button>`).join('')}</div></div>`:''}
-    <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-pick"><div class="sd-quick" role="group" aria-label="Días a un toque"></div>
+    <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-pick">
+      ${repeat?`<p class="tv-meta sd-copy"><b>${esc(D.name)}</b> · Se creará una copia. El plan original no cambia.${D.hasLimits?' Los horarios de control y la hora límite se quedan en el original.':''}</p>`:''}
+      <div class="sd-quick" role="group" aria-label="Días a un toque"></div>
       <div class="sd-time"><button type="button" class="tv-action" data-sd-min="-15" aria-label="15 minutos antes">−15</button>
         <label><span>Hora</span><input id="start-hour" type="text" inputmode="numeric" maxlength="2" value="${p.h}" autocomplete="off"></label><b>:</b><label><span>Minutos</span><input id="start-minute" type="text" inputmode="numeric" maxlength="2" value="${p.min}" autocomplete="off"></label>
         <button type="button" class="tv-action" data-sd-min="15" aria-label="15 minutos después">+15</button></div>
@@ -75,10 +93,11 @@ export function openStart({data,apply,onExit,best=null,tab='elegir',host}){
   function sum(){
     const ms=read(),box=el.querySelector('.sd-sum'),go=el.querySelector('[data-sd-apply]');
     if(ms!==null)error.hidden=true;
-    go.textContent=ms===null?'Salir a esa hora':'Salir el '+dayShort(ms)+' a las '+clock(ms);
+    go.textContent=ms===null?(repeat?'Crear copia':'Salir a esa hora'):(repeat?'Crear copia · ':'Salir el ')+dayShort(ms)+' a las '+clock(ms);
     if(ms===null)return box.innerHTML='';
+    if(repeat&&!(D.total>0))return box.textContent='El Planner calculará la llegada al abrir la copia.';
     const x=startNotes(ms,D);
-    box.innerHTML=`<p><span>Llegarías hacia las</span><b>${esc(x.arrive)}</b></p>${x.notes.map(([k,t])=>`<p class="is-${k}">${esc(t)}</p>`).join('')}<small>Con la duración de ahora, ${esc(span(D.total))}. Al aplicarla se calcula con el viento de esa hora.</small>`;
+    box.innerHTML=`<p><span>Llegarías hacia las</span><b>${esc(x.arrive)}</b></p>${x.notes.map(([k,t])=>`<p class="is-${k}">${esc(t)}</p>`).join('')}<small>${repeat?'Con la duración del original, '+esc(span(D.total))+'. El Planner recalculará la copia.':'Con la duración de ahora, '+esc(span(D.total))+'. Al aplicarla se calcula con el viento de esa hora.'}</small>`;
   }
   // Con el dedo en la gráfica no se repinta: se pierde el gesto.
   const box=el.querySelector('.sd-best'),scroll=el.querySelector('.nt-body');let pressing=false,late=false,timer=0;
@@ -112,7 +131,7 @@ export function openStart({data,apply,onExit,best=null,tab='elegir',host}){
   el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();done()}});
   function done(){
     const ms=read();if(ms===null){error.hidden=false;return hour.focus()}
-    el.close();if(ms!==D.start)apply(ms);
+    el.close();if(repeat||ms!==D.start)apply(ms);
   }
   el.addEventListener('click',e=>{
     const b=e.target.closest('button'),s=b?.dataset;if(!s)return;

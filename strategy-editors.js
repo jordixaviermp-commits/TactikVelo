@@ -2,6 +2,7 @@
 // después de validar el formulario entero. No se toca el perfil del garaje.
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { strategyFor, cadenceText, mealModes } from './work-settings.js';
+import { stopSummary } from './strategy-config.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const km = d => (Math.round(d) / 1000).toLocaleString('es-ES', { maximumFractionDigits: 3, useGrouping: false });
@@ -56,15 +57,17 @@ function nutritionHtml(s, previews = {}) {
 
 function logisticsHtml(s) {
   const official = s.fuel?.officialOnly;
+  const {automatic} = stopSummary(s);
+  const included = automatic ? note('El horario ya incluye '+escape(automatic)+'.') : '';
   const stops = s.wps.flatMap((w,i) => {
-    if (!w.stop || (official && (w.type!=='oficial'||w.poi))) return [];
+    if (!(w.stop>0 && w.d>0 && w.d<s.track.distance) || (official && (w.type!=='oficial'||w.poi))) return [];
     const label = `Km ${km(w.d)} · ${escape(w.name||'Parada')} · ${escape(w.stop)} min`;
     return w.stepStop===true&&!official
       ? `<label class="step-check"><input type="checkbox" name="remove" value="${i}"> Quitar · ${label}</label>`
       : note(label);
   }).join('');
-  if (official) return note('Solo se incluyen paradas oficiales. Puedes modificarlas desde el Planner.')+stops;
-  return (stops||note('Sin paradas fijadas.'))+
+  if (official) return note('Solo puedes fijar paradas en los puestos oficiales. Puedes modificarlas desde el Planner.')+stops+included;
+  return (stops||(!included?note('Sin paradas fijadas.'):''))+included+
     menu('add','Nueva parada','no',{no:'No añadir',yes:'Añadir una parada'})+
     when('add','yes',group(
       '<label class="step-label">Kilómetro<input name="distance" type="number" step="0.001" min="0.001" inputmode="decimal" required></label>',

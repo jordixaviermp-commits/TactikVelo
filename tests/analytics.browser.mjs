@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { freezePlan, analyzeRide } from '../analytics.js';
 import { buildTrack, timeline } from '../logic.js';
+import { confirmStrategy } from './strategy-flow.mjs';
 
 function fixtures() {
   const start = Date.UTC(2026, 1, 1, 9);
@@ -71,13 +72,39 @@ try {
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin);
     await page.locator('[data-act="hub-analytics"]').waitFor();
+    // El plan se confirma antes de cargar una referencia más reciente de otra
+    // ruta. Analytics debe seleccionar el primero incluso después de recargar.
+    const gpx='<gpx><trk><name>Coll de prova</name><trkseg>'+plan.points.map(p=>
+      `<trkpt lat="${p.lat}" lon="${p.lon}"><ele>${p.es}</ele></trkpt>`).join('')+'</trkseg></trk></gpx>';
+    await page.locator('#file').setInputFiles({name:'Coll.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(gpx)});
+    await page.locator('[data-act="go"]').click();
+    const {strategyRevision:revision}=await confirmStrategy(page);
+    const archived=await page.evaluate(async id=>{
+      const db=await import('./analytics-store.js');
+      await db.waitForPlan(id);
+      return db.get('plans',id);
+    },revision.analyticsId);
+    assert.equal(archived.mode,revision.analyticsMode);
+    assert.equal(archived.start,revision.analyticsStart);
+    assert.equal(archived.total,revision.analyticsTotal);
+    await page.locator('#homebtn').click();
     await page.evaluate(async ({ plan, reports }) => {
       const db = await import('./analytics-store.js');
-      await db.put('plans', plan);
+      await db.put('plans', {...plan,createdAt:Date.now()+1000});
       for (const r of reports) await db.put('reports', r);
     }, { plan, reports: [full, partial, long, legacy] });
+    await page.reload();
     await page.locator('[data-act="hub-analytics"]').click();
     const ui = page.locator('#dialog .analytics-dlg');
+    await ui.locator('[data-an="open-import"]').click();
+    const refs=ui.locator('#an-reference'),upload=ui.locator('[data-an="import"]');
+    assert.equal(await refs.inputValue(),archived.id);
+    assert.match(await upload.innerText(),/Comparar con Coll de prova/i);
+    await refs.selectOption(plan.id);
+    assert.match(await upload.innerText(),/Comparar con Circuito <XCM>/i);
+    assert.equal(await ui.locator('#an-history-menu .an-kicker').count(),1);
+    assert.ok(await ui.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Selector de estrategia a '+width);
+    await ui.locator('#an-import-menu > summary').click();
     const chart = ui.locator('#an-chart [role="slider"], #an-chart[role="slider"]');
     const map = ui.locator('#an-map');
     const focus = ui.locator('.an-focus');
