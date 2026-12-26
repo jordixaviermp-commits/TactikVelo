@@ -2,6 +2,10 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v179 · Recargas al recuperar una ruta
+
+- Las fuentes guardadas en el dispositivo se leen antes de recalcular el horario al abrir una estrategia. En ruta conserva así los minutos de recarga sin consultar la red. Se respeta la opción de desactivar las fuentes para esa ruta.
+
 ## v178 · Navegabilidad y comparación
 
 - Inicio permite editar el último plan, consultar el Brífing, abrir En ruta con el GPS apagado y comparar la salida. Race Display identifica la ruta si hay otra fijada.
