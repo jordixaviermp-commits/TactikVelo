@@ -1333,6 +1333,7 @@ try {
   await syncNow(ca.p);
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.strategies.length,1);
+  assert.deepEqual(cloudRow.snapshot.plans,[],'el piloto mantiene su biblioteca de demostración sin datos de Analytics');
   // Actualizar de una versión anterior: la primera revisión debe volver
   // a leerse completa antes de confiar en la garantía de inmutabilidad.
   await ca.p.evaluate(async()=>{
@@ -1546,6 +1547,9 @@ try {
   await syncNow(publicUser.p);
   assert.equal(await account.getAttribute('data-state'),'auto');
   assert.equal(cloudRow.snapshot.routes.length,1);
+  const savedStrategy=cloudRow.snapshot.strategies[0];
+  assert.ok(cloudRow.snapshot.plans.some(p=>p.id===savedStrategy.strategyRevision.analyticsId&&p.routeId===savedStrategy.id),
+    'la biblioteca personal conserva la referencia de la estrategia');
   await publicUser.p.locator('[data-act="cloud-pause"]').click();
   assert.equal(await account.getAttribute('data-state'),'paused');
   await publicUser.p.locator('[data-act="cloud-logout"]').click();

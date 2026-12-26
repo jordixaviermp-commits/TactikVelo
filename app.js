@@ -7083,6 +7083,9 @@ function analyticsPlan(mode=plannerMode(),source='guardado',raceId=null) {
     nutrition:S.feeding?{mode:workConfig().enabled?workConfig().mode:'off',meals:foodSchedule(tl).tomas.map(q=>({d:q.d,ms:q.ms})),drinks:drinkRemindersFor(tl).map(({d,ms,portion})=>({d,ms,portion}))}:null});
 }
 function archiveStrategy(){
+  // El piloto solo sincroniza la ruta de ejemplo y sus ajustes. Su contrato
+  // excluye las referencias de Analytics, incluso para esa ruta.
+  if(CLOUD_CONFIG?.pilot===true)return true;
   try{
     const p=analyticsPlan(plannerMode());
     // La revisión también viaja con Mis estrategias, las copias y la nube.
