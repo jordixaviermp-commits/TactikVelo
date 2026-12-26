@@ -95,12 +95,15 @@ function shell(hasRoute, route) {
         ${hasRoute?'<p class="sim-hint" data-sim-eta hidden></p>':''}
         <div class="sim-tabs" role="group" aria-label="Escenario de prueba">${buttons('scene',[[1,'Adelantado'],[0,'En tiempo'],[2,'Retrasado']])}</div>
         <div class="sim-tabs" role="group" aria-label="Aspecto de prueba">${buttons('theme',[['light','Día'],['dark','Noche']])}</div>
-        <p class="sim-hint"></p>
+        <p class="sim-hint" data-sim-hint></p>
         <details class="sim-help"><summary>Cómo probar tu pantalla</summary>
           ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo reproduce los avisos desde la salida. Puedes saltar a cada aviso para comprobarlo. No se requiere confirmación ni se registra una ingesta.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
           <p>«Mi pantalla» reproduce tu configuración y subida automática. Los botones Race Original, Race kJ y Subida permiten comparar los diseños en el mismo instante sin modificar el Garmin. Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
-          <p>Los sensores son simulados. Los puntos de comida y bebida son los mismos que avisa el FIT. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
+          <p>Los sensores son simulados. Las tomas proceden de la configuración de pantalla. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
+          <p data-sim-v63 hidden>Race muestra las cuatro casillas predeterminadas de la v63. Las puedes cambiar en Connect IQ. Las banderas lima indican avituallamientos y las violetas, otras paradas o recargas. El simulador muestra el cambio de vista en subida. La ventana flotante y el sonido se comprueban en el Edge.</p>
+          <p data-sim-detours hidden>Elige «Fuera de trayecto» y reproduce unos segundos. Al volver al trayecto, la franja superior conserva el tiempo de desvío y el desfase ajustado. En esta prueba el recorrido simulado sigue avanzando.</p>
+          <p data-sim-fit hidden>Has elegido los avisos del FIT. El perfil conserva las marcas de las tomas. La banda de avisos del campo queda libre al iniciar la marcha.</p>
           <p class="sim-terrain" hidden>Para incluir desnivel y subidas, activa «Incluir desnivel y subidas (TD2)» en Preparar el Garmin, si tu ruta tiene altimetría.</p>
           <label>Señal en carrera<select data-sim-signal>
             <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
@@ -117,7 +120,7 @@ function shell(hasRoute, route) {
   </div>`;
 }
 
-export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mode, displayError, stale, route, navigation }) {
+export function showRaceSimulator({ owner, demo, edge63 = false, name, planCode, displayCode, mode, displayError, stale, route, navigation }) {
   // Un diálogo independiente conserva el scroll, los códigos y la referencia al volver.
   if (document.getElementById('race-simulator')) return;
   const modal = document.createElement('dialog');
@@ -137,6 +140,10 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
   const options = {signal:lifecycle.signal};
   let timer=null, last=0, cursor=0, generation=0, field, dark;
   let start=true, map=false, layout='configured', nextTurn, scenario=0, speed=60, routeView=null, frame;
+  if (demo && edge63) {
+    speed=30;
+    get('[data-sim-speed]').value=String(speed);
+  }
   let etaObservations=[];
   const etaRaw=route?.timeline?.t;
   const etaTimes=etaRaw&&!etaRaw.dw&&route.timeline.dw?.length?Object.assign(Array.from(etaRaw),{dw:route.timeline.dw}):etaRaw;
@@ -215,12 +222,13 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
-    get('.sim-hint').textContent=map ?
+    get('[data-sim-hint]').textContent=map ?
       (demo?'Esquema de demostración. ':navigation?.turns?.length ?
         'Esquema del track con los giros confirmados del FIT. ' :
         'Esquema del track sin giros confirmados en el FIT. ')+
       'El Edge usa su propia cartografía.' :
       energy && (!route.work || get('[data-sim-effort]')?.value==='lost') ? 'Sin señal de potencia. La NP no está disponible.' :
+      field.edge63 ? 'Potencia simulada. La NP de tramo aparece tras 30 segundos seguidos de potencia y se reinicia al cambiar de tramo.' :
       'Potencia simulada. La NP aparece tras 10 min virtuales ('+600/speed+' s a '+speed+'×).';
     draw();
   }
@@ -252,7 +260,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     try {
       const {createEdge850}=await import('./lib/edge850-v50.js');
       if (!modal.open || id!==generation) return;
-      const next=await createEdge850(canvas,{planCode,displayCode,demo,scenario:scene,speed,dark,navigation,
+      const next=await createEdge850(canvas,{planCode,displayCode,demo,edge63,scenario:scene,speed,dark,navigation,
         route:hasRoute ? route : null, effort:energy && !route.work ? 'lost' : get('[data-sim-effort]')?.value,
         watts:get('[data-sim-watts]')?.valueAsNumber});
       if (!modal.open || id!==generation) return;
@@ -263,6 +271,9 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
         cursor=next.arrivalAt(frame.progress)+dwell;
       } else cursor=Math.round(fraction*next.duration);
       field=next;
+      get('[data-sim-v63]').hidden=!field.edge63;
+      get('[data-sim-detours]').hidden=!field.edge63;
+      get('[data-sim-fit]').hidden=!field.fitAlerts;
       energy?.reset();
       get('[data-sim-view="map"]').hidden=!field.hasMap;
       if (!field.hasMap) map=false;
@@ -294,7 +305,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if ('simPlay' in d) return play();
     if ('simScene' in d) return void load(Number(d.simScene));
     if ('simAlert' in d) {
-      if(get('[data-sim-signal]').value!=='ok')return;
+      if(!field.edge63 && get('[data-sim-signal]').value!=='ok')return;
       pause(); cursor=field.advanceToAlert(); start=false;
     }
     if ('simView' in d) {
@@ -402,14 +413,14 @@ function mountEnergy(get, route) {
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
     else if (now) message = 'Aviso '+index+' de '+count+' · '+reasons[event.reason]+' · Ahora';
     else if (next.reason === 'complete') message = 'Se han emitido todos los avisos.';
-    else if (get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera: sin referencia de navegación.';
+    else if (!field.edge63 && get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera por falta de referencia de navegación.';
     else if (next.reason === 'blocked') message = 'Aviso pendiente hasta reanudar la marcha.';
     else if (next.remainingKj > 1e-8) message = 'Próximo aviso en '+Math.ceil(next.remainingKj)+' kJ o en '+realTime(next.remainingSec)+' como máximo.';
     else message = 'Próximo aviso en '+realTime(next.remainingSec)+
       (next.reason === 'partial' ? ' · Reloj por falta de potencia.' : mode==='kj' ? ' · Intervalo mínimo.' : '.');
     const meal = route.meals?.[now ? index - 1 : index];
     at('next').textContent = !finished && meal?.label ? message+' · '+meal.label : message;
-    at('alert').disabled = finished || index >= count || get('[data-sim-signal]').value!=='ok';
+    at('alert').disabled = finished || index >= count || (!field.edge63 && get('[data-sim-signal]').value!=='ok');
     // No reconstruir una lista larga en cada fotograma.
     const key = alerts.map(a=>[a.second,a.d,a.reason].join(':')).join('|');
     if (log.dataset.key === key) return;

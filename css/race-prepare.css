@@ -1,4 +1,16 @@
 /* Race Display · transferencia del plan y vista previa del Edge */
+.race-dlg .rd-iq-version {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+  align-items:end;
+  margin-block:var(--tv-gap);
+}
+.race-dlg .rd-iq-version label,
+.race-dlg .rd-iq-version select {
+  font-size:var(--tv-label);
+  min-width:0;
+  max-width:100%;
+}
+.race-dlg .rd-iq-version select { min-height:var(--tv-hit); }
 #dialog:has(> .race-dlg) {
   width:min(96vw, 968px);
   max-width:calc(100vw - 12px);

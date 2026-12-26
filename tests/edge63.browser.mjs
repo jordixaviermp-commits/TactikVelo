@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import {resolve,sep} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+import {confirmStrategy} from './strategy-flow.mjs';
+import {openExample} from './ventanas.mjs';
+import {decodeRacePlan} from '../race-plan.js';
+import {decodeDisplay} from '../display-studio.js';
+
+const root=resolve(import.meta.dirname,'..');
+const base='http://localhost/TactikVelo/';
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
+try{
+  for(const width of [320,390,768,1280]){
+    const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'});
+    const issues=[];
+    page.on('pageerror',err=>issues.push(err.message));
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      if(!url.startsWith(base))return route.abort();
+      const path=resolve(root,new URL(url).pathname.slice(new URL(base).pathname.length)||'index.html');
+      return path.startsWith(root+sep)?route.fulfill({path}):route.abort();
+    });
+    await page.route('**/config.js',route=>route.fulfill({contentType:'text/javascript',body:'export const PACING_URL=null, GARMIN_STORE_ID=null;'}));
+    await page.goto(base);
+    await openExample(page);
+    await page.locator('[data-act="go"]').click();
+    await confirmStrategy(page,{mode:'completa'});
+    const dlg=page.locator('#dialog');
+    const button=act=>dlg.locator('[data-act="'+act+'"]:visible').first();
+    await page.locator('#top [data-act="llevar"]').first().click();
+    await button('race-open').click();
+    const picker=dlg.locator('#studio-version'), owner=dlg.locator('#studio-owner');
+    const check=async()=>{
+      const plan=decodeRacePlan(await dlg.locator('#race-code-text').inputValue());
+      const td=await dlg.locator('#studio-code').inputValue();
+      const decoded=decodeDisplay(td,plan);
+      assert.equal(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'ancho '+width);
+      return {plan,td,decoded};
+    };
+    assert.equal(await picker.inputValue(),'legacy');
+    const legacy=await check();
+    await picker.selectOption('63');
+    assert.equal(await owner.inputValue(),'fit');
+    const on=await check();
+    assert.equal(on.plan.id,legacy.plan.id);
+    assert.equal(on.decoded.edge63.fitAlerts,true);
+    assert.equal(on.decoded.view.autoClimb,true);
+    assert.ok(on.decoded.profile.length>24);
+    await button('studio-choose-layout').first().click();
+    await dlg.locator('[data-act="studio-step"][data-step="2"].rd-step').click();
+    await dlg.locator('[data-studio-view="climb"]').click();
+    assert.equal(await dlg.locator('#studio-autoclimb').isChecked(),true);
+    await dlg.locator('[data-act="studio-step"][data-step="3"].rd-step').click();
+    await owner.selectOption('display');
+    const custom=await check();
+    assert.equal(custom.decoded.edge63.fitAlerts,false);
+    assert.equal(custom.plan.id,legacy.plan.id);
+    assert.equal(await dlg.locator('#studio-code').count(),1);
+    const [download]=await Promise.all([page.waitForEvent('download'),button('edge-fit').click()]);
+    assert.ok(download.suggestedFilename().endsWith('-TV'+custom.plan.id+'.fit'));
+    const fit=await readFile(await download.path());
+    assert.equal(fit.toString('ascii',8,12),'.FIT');
+    assert.ok(fit.includes('TV'+custom.plan.id));
+    await button('race-sim').click();
+    await page.locator('#race-simulator canvas').first().waitFor();
+    await page.locator('[data-sim-back]').click();
+    await button('edge-fit').waitFor();
+    await button('race-back').click();
+    await button('race-open').click();
+    assert.equal(await owner.inputValue(),'display');
+    assert.equal((await check()).td,custom.td);
+    await picker.selectOption('legacy');
+    assert.equal((await check()).decoded.edge63,undefined);
+    await button('race-back').click();
+    await button('race-open').waitFor();
+    assert.deepEqual(issues,[]);
+    await page.close();
+    console.log('Race Display v63 y regreso a Compartir · '+width+' px');
+  }
+}finally{await browser.close();}
