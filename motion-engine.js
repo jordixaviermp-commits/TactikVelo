@@ -134,9 +134,9 @@ export const ROAD=Object.freeze({crr:.0005,steep:.1});
 /** Con quién se rueda. `drag`: resistencia del aire respecto a ir solo. Medido en dos salidas de equipo y una marcha:
  *  es una media, incluidos los relevos. `margin`: margen que se suma, porque cada grupo rueda distinto. */
 export const COMPANY=Object.freeze({
-  solo:{label:'Solo',drag:1,margin:0},
-  group:{label:'En grupo',drag:.85,margin:.02},
-  pack:{label:'Pelotón o marcha',drag:.65,margin:.04}
+  solo:{label:'Solo',drag:1,margin:0,when:'También para grupetas y salidas con relevos'},
+  group:{label:'En grupo',drag:.85,margin:.02,when:'A rueda buena parte del tiempo. Se amplía el margen de llegada'},
+  pack:{label:'Pelotón o marcha',drag:.65,margin:.04,when:'Marcha grande, con cientos de ciclistas. Si te descuelgas tardarás más'}
 });
 export const isRoad=pace=>String(pace?.profile).startsWith('road');
 const TRAIL={flow:1.1,technical:.85,veryTechnical:.65};
