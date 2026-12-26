@@ -59,9 +59,9 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},coverMap(f){forestCover=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,fitAlertsHtml,exportClimbs,catOf})', {
     getComputedStyle:()=>({getPropertyValue:()=>''}), ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, mtb2Study, astraStudy, energyFactor, ...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsClock, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, forestCover:async()=>[], freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -1695,4 +1695,51 @@ test('v180 · la elección rápida solo retira el MTB original cuando lo superan
   api.setContestHistory([]);api.retime();
   assert.equal(S.autoKey,'mtb');
   assert.equal(S.exp.engine,'mtb');
+});
+
+test('Una ruta guardada consulta solo el bosque que le falta y respeta previsión desactivada, caché y plan confirmado',async()=>{
+  const {S,api}=dashboard('sencilla'),d1=S.full.distance,key=S.id+'|n';
+  const old={at:1,segs:[{d0:0,d1,cls:'pista'}],quality:[],detail:[{d0:0,d1,k:'d'}]};
+  api.store.set('tv-superficie',{[key]:old});
+  let calls=0;
+  api.coverMap(async()=>{calls++;return [{d0:0,d1,wooded:true}]});
+  S.sources={weather:false};
+  await api.fetchSurface();
+  assert.equal(calls,0);
+  assert.equal(api.planDiagnostics().extraSources[0].status,'off');
+  S.sources={weather:true};
+  S.stage='plan';
+  await api.tacticaStart();
+  const total=S.tl.total;
+  await api.fetchSurface();
+  assert.equal(calls,1);
+  assert.equal(S.tl.total,total);
+  assert.equal(S.surf.forest,undefined);
+  assert.equal(S.pendingSurface.forestChanged,true);
+  assert.equal(S.pendingSurface.candidate.detail[0].k,'d');
+  assert.match(api.planDiagnostics().extraSources[0].detail,/pendiente de comparar/);
+  api.reviewSurface();
+  api.resolveSurface(true);
+  assert.equal(S.surf.forest[0].wooded,true);
+  await api.fetchSurface();
+  assert.equal(calls,1);
+  assert.equal(api.planDiagnostics().extraSources[0].status,'ok');
+});
+
+test('Un mapa lento no retrasa el firme y una consulta cancelada no cambia la ruta',async()=>{
+  const {S,api}=dashboard('sencilla'),d1=S.full.distance;
+  const late=Promise.withResolvers(),ctl=new AbortController();
+  api.coverMap(()=>late.promise);
+  const geometry=S.raw.map(([lat,lon])=>({lat,lon}));
+  api.delayOverpass(Promise.resolve({json:{elements:[{type:'way',id:55,tags:{highway:'path'},geometry}]}}));
+  const finished=api.fetchSurface(false,ctl.signal);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(S.sLoading,false);
+  assert.ok(S.surf.segs.some(g=>g.cls));
+  assert.equal(api.planDiagnostics().extraSources[0].status,'loading');
+  ctl.abort();
+  late.resolve([{d0:0,d1,wooded:true}]);
+  await finished;
+  assert.equal(S.surf.forest,undefined);
+  assert.equal(api.planDiagnostics().extraSources[0].status,'missing');
 });

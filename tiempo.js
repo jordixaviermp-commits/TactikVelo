@@ -1,7 +1,7 @@
 // Tiempo: qué te vas a encontrar a cada hora de paso y a qué hora conviene salir. Es la tercera cara de la ventana de Ruta y
 // Ritmo (sheet-view.js) y comparte con ellas mapa, gráfica y plan. Aquí solo se pinta: la previsión, el veredicto y la mejor
 // hora los calcula app.js con las mismas reglas que el resto de la aplicación.
-import {numberKm} from './en-ruta-view.js';
+import {gap,numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
 import {SERIES,SKY,val,mixAt,skyKind,wxCharts} from './wx-charts.js';
 import {n0,n1,esc,clamp,plural,badge,row,pick,act,info,group,edit,tag} from './sheet-rows.js';
@@ -14,6 +14,22 @@ const ok=Number.isFinite;
 /** De un valor al siguiente: «14–20 °C», o uno solo si no cambia. */
 const reach=(vs,unit)=>{const v=vs.filter(ok);if(!v.length)return '—';const a=n0(Math.min(...v)),b=n0(Math.max(...v));return (a===b?a:a+'–'+b)+unit};
 const most=(rows,key,sign=1)=>rows.filter(r=>ok(r[key])).reduce((b,r)=>!b||sign*r[key]>sign*b[key]?r:b,null);
+
+// El pronóstico y sus avisos se conservan. Aparte, el viento a la altura de la bici y el suelo donde se conoce el firme.
+const hasSoil=p=>(p?.ground==='pista'||p?.ground==='sendero')&&ok(p.soil)&&p.soil>=0&&p.soil<=1;
+function terrain(p,brief=false){
+  if(!p)return '';
+  const parts=[];
+  if(hasSoil(p)){
+    const rain=ok(p.rain6h)&&p.rain6h>=0;
+    parts.push(p.ground==='sendero'?'Sendero':'Pista','humedad del suelo ≈ '+n0(p.soil*100)+' %');
+    if(rain&&!brief)parts.push(n1(p.rain6h)+' mm en las 6 h previas');
+    if(rain&&p.possibleMud)parts.push('posible barro');
+  }
+  if(p.wooded===true)parts.push('Arbolado');
+  if(ok(p.riderWind)&&p.riderWind>=0)parts.push('Viento en bici ≈ '+n0(p.riderWind)+' km/h');
+  return parts.join(' · ');
+}
 
 /** Los puntos de la ruta que más se notan: la racha más fuerte, la sensación más baja, el calor, la lluvia, y la luz. */
 export function peaks(rows,{sun,start,total,at}={}){
@@ -115,18 +131,40 @@ function make(api){
   }
   const wind=r=>ok(r.wind)?`<b>${n0(r.wind)}</b> ${r.kind?SAID[r.kind]:''}`:'—';
   const wet=r=>ok(r.pop)?n0(r.pop)+' %':'—';
+  // Sumar tramos puede dejar residuos decimales. Si ambas distancias se redondean igual basta con decir «parcial».
+  const partial=(a,b)=>ok(a)&&ok(b)&&a>0&&b-a>.01?(gap(a)===gap(b)?'parcial':'parcial en '+gap(a)+' de '+gap(b)):'';
+  function surroundings(env){
+    if(!env)return '';
+    const {woodedM,mappedM,totalM,soilM,offroadM,wettest:p}=env;
+    const soil=hasSoil(p)&&ok(p.d)&&p.d>=0&&p.d<=total;
+    const woods=ok(woodedM)&&woodedM>0&&woodedM<=mappedM;
+    if(!woods&&!soil)return '';
+    const map=partial(mappedM,totalM),coverage=partial(soilM,offroadM);
+    const summary=[];
+    if(woods)summary.push(gap(woodedM)+' de arbolado cartografiado'+(map?' · mapa '+map:''));
+    if(soil)summary.push('Humedad máxima del suelo ≈ '+n0(p.soil*100)+' % en el km '+numberKm(p.d));
+    return `<details class="nt-adv" data-wx-environment data-nt-open="environment" ${opened.has('environment')?'open':''}><summary><span><b>${soil?'Suelo y viento en ruta':'Arbolado y viento en ruta'}</b><small>${summary.join(' · ')}</small></span></summary>
+      ${soil?edit(act('Mayor humedad estimada','km '+numberKm(p.d),{'data-wx-at':p.d},terrain(p)))+`<p class="nt-why1">La humedad es el porcentaje de agua por volumen en el primer centímetro del suelo. Es una estimación por zona en pistas y senderos.${coverage?' Cobertura '+coverage+'.':''} La lluvia de las seis horas anteriores al paso ayuda a valorar si puede haber barro.</p>`:''}
+      <p class="nt-why1">Estimamos el viento a la altura de la bici.${woods?' En el bosque cartografiado probamos una protección moderada. El mapa puede omitir árboles.':''} El viento de la previsión, las rachas y los avisos se mantienen.</p></details>`;
+  }
   function hours(){
-    const w=plan().wx,rows=w.table(w.mode),list=w.mode===w.key?memo().hours:hourGroups(rows),key=memo().peaks;
+    const w=plan().wx,rows=w.table(w.mode),own=w.mode===w.key,list=own?memo().hours:hourGroups(rows),key=memo().peaks;
+    // «Horario de paso» puede mostrar otra simulación solo en la lista. Su hora de lluvia y viento sería distinta.
+    const env=own?W().environment:null,summary=surroundings(env);
+    const detail=r=>{
+      const text=terrain(env?.at?.(r.d));
+      return text?`<small data-wx-terrain>${text}</small>`:'';
+    };
     return (key.length?group('Lo que más se nota','toca para verlo en la ruta','claves')+key.map(p=>`<button type="button" class="rm-point rm-${p.kind}" data-nt-pick="${p.id}" aria-pressed="${api.sel===p.id}"><span class="rm-number">${numberKm(p.d)}</span><span class="rm-label">${badge(p.kind)}<span><b>${p.label}</b>${p.value?`<span class="rm-water-note">${p.value}</span>`:''}</span></span><strong>${esc(api.D.clock(p.d))}</strong></button>`).join(''):'')
-      +group('Hora a hora',w.modes.length>1?'':'horario '+w.name,'horas')
+      +summary+group('Hora a hora',w.modes.length>1?'':'horario '+w.name,'horas')
       +(w.modes.length>1?edit(row('Horario de paso',pick({'data-wx-mode':true},w.mode,w.modes),'Solo cambia esta lista')):'')
       +`<div class="wx-head" aria-hidden="true"><span>Paso</span><span></span><span>Aire</span><span>Viento</span><span>Lluvia</span></div>`
       +list.map((g,i)=>{
         const a=g.rows[0],b=g.rows.at(-1),k='h'+i,name=ok(a.eta)?(i?String(g.h).padStart(2,'0')+':00':a.t):'—',end=list[i+1]?.rows[0].d??total;
         const good=g.rows.filter(r=>!r.out);
         return `<details class="wx-hour" data-nt-open="${k}" ${opened.has(k)?'open':''}><summary class="wx-line"><span><b>${name}</b><small>km ${numberKm(a.d)}–${numberKm(end)}</small></span>${g.out?'<span></span><span>Sin datos</span>':`<span role="img" aria-label="${esc(g.worst?.sky||'')}" title="${esc(g.worst?.sky||'')}">${g.worst?.icon||''}</span><span><b>${reach(good.map(r=>r.temp),'°')}</b><small>sens. ${reach(good.map(r=>r.feels),'°')}</small></span><span><b>${reach(good.map(r=>r.wind),'')}</b> ${g.kind?`<i class="wx-dot" style="background:${W().kinds[g.kind]}"></i>${SAID[g.kind]}`:''}<small>rachas ${val(most(good,'gust')?.gust,'')}</small></span><span><b>${wet(g)}</b><small>${g.mm>=.1?n1(g.mm)+' mm':''}</small></span>`}</summary>
-          ${g.rows.map(r=>`<button type="button" class="wx-line" data-wx-at="${r.d}"><span><b>${esc(r.t)}</b><small>km ${numberKm(r.d)}</small></span>${r.out?'<span></span><span>Sin datos</span>':`<span role="img" aria-label="${esc(r.sky)}" title="${esc(r.sky)}">${r.icon}</span><span><b>${val(r.temp,'°')}</b><small>sens. ${val(r.feels,'°')}</small></span><span>${wind(r)}<small>${r.dir?'del '+r.dir+' · ':''}rachas ${val(r.gust,'')}</small></span><span><b>${wet(r)}</b><small>${r.mm>=.1?n1(r.mm)+' mm':''}</small></span>`}</button>`).join('')}</details>`;
-      }).join('')+'<p class="nt-why1">Viento y rachas en km/h. La racha es la máxima de la hora en que pasas.</p>';
+          ${g.rows.map(r=>`<button type="button" class="wx-line" data-wx-at="${r.d}"><span><b>${esc(r.t)}</b><small>km ${numberKm(r.d)}</small></span>${r.out?'<span></span><span>Sin datos</span>':`<span role="img" aria-label="${esc(r.sky)}" title="${esc(r.sky)}">${r.icon}</span><span><b>${val(r.temp,'°')}</b><small>sens. ${val(r.feels,'°')}</small></span><span>${wind(r)}<small>${r.dir?'del '+r.dir+' · ':''}rachas ${val(r.gust,'')}</small></span><span><b>${wet(r)}</b><small>${r.mm>=.1?n1(r.mm)+' mm':''}</small></span>${detail(r)}`}</button>`).join('')}</details>`;
+      }).join('')+`<p class="nt-why1">Viento y rachas en km/h. La racha es la máxima de la hora en que pasas.${env&&!summary?' El viento en bici se estima a la altura de la bicicleta.':''}</p>`;
   }
   /** Las gráficas de siempre, una debajo de otra y con la misma línea que el perfil (wx-charts.js). */
   function charts(){
@@ -248,7 +286,11 @@ function make(api){
       return {label:'Perfil de la ruta y, debajo, '+s.name.toLowerCase()+' a cada hora de paso',lanes:some?[{h,draw:x=>wave(mag,x,h)},{h:6,draw:sky}]:[],
         pins:points().map(p=>({id:p.id,kind:p.kind,d:p.d,label:p.label,small:p.value||p.label}))};
     },
-    read(d){const r=mixAt(W().rows,d);return r?`${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`:''},
+    read(d){
+      const w=W(),r=mixAt(w.rows,d);if(!r||w.off)return '';
+      const context=terrain(w.environment?.at?.(d),true);
+      return `${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`+(context?' · '+context:'');
+    },
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),
     notices(){
       const w=W(),none=bare()||w.off,list=(w.verdict?.reasons||[]).map(r=>({tab:'horas',level:r.level,text:r.text,shown:!none}));

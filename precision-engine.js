@@ -1,6 +1,6 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
-import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER } from './logic.js';
+import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER, windExposure } from './logic.js';
 import { limitLearning, setLearningBase, timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -56,7 +56,7 @@ function surfaceCoverage(segs,a,b) {
 // Las correcciones pertenecen a la ruta y el horario que originaron el estudio.
 // No se serializan con el plan ni se pueden volver a aplicar al resultado.
 const adjustments = new WeakMap();
-export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
+export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],hasEle=false,noise=0,stale=false,confirmed=false,calibration,activeCalibration,physics={}}) {
   const total=points?.at(-1)?.d;
   if(!(total>0&&tl?.seg?.dt?.length===points.length-1))return null;
   const step=Math.max(2000,total/150),segments=[...surfaces].filter(s=>finite(s.d0)&&finite(s.d1)).sort((a,b)=>a.d0-b.d0);
@@ -113,7 +113,9 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
       if(validWeather&&s.asphalt&&hasEle&&bend[j]===1&&speed>0){
         const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
         const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
-        const head=w.rel.head*WIND_AT_RIDER/3.6,cross=w.rel.cross*WIND_AT_RIDER/3.6;
+        const d=(Math.max(a,points[j].d)+Math.min(b,points[j+1].d))/2;
+        const scale=WIND_AT_RIDER*windExposure(forest,d);
+        const head=w.rel.head*scale/3.6,cross=w.rel.cross*scale/3.6;
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
         physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
         if(power<=0)passiveMs+=ms;

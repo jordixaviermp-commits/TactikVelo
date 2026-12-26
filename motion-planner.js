@@ -36,12 +36,12 @@ export function withCompany(pace,choice) {
  * Estudio del Motor Opus 5.6 para la ruta abierta, o del Motor Road 2.0 con `engine:'road'`. `tl` es siempre el horario central: aporta las paradas y hace
  * de clave de la caché. `deps`: valores que obligan a recalcular (firme consultado y preferencias).
  */
-export function parallelMotion({track,tl,pace,start,surfaces,ground,samples,response,rides=NONE,deps=NONE,engine='motion'}) {
+export function parallelMotion({track,tl,pace,start,surfaces,ground,forest,samples,response,rides=NONE,deps=NONE,engine='motion'}) {
   if(!track||!tl||!pace||engine==='road'&&!isRoad(pace))return null;
   const key=[pace,start,samples,response,rides,...deps],cached=studies[engine].get(tl);
   if(cached&&cached.key.length===key.length&&cached.key.every((v,i)=>v===key[i]))return cached.study;
   const learning=motionLearning(rides,pace,{before:Math.min(start,Date.now()),ms:tl.moving});
-  const study=motionStudy({points:track.points,pace,stops:tl.t.dw||[],surfaces:surfaces(),ground:ground(),samples,response,start,
+  const study=motionStudy({points:track.points,pace,stops:tl.t.dw||[],surfaces:surfaces(),ground:ground(),forest,samples,response,start,
     hasEle:track.hasEle,noise:track.quality?.noise,learning,road:engine==='road'});
   if(study){
     study.engine=engine;

@@ -11,6 +11,7 @@ import { contestErrors, routeKind, engineAdvice, engineComparison, engineGuide, 
 import { confidenceBody, confidenceFold, confidencePath, confidenceView } from './confidence-panel.js';
 import { parallelMotion, motionPanel, companySelector, withCompany } from './motion-planner.js';
 import { ignElevation } from './terrain-ign.js';
+import { forestCover } from './forest-cover.js';
 import { surfaceTiles } from './surface-tiles.js';
 import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
 import {fetchArome, withArome} from './wind-arome.js';
@@ -78,7 +79,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v181';
+const APP_VERSION = 'v182';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -171,10 +172,10 @@ function mountainStudy(calculate,cache,choice=S.pace){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
   const pace=choice===S.pace?paceNow():withMtbTrail(paceNow(),choice.mtbTrail);
   const tl=S.tlCentral||S.tl,response=S.wx&&S.wxKey===wxKeyNow()?S.wx:null;
-  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface],saved=cache.get(tl);
+  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather],saved=cache.get(tl);
   if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
   const study=calculate({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
-    samples:S.samples,response,start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+    samples:S.samples,response,forest:forestSegs(),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
   cache.set(tl,{key,study});
   return study;
 }
@@ -182,8 +183,8 @@ function mountainStudy(calculate,cache,choice=S.pace){
 function motionFor(engine='motion'){
   if(!S.track||!S.tl||!S.pace)return null;
   return energyStudy(parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
-    response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,rides:motionHistory,
-    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]}));
+    response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,forest:forestSegs(),rides:motionHistory,
+    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather]}));
 }
 // Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
 let GUSTS={key:'',members:null,points:[],state:''};
@@ -605,7 +606,7 @@ const arrivalMax = () => {
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
-const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start) } : {});
+const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start, forestSegs()) } : {});
 /** ¿Se puede hablar de IF y «% del FTP»? No con «Personalizado» si el FTP nunca se ha puesto (valdría el de fábrica). */
 const ftpShown = () => !(S.pace.intent === 'custom' && !S.pace.ok?.ftp);
 const loadHtml = () => {
@@ -683,7 +684,7 @@ function syncCarbTarget(){
 // el del plan si coinciden el ritmo, las paradas, el firme y la previsión. Cualquier otro cálculo empieza de cero.
 let SCENARIOS=[];
 function scenariosFor(dwells,response){
-  const points=S.track.points,pace=paceNow(),options={dwells,surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,start:S.start};
+  const points=S.track.points,pace=paceNow(),options={dwells,surfaces:surfSegs(),forest:forestSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,start:S.start};
   const refs=[points,S.samples,response,S.surf,JSON.stringify([pace,options])];
   let saved=SCENARIOS.find(q=>q.refs.every((v,i)=>v===refs[i]));
   if(!saved){
@@ -756,9 +757,17 @@ async function fetchWeather(force = false) {
   if (old && (!S.wx || S.wxKey !== key)) { S.wx = old.json; S.wxKey = key; S.wxStale = old.at; retime(); }
   S.wxLoading = true; S.wxErr = ''; update();
   try {
-    const samples = S.samples, general = fetch(`${R.forecastUrl(samples, from, to)}&daily=sunrise,sunset`, { signal });
-    const arome = fetchArome(samples, from, to, { signal }), res = await general;
-    let json = await res.json();
+    const samples = S.samples, request = soil => fetch(`${R.forecastUrl(samples, from, to, {soil})}&daily=sunrise,sunset`, { signal });
+    const general=request(true), arome=fetchArome(samples,from,to,{signal});
+    let res=await general,json=await res.json();
+    if (signal.aborted || !S.track) return;
+    // Algunos modelos pueden rechazar la variable opcional. En ese caso
+    // recuperamos una sola vez la previsión normal sin repetir AROME.
+    if ((res.status===400||res.status===422||res.ok&&json.error) &&
+        /soil_moisture|invalid hourly (?:variable|parameter)|unknown hourly (?:variable|parameter)/i.test(json.reason||'')) {
+      res=await request(false);
+      json=await res.json();
+    }
     if (signal.aborted || !S.track) return;
     if (!res.ok || json.error) throw new Error(json.reason || `Error ${res.status}`);
     json = withArome(json, await arome, samples);
@@ -1249,23 +1258,43 @@ const services = () => {
 const K_SURF = 'tv-superficie';
 const TRAIL_VERSION = 1; // Material del sendero y grados distintos al subir y bajar.
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
+const useForest=()=>S.sources?.surface!==false&&S.sources?.weather!==false;
+const forestSegs=(surface=S.surf)=>useForest()?R.forestInRange(surface?.forest,S.surfOffset||0,S.track.distance):[];
+const environmentFor=rows=>R.routeEnvironment(rows,surfSegs(),forestSegs(),S.track.distance);
+const mappedForest=segments=>(segments||[]).reduce((m,g)=>m+g.d1-g.d0,0);
+const needsForest=surface=>useForest()&&!!S.full&&mappedForest(surface?.forest)<S.full.distance-.01;
+let forestCtl=null;
+const fetchingForest=()=>!!forestCtl&&!forestCtl.signal.aborted;
 async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   if(force&&S.sources)S.sources.surface=true;
-  if (S.sLoading || !S.full || S.sources?.surface===false || S.pendingSurface) return;
+  if (S.sLoading || (!force&&fetchingForest()) || !S.full || S.sources?.surface===false || S.pendingSurface) return;
   S.surfaceAttempted=true;
   const cache = store.get(K_SURF, {});
   const have = cache[surfKey()], miss = (have?.segs || []).filter((g) => g.miss);
   const topology=S.pace?.profile==='mtb';
   const refreshTrail=topology && have?.trailVersion!==TRAIL_VERSION && have?.segs?.some(g=>g.cls==='sendero') && globalThis.navigator?.onLine!==false;
-  if (!force && have && !miss.length && !refreshTrail) { S.surf = have; retime(); return update(); }
+  const cached=!force&&have&&!miss.length&&!refreshTrail;
+  const searchForest=useForest()&&(force||needsForest(have));
+  if (cached&&!searchForest) { S.surf = have; retime(); return update(); }
   const key = surfKey(), P = S.full.points, all = R.surfaceChunks(P);
   // si ya hay trozos buenos guardados, se conservan y solo se piden los que faltan (los trozos son siempre los mismos para una ruta)
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
-  const chunks = resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
+  const chunks = cached ? [] : resume ? all.filter((c) => miss.some((g) => g.d0 === c[0] && g.d1 === c[1])) : all;
   SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
-  S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [], quality: resume ? [...(have.quality || [])] : [] }; refreshDataNotices();
+  // El bosque es opcional. Se consulta en paralelo y no obliga a repetir
+  // la búsqueda de firme al abrir rutas guardadas con versiones anteriores.
+  forestCtl=searchForest?childCtl(sig):null;
+  const forestRequest=forestCtl;
+  let found=null;
+  const cover=searchForest?forestCover(P,{signal:forestRequest.signal,timeout:3500}).catch(()=>[]).then(rows=>{
+    found=forestRequest.signal.aborted?[]:rows;
+    if(forestCtl===forestRequest)forestCtl=null;
+  }):null;
+  S.sLoading = !cached; S.sErr = '';
+  const result = cached ? have : { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [], quality: resume ? [...(have.quality || [])] : [] }; refreshDataNotices();
   if(resume&&have.detail)result.detail=[...have.detail];
-  if(topology)result.junctions=resume?[...(have.junctions||[])]:[];
+  if(have?.forest)result.forest=have.forest;
+  if(topology&&!cached)result.junctions=resume?[...(have.junctions||[])]:[];
   if (resume && have.lite) result.lite = have.lite.filter(([a, b]) => !chunks.some((c) => c[0] === a && c[1] === b));
   const failed = []; let lastErr = '', down = false, kept = 0;
   for (let k = 0; k < chunks.length; k++) {
@@ -1317,19 +1346,37 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
       S.surf={...result,segs:[...result.segs,...remaining]};retime();update();
     }
   }
+  if(sig.aborted||key!==surfKey())return;
   S.sLoading = false; S.sProg = '';
-  if((!resume&&!kept)||have?.trailVersion===TRAIL_VERSION)result.trailVersion=TRAIL_VERSION;
+  if(!cached&&((!resume&&!kept)||have?.trailVersion===TRAIL_VERSION))result.trailVersion=TRAIL_VERSION;
   if (kept) { if (kept === chunks.length) result.at = have.at; toast('OpenStreetMap no contesta. Se mantiene el firme que ya tenías.', true); }
-  result.segs.sort((a, b) => a.d0 - b.d0); result.quality.sort((a, b) => a.d0 - b.d0);
-  result.detail?.sort((a,b)=>a.d0-b.d0);
+  if(!cached){
+    result.segs.sort((a,b)=>a.d0-b.d0);result.quality.sort((a,b)=>a.d0-b.d0);
+    result.detail?.sort((a,b)=>a.d0-b.d0);
+  }
   if (failed.length) S.sErr = `No se ha podido saber la superficie ${failed.length === all.length ? 'de ninguna parte de la ruta' : `de ${failed.join(', ')}`}. ${lastErr}. Lo que sí se ha bajado queda guardado: «Volver a buscar» pide solo lo que falta.`;
+  // Un mapa lento no retrasa el firme ni cambia la recomendación de motor.
+  // Evitar sustituir una propuesta que el ciclista ya esté comparando.
+  if(cover&&!found){
+    if(!cached)offerSurface(key,result);
+    else if(!S.surf){S.surf=have;retime();update();}
+    await cover;
+    if(sig.aborted||key!==surfKey()||S.pendingSurface?.preview)return;
+    if(!useForest()||!found?.length)return update();
+    if(!cached&&S.surf!==result&&S.pendingSurface?.candidate!==result)return;
+  }
+  offerSurface(key,useForest()&&found?.length?{...result,forest:R.mergeForest(have?.forest,found)}:result);
+}
+function offerSurface(key,result){
   // Un cálculo confirmado conserva su firme hasta que el ciclista acepte el cambio.
   const current=rawSurfaceSegments().filter(g=>g.cls), next=rawSurfaceSegments(result).filter(g=>g.cls);
   const graded=[activeEngine(),S.exp?.reference].some(R.mtbOnlyEngine)&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
   // El estado de una pista puede cambiar aunque la clase de firme se mantenga.
   const detailed=[activeEngine(),S.exp?.reference].some(k=>Wizard.detailField(k)==='detail')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
-  if(S.strategyRevision&&(graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
-    if(next.length)S.pendingSurface={key,candidate:result};
+  const shelter=surface=>forestSegs(surface).filter(g=>g.wooded);
+  const forestChanged=JSON.stringify(shelter(S.surf))!==JSON.stringify(shelter(result));
+  if(S.strategyRevision&&(forestChanged||graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
+    if(next.length||forestChanged)S.pendingSurface={key,candidate:result,forestChanged};
     return update();
   }
   S.surf=result; rememberSurface(key,result);
@@ -1430,7 +1477,7 @@ let BOD = { k: '', wx: null, v: null };
 function departureCandidate(st,samples=S.samples,response=S.wx) {
   const P=S.track.points;
   const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...autoStops()],
-    surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
+    surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,forest:forestSegs(),samples,response,start:st});
   const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
   let tl,wx,slow,slowWx,auto,autoWx;
   // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
@@ -3178,7 +3225,7 @@ function tiempoView(verdict){
   const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start);
   const modes=['slow',...availableModes()].filter(k=>referenceTimeline(k)).map(k=>[k,REFERENCES[k]]);
   const mode=modes.some(([k])=>k===weatherTableMode)?weatherTableMode:f.key;
-  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes,table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
+  return {off,environment:off?null:environmentFor(raw),loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes,table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
     stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
     rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
@@ -3956,6 +4003,7 @@ function startStepSearches(retry=false){
   if(!S.surfaceAttempted||(retry&&S.sErr))void fetchSurface();
   // Con «Aplicar» también se vuelve a pedir el detalle que falta al motor elegido.
   else if(retry&&!S.sLoading&&S.sources?.surface!==false&&lacksDetail())void fetchSurface(true);
+  else if(retry&&needsForest(S.surf))void fetchSurface();
   if(retry&&GUSTS.state==='error'){GUSTS={key:'',members:null,points:[],state:''};askGusts();}
   if(S.view==='completa'){
     if(!S.fountains&&(!S.fErr||retry))void fetchFountains();
@@ -3968,6 +4016,7 @@ function stepSnapshot(){
 }
 function syncStepSources(){
   if(!S.sources.weather){
+    forestCtl?.abort();
     weatherCtl?.abort();
     cancelWeatherTools();
     Object.assign(S,{wx:null,wxLoading:false,wxStale:null,wxKey:'',wxErr:'',mud:null,mudErr:null});
@@ -4143,7 +4192,7 @@ function finishStep(save){
 }
 function planDiagnostics(){
   const {name,rows}=plannerWeather();
-  return Wizard.diagnostics({...S,along:rows,weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk,stepTimeline());
+  return Wizard.diagnostics({...S,along:rows,forestLoading:fetchingForest(),environment:environmentFor(rows),weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk,stepTimeline());
 }
 function stepDiagnostics(){
   const engine=S.exp.engine==='slow'?activeEngine():plannerMode(),motion=engine==='motion'||engine==='road';
@@ -4345,7 +4394,7 @@ function renderStrategyStep(){
   if(!['data','weather'].includes(kind))return;
   const body=panel.querySelector('.step-body');
   const doc=document.createElement('div');doc.innerHTML=Wizard.statusHtml(d,kind);
-  for(const selector of ['.step-list','[role="status"]','.step-label + .step-note']){
+  for(const selector of ['.step-list','.step-extra','[role="status"]','.step-label + .step-note']){
     const next=doc.querySelector(selector);
     if(next)body.querySelector(selector)?.replaceWith(next);
   }
@@ -4484,10 +4533,11 @@ function reviewSurface(){
     return `<li class="step-stat"><span><b>${name} · ${Math.round(coverage*100)} % identificado</b><small>Llegada ${m.arrival} · ${m.work}</small></span><strong>${m.duration}</strong></li>`;
   };
   pending.preview=strategyStamp();
-  dialog.innerHTML=`<div class="dlg tv-ui step-dialog"><h3>Firme de OpenStreetMap<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-    <ul class="step-list">${row('Actual',prev,S.surf)}${row('Con el nuevo firme',next,pending.candidate)}</ul>
+  dialog.innerHTML=`<div class="dlg tv-ui step-dialog"><h3>${pending.forestChanged?'Mapa de OpenStreetMap':'Firme de OpenStreetMap'}<button type="button" class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
+    <ul class="step-list">${row('Actual',prev,S.surf)}${row(pending.forestChanged?'Con el nuevo mapa':'Con el nuevo firme',next,pending.candidate)}</ul>
+    ${pending.forestChanged?'<p class="step-note">Cambia la protección estimada frente al viento en el bosque.</p>':''}
     <p class="step-note">${stepDelta(prev.total,next.total)}. Se mantienen tus vatios, la salida y las paradas manuales. ${draft?'El cambio se guarda al actualizar la estrategia.':'Si aplicas el cambio, revisa los códigos de Garmin.'}</p>
-    <button class="tv-action is-primary" data-act="step-apply-data">Aplicar nuevo firme</button>
+    <button class="tv-action is-primary" data-act="step-apply-data">Aplicar nuevo ${pending.forestChanged?'mapa':'firme'}</button>
     <button class="tv-action" data-act="step-keep-data">Mantener mi plan</button></div>`;
   if(!dialog.open)dialog.showModal();
 }
@@ -5312,7 +5362,7 @@ function dashboardTacticHtml() {
   const floating=primary?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
   return `<div class="dash-tactic${primary?'':' is-ready'}">
     <div class="tv-ui tv-strategy-bar">${primary}<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button>${ready?run:''}</div>
-    ${S.pendingSurface?'<button type="button" class="btn block" data-act="step-review-data">Nuevo firme de OpenStreetMap · Comparar</button>':''}
+    ${S.pendingSurface?`<button type="button" class="btn block" data-act="step-review-data">Nuevo ${S.pendingSurface.forestChanged?'mapa':'firme'} de OpenStreetMap · Comparar</button>`:''}
     ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}${floating}
   </div>`;
 }
@@ -6826,10 +6876,10 @@ function precisionFor(){
   if(!S.tl||!S.track)return null;
   const confirmed=paceQ().allOk;
   const central=S.tlCentral||S.tl, weather=S.tlCentral?S.alongCentral:S.along;
-  const key=[central,S.tlSlowCentral,S.surf,weather,S.wxStale,confirmed];
+  const key=[central,S.tlSlowCentral,S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather,weather,S.wxStale,confirmed];
   if(precisionMemo?.key.every((v,i)=>v===key[i]))return precisionMemo.value;
   const bp=R.bikePhysics(S.pace);
-  const value=precisionStudy({points:S.track.points,tl:central,slow:S.tlSlowCentral,surfaces:surfSegs(),weather:weather||[],hasEle:S.track.hasEle,noise:S.track.quality?.noise||0,stale:!!S.wxStale,confirmed,
+  const value=precisionStudy({points:S.track.points,tl:central,slow:S.tlSlowCentral,surfaces:surfSegs(),forest:forestSegs(),weather:weather||[],hasEle:S.track.hasEle,noise:S.track.quality?.noise||0,stale:!!S.wxStale,confirmed,
     calibration:precisionCalibration(timeRows(),R.timeCalibrationKey(S.pace)),activeCalibration:timeCal(),physics:{mass:S.pace.rider+S.pace.bike,cda:bp.cda,crr:bp.crr}});
   precisionMemo={key,value};return value;
 }

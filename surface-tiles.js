@@ -16,54 +16,90 @@ export const surfaceTileUrl=key=>`https://tiles.versatiles.org/tiles/osm/${ZOOM}
 /** Campos de un mensaje protobuf: llama a `each(número, valor)`; los de longitud llegan como subarray. */
 function fields(b,each) {
   let p=0;
-  const varint=()=>{let r=0,s=1,c;do{if(p>=b.length)throw Error('tesela cortada');c=b[p++];r+=(c&127)*s;s*=128;}while(c&128);return r;};
+  const varint=()=>{let r=0,s=1,c;do{if(p>=b.length||s>2**63)throw Error('tesela cortada');c=b[p++];r+=(c&127)*s;s*=128;}while(c&128);return r;};
   while(p<b.length){
     const key=varint(),type=key&7;
     if(type===0)each(key>>>3,varint());
     else if(type===2){const n=varint();if(p+n>b.length)throw Error('tesela cortada');each(key>>>3,b.subarray(p,p+=n));}
-    else if(type===5||type===1)p+=type===5?4:8;
+    else if(type===5||type===1){p+=type===5?4:8;if(p>b.length)throw Error('tesela cortada');}
     else throw Error('tesela no válida');
   }
 }
 function numbers(b) {
   const out=[];
-  for(let p=0;p<b.length;){let r=0,s=1,c;do{c=b[p++];r+=(c&127)*s;s*=128;}while(c&128&&p<b.length);out.push(r);}
+  for(let p=0;p<b.length;){let r=0,s=1,c;do{if(p>=b.length||s>2**28)throw Error('entero no válido');c=b[p++];r+=(c&127)*s;s*=128;}while(c&128);out.push(r);}
   return out;
 }
 
-/** Vías de una tesela, con la misma forma que las de Overpass: [{ type, tags, geometry }]. */
-export function readSurfaceTile(buffer,key) {
-  const [tx,ty]=key.split('/').map(Number),text=new TextDecoder(),ways=[];
+// Tanto el firme como el bosque usan el servidor de demostración. Si pide
+// una pausa, no iniciar más consultas ni reintentar en segundo plano.
+const resumeAt=new WeakMap();
+export async function fetchOsmTile(url,fetcher,signal){
+  if(signal.aborted||(resumeAt.get(fetcher)||0)>Date.now())throw Error('consulta suspendida');
+  const res=await fetcher(url,{signal,referrerPolicy:'origin',credentials:'omit'});
+  if(res.status===429){
+    const header=res.headers?.get?.('Retry-After');
+    const until=/^\d+$/.test(header)?Date.now()+Number(header)*1000:Date.parse(header);
+    resumeAt.set(fetcher,Math.max(resumeAt.get(fetcher)||0,until||Date.now()+60000));
+    throw Error('límite de consultas');
+  }
+  if(!res.ok)throw Error('sin datos');
+  return res;
+}
+
+/** Lee solo la capa MVT solicitada. La geometría sigue en unidades de tesela. */
+export function readVectorLayer(buffer,wanted,visit){
+  const text=new TextDecoder();
   fields(new Uint8Array(buffer),(n,layer)=>{
     if(n!==3)return;
     let name='',extent=4096;const keys=[],values=[],features=[];
     fields(layer,(k,v)=>{
       if(k===1)name=text.decode(v);
       else if(k===2)features.push(v);
-      else if(k===3)keys.push(text.decode(v));
-      else if(k===4){let x=null;fields(v,(t,y)=>{x=t===1?text.decode(y):y;});values.push(x);}
+      else if(k===3)keys.push(v);
+      else if(k===4)values.push(v);
       else if(k===5)extent=v;
     });
-    if(name!=='streets')return;
+    if(name!==wanted)return;
+    if(!Number.isInteger(extent)||extent<=0)throw Error('escala de tesela no válida');
+    // Los diccionarios de las demás capas no necesitan descodificación.
+    for(let i=0;i<keys.length;i++)keys[i]=text.decode(keys[i]);
+    for(let i=0;i<values.length;i++){
+      let x=null;
+      fields(values[i],(t,y)=>{x=t===1?text.decode(y):y;});
+      values[i]=x;
+    }
     for(const f of features){
       let raw=[],type=0,shape=[];
       fields(f,(k,v)=>{if(k===2)raw=numbers(v);else if(k===3)type=v;else if(k===4)shape=numbers(v);});
-      const p={};
-      for(let i=0;i+1<raw.length;i+=2)p[keys[raw[i]]]=values[raw[i+1]];
-      if(type!==2||!KINDS.has(p.kind))continue;
-      const tags={highway:p.kind};
-      for(const t of ['surface','tracktype'])if(typeof p[t]==='string'&&p[t])tags[t]=p[t];
-      let x=0,y=0,line=null;
-      const add=()=>line.push({lat:latAt(ty+y/extent),lon:lonAt(tx+x/extent)});
-      for(let i=0;i<shape.length;){
-        const cmd=shape[i]&7,count=shape[i]>>>3;i++;
-        if(cmd!==1&&cmd!==2)break;
-        for(let k=0;k<count;k++,i+=2){
-          const a=shape[i],b=shape[i+1];
-          x+=a&1?-(a+1)/2:a/2;y+=b&1?-(b+1)/2:b/2;
-          if(cmd===1){line=[];ways.push({type:'way',tags,geometry:line});}
-          if(line)add();
-        }
+      const p=Object.create(null);
+      for(let i=0;i<raw.length;i+=2){
+        if(i+1===raw.length||raw[i]>=keys.length||raw[i+1]>=values.length)throw Error('etiqueta de tesela no válida');
+        p[keys[raw[i]]]=values[raw[i+1]];
+      }
+      visit(type,p,shape,extent);
+    }
+  });
+}
+
+/** Vías de una tesela, con la misma forma que las de Overpass: [{ type, tags, geometry }]. */
+export function readSurfaceTile(buffer,key) {
+  const [tx,ty]=key.split('/').map(Number),ways=[];
+  readVectorLayer(buffer,'streets',(type,p,shape,extent)=>{
+    if(type!==2||!KINDS.has(p.kind))return;
+    const tags={highway:p.kind};
+    for(const t of ['surface','tracktype'])if(typeof p[t]==='string'&&p[t])tags[t]=p[t];
+    let x=0,y=0,line=null;
+    const add=()=>line.push({lat:latAt(ty+y/extent),lon:lonAt(tx+x/extent)});
+    for(let i=0;i<shape.length;){
+      const cmd=shape[i]&7,count=shape[i]>>>3;i++;
+      if(cmd!==1&&cmd!==2)break;
+      if(count*2>shape.length-i)throw Error('línea cortada');
+      for(let k=0;k<count;k++,i+=2){
+        const a=shape[i],b=shape[i+1];
+        x+=a&1?-(a+1)/2:a/2;y+=b&1?-(b+1)/2:b/2;
+        if(cmd===1){line=[];ways.push({type:'way',tags,geometry:line});}
+        if(line)add();
       }
     }
   });
@@ -94,8 +130,7 @@ export async function surfaceTiles(points,d0,d1,{signal,fetcher=fetch,timeout=12
       const key=queue.pop(),one=new AbortController(),end=()=>one.abort(),timer=setTimeout(end,timeout);
       stop.signal.addEventListener('abort',end,{once:true});
       try{
-        const res=await fetcher(surfaceTileUrl(key),{signal:one.signal});
-        if(!res.ok)throw Error('sin datos');
+        const res=await fetchOsmTile(surfaceTileUrl(key),fetcher,one.signal);
         for(const way of readSurfaceTile(await res.arrayBuffer(),key)){
           // Solo los trozos cercanos: el resto de la tesela no hace falta.
           let run=[];

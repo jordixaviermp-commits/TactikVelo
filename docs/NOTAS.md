@@ -2,6 +2,15 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v182 · Bosque, viento y humedad del suelo
+
+- «Datos y buscadores» separa el mapa de bosque y la humedad como datos complementarios. El porcentaje de mapa se refiere a toda la ruta. El de humedad se refiere solo a las pistas y senderos identificados o indicados por el ciclista. Ninguno bloquea el plan ni cambia el contador de fuentes principales.
+- En «Tiempo → Horas» se puede saltar al punto con mayor humedad estimada. Open-Meteo da una fracción volumétrica de agua en el primer centímetro de suelo. Se indica posible barro desde un 30 % y al menos 1 mm en las seis horas completas anteriores, salvo indicios de hielo o nieve. Es una heurística informativa, sin penalización de tiempo ni aprendizaje automático.
+- El mapa usa la capa de bosque de OpenStreetMap distribuida por [VersaTiles](https://versatiles.org/) en el [formato Shortbread](https://shortbread-tiles.org/schema/1.0/). Solo se consulta con el firme y la previsión activos. El muestreo se hace cada 50 m en cuadros del nivel 11, hasta 16 por recorrido. Se conservan intervalos por ruta y sentido. Los huecos quedan sin clasificar.
+- En bosque cartografiado, se multiplica el viento a la altura de la bicicleta por 0,90 antes del cálculo de resistencia. Esta hipótesis inicial se aplica tanto al viento favorable como al contrario y al lateral donde el motor lo contempla. No hay un descuento directo de tiempo. Se conservan las rachas, los avisos y el límite independiente de aprendizaje de Analytics. Falta validar el factor con salidas reales.
+- Si el mapa llega al confirmar una estrategia y modifica el abrigo estimado, se puede comparar y aceptar el cambio. La consulta opcional respeta el horario confirmado.
+- El garaje conserva lo que se escribe en peso o FTP al marcar si se aplicará a la ruta.
+
 ## v180 · Recomendación y comparación de motores
 
 - En «Elegir motor», la primera vista explica la recomendación y muestra duración, llegada, kJ y NP disponibles. «Comparar motores» abre los demás horarios de esa bicicleta. El acceso desde Análisis abre la comparación directamente. La selección manual prevalece sobre la recomendación.

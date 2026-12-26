@@ -1,5 +1,5 @@
 // Opciones por ruta. Un servicio sin respuesta no es un dato confirmado.
-import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats} from './logic.js';
+import {estimationConfidence, pointAt, paceWatts, INTENTS, BIKE_PROFILES, isWater, weatherStats, FOREST_WIND} from './logic.js';
 import {aromeShare} from './wind-arome.js';
 import {cadenceText, mealModes, strategyFor} from './work-settings.js';
 import {mtbTrailKey} from './mtb-history.js';
@@ -111,6 +111,34 @@ export function stopSummary(S,tl=S.tl){
     .filter(Boolean).join(' + ').replace(/\d+ h(?: \d+)?|\d+ min/g,unit=>unit.replaceAll(' ','\u00a0')):'';
   return {logistics,supply,automatic,breakdown};
 }
+// Son datos adicionales de dos consultas existentes. No añaden casillas,
+// avisos ni requisitos al contador de fuentes del plan.
+function optionalSources(S,prefs){
+  const env=S.environment;
+  if(!env)return [];
+  const {mappedM,woodedM,totalM,windUsedM,offroadM,soilM,wettest}=env;
+  const active=prefs.weather&&prefs.surface;
+  const forest={name:'Bosque y viento · OpenStreetMap / VersaTiles',
+    status:state(active,S.forestLoading&&!mappedM,mappedM>0,mappedM<totalM-.01)};
+  if(!active)forest.detail='Requiere firme y previsión activos.';
+  else if(S.pendingSurface?.forestChanged){
+    forest.status='partial';forest.detail='Nuevo mapa pendiente de comparar. Se mantiene el plan actual.';
+  }else if(!mappedM)forest.detail=S.forestLoading?'Consultando el mapa de bosque.':'Se mantiene el viento habitual del motor.';
+  else{
+    const cover=pct(Math.min(1,mappedM/totalM))+' de la ruta con mapa';
+    const trees=woodedM?distance(woodedM)+' de bosque':'Sin bosque cartografiado';
+    const used=windUsedM?'Viento estimado en la bici un '+pct(1-FOREST_WIND)+' menor en '+distance(windUsedM):
+      woodedM?'Sin viento que ajustar en el bosque':'Sin ajuste de viento';
+    forest.detail=[cover,trees,used].join(' · ');
+  }
+  const soil={name:'Humedad del suelo · Open-Meteo',
+    status:state(prefs.weather,(S.wxLoading||S.sLoading)&&!soilM,soilM>0,soilM<offroadM-.01||!!S.wxStale)};
+  if(!prefs.weather)soil.detail='Previsión desactivada.';
+  else if(!offroadM&&!S.sLoading){soil.status='unused';soil.detail='Solo en pistas y senderos identificados.';}
+  else if(!soilM)soil.detail=soil.status==='loading'?'Buscando datos de suelo.':'Sin estimación disponible. El horario se mantiene.';
+  else soil.detail=pct(Math.min(1,soilM/offroadM))+' de pistas y senderos con datos · Máxima estimada '+pct(wettest.soil)+' · Solo informativa';
+  return [forest,soil];
+}
 export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
   const stale=prefs.weather&&!!S.wxStale;
@@ -167,7 +195,7 @@ export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   else if(incomplete&&S.view!=='sencilla')notice='Hay tomas sin alimentos asignados.';
   else if(ready===total){notice='Datos disponibles para calcular.';noticeTone='ok';}
   else notice='Hay datos por completar. Puedes continuar.';
-  return {rows,ready,total,prefs,surf,confidence:c.level,coverage,weatherCoverage:c.weatherCoverage,stale,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
+  return {rows,extraSources:optionalSources(S,prefs),ready,total,prefs,surf,confidence:c.level,coverage,weatherCoverage:c.weatherCoverage,stale,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
     start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
     nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,meals,logistics,breakdown,notice,noticeTone};
 }
@@ -180,12 +208,14 @@ export function statusHtml(d,kind){
   const {surf,rows,prefs}=d;
   const weather=kind==='weather';
   const visible=weather?rows.filter(q=>q.key==='weather'):rows;
+  const extra=weather||!d.extraSources?.length?'':`<div class="step-extra"><p class="step-note">Datos complementarios · No condicionan la creación del plan</p>
+    <ul class="step-list">${d.extraSources.map(rowHtml).join('')}</ul></div>`;
   const group=visible.filter(q=>q.key);
   const ground=weather?'':`<label class="step-label">Firme en los tramos sin identificar
     <select name="ground">${Object.entries({auto:'Estimar con el motor',...terrain}).map(([k,v])=>`<option value="${k}"${k===prefs.ground?' selected':''}>${v}</option>`).join('')}</select></label>
     <p class="step-note">${surf.gaps.length?distance(surf.missing)+' sin datos. '+surf.gaps.slice(0,3).map(g=>'Km '+fmt(g.d0/1000,3)+'–'+fmt(g.d1/1000,3)).join(' · ')+(surf.gaps.length>3?' y '+(surf.gaps.length-3)+' tramos más.':''):'Firme identificado en toda la ruta.'} Se respetan los tramos identificados.</p>`;
   return `<p class="step-note" role="status">${weather?'Previsión y viento en ruta':(d.total?d.ready+' de '+d.total+' fuentes externas listas':'Sin consultas activas')}</p>
-    <ul class="step-list">${visible.map(rowHtml).join('')}</ul>${ground}
+    <ul class="step-list">${visible.map(rowHtml).join('')}</ul>${extra}${ground}
     <fieldset class="step-search tv-check-group"><legend>Consultas activas</legend>
      ${group.map(q=>`<label class="step-check"><input type="checkbox" name="${q.key}"${checked(prefs[q.key])}>${esc(q.name)}</label>`).join('')}
     </fieldset>

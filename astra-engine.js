@@ -238,7 +238,7 @@ function advance(c,v,limit,power,mass,cda,{wind,rho}) {
 function simulate(input,cells,cap,gear) {
   const {pace,samples=[],response,start=0}=input;
   const mass=bounded(pace.rider,30,150,72)+bounded(pace.bike,5,30,12)+3;
-  const env=airEnv(samples||[],response,start),plan=powerPlan(pace);
+  const env=airEnv(samples||[],response,start,input.forest),plan=powerPlan(pace);
   let speed=0,moving=0,paused=0,trailMs=0,technicalMs=0,trailM=0,roughM=0,climbM=0,uncertainM=0;
   for(let i=0;i<cells.length;i++){
     const c=cells[i];
