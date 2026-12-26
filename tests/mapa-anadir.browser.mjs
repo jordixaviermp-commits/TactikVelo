@@ -19,7 +19,10 @@ async function run(width,height){
   const stop=await put('stop'),at0=await read();await onPlot(.45);assert.notEqual(await read(),at0,'la gráfica mueve el sitio');
   const plotted=await read();await onMap(.7);assert.notEqual(await read(),plotted,'el mapa mueve el sitio');
   const where=(await read()).replace(' km','');assert.ok((await card.innerText()).includes(where),'la ficha dice el km de la línea');
-  assert.ok(await N.locator('.mp-adding').evaluate(el=>{const a=el.getBoundingClientRect(),m=document.querySelector('.rm-mapbox').getBoundingClientRect();return a.top>=m.top-1&&a.bottom<=m.bottom+1&&a.right<=innerWidth+1}),`${width}: la lista cabe en el mapa`);
+  // El mapa puede seguir recolocándose tras el toque: se espera a que la lista quepa y, si no llega, se dice cuánto se sale.
+  const fit=()=>N.locator('.mp-adding').evaluate(el=>{const a=el.getBoundingClientRect(),m=document.querySelector('.rm-mapbox').getBoundingClientRect();return a.top>=m.top-1&&a.bottom<=m.bottom+1&&a.right<=innerWidth+1?'':`lista ${a.top}/${a.bottom}/${a.right}, mapa ${m.top}/${m.bottom}, ancho ${innerWidth}`});
+  let out=await fit();for(let i=0;i<30&&out;i++){await page.waitForTimeout(100);out=await fit()}
+  assert.equal(out,'',`${width}: la lista cabe en el mapa`);
   await o.shot('mapa-anadir');
   const n=(await wps()).length;await stop.tap();await page.waitForFunction(n=>TV.S.wps.length===n+1,n);
   assert.ok((await wps()).some(w=>w.type==='oficial'));await N.locator('.mp-card [data-mp-move]').waitFor();assert.match(await card.innerText(),/Parada/);
