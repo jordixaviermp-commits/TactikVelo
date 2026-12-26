@@ -1,5 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { mtb2Study } from './mtb2-engine.js';
+import { energyFactor } from './motion-learning.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { effortBlocks, effortDemand, delayEffort } from './drink-effort.js';
 import { engineFold, engineTable } from './engine-fold.js';
@@ -75,7 +77,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v167';
+const APP_VERSION = 'v177';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -103,15 +105,18 @@ const FIT_VP_MODES = ['central', 'off'];
 let FIT_VP = store.get(FIT_VP_KEY, 'central');
 if (!FIT_VP_MODES.includes(FIT_VP)) FIT_VP = 'central';
 const REFERENCES = R.STRATEGY_ENGINES;
-const derivedMode = mode => mode==='precision'||mode==='mtb'||mode==='road'||mode==='motion';
+const derivedMode = mode => mode==='precision'||mode==='mtb'||mode==='mtb2'||mode==='road'||mode==='motion';
 // La dificultad de los senderos afina los dos motores que distinguen el terreno.
-const trailEngine = (key,pace=S.pace) => pace?.profile==='mtb'&&(key==='mtb'||key==='motion');
-const availableModes = (pace=S.pace) => Object.keys(REFERENCES).filter(k=>k==='mtb'?pace?.profile==='mtb':k!=='road'||isRoad(pace));
+const trailEngine = (key,pace=S.pace) => pace?.profile==='mtb'&&(key==='mtb'||key==='mtb2'||key==='motion');
+// El Central no se elige: es la base de los demás motores y el respaldo si el recomendado no puede calcular.
+const availableModes = (pace=S.pace) => Object.keys(REFERENCES).filter(k=>k!=='central'&&(k==='mtb'||k==='mtb2'?pace?.profile==='mtb':k!=='road'||isRoad(pace)));
+/** Motor que está dando las horas: el elegido o, en Automático, el recomendado para la ruta. */
+const activeEngine = () => S.exp?.engine||S.autoKey||'central';
 // Cada motor de terreno tiene su propia opción: la dificultad de los senderos o la compañía en carretera.
 const enginePace = (key,choice,pace=S.pace) => key==='road'?withCompany(pace,choice.company):trailEngine(key,pace)?withMtbTrail(pace,choice.mtbTrail):pace;
 // Las rutas anteriores conservan sus ajustes hasta una elección explícita.
 // Compartir puede usar una referencia alternativa sin mover el plan guardado.
-const plannerMode = () => S.exp?.engine||S.exp?.reference||'central';
+const plannerMode = () => S.exp?.engine||S.exp?.reference||S.autoKey||'central';
 const engineName = () => REFERENCES[S.exp?.engine]||'Automático';
 const logisticsLabel = () => S.exp?.engine?engineName():'Conservador';
 function selectEngine(exp,key){
@@ -137,21 +142,33 @@ async function refreshMtbHistory(){
   const learned=motionHistory.length;
   motionHistory=approvedMotion(learningHistory(plans,reports,timeRows()));
   if((S.pace?.profile==='mtb'||learned||motionHistory.length)&&S.track&&!S.raceView){
-    if(['mtb','road','motion'].includes(S.exp?.engine)&&['plan','strategy'].includes(S.stage)){
+    if(['mtb','road','motion'].includes(activeEngine())&&['plan','strategy'].includes(S.stage)){
       WMEMO=null; BKEY=null; retime(); update();
     }else bookRefresh();
   }
 }
 function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
-  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
+  return energyStudy(parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory}));
+}
+// MTB 2.0 Opus: cálculo propio sin el ajuste de tus salidas, para no corregir dos veces las mismas costumbres.
+const mtb2Studies=new WeakMap();
+function mtb2For(){
+  if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
+  const tl=S.tlCentral||S.tl,pace=paceNow(),response=S.wx&&S.wxKey===wxKeyNow()?S.wx:null;
+  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface],saved=mtb2Studies.get(tl);
+  if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
+  const study=mtb2Study({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
+    samples:S.samples,response,start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+  mtb2Studies.set(tl,{key,study});
+  return study;
 }
 // El Motor Opus 5.6 y el Motor Road 2.0 parten del ritmo elegido, no del horario central: de él solo toman las paradas.
 function motionFor(engine='motion'){
   if(!S.track||!S.tl||!S.pace)return null;
-  return parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
+  return energyStudy(parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
     response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,rides:motionHistory,
-    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]});
+    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]}));
 }
 // Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
 let GUSTS={key:'',members:null,points:[],state:''};
@@ -181,7 +198,7 @@ function motionHtml(engine,tag,row){
   const study=motionFor(engine);
   if(!study)return '';
   const open=isOpen(engine+'-study');
-  if(S.exp?.engine===engine||open)askGusts();
+  if(activeEngine()===engine||open)askGusts();
   return motionPanel(study,{row,doubt:windDoubtFor(study),tag,why:engineWhy(engine,S.pace),arrival:mtbClock,open,
     detailed:!S.surf?.segs?.some(g=>g.cls)||!!S.surf.detail,searching:!!S.sLoading,pending:!!S.pendingSurface});
 }
@@ -302,11 +319,11 @@ function exportSettings(saved) {
   exp.simp = SIMP_OPTS.includes(saved?.simp) ? saved.simp : 0;
   exp.climbCat = [1,2,3,4].includes(saved?.climbCat) ? saved.climbCat : 5;
   exp.name = typeof saved?.name === 'string' ? saved.name.slice(0,40) : '';
-  if (Object.hasOwn(REFERENCES,saved?.reference)) {
+  if (Object.hasOwn(REFERENCES,saved?.reference)&&saved.reference!=='central') {
     exp.reference = saved.reference;
     if(saved.vpOff===true)exp.vpOff=true;
   }
-  if(Object.hasOwn(REFERENCES,saved?.engine)){
+  if(Object.hasOwn(REFERENCES,saved?.engine)&&saved.engine!=='central'){
     exp.engine=saved.engine;
     exp.reference??=exp.engine;
   }
@@ -508,6 +525,8 @@ function build() {
 const officialOnly = () => S.fuel?.officialOnly === true;
 const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0 && (!officialOnly() || (w.type==='oficial' && !w.poi && w.d>0 && w.d<S.track.distance))).map((w) => ({ d: w.d, min: w.stop }));
 const watts = () => R.paceWatts(S.pace);
+/** Las paradas que añade la app: rellenar agua y las de «¿A qué vas?». */
+const autoStops = () => [...JSON.parse(S.stopsKey||'[]'),...(S.goalStops||[])];
 /** El ritmo que recibe el motor: con la potencia propia de cada subida situada en el tramo y el sentido actuales. */
 // Mismo objeto mientras no cambie nada: los motores lo usan como clave de su caché.
 let PACE_NOW = {};
@@ -582,25 +601,53 @@ const loadHtml = () => {
 /** Sugerencia de hidratos por la intensidad (sección 4): la banda de la intención, con «Aplicar» y sin cambiar nada hasta pulsarlo. */
 /** Con el motor MTB, la parte sin asfalto y el tiempo en marcha entran en los hidratos. `null` con los demás motores. */
 const trailFuel = (movingMs = R.rideLoad(S.tl?.seg)?.movingMs) =>
-  S.exp?.engine === 'mtb' && S.pace.profile === 'mtb' && movingMs > 0 ? { movingMs, share: R.offroadShare(surfSegs()) } : null;
+  activeEngine() === 'mtb' && S.pace.profile === 'mtb' && movingMs > 0 ? { movingMs, share: R.offroadShare(surfSegs()) } : null;
+const routeWorkCache=new WeakMap();
+/** La tabla de un motor enseña la misma carga que el plan. */
+function energyStudy(study){
+  if(study&&(withEnergy(study.timeline).seg.energy||1)!==(study.load?.energy||1))study.load=R.rideLoad(study.timeline.seg,S.pace.ftp);
+  return study;
+}
+/** Gasto según tus salidas con potenciómetro: marca el horario para que sus kJ lo cuenten (ver `energyFactor`). */
+function withEnergy(tl){
+  if(!tl?.seg||!S.pace)return tl;
+  const k=energyFactor(motionHistory,S.pace,{before:Math.min(S.start,Date.now())});
+  if((tl.seg.energy||1)!==k){tl.seg.energy=k;routeWorkCache.delete(tl);}
+  return tl;
+}
 // Cada pasada parte del escenario central original. El estudio MTB y el 2.0
 // jamás se encadenan, y el conservador sigue disponible para comparar.
 function applyTimelines(pair,validWx){
   Object.assign(S,{tl:pair.tl,etas:pair.e,along:pair.a,timeRange:pair.range,
     tlCentral:pair.tl,etasCentral:pair.e,alongCentral:pair.a,
     tlSlow:pair.slow,etasSlow:pair.se,alongSlow:pair.sa});
-  if(S.exp.reference==='mtb'&&S.pace.profile!=='mtb')S.exp.reference=S.exp.engine||'central';
-  if(S.exp.reference==='road'&&!isRoad(S.pace))S.exp.reference='central';
+  withEnergy(pair.tl);withEnergy(pair.slow);
+  if(S.exp.reference==='mtb'&&S.pace.profile!=='mtb')S.exp.reference=S.exp.engine;
+  if(S.exp.reference==='road'&&!isRoad(S.pace))delete S.exp.reference;
+  S.tlSlowCentral=pair.slow;S.autoKey=null;S.alongAuto=null;
+  const auto=adviceNow().key,base=referenceTimeline(auto);
+  if(base){
+    // El mismo margen de marcha que la horquilla del Central, sobre el horario recomendado.
+    const f=pair.range.slowFactor,stops=base.total-base.moving,moving=Math.max(1,pair.tl.moving);
+    const fast=(pair.range.fastTotalMs-(pair.tl.total-pair.tl.moving))/moving;
+    const range={...pair.range,baseTimeSec:base.moving/1000,fastTimeSec:base.moving*fast/1000,slowTimeSec:base.moving*f/1000,
+      centralTotalMs:base.total,fastTotalMs:base.moving*fast+stops,slowTotalMs:base.moving*f+stops};
+    const slow=withEnergy(R.conservativeTimeline(base,range)),times=tl=>S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
+    const weather=etas=>validWx?R.weatherAlong(S.samples,etas,S.wx):null,etas=times(base),se=times(slow);
+    S.autoKey=auto;
+    const along=weather(etas);
+    Object.assign(S,{tl:base,etas,along,alongAuto:along,timeRange:range,tlSlow:slow,etasSlow:se,alongSlow:weather(se)});
+  }
   const engine=S.exp.engine;
-  if(!engine||engine==='central')return;
+  if(!engine)return;
   const tl=referenceTimeline(engine);
   if(!tl){
-    selectEngine(S.exp,'central');
-    if(!S.raceView&&!S.evaluating)toast('Motor no disponible para esta bici o ruta. Se ha aplicado Central.',true);
+    selectEngine(S.exp,'');
+    if(!S.raceView&&!S.evaluating)toast('Motor no disponible para esta bici o ruta. Se usa Automático.',true);
     return;
   }
-  const etas=engine==='slow'?pair.se:S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
-  const along=engine==='slow'?pair.sa:validWx?R.weatherAlong(S.samples,etas,S.wx):null;
+  const etas=engine==='slow'?S.etasSlow:S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
+  const along=engine==='slow'?S.alongSlow:validWx?R.weatherAlong(S.samples,etas,S.wx):null;
   Object.assign(S,{tl,etas,along});
 }
 /** Mientras el ciclista no elige su objetivo, los hidratos siguen la intensidad. «Personalizado» conserva el último. */
@@ -624,6 +671,7 @@ function scenariosFor(dwells,response){
 }
 function retime({engineOnly=false}={}) {
   if(!S.evaluating&&!engineOnly)SCENARIOS=[];
+  if(S.pace.profile!=='mtb' && S.pace.goal)S.pace=R.applyGoal(S.pace,'');
   if(S.pace.profile!=='mtb' && S.pace.mtbTrail)S.pace=withMtbTrail(S.pace,'auto');
   if(S.pace.company && !isRoad(S.pace)){
     S.pace=withCompany(S.pace,'solo');
@@ -638,9 +686,11 @@ function retime({engineOnly=false}={}) {
   // Decidir los rellenos sobre el mismo motor, sin el tiempo de esos
   // rellenos. Las pausas reales se incorporan una sola vez, al final.
   Object.assign(S,{tlBase:S.tl,etasBase:S.etas,alongBase:S.along,
-    tlBaseSlow:b.slow,etasBaseSlow:b.se,alongBaseSlow:b.sa});
+    tlBaseSlow:S.tlSlow,etasBaseSlow:S.etasSlow,alongBaseSlow:S.alongSlow});
   const stops=refillStopList();
-  if(stops.length)applyTimelines(calculate([...base,...stops]),validWx);
+  // El tiempo parado de «¿A qué vas?», menos lo que ya se para en el plan.
+  S.goalStops = R.goalStops(S.pace,{movingMs:S.tlBase.moving,plannedMin:[...base,...stops].reduce((a,w)=>a+w.min,0),distance:S.track.distance});
+  if(stops.length||S.goalStops.length)applyTimelines(calculate([...base,...stops,...S.goalStops]),validWx);
   S.stopsKey = JSON.stringify(stops);
   placeMeals();
   S.finalWind = validWx ? R.finalWind(P,S.tl.t,S.samples,S.wx,S.start) : null;
@@ -1241,9 +1291,9 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   // Un cálculo confirmado conserva su firme hasta que el ciclista acepte el cambio.
   const current=rawSurfaceSegments().filter(g=>g.cls), next=rawSurfaceSegments(result).filter(g=>g.cls);
   // La dificultad solo mueve el horario del motor MTB.
-  const graded=S.exp?.engine==='mtb'&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
+  const graded=['mtb','mtb2'].includes(activeEngine())&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
   // El Motor Opus 5.6 también depende del estado de cada pista, aunque la clase de firme no cambie.
-  const detailed=[S.exp?.engine,S.exp?.reference].some(k=>k==='motion'||k==='road')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
+  const detailed=[activeEngine(),S.exp?.reference].some(k=>k==='motion'||k==='road'||k==='mtb2')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
   if(S.strategyRevision&&(graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
     if(next.length)S.pendingSurface={key,candidate:result};
     return update();
@@ -1339,33 +1389,30 @@ const BEST={view:null};
 const bestHost=()=>BOOK?.view||BEST.view;
 /** Salidas posibles del día (cada 15 min, con previsión para toda la ruta): la de menos viento de cara y lluvia, con luz. */
 /** Tiempo de la salida si se sale a `st`: con el aire previsto a las horas en que pasaría (el de `S.tl` solo vale para la hora actual). */
-function tlFor(st) { return S.exp.engine?departureCandidate(st).schedule:R.timeline(S.track.points, R.paceTimeline(paceNow(), [...dwellsNow(), ...JSON.parse(S.stopsKey || '[]')], { ...envFor(st), surfaces: surfSegs(), timeFactor:timeFactor(),terrainFactors:timeCal().terrain })); }
+function tlFor(st) { return departureCandidate(st).schedule; }
 let BOD = { k: '', wx: null, v: null };
 /** Evalúa meteo y luz de cada candidato en sus dos horarios. La logística
  * se comprueba por separado al aplicar la hora con los ajustes actuales. */
 function departureCandidate(st,samples=S.samples,response=S.wx) {
   const P=S.track.points;
-  const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],
+  const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...autoStops()],
     surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
   const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
-  let tl=pair.tl,wx=pair.a;
-  if(engine==='slow'){tl=pair.slow;wx=pair.sa;}
-  else if(derivedMode(engine)){
-    // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
-    // en la ruta ni sustituir la comparación que el ciclista está viendo.
-    const original=S,memo=precisionMemo;
-    try{
-      S={...original,exp:{...original.exp},evaluating:true,start:st,samples,wx:response};
-      S.wxKey=wxKeyNow(); // la previsión recibida es la de esas muestras y ese día
-      applyTimelines(pair,!!response);
-      tl=S.tl;wx=S.along;
-    }finally{S=original;precisionMemo=memo;}
-  }
-  const schedule=engine?tl:pair.slow, end=st+schedule.total;
-  const extra=derivedMode(engine)?{[engine]:wx}:{};
-  let verdict=R.planVerdict({start:st,end,sun,central:pair.a,slow:pair.sa,...extra,engine,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
+  let tl,wx,slow,slowWx,auto,autoWx;
+  // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
+  // en la ruta ni sustituir la comparación que el ciclista está viendo.
+  const original=S,memo=precisionMemo;
+  try{
+    S={...original,exp:{...original.exp},evaluating:true,start:st,samples,wx:response};
+    S.wxKey=wxKeyNow(); // la previsión recibida es la de esas muestras y ese día
+    applyTimelines(pair,!!response);
+    tl=S.tl;wx=S.along;slow=S.tlSlow;slowWx=S.alongSlow;auto=S.autoKey;autoWx=S.alongAuto;
+  }finally{S=original;precisionMemo=memo;}
+  const schedule=engine?tl:slow, end=st+schedule.total;
+  const base=autoWx?auto:'central', extra=derivedMode(engine)&&engine!==base?{[engine]:wx}:{};
+  let verdict=R.planVerdict({start:st,end,sun,base,central:autoWx||pair.a,slow:slowWx,...extra,engine,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
   if(R.cutoffRows(P,schedule.t,st,activeCutoffs()).some(r=>r.margin<0))verdict={...verdict,level:'bad',label:'NO-GO // RIESGO'};
-  const valid=S.sources?.weather!==false&&!(response===S.wx&&S.wxStale)&&[pair.a,pair.sa,wx].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
+  const valid=S.sources?.weather!==false&&!(response===S.wx&&S.wxStale)&&[pair.a,slowWx,wx].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
   const dark=sun?Math.max(0,sun.rise-st)/60000+Math.max(0,end-sun.set)/60000:0;
   return {st,total:tl.total,slow:schedule.total,schedule,wx,w:wx?.[0],verdict,valid,score:R.departureScore(wx||[],dark),dark};
 }
@@ -2349,7 +2396,7 @@ function paceBase(){
   const p=S.pace;
   if(p.intent!=='custom'&&R.INTENTS[p.intent])return p.intent;
   if(PACE_BASE?.id===S.id&&PACE_BASE.intent!=='custom')return PACE_BASE.intent;
-  const far=k=>Math.abs(R.INTENTS[k].flat*p.ftp-watts().flat);
+  const far=k=>Math.abs(R.intentShares(p,k).flat*p.ftp-watts().flat);
   return ['z2','sweet','tempo','race'].reduce((a,b)=>far(b)<far(a)?b:a);
 }
 /** Otro tipo de bici: los neumáticos y la postura elegidos eran de la anterior. */
@@ -2857,7 +2904,7 @@ function cambiosView(){
   const w=watts(),base=paceBase(),pace=[],P=S.track.points;
   const names=[['flat','Llano'],['climb','Subida'],['down','Bajada']];
   if(S.pace.intent==='custom')for(const [zone,name] of names){
-    const plan=Math.round(S.pace.ftp*R.INTENTS[base][zone]);
+    const plan=Math.round(S.pace.ftp*R.intentShares(S.pace,base)[zone]);
     if(w[zone]!==plan)pace.push({name:'Vatios en '+name.toLowerCase(),mine:w[zone]+' W',motor:plan+' W, para '+R.INTENTS[base].short,to:'vatios',run:()=>RITMO_OPS.watts({zone,w:plan})});
   }
   S.climbs.forEach((c,i)=>{
@@ -2954,6 +3001,7 @@ const RITMO_OPS={
     if(!options||!Object.hasOwn(options,c.value))return false;
     const {[c.key]:old,...pace}=S.pace;S.pace=c.value?{...pace,[c.key]:c.value}:pace;
   },
+  rideGoal:c=>{if((S.pace.goal||'')===c.value)return false;S.pace=R.applyGoal(S.pace,c.value);},
   descent:c=>{const next=riderDescent({...S.pace.descent,[c.key]:c.value}),{descent,...pace}=S.pace;S.pace=next?{...pace,descent:next}:pace;},
   /** Bici del garaje para esta ruta, sin cambiar cómo bajas aquí. */
   garage:c=>{
@@ -3088,7 +3136,7 @@ function tiempoView(verdict){
   const max=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.max(...v):undefined;},min=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.min(...v):undefined;};
   const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start);
   const mode=Object.hasOwn(REFERENCES,weatherTableMode)&&referenceTimeline(weatherTableMode)?weatherTableMode:f.key;
-  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
+  return {off,loading:!!S.wxLoading,err:S.wxErr||'',name:f.name,key:f.key,mode,modes:Object.entries(REFERENCES).filter(([k])=>k!=='central'&&referenceTimeline(k)),table:k=>k===f.key?rows:withPlanner(()=>plannerWeather(k).rows.map(wxPoint)),
     stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
     rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
@@ -3220,7 +3268,7 @@ function ritmoData(){
     return {name:S.name,points:P,hasEle:S.track.hasEle,pathKey:S.sources?.surface===false?null:surfKey(),line:stripLine(tl),clock:d=>hm(start+R.timeAt(P,tl.t,d)),at:ms=>hm(start+ms),
       day:dayShort(start),time:localInput(start).slice(11),total:tl.total,moving:tl.moving,seg:tl.seg,wind:!!tl.wind,arrive:{at,day:day?'el '+day.slice(0,-1):'',range:arrive.range},
       pauses:(tl.t.dw||[]).map(x=>({d:x.d,ms:x.ms,water:!S.wps.some(v=>v.stop>0&&Math.abs(v.d-x.d)<1)})),load:R.rideLoad(tl.seg,p.ftp),ftpShown:ftpShown(),limits:PACE_LIMITS,
-      pace:planCopy({...p,ok:R.paceOk(p.ok)}),watts:w,base,planned:Object.fromEntries(['flat','climb','down'].map(z=>[z,Math.round(p.ftp*R.INTENTS[base][z])])),climbs:climbsView(),
+      pace:planCopy({...p,ok:R.paceOk(p.ok)}),watts:w,base,planned:Object.fromEntries(['flat','climb','down'].map(z=>[z,Math.round(p.ftp*R.intentShares(p,base)[z])])),climbs:climbsView(),
       quality:paceQ(),unpaved:known>=S.track.distance*.5?100*sum('pista','sendero')/known:null,trail:['mtb','gravel'].includes(p.terrain)?{share:trail?.senderoShare,estimated:(trail?.coverage||0)<.999}:null,
       physics:{cda:bp.cda,crr:bp.crr,vmax:bp.vmax*(bp.ride?(bp.terrain==='road'?bp.ride.road:bp.ride.dirt):1)},gear:gearText(p),
       tyres:Object.entries(tyreOptions(p.profile)),positions:Object.entries(positionOptions()),descents:Object.entries(descentOptions()),
@@ -3835,7 +3883,7 @@ function render() {
 // La configuración vive en un borrador local. Las consultas pertenecen a la ruta,
 // no al formulario. No copiar los puntos del GPX ni el histórico del ciclista.
 function lacksDetail(){
-  const engine=plannerMode(),field=engine==='mtb'?'quality':engine==='motion'||engine==='road'?'detail':'';
+  const engine=plannerMode(),field=engine==='mtb'?'quality':engine==='motion'||engine==='road'||engine==='mtb2'?'detail':'';
   return !!field&&!!S.surf&&(!Array.isArray(S.surf[field])||!!S.surf.lite?.length);
 }
 function startStepSearches(retry=false){
@@ -3914,7 +3962,7 @@ const strategyVersion=()=>({id:'e'+Date.now().toString(36)+Math.random().toStrin
   plan:planCopy(Object.fromEntries(STRATEGY_KEYS.map(k=>[k,S[k]??null]))),facts:strategyFacts()});
 /** Vuelve a lo que propone la app para esta ruta. Se quedan el recorrido, los puestos del archivo, tu bici, la intensidad, la salida y los nombres. */
 function clearStrategy(){
-  const {climbs,...pace}=S.pace;
+  const {climbs,...pace}=R.applyGoal(S.pace,'');
   S.pace={...pace,intent:pace.intent==='custom'?'z2':pace.intent,refillMin:5,stopMin:10,drift:{on:false,afterH:4,afterKm:100,pct:5}};
   Object.assign(S,{wps:S.wps.filter(w=>w.file).map(({d,type,name})=>({d,type,name,water:true,food:'no',file:true})),fuel:S.fuel&&(sweatChoice()!=='auto'||S.fuel.saltSweat)?{...FUEL_DEF(),sweat:sweatChoice()||'auto',saltSweat:S.fuel.saltSweat||null}:null,feedMode:'smart',every:30,gph:80,gphAuto:true,cutoffs:[],arrivalGoal:null,riskOff:{},exp:exportSettings()});
   applyWorkPreference();
@@ -4039,8 +4087,12 @@ function stepDiagnostics(){
 /** Datos de esta ruta que explican qué aporta cada motor. */
 function engineWhy(key,pace){
   const central=(S.tlCentral||S.tl)?.total;
-  if(key==='slow')return S.tlSlow&&central?engineReason(key,{slow:S.tlSlow.total,central}):'';
-  const study=key==='mtb'?mtbFor():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
+  if(key==='slow'){
+    // El margen se cuenta sobre el motor recomendado, que es de donde sale.
+    const base=S.autoKey?referenceTimeline(S.autoKey).total:central;
+    return S.tlSlow&&base?engineReason(key,{slow:S.tlSlow.total,central:base,name:REFERENCES[S.autoKey]}):'';
+  }
+  const study=key==='mtb'?mtbFor():key==='mtb2'?mtb2For():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
   return engineReason(key,{study,loading:!!S.sLoading,hasEle:S.track.hasEle,trail:pace.mtbTrail,company:pace.company,
     climbs:S.climbs.filter(c=>c.kind==='puerto').length,wind:!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()});
 }
@@ -4089,7 +4141,7 @@ function stepEngines(){
   return {detail,open,body:engineAdvice(advice,{pace:S.pace,selected,own:advice.own})+engineGuide(isOpen('engine-guide'))+`
       <p class="hint">Marca el círculo para usar un motor. Abre su fila para ver qué ganas y qué pierdes frente a tu plan.</p>
       <div class="engine-choices" role="radiogroup" aria-label="Motor del plan">
-        <label class="engine-choice is-auto">${pick('','Automático')}<span><b>Automático</b><small>Horario del Central, con el margen del Conservador para agua y comida.</small></span></label>
+        <label class="engine-choice is-auto">${pick('','Automático')}<span><b>Automático</b><small>Horario del motor recomendado (${referenceLabel(advice.key)}), con margen para agua y comida.</small></span></label>
         ${rows.join('')}</div>`};
 }
 /** Ventana «Confianza»: qué datos hay, qué aporta cada uno y qué falta. La misma lectura sirve en Ruta y en la vista rápida. */
@@ -4444,7 +4496,8 @@ function ritmoHtml(setup=false) {
   const dnum = (k, label, unit, min, max, step = 1) => field('data-drift', k, p.drift[k], label, unit, min, max, step);
   const pc = (v) => `${Math.round(v * 100)} %`;
   const stopSel = (k, label, list) => `<label class="pf"><span class="pf-l">${label}</span><select data-stopsel="${k}" aria-label="${label}, minutos">${[...new Set([...list, p[k]])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${p[k] === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>`;
-  const intentInfo = custom ? 'Tú pones los vatios de llano, subida y bajada.' : `${I.label}: llano al ${pc(I.flat)}, subida al ${pc(I.climb)} y bajada al ${pc(I.down)} del FTP.`;
+  const share = custom ? null : R.intentShares(p, p.intent);
+  const intentInfo = custom ? 'Tú pones los vatios de llano, subida y bajada.' : `${I.label}: llano al ${pc(share.flat)}, subida al ${pc(share.climb)} y bajada al ${pc(share.down)} del FTP.`;
   const driftInfo = p.drift.on ? ` La deriva baja los vatios un ${p.drift.pct} % pasadas ${p.drift.afterH} h pedaleando o el km ${p.drift.afterKm}, lo que ocurra antes.` : '';
   const additional=`<label class="check"><input type="checkbox" data-drift-on ${p.drift.on ? 'checked' : ''}> Deriva de fatiga: menos vatios al final</label>
     ${p.drift.on ? `<div class="pace-grid pace-3">${dnum('pct', 'Baja', '%', 1, 30)}${dnum('afterH', 'Desde', 'h', 0.5, 24, 0.5)}${dnum('afterKm', 'o km', 'km', 10, 1000)}</div>` : ''}
@@ -4524,12 +4577,19 @@ function setupCompany(key){
   retime();update();
 }
 
+/** Lo que ha puesto «¿A qué vas?», tal como está ahora. */
+function goalNote(){
+  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas';
+  const down={careful:'prudentes',fast:'rápidas'}[S.pace.descent?.dirt]||'normales';
+  const stops=g.stopsPerHour?`${String(g.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
+  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`;
+}
 function setupIntentHtml(){
   // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
   const w=watts(),road=S.exp?.engine==='road',company=road&&Object.hasOwn(COMPANY,S.pace.company||'')?S.pace.company:'solo';
-  return nrGroup('Cómo la haces')+`<div class="nr-rows">${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),S.pace.intent==='custom'?'':`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
+  return nrGroup('Cómo la haces')+`<div class="nr-rows">${S.pace.profile==='mtb'?nrPick('¿A qué vas?','data-goal',setupOptions({'':'Sin decidir',...Object.fromEntries(Object.entries(R.GOALS).map(([k,v])=>[k,v.label]))},S.pace.goal||''),goalNote()):''}${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),S.pace.intent==='custom'?'':`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
     ${S.pace.intent==='custom'?`<div class="nr-watts" role="group" aria-label="Tus vatios">${[['pFlat','Llano'],['pClimb','Subida'],['pDown','Bajada']].map(([k,t])=>`<label><span>${t}</span><span class="nr-w"><input type="number" inputmode="numeric" data-pace="${k}" value="${S.pace[k]}" min="${PACE_LIMITS[k][0]}" max="${PACE_LIMITS[k][1]}"><i>W</i></span></label>`).join('')}</div>`:''}
-    ${isRoad(S.pace)?nrPick('¿Cómo vas?','data-setup-company',setupOptions(Object.fromEntries(Object.entries(COMPANY).map(([k,v])=>[k,v.label])),company),company==='solo'?'A rueda gastas menos contra el aire':'Lo calcula el Motor Road 2.0. Es una media: el margen de llegada se amplía'):''}</div>`;
+    ${isRoad(S.pace)?nrPick('¿Cómo vas?','data-setup-company',setupOptions(Object.fromEntries(Object.entries(COMPANY).map(([k,v])=>[k,v.label])),company),(COMPANY[company] || COMPANY.solo).when):''}</div>`;
 }
 
 /** Quién pedalea y con qué bicis (garaje.js). Desde una ventana del plan, esa ventana se cierra y vuelve al terminar. */
@@ -4803,18 +4863,18 @@ function plannerWeather(mode=plannerMode()){
   let rows=key==='central'?(S.alongCentral||S.along):S.alongSlow;
   if(derivedMode(key)){
     const etas=tl&&S.samples?.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
-    rows=etas&&S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,etas,S.wx):[];
+    rows=etas&&S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,etas,S.wx):!S.exp.engine&&key===S.autoKey?S.along:[];
   }
   return {key,name:REFERENCES[key],tl,rows:S.sources?.weather===false?[]:rows||[]};
 }
 function forecastVerdict(dry=false){
+  // En Automático los avisos usan las horas del motor recomendado, no las del Central.
+  const base=S.alongAuto&&S.sources?.weather!==false?S.autoKey:'central';
+  const extra=k=>plannerMode()===k&&base!==k?plannerWeather(k).rows:null;
   return R.planVerdict({
     start:S.start,end:S.start+planTotal(),sun:sunTimes(),dry,stale:!!S.wxStale,
-    central:plannerWeather('central').rows,slow:plannerWeather('slow').rows,
-    precision:plannerMode()==='precision'?plannerWeather('precision').rows:null,
-    mtb:plannerMode()==='mtb'?plannerWeather('mtb').rows:null,
-    road:plannerMode()==='road'?plannerWeather('road').rows:null,
-    motion:plannerMode()==='motion'?plannerWeather('motion').rows:null,engine:S.exp?.engine,
+    base,central:base==='central'?plannerWeather('central').rows:S.alongAuto,slow:plannerWeather('slow').rows,
+    precision:extra('precision'),mtb:extra('mtb'),mtb2:extra('mtb2'),road:extra('road'),motion:extra('motion'),engine:S.exp?.engine,
     climbs:S.climbs||[],off:S.range?.[0]||0,fmt:pvClock
   });
 }
@@ -5500,7 +5560,8 @@ function pvPace(step,bpl,I,wt) {
   const bike=bpl;
   const intent=I.label;
   const cell=(title,n,ratio)=>'<span><small>'+title+'</small><strong>'+n+' <em>W</em></strong>'+(ratio?'<i>'+int(ratio*100)+' %</i>':'')+'</span>';
-  const power=jump('vatios',cell('Llano',wt.flat,I.flat)+cell('Subida',wt.climb,I.climb)+cell('Bajada',wt.down,I.down)+
+  const share = R.intentShares(S.pace, S.pace.intent);
+  const power=jump('vatios',cell('Llano',wt.flat,share.flat)+cell('Subida',wt.climb,share.climb)+cell('Bajada',wt.down,share.down)+
     (custom?'<span><small>Ritmo</small><strong class="pv-manual">Manual</strong></span>':cell('FTP',p.ftp)),'pv-power');
   const more=[];
   if(!custom && !p.ok?.ftp)more.push('FTP sin confirmar');
@@ -5643,8 +5704,10 @@ function renderTop() {
     if(tab==='briefing')html=briefingHtml();
     content=pvHeading(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
+  // Hay botones que abren lo mismo (título y llegada): el foco vuelve al que lo tenía, no al primero.
+  const nth = keep ? [...topEl.querySelectorAll(keep)].indexOf(ae) : 0;
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
-  if (keep && !dialog.open) topEl.querySelector(keep)?.focus({preventScroll:true});
+  if (keep && !dialog.open) topEl.querySelectorAll(keep)[Math.max(0, nth)]?.focus({preventScroll:true});
 }
 
 function hardest() {
@@ -6587,7 +6650,7 @@ function mealSchedules(config,base) {
     const first=result.tomas[0];
     return `${label} · ${result.count} tomas. Primera en el km ${km(first.d)} a los ${Math.round(first.ms/60000)} min${workLabel(routeWork(tl),first.d)}. ${result.reason}`;
   };
-  return [S.exp.engine?scenario(engineName(),S.tl):scenario('Central',S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean);
+  return [S.exp.engine?scenario(engineName(),S.tl):scenario(referenceLabel(activeEngine()),S.tl),!S.exp.engine&&S.tlSlow?scenario('Conservador',S.tlSlow):''].filter(Boolean);
 }
 /** Avisos de comida y trabajo. Con el plan de nutrición creado, solo se tocan en su ventana; el formulario queda para elegirlos antes de crearlo. */
 function foodAlerts() {
@@ -6621,7 +6684,6 @@ function workSettings() {
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
-const routeWorkCache=new WeakMap();
 function routeWork(tl=S.tl) {
   if (!tl || !S.track) return null;
   if (!routeWorkCache.has(tl)) routeWorkCache.set(tl,workCurve(S.track.points,tl));
@@ -6642,11 +6704,11 @@ const workNow=()=>workStudy({points:S.track.points,tl:S.tl,slow:S.tlSlow,engine:
   options:{...envFor(S.start),surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain}});
 /** Trabajo, motor y confianza de la salida (analisis.js). Se calcula al abrir esa pestaña. */
 function analysisView(){
-  const p=precisionFor(),config=workConfig(),schedule=S.feeding&&!officialOnly()?foodSchedule():null,models=S.exp?.engine?[S.exp.engine]:['central','slow'];
+  const p=precisionFor(),config=workConfig(),schedule=S.feeding&&!officialOnly()?foodSchedule():null,models=S.exp?.engine?[S.exp.engine]:[activeEngine(),'slow'];
   const frozen=p&&precisionA?.key===precisionRouteKey()?precisionA:null,work=n=>n==null?'sin potencia':int(n)+' kJ',c=p?.calibration.global,name={alta:'Alta',media:'Media',baja:'Baja'};
   const doubts=(p?.sectors||[]).filter(q=>q.level!=='alta').map(q=>({a:q.a,b:q.b,why:q.reasons.join(' · ')}));
   return {total:S.tl.total,load:R.rideLoad(S.tl.seg,S.pace.ftp),study:workNow(),config:{budget:config.budget,reserve:config.reserve},ftp:ftpShown()?S.pace.ftp:null,ftpSure:!!R.paceOk(S.pace.ok).ftp,
-    meals:schedule?.count?schedule.count+(schedule.count===1?' prevista':' previstas'):'',engine:engineName(),auto:!S.exp?.engine,engines:models.map((k,i)=>engineRow(k,i?{}:{reference:'tu plan'})).join(''),
+    meals:schedule?.count?schedule.count+(schedule.count===1?' prevista':' previstas'):'',engine:engineName(),auto:!S.exp?.engine,autoName:referenceLabel(activeEngine()),engines:models.map((k,i)=>engineRow(k,i?{}:{reference:'tu plan'})).join(''),
     pinned:frozen&&{total:raceClock(frozen.total/1000),work:work(frozen.work),now:raceClock(p.central/1000),change:analyticsDelta(p.central-frozen.total)+' · '+work(p.work)},fit:fitStatusHtml(),trust:confidenceNow(),
     quality:p&&{high:p.highCoverage,n:p.sectors.length,doubts,lower:dur(p.lower),upper:dur(p.upper),
       levels:Object.entries(precisionColors).map(([k,color])=>{const list=p.sectors.filter(q=>q.level===k);return {name:name[k]||k,color,n:list.length,share:list.reduce((n,q)=>n+q.b-q.a,0)/S.track.distance};}),
@@ -6662,18 +6724,22 @@ function precisionFor(){
   if(!S.tl||!S.track)return null;
   const confirmed=paceQ().allOk;
   const central=S.tlCentral||S.tl, weather=S.tlCentral?S.alongCentral:S.along;
-  const key=[central,S.tlSlow,S.surf,weather,S.wxStale,confirmed];
+  const key=[central,S.tlSlowCentral,S.surf,weather,S.wxStale,confirmed];
   if(precisionMemo?.key.every((v,i)=>v===key[i]))return precisionMemo.value;
   const bp=R.bikePhysics(S.pace);
-  const value=precisionStudy({points:S.track.points,tl:central,slow:S.tlSlow,surfaces:surfSegs(),weather:weather||[],hasEle:S.track.hasEle,noise:S.track.quality?.noise||0,stale:!!S.wxStale,confirmed,
+  const value=precisionStudy({points:S.track.points,tl:central,slow:S.tlSlowCentral,surfaces:surfSegs(),weather:weather||[],hasEle:S.track.hasEle,noise:S.track.quality?.noise||0,stale:!!S.wxStale,confirmed,
     calibration:precisionCalibration(timeRows(),R.timeCalibrationKey(S.pace)),activeCalibration:timeCal(),physics:{mass:S.pace.rider+S.pace.bike,cda:bp.cda,crr:bp.crr}});
   precisionMemo={key,value};return value;
 }
 // El horario opcional se calcula una sola vez por estudio. Nunca sustituye al
 // central del que depende el comparador, ni se aplica dos veces al exportar.
 function referenceTimeline(mode) {
+  return withEnergy(engineClock(mode));
+}
+function engineClock(mode) {
   if(mode==='slow')return S.tlSlow;
   if(mode==='mtb')return mtbFor()?.timeline||null;
+  if(mode==='mtb2')return mtb2For()?.timeline||null;
   if(mode==='motion'||mode==='road')return motionFor(mode)?.timeline||null;
   if(mode!=='precision')return mode==='off'?S.tl:S.tlCentral||S.tl;
   const study=precisionFor();
@@ -6694,7 +6760,7 @@ function raceForMode(mode,tl) {
 function precisionRouteKey(){const points=S.track.points;return JSON.stringify([S.id,S.reversed,S.range,points.length,points[0].lat,points[0].lon,points.at(-1).lat,points.at(-1).lon,S.track.distance]);}
 /** Un motor, con su duración, su motivo y lo que explica la diferencia. `row`: referencia y comparación de «Actualiza tu estrategia». */
 function engineRow(key,row={}){
-  const tag=S.exp?.engine===key?'Elegido':!S.exp?.engine&&key==='central'?'Automático':'';
+  const tag=S.exp?.engine===key?'Elegido':!S.exp?.engine&&key===activeEngine()?'Automático':'';
   if(key==='mtb')return mtbHtml(tag,row);
   if(key==='motion'||key==='road')return motionHtml(key,tag,row);
   const tl=referenceTimeline(key),base=S.tlCentral||S.tl;
@@ -6703,7 +6769,8 @@ function engineRow(key,row={}){
   const info={
     central:'Sigue el ritmo que has elegido, con las pendientes, el firme y el viento previstos.',
     slow:'Mismo recorrido con un margen de tiempo añadido, para no quedarte corto de agua, comida o luz.',
-    precision:'Ajusta el Central por tramos, según el viento lateral en asfalto y la calidad de los datos.'
+    precision:'Ajusta el Central por tramos, según el viento lateral en asfalto y la calidad de los datos.',
+    mtb2:'Parte del Opus 5.6 y del Motor MTB y corrige cada 200 m con lo aprendido de las salidas de montaña de un solo ciclista. Con «A competir» usa lo aprendido en competición.'
   }[key];
   const p=key==='precision'&&precisionFor();
   const effects=p?`<div class="precision-choice"><b>Qué suma o resta tiempo</b>
@@ -6741,7 +6808,7 @@ function feedingPlan() {
   if (F.tomas) tomas = F.tomas.map((x) => ({ ...x, ms: Number.isFinite(x.stepDistance)?R.timeAt(P,S.tl.t,x.stepDistance):Math.min(x.ms, T), items: x.items.map((it) => ({ ...it, food: it.food || byId[it.id] })) }));
   else {
     const foods = routePantry().filter((f) => f.on && f.kind !== 'bebida');
-    const plan = R.fuelPlan(P, S.tl.t, { maxGapMin: S.exp?.engine === 'mtb' && S.pace.profile === 'mtb' ? R.MTB_FUEL.maxGapMin : null, fullDrinkCredit:F.habits?.bottleHc!=null, gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
+    const plan = R.fuelPlan(P, S.tl.t, { maxGapMin: activeEngine() === 'mtb' && S.pace.profile === 'mtb' ? R.MTB_FUEL.maxGapMin : null, fullDrinkCredit:F.habits?.bottleHc!=null, gph: S.gph, everyMin: S.every, autoCadence: S.every === 30, smart: S.feedMode === 'smart', terrain: S.pace.terrain, naTarget: naTargetNow(), pattern: fuel().hourOn ? hourPat() : null, foods, stock: F.onlyStock ? F.stock : null, drink: drinkObj(), cafMax: cafMax(), tempC: meanTemp(), stations: stations() });
     S.fuelCad = plan.cadence || S.every;
     tomas = plan.map((x) => ({ ...x, items: x.items.map((it) => ({ ...it, food: it.id === R.AVIT_FOOD.id ? { ...R.AVIT_FOOD, hc: it.hc, ...(it.name ? { name: it.name, abbr: 'Trae', na: it.na || 0 } : {}) } : byId[it.id] })) }));
   }
@@ -6965,7 +7032,7 @@ function exportFIT(mode = fitMode(), raceId = null, partner = true) {
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
   const tl=referenceTimeline(mode);
   if(!S.track||!tl)throw Error('Horario no disponible');
-  const baseline=R.timeline(S.track.points,R.paceTimeline(paceNow(),[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
+  const baseline=R.timeline(S.track.points,R.paceTimeline(paceNow(),[...dwellsNow(),...autoStops()],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
   const baseWeather=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,S.samples.map(q=>S.start+R.timeAt(S.track.points,baseline.t,q.d)),S.wx):[];
   const calibrationModel=!S.wxStale&&baseWeather.length&&baseWeather.every(w=>!w.outsideForecast&&[w.wind,w.windFrom,w.temp].every(Number.isFinite))?4:0;
   const weather=plannerWeather(mode).rows;
@@ -8949,6 +9016,7 @@ document.addEventListener('change', (e) => {
   else if(t.dataset.setupPosition!==undefined){
     const {position,...pace}=S.pace;S.pace=t.value?{...pace,position:t.value}:pace;BKEY=null;WMEMO=null;retime();update();
   }
+  else if (t.dataset.goal !== undefined) { S.pace = R.applyGoal(S.pace,t.value); BKEY=null; WMEMO=null; retime(); update(); }
   else if (t.dataset.intent !== undefined) {
     if (paceIntent(t.value)) { retime(); update(); }
   } else if (t.dataset.driftOn !== undefined) { S.pace.drift = { ...S.pace.drift, on: t.checked }; retime(); update(); }

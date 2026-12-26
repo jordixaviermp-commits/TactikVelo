@@ -95,7 +95,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const coverage=!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0;
   const c=estimationConfidence({coverage,hasEle:S.track.hasEle,
     noise:S.track.quality?.noise||0,meteo:forecast,stale,calibrated,confirmed});
-  const engine=S.exp?.engine||S.exp?.reference||'central';
+  const engine=S.exp?.engine||S.exp?.reference||S.autoKey||'central';
   // Solo fuentes externas. Lo que configura el ciclista ya se ve en la misma pantalla.
   const rows=[];
   const add=(name,detail,status='ok',key='')=>rows.push({name,detail,status,key});

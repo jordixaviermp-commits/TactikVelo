@@ -104,7 +104,7 @@ try {
     await setWork('reserve','75');
     await form.locator('[data-nt-op="work-remember"]').click();
     await shot('settings-kj');
-    assert.match(await form.locator('.nt-body').innerText(),/Central · [1-9][0-9]* tomas/);
+    assert.match(await form.locator('.nt-body').innerText(),/Motor Road 2\.0 · [1-9][0-9]* tomas/);
     const submit=()=>closeSheet(page);
     await submit();
     await page.locator('#top [data-pv="sec-avit"]').first().click();

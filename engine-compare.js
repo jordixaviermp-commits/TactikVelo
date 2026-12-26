@@ -33,6 +33,8 @@ const TRAITS={
   mtb:{plus:same(['En pista fue el que menos falló.','Cuenta rampas, frenadas y relanzamientos.',
       'En salidas largas sube los hidratos y evita huecos sin comer.']),
     minus:same(['En bajadas y senderos falló más que el Opus 5.6.'])},
+  mtb2:{plus:same(['Aprendido de 86 salidas de montaña.','En las pruebas falló algo menos que el Opus 5.6 y el Motor MTB.']),
+    minus:same(['Lo aprendido son las costumbres de un solo ciclista.','La ventaja es pequeña y aún no está comprobada con salidas nuevas.'])},
   road:{plus:same(['Fue el que menos falló en carretera.','Tiene en cuenta si ruedas en grupo.',learns]),
     minus:same(['El efecto del grupo sale de pocas salidas.'])},
   motion:{plus:{road:['Quedó a medio punto del Road 2.0.',learns],

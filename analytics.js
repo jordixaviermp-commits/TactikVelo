@@ -37,7 +37,7 @@ export function freezePlan({routeId,name,start,mode,points,timeline,baseline,pac
   }
   const plan={version:1,calibrationModel,routeId,name,start,mode,source,raceId,head,pace:copy(pace),points:p,
     moving:movement(points,timeline),base:movement(points,baseline),total:timeline.total,stops:[...stopMap.values()].sort((a,b)=>a.d-b.d),
-    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{}),...(motion?{motion:copy(motion)}:{})};
+    surfaces:copy(surfaces),climbs:copy(climbs),watts:Array.from(timeline.seg?.w||[]),...(timeline.seg?.energy>0&&timeline.seg.energy!==1?{energy:timeline.seg.energy}:{}),...(nutrition?{nutrition:copy(nutrition)}:{}),...(pace?.profile==='mtb'&&mtb?{mtb:copy(mtb)}:{}),...(motion?{motion:copy(motion)}:{})};
   if(mode==='mtb' && (!timeline.mtb || !validMtbReference(plan)))throw Error('Referencia del motor MTB no disponible para esta ruta.');
   return {...plan,id:fingerprint(plan),createdAt:Date.now()};
 }
@@ -76,7 +76,7 @@ function movingDistance(plan,d0,d1){
 function plannedWork(plan){
   const {points,moving,watts}=plan;
   const dt=moving.slice(1).map((v,i)=>v-moving[i]);
-  const curve=workCurve(points,{seg:{dt,w:watts}});
+  const curve=workCurve(points,{seg:{dt,w:watts,energy:plan.energy>=.85&&plan.energy<=1.2?plan.energy:1}});
   return curve?(a,b)=>Math.max(0,workAt(curve,b)-workAt(curve,a)):()=>null;
 }
 

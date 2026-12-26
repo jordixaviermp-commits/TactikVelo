@@ -22,7 +22,7 @@ export function companySelector(pace,active) {
       <select name="company" aria-describedby="road-company-hint">${Object.entries(COMPANY).map(([key,{label}])=>
         `<option value="${key}"${key===selected?' selected':''}>${label}</option>`).join('')}</select>
     </label>
-    <p class="step-note" id="road-company-hint">A rueda se va más rápido con los mismos vatios. Es una estimación media: el margen de llegada se amplía.</p>
+    <p class="step-note" id="road-company-hint">${COMPANY[selected].when}.</p>
   </div>`;
 }
 export function withCompany(pace,choice) {

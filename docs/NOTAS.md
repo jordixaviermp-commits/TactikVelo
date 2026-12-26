@@ -2,6 +2,50 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v175: factor de gasto personal (kJ)
+- `energyFactor` (motion-learning.js): kJ medidos / previstos en las últimas 12 salidas incluidas con potenciómetro, separando competición. Mínimo 3, tope 0,85–1,2; con vatios a mano no se aplica. Desde v176 solo en bici de montaña: en 12 salidas de carretera no mejoraba (error en kJ 3,5 → 3,9 %).
+- Se marca en `seg.energy`: solo cambian kJ (carga, curva de trabajo, avisos por kJ, Race Display). Ni horas ni vatios. El plan guardado conserva su `energy`.
+- Medido con un ciclista (76 salidas, solo con las anteriores): error típico en kJ de 6,1 a 4,4 %.
+
+## v174: motor «MTB 2.0 Opus»
+- Se elige a mano en bici de montaña. No es el recomendado ni el de Automático.
+- `mtb2-engine.js`: corrige el Opus 5.6 cada 200 m con árboles de decisión (`mtb2-model.js`, generado; no se edita) y promedia con el Motor MTB. La corrección se calcula con el ritmo de referencia (Z2, o Competición) y se aplica sobre el ritmo del plan.
+- Entrenado con 86 salidas de un ciclista. Prediciendo cada una solo con las anteriores (72), sin sus vatios: error típico 4,5 % (Opus 5.6: 5,5; Motor MTB: 4,8) y 80 % dentro del 8,6 %, que es su margen. Con Tempo o Sweet spot no está medido.
+- No usa el ajuste personal de las salidas importadas: corregiría dos veces.
+- Cambiar rasgos o su orden invalida el modelo: hay que volver a entrenar.
+
+## v173: «A competir» ya no marca bajadas rápidas
+- Con 50 salidas de montaña de un ciclista, sin usar sus vatios: en las 13 competiciones el error típico de Opus sube de 3,9 a 4,7 % con «Rápido». En las otras 37, «Prudente» lo baja de 6,3 a 5,7 % y se mantiene.
+- Compitiendo se baja un 10 % más deprisa en pista y asfalto, pero un 3 % más despacio en sendero; el ajuste «en tierra» no distingue.
+
+## v172: el foco vuelve al botón que abrió la ventana
+- Al redibujarse el Planner, el foco saltaba al primer botón con el mismo `data-pv` (la llegada en vez del título). Ahora se restaura el mismo de la lista. Era el fallo intermitente de `work-app.browser.mjs`.
+
+## v171: cuándo usar cada opción de «¿Cómo vas?»
+- Cada opción de compañía (`COMPANY.when`) explica debajo cuándo usarla. No cambia el cálculo.
+- Comprobado con 14 salidas de carretera y sus vatios reales (Road 2.0): «Solo» acierta en entrenos (1,1 %) y grupetas (2,5 %). En la Quebrantahuesos 2023, «Pelotón» deja la hora un 2,8 % lenta y «Solo» un 9,3 %; en la Montsec-Montsec 2022, con el grupo roto, acierta «Solo». Son dos marchas: falta confirmarlo.
+
+## v170 · «¿A qué vas?» en bici de montaña
+
+- En Nueva ruta («Cómo la haces») y en Ritmo: A rodar, A ritmo o A competir. `applyGoal` (`logic.js`) rellena intensidad (Z2, Tempo, Competición), bajadas en tierra, fatiga y paradas (`pace.goal`); no pisa lo cambiado a mano (`pace.goalFill`).
+- Las paradas (7, 3,5 y 0 min por hora de marcha) se suman a la llegada, descontando las del plan. Solo lo de «a rodar» y «a competir» está medido (25 salidas de un ciclista); «a ritmo», las bajadas y la fatiga son suposiciones.
+
+## v167 · Automático usa el motor recomendado
+
+- En Automático las horas son las del motor recomendado para la bici y la ruta (`activeEngine`, `S.autoKey`). Antes eran las del Central.
+- El Conservador (y el agua y la comida en Automático) sale de ese mismo horario, con el mismo margen de marcha que antes.
+- El Central no se puede elegir. Sigue siendo la base del Motor MTB y del GPT-6.3 Astra, y el respaldo. Los planes que lo tenían pasan a Automático.
+- El GPT-6.3 Astra sigue igual y se puede elegir: se calcula sobre el Central y su margen (`S.tlSlowCentral`).
+- v168: el selector de Tiempo ya no ofrece el Central, y los avisos del tiempo y el texto del Conservador usan el motor recomendado (`S.alongAuto`).
+- Con motores que simulan el movimiento, añadir una parada suma sus minutos y unos segundos de frenar y arrancar.
+
+## v166 · Reparto de vatios en bici de montaña
+
+- Con un ritmo preparado (Z2, Tempo, Sweet Spot, Competición) y bici MTB, la subida no cambia y el llano y la bajada bajan (`R.intentShares`): Z2 45/10 % del FTP, Tempo 52/11, Sweet Spot 55/11, Competición 59/12. Los vatios escritos a mano y las demás bicis no cambian.
+- En Opus 5.6 las rampas fuertes conservan los vatios de antes (`ref` en `powerAtGrade`).
+- Lo aprendido con el reparto anterior no se aplica (`w2` en `mtbProfileKey`, `preset:2` en la previsión de Opus).
+- Origen: 21 salidas de MTB con potenciómetro de **un solo ciclista**. Error mediano del tiempo en marcha en las 14 de montaña (28 m de desnivel por km o más), con Z2, antes → después: Opus 7,9 → 7,6 %, MTB 8,6 → 6,6 %, Central 12,5 → 10,5 %. En las 7 rodadoras, hechas más fuerte que Z2, Z2 empeora (Opus 9,4 → 14,6 %). Pendiente de comprobar con otros ciclistas.
+
 ## v156 · La portada, tus cambios y Ritmo más corto
 
 - La pestaña Ritmo empieza por el estado del plan, los datos por confirmar y quién decide. Siguen los **vatios** de llano, subida y bajada, con el FTP debajo, y después la **intensidad del día**, que es un desplegable: plegado enseña la elegida y la hora de llegada.
@@ -1242,7 +1286,7 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **Llevar:** el progreso cuenta unidades y no filas, y una diferencia pequeña de hidratos dice «Suficiente».
 - **Marcas:** lo que no tiene color propio (giros, peligros) sale en pizarra. Antes salía negro sobre negro.
 
-## v167 · Sudoración por ruta
+## v177 · Sudoración por ruta
 - **Perfil:** `tv-sudor-ml` y `tv-sudor` son la habitual, con calor. Solo se cambian en Mi comida y bebida.
 - **Ruta:** `fuel.sweat` vale `auto` o un nivel, y `fuel.saltSweat`, la sal si es distinta. Los planes anteriores no tienen `sweat`: siguen con la habitual y ven la propuesta con «Usar».
 - **Propuesta (`sweatAdvice`):** por debajo de 10 °C de media, quien suda más de lo normal baja dos niveles, sin pasar de «Media»; entre 10 y 18 °C, uno. Desde 18 °C o sin previsión, la habitual. Es un criterio prudente, no una medida: la referencia de ml/h ya baja sola con la temperatura.

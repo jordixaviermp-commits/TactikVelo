@@ -23,6 +23,8 @@ test('MTB es la referencia y en asfalto ninguna bici cambia',()=>{
 });
 test('con los mismos vatios, la tierra cuesta más a la de carretera que a la Gravel, y a la Gravel más que a la MTB',()=>{
   const tr=track(20,k=>300+40*Math.sin(k));
+  const same={intent:'custom',pFlat:160,pClimb:200,pDown:70};
+  const ride=(t,profile,cls)=>R.timeline(t.points,R.paceTimeline(pace(profile,same),[],{surfaces:[{d0:0,d1:t.distance,cls}]}));
   for(const cls of ['pista','sendero']){
     const cost=k=>ride(tr,k,cls).moving/ride(tr,k,'carretera').moving;
     const [aero,road,gravel,mtb]=['road_aero','road_endurance','gravel','mtb'].map(cost);

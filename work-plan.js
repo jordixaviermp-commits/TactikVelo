@@ -7,6 +7,7 @@ export function workCurve(points, tl) {
   const { w, dt } = tl?.seg || {};
   const n = points?.length;
   if (!(n >= 2) || w?.length !== n - 1 || dt?.length !== n - 1 || !Number.isFinite(points[0]?.d)) return null;
+  const energy = tl.seg.energy > 0 ? tl.seg.energy : 1; // gasto aprendido de tus salidas
   let total = 0;
   const samples = [{ d: points[0].d, kj: 0 }];
   for (let i = 0; i < n - 1; i++) {
@@ -14,7 +15,7 @@ export function workCurve(points, tl) {
     if (!Number.isFinite(d) || d < points[i].d ||
         !Number.isFinite(w[i]) || w[i] < 0 || !Number.isFinite(dt[i]) || dt[i] < 0 ||
         (d === points[i].d) !== (dt[i] === 0)) return null;
-    total += w[i] * dt[i] / 1e6;
+    total += energy * w[i] * dt[i] / 1e6;
     if (!Number.isFinite(total)) return null;
     if (dt[i] > 0) samples.push({ d, kj: total });
   }
@@ -65,6 +66,7 @@ function alternatives(points, tl, pace, options, protectAt, engine) {
     const pFlat = watts(base.pFlat, 500), pClimb = watts(base.pClimb, 600);
     if (pFlat === base.pFlat && pClimb === base.pClimb) return null;
     const sim = timeline(points, { ...base, pFlat, pClimb });
+    if (tl.seg.energy) sim.seg.energy = tl.seg.energy;
     let delta = 0;
     for (let i = 0; i < eligible.length; i++) {
       const dt=tl.seg.dt[i], w=tl.seg.w[i];
@@ -114,7 +116,7 @@ function analyse({points, tl, slow, pace, options = {}, climbs = [], engine}) {
   const { faster, saving } = alternatives(points, tl, pace, options, last?.start ?? end, engine);
   const long = engine==='slow' || slow===tl ? null : workCurve(points, slow);
   const label = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : STRATEGY_ENGINES.central;
-  const plan = engine==='mtb' ? 'plan MTB' : ['precision','road','motion'].includes(engine) ? 'plan del '+label : 'plan '+label.toLowerCase();
+  const plan = engine==='mtb' ? 'plan MTB' : ['precision','road','motion','mtb2'].includes(engine) ? 'plan del '+label : 'plan '+label.toLowerCase();
   const bounds = [...cuts].sort((a,b) => a - b);
   const sectors = bounds.slice(1).map((b, i) => {
     const a = bounds[i], hill = key.find(c => c.start === a && c.end === b);

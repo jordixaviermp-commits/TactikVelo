@@ -18,7 +18,7 @@ function invalid(kind,s,values) {
 
 test('El ritmo manual parte de los vatios previstos y conserva el resto del plan',()=>{
   const s=route(), orig=structuredClone(s);
-  assert.match(editorHtml('manual',s),/name="pFlat"[^>]*value="189"/);
+  assert.match(editorHtml('manual',s),/name="pFlat"[^>]*value="137"/);
   invalid('manual',s,{pFlat:170,pClimb:210,pDown:0});
   assert.equal(apply('manual',s,{pFlat:170,pClimb:210,pDown:60}),null);
   assert.deepEqual(s,{...orig,pace:{...orig.pace,intent:'custom',pFlat:170,pClimb:210,pDown:60,ok:{pFlat:true,pClimb:true,pDown:true}}});

@@ -70,7 +70,7 @@ export function motionComparison(plan,intervals,events=[],baseAt) {
     rawW:rawJ/g.rawMs*1000,realW:knownMs>=.9*g.realMs?realJ/knownMs*1000:null,elasticity:elasticity[g.kind]}));
   if(!rows.length)return null;
   const gear=gearKey(pace);
-  const m={version:1,...(gear?{gear}:{}),...(snapshot.engine==='road'?{engine:'road'}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
+  const m={version:1,...(gear?{gear}:{}),...(snapshot.engine==='road'?{engine:'road'}:{}),...(snapshot.preset?{preset:snapshot.preset}:{}),profile:pace.profile,intent:pace.intent,ftp:pace.ftp,kg:pace.rider+pace.bike,routeMs:total(sectors,'rawMs'),rows};
   return validMotionComparison(m)?m:null;
 }
 
@@ -103,6 +103,26 @@ function estimate(samples,{spread,prior,limits:[lo,hi]}) {
 const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.05,prior:.05,limits:LIMITS};
 
 /**
+ * Factor de gasto (solo bici de montaña): kJ medidos entre kJ previstos, en las últimas 12 salidas con potenciómetro del mismo objetivo
+ * (competir o no). Con menos de 3, o con vatios escritos a mano, es 1. No cambia horas ni vatios: solo los kJ.
+ */
+export function energyFactor(rides,pace,{before=Infinity}={}) {
+  if(pace?.profile!=='mtb'||pace.intent==='custom'||!positive(pace.ftp))return 1; // en carretera no mejoraba
+  const race=pace.intent==='race';
+  const past=(rides||[]).filter(r=>r?.m&&positive(r.at)&&positive(r.end)&&r.end<=before&&validMotionComparison(r.m)&&
+    r.m.intent!=='custom'&&(r.m.intent==='race')===race&&r.m.profile==='mtb'&&Math.abs(Math.log(r.m.ftp/pace.ftp))<.08)
+    .sort((a,b)=>a.at-b.at);
+  const ratios=past.map(({m})=>{
+    const rows=m.rows.filter(row=>positive(row.realW)&&positive(row.rawW));
+    const planned=rows.reduce((a,row)=>a+row.rawW*row.rawMs,0);
+    return planned>0?rows.reduce((a,row)=>a+row.realW*row.realMs,0)/planned:null;
+  }).filter(positive).slice(-12).sort((a,b)=>a-b);
+  if(ratios.length<3)return 1;
+  const mid=ratios.length>>1,median=ratios.length%2?ratios[mid]:(ratios[mid-1]+ratios[mid])/2;
+  return clamp(median,.85,1.2);
+}
+
+/**
  * Ajuste personal para un ritmo. `rides`: [{ at, end, m }] con la comparación `m` de cada salida incluida.
  * Solo cuentan las terminadas antes de `before`, y más las de duración parecida a `ms`.
  * Los vatios se aprenden del mismo objetivo con un FTP similar; con vatios propios se respetan los escritos.
@@ -129,7 +149,9 @@ export function motionLearning(rides,pace,{before=Infinity,ms=null}={}) {
     past.forEach(({m},i)=>{
       const row=m.rows.find(r=>r.kind===kind);
       if(!row)return;
-      const value=readRow(row),minutes=row.realMs/60000,same=m.intent===pace.intent&&near(m.ftp,pace.ftp,.08);
+      // En montaña, una previsión con el reparto anterior (sin `preset`) no dice nada del esfuerzo con el nuevo.
+      const stale=family(pace.profile)==='mtb'&&pace.intent!=='custom'&&m.preset!==2;
+      const value=readRow(row),minutes=row.realMs/60000,same=!stale&&m.intent===pace.intent&&near(m.ftp,pace.ftp,.08);
       if(!(value.time>=.6&&value.time<=1.7))return;
       const alike=positive(ms)?Math.exp(-.5*(Math.log(ms/m.routeMs)/.4)**2):1;
       const weight=minutes/(minutes+15)*.95**(past.length-1-i)*alike;

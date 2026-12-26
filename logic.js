@@ -1729,11 +1729,56 @@ export const INTENTS = {
   race: { label: 'Competición', short: 'Competición', flat: 0.80, climb: 0.96, down: 0.35 },
   custom: { label: 'Personalizado', short: 'Personalizado' },
 };
+// En montaña el llano y las bajadas se pedalean mucho menos que en carretera: medido en 21 salidas de MTB con
+// potenciómetro, el llano queda hacia el 61 % de los vatios de subida y la bajada hacia el 12 %. La subida no cambia.
+const MTB_SHARES = { z2: [0.45, 0.10], tempo: [0.52, 0.11], sweet: [0.55, 0.11], race: [0.59, 0.12] };
+/** «¿A qué vas?», solo en bici de montaña. Rellena la intensidad, cómo bajas en tierra y la fatiga, y suma el tiempo
+ *  que se pasa parado. Medido en 25 salidas de un solo ciclista: sin competir, las paradas fueron el 12 % del tiempo en
+ *  marcha y compitiendo casi cero. Bajadas, comprobadas con 50 salidas: «prudentes» al rodar mejora la predicción;
+ *  «rápidas» al competir la empeoraba (en sendero no baja más deprisa). «A ritmo» y la fatiga siguen sin medir. */
+export const GOALS = Object.freeze({
+  rodar: { label:'A rodar', intent:'z2', dirt:'careful', drift:true, stopsPerHour:7 },
+  ritmo: { label:'A ritmo', intent:'tempo', dirt:'', drift:false, stopsPerHour:3.5 },
+  competir: { label:'A competir', intent:'race', dirt:'', drift:false, stopsPerHour:0 },
+});
+/** El ritmo con lo que rellena `key` ('' lo quita). No pisa lo que el ciclista haya cambiado a mano: solo escribe en la
+ *  bajada y la fatiga si siguen como las dejó la elección anterior (o sin tocar). Con «Personalizado» no cambia los vatios. */
+export function applyGoal(pace, key) {
+  const g = Object.hasOwn(GOALS,key) ? GOALS[key] : null, prev = pace.goalFill || {};
+  const { goal, goalFill, ...next } = pace, fill = {};
+  const dirt = pace.descent?.dirt || '';
+  fill.dirt = prev.dirt || '';
+  if (dirt === fill.dirt) {
+    fill.dirt = g?.dirt || '';
+    const { dirt:_, ...rest } = pace.descent || {}, descent = fill.dirt ? { ...rest, dirt:fill.dirt } : rest;
+    if (Object.keys(descent).length) next.descent = descent; else delete next.descent;
+  }
+  fill.drift = !!prev.drift;
+  if (!!pace.drift?.on === fill.drift) { fill.drift = !!g?.drift; next.drift = { ...pace.drift, on:fill.drift }; }
+  if (!g) return next;
+  if (next.intent !== 'custom') { next.intent = g.intent; delete next.migrated; }
+  return { ...next, goal:key, goalFill:fill };
+}
+/** Paradas que suma la elección ([{ d, min }]), repartidas por la ruta. Se descuentan las que ya están en el plan. */
+export function goalStops(pace, { movingMs, plannedMin = 0, distance } = {}) {
+  const g = pace?.profile === 'mtb' && Object.hasOwn(GOALS,pace.goal) ? GOALS[pace.goal] : null;
+  if (!g || !(movingMs > 0) || !(distance > 0)) return [];
+  const hours = movingMs / 3600000, min = Math.round(g.stopsPerHour * hours - plannedMin);
+  if (!(min >= 1)) return [];
+  const n = Math.max(1, Math.round(hours));
+  return Array.from({ length:n }, (_, i) => ({ d:Math.round(distance * (i + 1) / (n + 1)), min:+(min / n).toFixed(2) }));
+}
+
+/** Parte del FTP en llano, subida y bajada de una intención, según la bici. */
+export function intentShares(pace, k) {
+  const it = INTENTS[k] || INTENTS.custom, mtb = pace?.profile === 'mtb' && MTB_SHARES[k];
+  return mtb ? { flat: mtb[0], climb: it.climb, down: mtb[1] } : { flat: it.flat, climb: it.climb, down: it.down };
+}
 const clampN = (v, a, b, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 /** Vatios en llano, subida y bajada del ritmo elegido. Con una intención de FTP salen del FTP; con «Personalizado», de las casillas. */
 export function paceWatts(pace) {
   const p = pace || {}, it = INTENTS[p.intent] && p.intent !== 'custom' ? INTENTS[p.intent] : null;
-  if (it) { const f = clampN(p.ftp, 80, 600, 250); return { flat: Math.round(f * it.flat), climb: Math.round(f * it.climb), down: Math.round(f * it.down) }; }
+  if (it) { const f = clampN(p.ftp, 80, 600, 250), s = intentShares(p, p.intent); return { flat: Math.round(f * s.flat), climb: Math.round(f * s.climb), down: Math.round(f * s.down) }; }
   return { flat: Math.round(clampN(p.pFlat, 60, 500, 200)), climb: Math.round(clampN(p.pClimb, 60, 600, 220)), down: Math.round(clampN(p.pDown, 20, 400, 100)) };
 }
 /** Potencia elegida para subidas concretas (`pace.climbs`): `d0`/`d1` en metros de la ruta entera, en el sentido `rev`,
@@ -1752,7 +1797,7 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',mtb2:'MTB 2.0 Opus',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
 const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
@@ -1882,7 +1927,8 @@ export function rideLoad(seg, ftp = 0) {
     np = (acc / (secs - 29)) ** 0.25;
   }
   const avgW = (kJ * 1000) / (ms / 1000);
-  return { kJ, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms };
+  const energy = seg.energy > 0 ? seg.energy : 1; // gasto aprendido de tus salidas: solo mueve los kJ
+  return { kJ: kJ * energy, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms, ...(energy !== 1 ? { energy } : {}) };
 }
 /** Hidratos que sugiere cada intención (g/h): z2 50–60, tempo 70–80, sweet spot y competición 85–100+. `mid` es lo que aplica el botón. */
 /** Hora de un paso previsto, al minuto más cercano: la misma regla que las duraciones. Así «2 h 43» desde las 9:00 es siempre 11:43. */
@@ -1940,6 +1986,10 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  if (profile === 'mtb' && Object.hasOwn(GOALS, o.goal)) {
+    base.goal = o.goal;
+    base.goalFill = { dirt: ['careful','fast'].includes(o.goalFill?.dirt) ? o.goalFill.dirt : '', drift: !!o.goalFill?.drift };
+  }
   Object.assign(base, paceGear(o));
   if (roadBike({ profile }) && ['group','pack'].includes(o.company)) base.company = o.company;
   const own = climbPower(o.climbs);
@@ -2950,10 +3000,12 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, dry = false, stale = false, ...opts }) {
-  const scenarios = [['Central',central || []],['Conservador',slow || []]];
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, mtb2 = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
+  // `base`: el motor de las horas en Automático; `central` son sus filas.
+  const scenarios = [[STRATEGY_ENGINES[base],central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (mtb2) scenarios.push([STRATEGY_ENGINES.mtb2,mtb2]);
   if (road) scenarios.push([STRATEGY_ENGINES.road,road]);
   if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
@@ -3495,7 +3547,7 @@ function validEngineSettings({exp,pace}) {
   if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
   if(exp?.reference!=null && typeof exp.reference!=='string')return false;
   const uses=key=>exp?.engine===key||exp?.reference===key;
-  return (!uses('mtb')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
+  return (!uses('mtb')&&!uses('mtb2')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
 }
 
 // La referencia MTB elegida debe corresponder al mismo tiempo de marcha

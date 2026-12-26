@@ -31,7 +31,8 @@ export function mtbProfileKey(p){
   const drift=p.drift?.on?[p.drift.afterH,p.drift.afterKm,p.drift.pct]:[];
   const values=[p.rider,p.bike,...watts,...drift];
   if(!values.every(positive))return null;
-  return [p.intent,...values].join(':')+(trail?':'+trail.toLowerCase():'')+(gear?':'+gear:'');
+  // «w2»: reparto de montaña de la v166. Lo aprendido con el anterior descontaría dos veces.
+  return [p.intent,...(p.intent==='custom'?[]:['w2']),...values].join(':')+(trail?':'+trail.toLowerCase():'')+(gear?':'+gear:'');
 }
 
 export function validMtbSnapshot(m,total) {

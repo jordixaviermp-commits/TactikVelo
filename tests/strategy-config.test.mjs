@@ -46,7 +46,7 @@ test('Datos de los modelos reales de ritmo, perfil, previsión y confianza',()=>
   const s=route(),d=inspect(s),profile=profileOf(s.track);
   assert.equal(d.confidence,'alta');
   assert.equal(d.ready,d.total);
-  assert.equal(d.power,'155 / 185 / 63 W');
+  assert.equal(d.power,'113 / 185 / 25 W');
   assert.equal(d.weather,'Central · Aire 19 °C · Sensación mín. 18 °C · Viento máx. 12 km/h · Rachas máx. 15 km/h');
   assert.equal(profile.length,251);
   assert.equal(profile[0],s.track.points[0].es);
