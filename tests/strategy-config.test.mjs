@@ -322,3 +322,25 @@ test('Astra MTB distingue el firme descargado, el elegido a mano y la estimació
   s.sources={ground:'sendero'};
   assert.match(row(inspect(s,[]),'surface').detail,/Sendero a mano/);
 });
+
+test('Datos y buscadores muestra las dos aportaciones opcionales sin cambiar fuentes, avisos ni controles',()=>{
+  const s=route(),base=inspect(s);
+  s.environment={usesShelter:true,totalM:10000,woodedM:1850,mappedM:6000,windUsedM:1500,offroadM:5000,soilM:4000,wettest:{soil:.31}};
+  const d=inspect(s),html=statusHtml(d,'data');
+  assert.match(html,/Bosque y viento · OpenStreetMap \/ VersaTiles/);
+  assert.match(html,/60 % de la ruta con mapa/);
+  assert.match(html,/10 % menor en 1,5 km/);
+  assert.match(html,/Humedad del suelo · Open-Meteo/);
+  assert.match(html,/80 % de pistas y senderos con datos/);
+  assert.match(html,/Máxima estimada 31 % · Solo informativa/);
+  assert.deepEqual(d.extraSources.map(x=>x.status),['partial','partial']);
+  assert.equal(d.ready,base.ready);
+  assert.equal(d.total,base.total);
+  assert.equal(d.notice,base.notice);
+  assert.equal(html.match(/type="checkbox"/g).length,4);
+  assert.doesNotMatch(statusHtml(d,'weather'),/VersaTiles|Humedad del suelo/);
+  s.sources={weather:false};
+  assert.deepEqual(inspect(s).extraSources.map(x=>x.status),['off','off']);
+  s.sources={};s.environment={...s.environment,offroadM:0,soilM:0,wettest:null,mappedM:0,woodedM:0,windUsedM:0};
+  assert.deepEqual(inspect(s).extraSources.map(x=>x.status),['missing','unused']);
+});

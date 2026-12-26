@@ -64,7 +64,7 @@ try{
     const modes=step.getByRole('group',{name:'¿Qué quieres planificar?'});
     assert.ok(await modes.isVisible());
     assert.deepEqual(await modes.locator('button small').allTextContents(),
-      ['Tiempo, ritmo y potencia','Añade nutrición y bidones','Añade recargas y paradas']);
+      ['Tiempo, ritmo y potencia','Añade nutrición y bidones','Añade fuentes y paradas']);
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
     assert.match(await act('step-data').textContent(),/\b\d\/\d\b/);

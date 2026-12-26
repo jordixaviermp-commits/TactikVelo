@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v182 · Crear y consultar una estrategia
+## v183 · Crear y consultar una estrategia
 
 - Nueva ruta reúne el tipo de bici, la hora y la intensidad. Los datos del ciclista y el garaje siguen disponibles. Se puede continuar con valores estimados.
 - En la creación se explica qué incluye cada modalidad. Sencilla y Automática siguen seleccionadas para una ruta nueva. Los datos incompletos muestran su proporción y el aviso permite revisarlos.
@@ -19,6 +19,15 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Subida automática está activa de inicio y al restablecer un perfil. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
 - El bloque J de TD1/TD2 transmite quién avisa y el rango de elevación en metros. Las marcas U son los avituallamientos del Planner. El perfil admite hasta 192 muestras y el bloque N indica producto y gramos por toma. Si no caben todos los avisos o una toma quedaría fuera del FIT a cargo de los avisos, se indica cómo corregirlo.
 - Las cuatro casillas de Race se cambian en Connect IQ. El simulador refleja la disposición inicial del Edge 850. La NP de tramo queda bajo Plan tramo. La vista web permite probar el desvío, el retorno, las subidas y las distancias a los puestos con datos simulados.
+
+## v182 · Bosque, viento y humedad del suelo
+
+- «Datos y buscadores» separa el mapa de bosque y la humedad como datos complementarios. El porcentaje de mapa se refiere a toda la ruta. El de humedad se refiere solo a las pistas y senderos identificados o indicados por el ciclista. Ninguno bloquea el plan ni cambia el contador de fuentes principales.
+- En «Tiempo → Horas» se puede saltar al punto con mayor humedad estimada. Open-Meteo da una fracción volumétrica de agua en el primer centímetro de suelo. Se indica posible barro desde un 30 % y al menos 1 mm en las seis horas completas anteriores, salvo indicios de hielo o nieve. Es una heurística informativa, sin penalización de tiempo ni aprendizaje automático.
+- El mapa usa la capa de bosque de OpenStreetMap distribuida por [VersaTiles](https://versatiles.org/) en el [formato Shortbread](https://shortbread-tiles.org/schema/1.0/). Solo se consulta con el firme y la previsión activos. El muestreo se hace cada 50 m en cuadros del nivel 11, hasta 16 por recorrido. Se conservan intervalos por ruta y sentido. Los huecos quedan sin clasificar.
+- El abrigo es exclusivo de GPT 6.3 Astra y GPT 6.3 Astra Mountain Bike. El viento estimado a la altura de la bici se multiplica por 0,90 en bosque cartografiado. Astra calcula la diferencia sobre el horario central sin modificarlo, en asfalto y en pistas con datos fiables. Solo en asfalto se contempla la resistencia lateral. Astra Mountain Bike aplica el factor en su propia simulación. Para los demás motores el bosque es informativo. No hay un descuento directo de tiempo. Se conservan las rachas, los avisos y el límite independiente de aprendizaje de Analytics. Falta validar el factor con salidas reales.
+- Si el mapa llega al confirmar una estrategia y modifica el abrigo estimado, se puede comparar y aceptar el cambio. La consulta opcional respeta el horario confirmado.
+- El garaje conserva lo que se escribe en peso o FTP al marcar si se aplicará a la ruta.
 
 ## v180 · Recomendación y comparación de motores
 

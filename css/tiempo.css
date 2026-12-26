@@ -17,6 +17,7 @@
 #race-mobile .wx-line{width:100%;min-height:54px;margin:0;padding:6px 32px 6px 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);color:var(--navy);text-align:left;font:560 var(--tv-label)/1.3 var(--font)}
 .wx-line span{min-width:0}.wx-line b{font:720 1rem/1.25 var(--mono);letter-spacing:-.05em}
 .wx-line small{display:block;overflow-wrap:anywhere;color:var(--muted);font:540 var(--tv-meta)/1.25 var(--font);letter-spacing:-.01em}
+.wx-line>[data-wx-terrain]{grid-column:1/-1}
 .wx-line .ic{width:22px;height:22px;fill:none;stroke:var(--navy);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wx-hour>summary{position:relative;cursor:pointer;list-style:none}
 .wx-hour>summary::-webkit-details-marker{display:none}

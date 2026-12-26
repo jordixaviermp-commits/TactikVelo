@@ -72,7 +72,7 @@ const modeQuestion = '¿Qué quieres planificar?';
 const modes = [
   ['sencilla', 'Sencilla', 'Tiempo, ritmo y potencia'],
   ['rapida', 'Rápida', 'Añade nutrición y bidones'],
-  ['completa', 'Completa', 'Añade recargas y paradas']
+  ['completa', 'Completa', 'Añade fuentes y paradas']
 ];
 
 function choices(label, options, selected, withIcon = false) {
