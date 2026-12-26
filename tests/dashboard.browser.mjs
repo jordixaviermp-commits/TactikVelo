@@ -887,8 +887,10 @@ try {
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1);
       await analytics.locator('[data-an=open-import]').click();
-      await analytics.locator('#an-import-menu .an-legacy summary').click();
-      await page.locator('#dialog [data-act="hub-open"]').first().click();
+      // La ruta abierta sin referencia aparece directamente al importar.
+      const currentRoute=analytics.locator('#an-import-menu [data-act="hub-open"]').filter({hasText:'Comparar en Planner'});
+      assert.equal(await currentRoute.getAttribute('data-id'),beforeReview.id);
+      await currentRoute.click();
       await page.locator('#sec-compare').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
       await page.locator('#homebtn').click();
