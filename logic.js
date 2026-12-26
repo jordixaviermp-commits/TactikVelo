@@ -122,16 +122,35 @@ export function weatherLabel(code) {
 }
 
 /** URL de Open-Meteo para varios puntos a la vez, en hora UTC y con tiempos unix. */
-export function forecastUrl(samples, fromMs, toMs) {
+export function forecastUrl(samples, fromMs, toMs, {soil = true} = {}) {
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   const q = new URLSearchParams({
     latitude: samples.map((s) => s.lat.toFixed(3)).join(','),
     longitude: samples.map((s) => s.lon.toFixed(3)).join(','),
-    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,relative_humidity_2m,dew_point_2m,uv_index,is_day',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,relative_humidity_2m,dew_point_2m,uv_index,is_day'+(soil?',soil_moisture_0_to_1cm':''),
     temperature_unit: 'celsius', wind_speed_unit: 'kmh', timezone: 'GMT', timeformat: 'unixtime',
     start_date: day(fromMs - 3600000), end_date: day(toMs + 3600000),
   });
   return `https://api.open-meteo.com/v1/forecast?${q}`;
+}
+
+// Open-Meteo expresa el agua del primer centímetro en m³/m³ y la
+// precipitación en mm de la hora que acaba en cada marca (incluye nieve).
+const validSoil = value => Number.isFinite(value) && value >= 0 && value <= 1;
+function soilMoisture(h,range){
+  const series=h.soil_moisture_0_to_1cm;
+  if(!validSoil(series?.[range.lo])||!validSoil(series?.[range.hi]))return null;
+  return hourlyValue(series,range);
+}
+function previousRain(h,last){
+  if(last<5)return null;
+  let total=0;
+  for(let i=last-5;i<=last;i++){
+    const mm=h.precipitation?.[i];
+    if(!Number.isFinite(mm)||mm<0||!Number.isFinite(h.time[i])||h.time[last]-h.time[i]!==3600*(last-i))return null;
+    total+=mm;
+  }
+  return Math.round(total*100)/100;
 }
 
 /** Combina la respuesta de Open-Meteo con las horas de paso: el tiempo que hará en cada punto al pasar. */
@@ -151,6 +170,8 @@ export function weatherAlong(samples, etas, response) {
     return {
       ...s, eta, temp: at('temperature_2m'), feels: at('apparent_temperature'), rainProb: at('precipitation_probability'),
       rain: at('precipitation'), code: covered ? h.weather_code?.[near] : null, outsideForecast: false,
+      soil: covered ? soilMoisture(h,range) : null,
+      rain6h: covered ? previousRain(h,range.lo) : null,
       wind: Number.isFinite(wind) && wind >= 0 ? wind : undefined, gust: gustAt(h.time,h.wind_gusts_10m,eta), windFrom: dir,
       clouds: at('cloud_cover'), hum: at('relative_humidity_2m'), dew: at('dew_point_2m'), uv: at('uv_index'), isDay: covered && h.is_day ? h.is_day[near] : null,
       rel: windRelative(s.heading, dir ?? 0, windVector?.speed ?? 0),
@@ -3164,6 +3185,97 @@ export function mudRisk(mm) {
   return { level: mm < 5 ? 'bajo' : mm <= 20 ? 'medio' : 'alto', mm };
 }
 
+/** Indicio local, separado del acumulado de 3 días: exige coincidencia de
+ * humedad superficial y precipitación reciente sobre tierra. Los umbrales
+ * son orientativos, sin corregir la rodadura ni el tiempo de los motores.
+ * La humedad volumétrica no equivale a saturación ni a probabilidad. */
+export function soilAt(row,cls){
+  if((cls!=='pista'&&cls!=='sendero')||row?.outsideForecast||!validSoil(row?.soil))return null;
+  const soil=row.soil,rain6h=Number.isFinite(row.rain6h)&&row.rain6h>=0?row.rain6h:null;
+  const frozen=(Number.isFinite(row.temp)&&row.temp<=0)||[56,57,66,67,71,73,75,77,85,86].includes(row.code);
+  return {soil,rain6h,possibleMud:!frozen&&soil>=.30&&rain6h!==null&&rain6h>=1};
+}
+
+
+// Cada hueco del mapa queda sin clasificar. Las distancias son las de la
+// ruta completa, incluso si se está preparando solo una parte.
+export function forestInRange(forest,offset,total){
+  if(!Array.isArray(forest))return [];
+  const out=[];
+  for(const g of forest){
+    if(typeof g?.wooded!=='boolean')continue;
+    const d0=Math.max(out.at(-1)?.d1||0,g.d0-offset),d1=Math.min(total,g.d1-offset);
+    if(d1>d0)out.push({d0,d1,wooded:g.wooded});
+  }
+  return out;
+}
+// Renovar solo los cuadros recibidos. Una consulta parcial nunca borra
+// zonas ya cartografiadas para esta misma ruta y sentido.
+export function mergeForest(saved,fresh){
+  if(!saved?.length)return fresh;
+  const edges=new Set(),out=[];
+  for(const g of [...saved,...fresh]){edges.add(g.d0);edges.add(g.d1);}
+  let d0=0;
+  for(const d1 of [...edges].sort((a,b)=>a-b)){
+    const row=intervalAt(fresh,d0)||intervalAt(saved,d0),last=out.at(-1);
+    if(row&&d1>d0){
+      if(last?.d1===d0&&last.wooded===row.wooded)last.d1=d1;
+      else out.push({d0,d1,wooded:row.wooded});
+    }
+    d0=d1;
+  }
+  return out;
+}
+function intervalAt(rows,d){
+  let lo=0,hi=rows?.length||0;
+  while(lo<hi){
+    const i=(lo+hi)>>1;
+    if(rows[i].d1<=d)lo=i+1;else hi=i;
+  }
+  return rows?.[lo]?.d0<=d?rows[lo]:null;
+}
+// Hipótesis inicial, no una medición de viento ni una corrección de tiempo.
+// En ausencia de bosque explícito el motor conserva su exposición habitual.
+export const FOREST_WIND=0.90;
+export function windExposure(forest,d){
+  return intervalAt(forest,d)?.wooded===true?FOREST_WIND:1;
+}
+
+// La previsión más próxima cambia en el punto medio entre muestras. Cruzar
+// sus límites con los del firme y el bosque conserva incluso senderos cortos.
+export function routeEnvironment(weather,surfaces,forest,totalM,usesShelter=false,eligible=forest){
+  const cuts=new Set([0,totalM]),mid=[];
+  for(let i=1;i<weather.length;i++){
+    const m=(weather[i-1].d+weather[i].d)/2;
+    mid.push(m);cuts.add(m);
+  }
+  for(const list of [surfaces,forest,eligible])for(const g of list){cuts.add(g.d0);cuts.add(g.d1);}
+  function at(pos){
+    const d=Math.min(Math.max(0,totalM-1e-6),Math.max(0,pos));
+    let lo=0,hi=mid.length;
+    while(lo<hi){const i=(lo+hi)>>1;if(mid[i]<=d)lo=i+1;else hi=i;}
+    const w=weather[lo],ground=intervalAt(surfaces,d)?.cls||'',wooded=intervalAt(forest,d)?.wooded??null;
+    const valid=!w?.outsideForecast&&Number.isFinite(w?.wind)&&w.wind>=0&&Number.isFinite(w.windFrom);
+    const sheltered=usesShelter&&wooded===true&&valid&&w.wind>0&&windExposure(eligible,d)<1;
+    const riderWind=valid?w.wind*WIND_AT_RIDER*(sheltered?FOREST_WIND:1):null;
+    return {ground,wooded,sheltered,riderWind,soil:null,rain6h:null,possibleMud:false,...soilAt(w,ground)};
+  }
+  let woodedM=0,mappedM=0,windUsedM=0,offroadM=0,soilM=0,wettest=null,prev=0;
+  for(const end of [...cuts].sort((a,b)=>a-b)){
+    if(!(end>prev&&end<=totalM))continue;
+    const len=end-prev,d=(prev+end)/2,p=at(d);
+    if(p.wooded!==null)mappedM+=len;
+    if(p.wooded)woodedM+=len;
+    if(p.sheltered)windUsedM+=len;
+    if(p.ground==='sendero'||p.ground==='pista')offroadM+=len;
+    if(p.soil!==null){
+      soilM+=len;
+      if(!wettest||p.soil>wettest.soil||(p.soil===wettest.soil&&p.possibleMud&&!wettest.possibleMud))wettest={...p,d};
+    }
+    prev=end;
+  }
+  return {woodedM,mappedM,totalM,usesShelter,windUsedM,offroadM,soilM,wettest,at};
+}
 
 // ---------- Vista rápida (salidas de 2-3 h) ----------
 /** Bloques de la sección «Avituallamiento», del tiempo y de compartir que la vista rápida esconde (el CSS de ruta.css los oculta con la misma lista). */

@@ -15,15 +15,22 @@ export const bikeFacts=b=>[BIKE_TYPES[b.profile].label+(b.subtype&&!BIKE_TYPES[b
 export const typed=(v,[min,max,step])=>{if(String(v).trim()==='')return null;const n=Number(v);return n>=min&&n<=max?Math.round(n/step)*step:NaN};
 const round=v=>v==null?null:Math.round(v*10)/10;
 
+function riderSummary(rider){
+  const both=rider.ftp!=null&&rider.mass!=null;
+  const say=[rider.ftp!=null&&rider.ftp+' W',rider.mass!=null&&kilos(rider.mass),both&&(rider.ftp/rider.mass).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' W/kg'].filter(Boolean).join(' · ');
+  return `<div class="nt-who"><span><b>${say||'Aún no has puesto tus datos'}</b>${both?'El motor los usa en cada ruta nueva. Las que ya tienes no cambian.':'Lo que falte lo estima el motor, y en cada ruta te pedirá confirmarlo.'}</span></div>`;
+}
+function mineAction(route){
+  return route&&!route.same?group('Ruta abierta','','ruta')+edit(act(`Esta ruta usa ${route.ftp} W y ${kilos(route.mass)}`,'Usar los míos',{'data-gj-mine':true},'Conserva lo que tenía al crearla')):'';
+}
 /** `route`: null sin ruta, o {stage:'setup'|'plan',bike,ftp,mass,same,apply}. */
 export function riderRows({rider,route}){
-  const both=rider.ftp!=null&&rider.mass!=null,down=(k,name)=>row(name,pick({'data-gj':'descent','data-k':k},rider.descent?.[k]||'',list(descentOptions())));
-  const say=[rider.ftp!=null&&rider.ftp+' W',rider.mass!=null&&kilos(rider.mass),both&&(rider.ftp/rider.mass).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1})+' W/kg'].filter(Boolean).join(' · ');
-  return `<div class="nt-who"><span><b>${say||'Aún no has puesto tus datos'}</b>${both?'El motor los usa en cada ruta nueva. Las que ya tienes no cambian.':'Lo que falte lo estima el motor, y en cada ruta te pedirá confirmarlo.'}</span></div>`
+  const down=(k,name)=>row(name,pick({'data-gj':'descent','data-k':k},rider.descent?.[k]||'',list(descentOptions())));
+  return riderSummary(rider)
     +group('Fuerza y peso','','fuerza')+edit(row('FTP',num({'data-gj':'ftp',placeholder:'—'},rider.ftp??'','W',...LIMITS.ftp),'La potencia que aguantas alrededor de una hora'),row('Tu peso',num({'data-gj':'mass',placeholder:'—'},rider.mass??'','kg',...LIMITS.mass),'Con la ropa puesta'))
     +group('Cómo bajas','','bajas')+edit(down('road','En asfalto'),down('dirt','En tierra'))+'<p class="nt-why1">Cambia el tiempo previsto en las bajadas y en sus curvas. Si dudas, déjalo en normal.</p>'
     +(route?.stage==='setup'?group('Ruta nueva','','ruta')+edit(row('Aplicar también a esta ruta',check({'data-gj':'apply'},route.apply),'La que estás preparando'))
-      :route&&!route.same?group('Ruta abierta','','ruta')+edit(act(`Esta ruta usa ${route.ftp} W y ${kilos(route.mass)}`,'Usar los míos',{'data-gj-mine':true},'Conserva lo que tenía al crearla')):'');
+      :route?`<div data-gj-route>${mineAction(route)}</div>`:'');
 }
 /** Una línea por bici: la marcada es la de las rutas nuevas; al tocarla se despliegan sus datos. */
 export function bikeRow(b,{open=false,first=false,route=null}){
@@ -83,9 +90,21 @@ export function openGarage({tab='yo',bike=null,data,save,use,mine,ask,say,onExit
   }
   const later=()=>setTimeout(render),store=r=>{if(r.error||!save(r,{apply})){say(r.error||'No hay espacio para guardar',true);return false}return true};
   body.addEventListener('change',e=>{
-    if(e.target.dataset.gj==='apply'){apply=e.target.checked;if(apply)save({rider:data().rider},{apply});return later()}
+    if(e.target.dataset.gj==='apply'){apply=e.target.checked;if(apply&&!store({rider:data().rider})){apply=false;e.target.checked=false}return}
     const r=garageChange(data(),e.target);if(!r)return;
-    store(r);later();
+    const saved=store(r);
+    if(tab==='yo'){
+      // El siguiente campo puede estar ya en edición cuando se atienda un
+      // temporizador. Solo cambian el resumen y la acción de la ruta abierta.
+      const {rider,route}=read(),action=body.querySelector('[data-gj-route]');
+      body.querySelector('.nt-who').outerHTML=riderSummary(rider);
+      if(action&&(!action.firstElementChild||route?.same))action.innerHTML=mineAction(route);
+      const {gj,k}=e.target.dataset;
+      if(gj==='ftp'||gj==='mass')e.target.value=rider[gj]??'';
+      if(!saved&&gj==='descent')e.target.value=rider.descent?.[k]||'';
+      return;
+    }
+    later();
   });
   body.addEventListener('click',e=>{
     const fold=e.target.closest('summary')?.parentElement;if(fold){adding=!fold.open;return}
