@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ignElevation,ignUrl,readTerrain,terrainAt} from '../terrain-ign.js';
+import {applyDem,buildTrack,findWalls,wallsUnavailable} from '../logic.js';
 
 // GeoTIFF sintético como los del servicio: 16 bits, una tira por fila.
 function tiff(x0,y0,side,height,n=50){
@@ -15,9 +16,9 @@ function tiff(x0,y0,side,height,n=50){
 }
 const plane=(lat,lon)=>Math.round(500+(lat-42)*2000+lon*1000);
 const line=(lat,lon0,lon1)=>Array.from({length:101},(_,i)=>({lat,lon:lon0+(lon1-lon0)*i/100,d:i*100}));
-const server=height=>{const asked=[];return {asked,fetcher:async url=>{
+const server=(height,n5=444)=>{const asked=[];return {asked,fetcher:async url=>{
   const [,s,n,w]=/Lat\(([-\d.]+),([-\d.]+)\)&SUBSET=Long\(([-\d.]+),/.exec(url).map(Number);
-  asked.push(url);return {ok:true,arrayBuffer:async()=>tiff(w,n,n-s,height)};}};};
+  asked.push(url);return {ok:true,arrayBuffer:async()=>tiff(w,n,n-s,height,url.includes('4258_5&')?n5:50)};}};};
 
 test('lee la altitud del IGN con las coordenadas en su sitio',()=>{
   const t=readTerrain(tiff(0,42.05,.05,plane));
@@ -29,9 +30,56 @@ test('lee la altitud del IGN con las coordenadas en su sitio',()=>{
 test('pide cuadros del mapa y no el recorrido',async()=>{
   const s=server(plane),r=await ignElevation(line(42.0213,.0117,.1123),{fetcher:s.fetcher});
   assert.equal(s.asked.length,3);
+  assert.equal(r.source,'ign');
+  assert.ok(s.asked.every(url=>url.includes('Elevacion4258_25&')));
   assert.ok(s.asked.every(u=>!/0213|0117/.test(u)));
   assert.equal(r.samples.length,r.elevs.length);
   assert.ok(Math.abs(r.elevs.at(-1)-655)<2);
+});
+
+test('MTB obtiene una sola malla IGN de 5 m y recupera un muro del terreno',async()=>{
+  const pts=buildTrack(Array.from({length:151},(_,i)=>({lat:42.005+i*.00006,lon:.0123,ele:null}))).points;
+  const s=server(lat=>Math.round(600+Math.min(50,Math.max(0,(lat-42.008)*20000))));
+  const r=await ignElevation(pts,{fetcher:s.fetcher,mtb:true});
+  assert.equal(s.asked.length,1);
+  assert.match(s.asked[0],/Elevacion4258_5&SUBSET=Lat\(42\.00,42\.02\)&SUBSET=Long\(0\.00,0\.02\)/);
+  assert.equal(r.source,'ign5');
+  assert.equal(r.samples[1].d,5);
+  const z=applyDem(pts,r.samples,r.elevs);
+  const track=buildTrack(pts.map((p,i)=>({...p,ele:z[i]})));
+  assert.equal(wallsUnavailable(track,'dem',r.source),'');
+  for(const from of ['ign','om',null])assert.match(wallsUnavailable(track,'dem',from),/terreno/);
+  assert.match(wallsUnavailable({...track,quality:{noise:5}},'dem','ign5'),/ruido/);
+  assert.equal(findWalls(track.points,{maxGap:50}).length,1);
+  assert.deepEqual(findWalls(track.points.filter(p=>p.d<400||p.d>550),{maxGap:50}),[]);
+});
+
+test('MTB descarta la malla fina completa si falla un cuadro o no tiene la resolución declarada',async()=>{
+  const path=line(42.011,.0101,.036);
+  for(const bad of [false,true]){
+    const high=server(()=>975,bad?50:444),low=server(()=>300);
+    const fetcher=async url=>{
+      if(url.includes('4258_25&'))return low.fetcher(url);
+      if(!bad&&url.includes('Long(0.02,'))return {ok:false};
+      return high.fetcher(url);
+    };
+    const r=await ignElevation(path,{mtb:true,fetcher});
+    assert.ok(high.asked.length>0);
+    assert.equal(r.source,'ign');
+    assert.ok(r.elevs.every(z=>Math.abs(z-300)<.01));
+  }
+});
+
+test('límite de descarga y cancelación al cambiar de ruta en MTB',async()=>{
+  const s=server(()=>300),long=line(42.011,.01,1.08);
+  assert.equal((await ignElevation(long,{mtb:true,fetcher:s.fetcher})).source,'ign');
+  assert.ok(s.asked.every(url=>url.includes('4258_25&')));
+  const route=new AbortController(),path=line(42.011,.01,.03);
+  const fetcher=async url=>{assert.ok(url.includes('4258_5&'));route.abort();return {ok:false}};
+  assert.equal(await ignElevation(path,{mtb:true,signal:route.signal,fetcher}),null);
+  const delayed=(url,{signal})=>url.includes('4258_5&')
+    ? new Promise(done=>signal.addEventListener('abort',()=>done({ok:false}),{once:true})):s.fetcher(url);
+  assert.equal((await ignElevation(path,{mtb:true,fetcher:delayed,timeout:15})).source,'ign');
 });
 
 test('sin datos completos devuelve null para no mezclar dos modelos',async()=>{

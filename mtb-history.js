@@ -44,6 +44,32 @@ export function validMtbSnapshot(m,total) {
       (s.uncertaintyMs==null || finite(s.uncertaintyMs) && s.uncertaintyMs>=0)));
 }
 
+// El informe conserva dos medias y sus tiempos observados, nunca la
+// secuencia FIT. La duración de cada señal puede ser inferior a la marcha.
+export function validMtbDynamics(report){
+  const rows=Array.isArray(report?.splits)?report.splits:[];
+  if(report?.dynamics==null)return !rows.some(row=>row?.dynamics!=null);
+  const keys=['grit','flow'];
+  const valid=({dynamics:d,moving})=>d&&typeof d==='object'&&!Array.isArray(d)&&
+    Object.keys(d).length===4&&positive(moving)&&(d.gritMs>0||d.flowMs>0)&&keys.every(key=>{
+      const ms=d[key+'Ms'],v=d[key];
+      return ms===0?v===null:positive(ms)&&ms<=moving+.01&&finite(v)&&v>=0;
+    });
+  if(!valid(report)||rows.some(row=>row?.dynamics!=null&&!valid(row)))return false;
+  // En informes con demasiados cortes de GPS solo se conserva el resumen.
+  if(!rows.length)return true;
+  return keys.every(key=>{
+    const time=key+'Ms',d=report.dynamics;
+    let ms=0,total=0;
+    for(const row of rows){
+      const part=row?.dynamics;
+      if(part?.[time]){ms+=part[time];total+=part[key]*part[time];}
+    }
+    return Math.abs(ms-d[time])<.01&&(ms===0?d[key]===null:
+      d[key]!=null&&Math.abs(total/ms-d[key])<=1e-8*Math.max(1,d[key]));
+  });
+}
+
 export function validMtbComparison(m,elapsed) {
   return m==null || (m.version===1 && (m.retrospective==null||m.retrospective===true&&!m.navEligible) && (m.key===null || typeof m.key==='string' && /^[a-z0-9:.]{1,160}$/.test(m.key)) &&
     ['approved','eligible','navEligible'].every(k=>typeof m[k]==='boolean') &&

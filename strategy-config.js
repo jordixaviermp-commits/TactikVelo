@@ -38,7 +38,7 @@ export function surfaceInfo(segs, total, ground='auto'){
 const state = (enabled,loading,have,partial=false) => !enabled?'off':loading?'loading':!have?'missing':partial?'partial':'ok';
 const states={ok:'Disponible',partial:'Parcial',loading:'Buscando',off:'Desactivado',missing:'Sin datos',unused:'No se usa'};
 export const detailField=engine=>engine==='mtb'?'quality':['road','motion','mtb2','astra'].includes(engine)?'detail':'';
-const demNames={ign:'IGN, malla de 25 m',om:'Open-Meteo, malla de 90 m'};
+export const demNames={ign5:'IGN LiDAR, malla de 5 m',ign:'IGN, malla de 25 m',om:'Open-Meteo, malla de 90 m'};
 
 /** Altitud descargada. Si se usa la del archivo, no cuenta como dato pendiente. */
 function terrainRow(S){
