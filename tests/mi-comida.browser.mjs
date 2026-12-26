@@ -29,7 +29,14 @@ async function run(width,height,touch){
   // «Actualizar estrategia» acompaña al bajar y desaparece arriba.
   const float=page.locator('.pv-float');assert.equal(await float.isVisible(),false);
   await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await float.waitFor();await shot('flotante');
-  const box=await float.boundingBox(),head=await page.locator('.top').boundingBox();assert.ok(Math.abs(box.y-head.y-head.height)<=1&&box.x>=0&&box.x+box.width<=width,'pegado bajo la cabecera');
+  // La previsión puede volver a pintar el panel. Medir ambas piezas en el mismo fotograma.
+  const bounds=await page.waitForFunction(()=>{
+    const b=document.querySelector('.pv-float')?.getBoundingClientRect(),h=document.querySelector('.top')?.getBoundingClientRect();
+    return b?.width && b.height && h?.height ? {left:b.left,right:b.right,offset:b.top-h.bottom} : false;
+  });
+  const {left,right,offset}=await bounds.jsonValue();
+  await bounds.dispose();
+  assert.ok(Math.abs(offset)<=1&&left>=0&&right<=width,'pegado bajo la cabecera');
   await page.evaluate(()=>scrollTo(0,0));await float.waitFor({state:'hidden'});
 
   await page.locator('#top [data-pv="f-despensa"]').click();const N=page.locator('#race-mobile[data-nutri][open]');await N.waitFor();

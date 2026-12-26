@@ -163,13 +163,15 @@ try {
     await sim.locator('.sim-help > summary').click();
     await el('signal').selectOption('lost');
     await seek(1000);
-    assert.ok(await el('alert').isDisabled());
-    assert.match(await txt('next'),/sin referencia de navegación/);
-    assert.equal(await sim.locator('.sim-fuel li').count(),0);
+    // Sin GPS se conserva el aviso por reloj, junto con la indicación de señal perdida.
+    assert.ok(!await el('alert').isDisabled());
+    assert.match(await label(),/SIN GPS/);
+    assert.match(await txt('next'),/Próximo aviso/);
+    assert.equal(await sim.locator('.sim-fuel li').count(),1);
     await el('signal').selectOption('ok');
     assert.ok(!await el('alert').isDisabled());
     await el('alert').click();
-    assert.equal(await sim.locator('.sim-fuel li').count(),1);
+    assert.equal(await sim.locator('.sim-fuel li').count(),2);
     await close();
     const timeOnly = fixture('time', false);
     timeOnly.route.work = null;

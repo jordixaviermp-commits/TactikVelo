@@ -236,6 +236,15 @@ Error medio del tiempo en marcha al recalcular salidas de un solo ciclista con l
 - **Gasto de manejo:** la sugerencia muestra las kcal que los vatios no miden (0,24 kcal por kg y km sin asfalto). Es informativo: no se convierte en gramos.
 - **Fuente:** Oosthuyse, Muros y Zabala, [Nutrition for Mountain Biking and Cyclocross](https://doi.org/10.1123/ijsnem.2025-0036), proyecto de nutrición de la UCI: 60–90 g/h en maratón MTB. Los +15 y +10 g/h y el límite de 60 min son criterio propio dentro de ese rango.
 
+## v181 · Preparar el Garmin con Race Display v63
+
+- El Planner prepara únicamente Race Display v63. Si la ruta tiene altimetría genera TD2 y, si falta, TD1. En Mis rutas se puede preparar una ruta anterior con su estrategia actual. Abrir la lista conserva los datos y evita copiar un código antiguo.
+- En Compartir se copian TV1 y un único TD. El botón Descargar FIT entrega el trayecto de esa misma revisión. El nombre del trayecto empieza por TV y el identificador de tres caracteres del plan. El archivo, los códigos y los avisos se guardan juntos. El GPX y el FIT independiente conservan sus propios puntos.
+- En v63 el FIT avisa por defecto. Si se elige Race Display, solo se retiran del FIT vinculado las tomas que puede avisar el campo. Los puntos de agua, recargas, giros y avituallamientos siguen en el trayecto según las casillas del Planner. Las tomas siguen por distancia, como en v144. Para cambiar el reparto hay que volver a enviar la pantalla y el FIT.
+- Subida automática está activa de inicio y al restablecer un perfil. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
+- El bloque J de TD1/TD2 transmite quién avisa y el rango de elevación en metros. Las marcas U son los avituallamientos del Planner. El perfil admite hasta 192 muestras y el bloque N indica producto y gramos por toma. Si no caben todos los avisos o una toma quedaría fuera del FIT a cargo de los avisos, se indica cómo corregirlo.
+- Las cuatro casillas de Race se cambian en Connect IQ. El simulador refleja la disposición inicial del Edge 850. La NP de tramo queda bajo Plan tramo. La vista web permite probar el desvío, el retorno, las subidas y las distancias a los puestos con datos simulados.
+
 ## v144 · Un solo aviso entre el FIT y Race Display
 
 - El **FIT** es quien avisa y lleva todo el plan: comida, bebida, agua y giros, también el vinculado (`-TVxxx.fit`). Navega y avisa igual si Race Display no funciona.
