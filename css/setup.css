@@ -66,4 +66,4 @@ main:has(.setup-page){max-width:1080px;}
 .setup-page .nr-ele .seg{display:grid;grid-template-columns:1fr 1fr;margin:0;justify-self:end;width:100%;max-width:240px}
 .setup-page .nr-ele .seg button{min-width:0;min-height:44px;padding:4px 6px;font-size:var(--tv-label)}
 @media(max-width:360px){.nr-type{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.nr-type~.nr-rows{border-top:1px solid var(--line)}.setup-page .nr-row [data-setup-position]{max-width:170px}
+.nr-type~.nr-rows{border-top:1px solid var(--line)}.setup-page .nr-row [data-setup-position]{max-width:170px}.setup-page .nr-row [data-setup-sweat]{max-width:150px}

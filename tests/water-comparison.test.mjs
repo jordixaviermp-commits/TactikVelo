@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fluidRange,waterCoverage,drinkPlan,smartRefills} from '../logic.js';
-import {WATER_SWEAT,waterProfiles,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
+import {WATER_SWEAT,sweatAdvice,waterProfiles,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
 
 const h=3600000, bottle=(ml0,pickMs=null)=>({ml0,hc:0,na:0,pickMs});
 const options={mlh:500,bottles:[bottle(500),bottle(500)],holders:2};
@@ -205,4 +205,11 @@ test('El clima más exigente no alarga artificialmente la cobertura comparada',(
   assert.ok(mixed[2].initialMs<steady[2].initialMs);
   assert.ok(Math.abs(mixed[2].initialMs/(2*h)*10000-mixed[2].cut)<0.01);
   assert.equal(waterProfiles({...base,options:{...options,holders:1}})[2].over,1);
+});
+
+test('con frío, quien suda de más se acerca a la media y nadie sube',()=>{
+  assert.deepEqual([4,14,18,30].map(t=>sweatAdvice(t,'high')),['normal','mediumHigh','high','high']);
+  assert.equal(sweatAdvice(4,'mediumHigh'),'normal');
+  for(const k of ['low','mediumLow','normal'])assert.equal(sweatAdvice(-3,k),k);
+  assert.equal(sweatAdvice(null,'high'),'high','sin previsión cuenta la habitual');assert.equal(sweatAdvice(4,'otro'),'normal');
 });

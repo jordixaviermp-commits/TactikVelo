@@ -1241,3 +1241,9 @@ En **Ruta → Motor MTB** se muestran los kilómetros y la marcha estimada de to
 - **«Tus cambios»:** con el panel abierto, la barra lo cierra y va al apartado tocado. El historial anota también la vuelta a los vatios de la intensidad.
 - **Llevar:** el progreso cuenta unidades y no filas, y una diferencia pequeña de hidratos dice «Suficiente».
 - **Marcas:** lo que no tiene color propio (giros, peligros) sale en pizarra. Antes salía negro sobre negro.
+
+## v167 · Sudoración por ruta
+- **Perfil:** `tv-sudor-ml` y `tv-sudor` son la habitual, con calor. Solo se cambian en Mi comida y bebida.
+- **Ruta:** `fuel.sweat` vale `auto` o un nivel, y `fuel.saltSweat`, la sal si es distinta. Los planes anteriores no tienen `sweat`: siguen con la habitual y ven la propuesta con «Usar».
+- **Propuesta (`sweatAdvice`):** por debajo de 10 °C de media, quien suda más de lo normal baja dos niveles, sin pasar de «Media»; entre 10 y 18 °C, uno. Desde 18 °C o sin previsión, la habitual. Es un criterio prudente, no una medida: la referencia de ml/h ya baja sola con la temperatura.
+- **Sal:** no se propone otra por el frío. El sodio por hora baja con la temperatura y con la sudoración.

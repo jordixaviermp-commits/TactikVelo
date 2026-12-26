@@ -2,6 +2,18 @@ import { fluidRange, waterCoverage, distAtTime, drinkPlan } from './logic.js';
 import { effortAt, effortTime } from './drink-effort.js';
 
 export const WATER_SWEAT = {low:'Baja',mediumLow:'Media-baja',normal:'Media',mediumHigh:'Media-alta',high:'Alta'};
+/** Por debajo de estos grados de media, quien suda más de lo normal baja dos niveles o uno. Es un criterio prudente, no una medida. */
+export const SWEAT_COLD=10,SWEAT_COOL=18;
+/**
+ * Sudoración que propone el motor para una ruta: la habitual de cada uno, acercada a la media cuando hace frío.
+ * La referencia de ml/h ya baja con la temperatura; aquí solo se recorta lo que alguien suda de más con calor.
+ */
+export function sweatAdvice(temp,habit='normal'){
+  const keys=Object.keys(WATER_SWEAT),mid=keys.indexOf('normal'),at=keys.indexOf(habit);
+  if(at<0)return 'normal';
+  if(!Number.isFinite(temp)||at<=mid||temp>=SWEAT_COOL)return habit;
+  return keys[Math.max(mid,at-(temp<SWEAT_COLD?2:1))];
+}
 
 
 const HOUR=3600000;
