@@ -15,7 +15,7 @@ const browser=await chromium.launch(process.env.CHROMIUM_PATH
 
 try{
   for(const width of [320,390,1280]){
-    const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'});
+    const page=await browser.newPage({viewport:{width,height:width===320?568:844},serviceWorkers:'block'});
     page.setDefaultTimeout(15000);
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
@@ -61,15 +61,30 @@ try{
     assert.match(await step.locator('.ss-route').textContent(),/Coll de prova/);
     assert.equal(await step.locator('.ss-metrics dd').count(),3);
     assert.ok(await step.locator('.ss-profile svg').isVisible());
+    const modes=step.getByRole('group',{name:'¿Qué quieres planificar?'});
+    assert.ok(await modes.isVisible());
+    assert.deepEqual(await modes.locator('button small').allTextContents(),
+      ['Tiempo, ritmo y potencia','Añade nutrición y bidones','Añade recargas y paradas']);
     assert.equal(await act('step-sencilla').getAttribute('aria-pressed'),'true');
     assert.equal(await act('step-auto').getAttribute('aria-pressed'),'true');
     assert.match(await act('step-data').textContent(),/\b\d\/\d\b/);
+    assert.equal(await act('step-data').locator('.ss-ok').count(),0,'Las consultas pendientes no están confirmadas');
     assert.equal(await act('step-nutrition').count(),0);
     assert.equal(await act('step-logistics').count(),0);
     assert.equal((await saved())?.strategyRevision??null,null);
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await step.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),'Ancho de configuración a '+width);
-    await act('step-rapida').click();
+    const dock=(await step.locator('.ss-dock').boundingBox()).y;
+    const choices=await modes.boundingBox();
+    assert.ok(choices.y+choices.height<=dock,'Las modalidades se leen sin desplazarse a '+width);
+    assert.ok(await act('step-create').evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return scrollY===0&&box.top>=0&&box.bottom<=innerHeight+1&&box.height>=44&&el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    }),'Crear estrategia accesible sin desplazarse a '+width);
+    await act('step-rapida').focus();
+    await page.keyboard.press('Space');
+    assert.equal(await modes.locator('[aria-pressed=true]').getAttribute('data-act'),'step-rapida');
+    assert.ok(await act('step-rapida').evaluate(el=>document.activeElement===el),'La modalidad conserva el foco');
     assert.ok(await act('step-nutrition').isVisible());
     assert.equal(await act('step-logistics').count(),0);
     if(width===390){
@@ -95,7 +110,7 @@ try{
       await act('step-completa').click();
     }
     await step.locator('[data-act="step-notice"]').filter({hasText:unavailable?/Sin firme/i:/Buscando el firme/i}).waitFor();
-    await act('step-data').click();
+    await act(unavailable?'step-notice':'step-data').click();
     assert.deepEqual(await dialog.locator('.step-search input:checked').evaluateAll(nodes=>nodes.map(el=>el.name)),
       ['surface','weather','water','services']);
     const checkRows=async(count)=>{

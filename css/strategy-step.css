@@ -49,12 +49,14 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step .ss-warn { color:var(--tv-warn); }
 /* Salida, bici y previsión en una fila: ceden el sitio al motor, la potencia y los datos. */
 .strategy-step .ss-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
-.strategy-step.tv-ui .ss-facts .tv-row { align-items:start; min-height:var(--tv-hit); padding:8px 10px; border-top:0; }
+.strategy-step.tv-ui .ss-facts .tv-row { position:relative; align-items:start; min-height:var(--tv-hit); padding:8px 10px; border-top:0; }
 .strategy-step.tv-ui .ss-facts .tv-row + .tv-row { border-left:1px solid var(--line); }
-.strategy-step .ss-facts .tv-row > svg { display:none; }
+.strategy-step .ss-facts .tv-row > svg:first-child { display:none; }
+.strategy-step .ss-facts .tv-row > svg:last-child { position:absolute; inset:9px 5px auto auto; }
 .strategy-step .ss-facts .ss-row-text { display:block; }
 .strategy-step .ss-facts .ss-row-text > span { display:block; }
-.strategy-step .ss-facts .ss-row-text .tv-label { font-size:var(--tv-label); }
+.strategy-step .ss-facts .ss-row-text .tv-label { padding-inline-end:16px; font-size:var(--tv-label); }
+.strategy-step .ss-facts .tv-meta { text-wrap:balance; }
 
 /* Motor y confianza se abren en la propia página. Cerradas son una fila más de la lista. */
 .strategy-step .ss-fold > summary { list-style:none; }
@@ -101,11 +103,17 @@ main:has(> .strategy-step) { max-width:1080px; }
 /* Selectores del modo y de la generación de objetivos. */
 .strategy-step .ss-mode { padding:var(--tv-pad); }
 .strategy-step .ss-mode h3 { margin:0 0 9px; font-size:var(--tv-meta); letter-spacing:.045em; text-transform:uppercase; color:var(--muted); }
+.strategy-step .ss-mode > h3 { font-size:var(--tv-body); letter-spacing:normal; text-transform:none; color:var(--navy); }
 .strategy-step .ss-choices { display:flex; min-width:0; }
 .strategy-step .ss-choices .tv-action { flex:1; border-radius:0; gap:6px; padding:6px 3px; font-size:var(--tv-label); overflow-wrap:anywhere; }
 /* Cada modalidad dice lo que añade a la anterior: se comparan sin tener que elegirlas. */
 .strategy-step .ss-choices .tv-action > span { min-width:0; line-height:1.2; }
 .strategy-step .ss-choices small { display:block; margin-top:2px; font:500 .75rem/1.2 var(--font); letter-spacing:-.02em; color:var(--muted); }
+.strategy-step .ss-mode > .ss-choices small { text-wrap:balance; }
+.strategy-step .ss-mode > .ss-choices svg { display:inline; margin-inline-end:var(--tv-step); vertical-align:-2px; }
+@media (min-width:371px) {
+  .strategy-step .ss-mode > .ss-choices small { font-size:var(--tv-meta); }
+}
 .strategy-step .ss-choices .is-navy small { color:var(--line); }
 .strategy-step .ss-choices .tv-action:first-child { border-radius:var(--tv-radius) 0 0 var(--tv-radius); }
 .strategy-step .ss-choices .tv-action:last-child { border-radius:0 var(--tv-radius) var(--tv-radius) 0; }
@@ -143,7 +151,7 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-layout { grid-template-columns:minmax(0,1fr); gap:var(--ss-gap); }
   .strategy-step .ss-overview { gap:0; }
   /* La ruta y sus datos ocupan lo mínimo: lo que se viene a hacer aquí es configurar. */
-  .strategy-step :is(.ss-metrics dt, .ss-facts .tv-label) {
+  .strategy-step .ss-metrics dt {
     position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
   }
   .strategy-step .ss-route { position:relative; padding:9px 12px 7px; border-radius:var(--tv-radius) var(--tv-radius) 0 0; }
@@ -161,9 +169,11 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-row-text .tv-label { font-size:var(--tv-label); }
   .strategy-step .ss-fold > .precision-body { padding-inline:11px; }
   .strategy-step .ss-facts { grid-template-columns:minmax(0,.7fr) minmax(0,1.25fr) minmax(0,1.05fr); border-top:0; border-radius:0 0 var(--tv-radius) var(--tv-radius); }
-  .strategy-step.tv-ui .ss-facts .tv-row { position:relative; align-items:center; padding:4px 8px; }
+  .strategy-step.tv-ui .ss-facts .tv-row { padding:var(--tv-step) 6px; }
+  .strategy-step .ss-facts .tv-row > svg:last-child { inset:4px 2px auto auto; }
+  .strategy-step .ss-facts .ss-row-text .tv-label { font-size:var(--tv-meta); }
   .strategy-step .ss-mode { padding:8px; }
-  .strategy-step .ss-mode > h3 { display:none; }
+  .strategy-step .ss-mode > h3 { margin-bottom:6px; }
   .strategy-step .ss-choices .tv-action { padding-inline:1px; }
   .strategy-step .ss-method { margin-top:8px; padding-top:0; border-top:0; }
   .strategy-step .ss-method h3 { font-size:.75rem; }

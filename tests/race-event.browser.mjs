@@ -61,7 +61,10 @@ try {
     const [tv,td]=await codes();
     const plan=decodeRacePlan(tv);
     assert.ok(td.startsWith('TD2'+plan.id));
-    assert.ok(decodeDisplay(td,plan).profile.length);
+    const defaults=decodeDisplay(td,plan);
+    assert.ok(defaults.profile.length);
+    assert.equal(defaults.requiredVersion,63);
+    assert.equal(defaults.view.autoClimb,true);
     await act('race-back');
     const original=await fit();
     assert.ok(original.name.includes('TV'+plan.id));
@@ -117,11 +120,13 @@ try {
     if(width===390)await page.locator('.rd-diff [data-keep]').click(); // el Planner sigue con otro motor
     assert.deepEqual(await codes(),[tv,td]);
     await hub.locator('.rd-step[data-step="2"]').click();
-    await hub.locator('.studio-more > summary').click();
-    await hub.locator('#studio-terrain-format').uncheck();
-    const [unchanged,compatible]=await codes();
+    await hub.locator('[data-act="studio-view"][data-studio-view="climb"]').click();
+    await hub.locator('#studio-autoclimb').uncheck();
+    const [unchanged,manual]=await codes();
     assert.equal(unchanged,tv);
-    assert.ok(compatible.startsWith('TD1'+plan.id));
+    assert.ok(manual.startsWith('TD2'+plan.id));
+    assert.notEqual(manual,td);
+    assert.equal(!!decodeDisplay(manual,plan).view?.autoClimb,false);
     await hub.locator('.rd-step[data-step="3"]').click();
     await act('rd-check');
     assert.deepEqual(await ticks.evaluateAll(xs=>xs.map(x=>x.checked)),[true,false,true]);
@@ -135,7 +140,7 @@ try {
     await simulator.locator('.sim-map .leaflet-overlay-pane canvas').first().waitFor();
     await simulator.locator('[data-sim-back]').click();
     await act('race-open');
-    assert.deepEqual(await codes(),[tv,compatible]);
+    assert.deepEqual(await codes(),[tv,manual]);
     if(width===390){
       // La comparación se abre sola porque el motor ha cambiado.
       await page.locator('.rd-diff [data-accept]').click();

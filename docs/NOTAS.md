@@ -2,6 +2,24 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v182 · Crear y consultar una estrategia
+
+- Nueva ruta reúne el tipo de bici, la hora y la intensidad. Los datos del ciclista y el garaje siguen disponibles. Se puede continuar con valores estimados.
+- En la creación se explica qué incluye cada modalidad. Sencilla y Automática siguen seleccionadas para una ruta nueva. Los datos incompletos muestran su proporción y el aviso permite revisarlos.
+- Al confirmar, el Planner muestra la duración, la llegada y la potencia sobre el perfil interactivo. Rápida añade bebida e hidratos. Completa muestra también los puntos de recarga previstos. Un punto puede requerir confirmación. Los avisos siguen accesibles desde la campana.
+- La llegada y el lector de horas del perfil siguen el horario elegido. En Automático se muestra la llegada con margen solo si es posterior. Bebida e hidratos usan la planificación de avituallamiento del Brífing. En el modo de puestos oficiales se indica el objetivo de hidratos. El consumo previsto y la carga de salida son cantidades distintas.
+- Modificar abre la estrategia existente. Brífing conserva el punto de regreso. Llevar al Garmin abre la preparación de los códigos y del FIT. El desplegable «¿Por qué este plan?» muestra la selección del motor, los datos de ritmo, la disponibilidad de la previsión y el cálculo de las recargas. Las salidas anteriores solo se citan si justifican la recomendación automática.
+- Inicio sugiere Editar, Brífing, En ruta o Comparar salida según las fechas del plan. La hora prevista no registra la actividad como terminada. Al recuperar una ruta sin red se cargan las fuentes guardadas antes del primer cálculo de las paradas automáticas.
+
+### Preparar el Garmin con Race Display v63
+
+- El Planner prepara únicamente Race Display v63. Si la ruta tiene altimetría genera TD2 y, si falta, TD1. En Mis rutas se puede preparar una ruta anterior con su estrategia actual. Abrir la lista conserva los datos y evita copiar un código antiguo.
+- En Compartir se copian TV1 y un único TD. El botón Descargar FIT entrega el trayecto de esa misma revisión. El nombre del trayecto empieza por TV y el identificador de tres caracteres del plan. El archivo, los códigos y los avisos se guardan juntos. El GPX y el FIT independiente conservan sus propios puntos.
+- En v63 el FIT avisa por defecto. Si se elige Race Display, solo se retiran del FIT vinculado las tomas que puede avisar el campo. Los puntos de agua, recargas, giros y avituallamientos siguen en el trayecto según las casillas del Planner. Las tomas siguen por distancia, como en v144. Para cambiar el reparto hay que volver a enviar la pantalla y el FIT.
+- Subida automática está activa de inicio y al restablecer un perfil. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
+- El bloque J de TD1/TD2 transmite quién avisa y el rango de elevación en metros. Las marcas U son los avituallamientos del Planner. El perfil admite hasta 192 muestras y el bloque N indica producto y gramos por toma. Si no caben todos los avisos o una toma quedaría fuera del FIT a cargo de los avisos, se indica cómo corregirlo.
+- Las cuatro casillas de Race se cambian en Connect IQ. El simulador refleja la disposición inicial del Edge 850. La NP de tramo queda bajo Plan tramo. La vista web permite probar el desvío, el retorno, las subidas y las distancias a los puestos con datos simulados.
+
 ## v180 · Recomendación y comparación de motores
 
 - En «Elegir motor», la primera vista explica la recomendación y muestra duración, llegada, kJ y NP disponibles. «Comparar motores» abre los demás horarios de esa bicicleta. El acceso desde Análisis abre la comparación directamente. La selección manual prevalece sobre la recomendación.

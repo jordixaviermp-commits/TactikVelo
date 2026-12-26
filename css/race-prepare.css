@@ -1,4 +1,16 @@
 /* Race Display · transferencia del plan y vista previa del Edge */
+.race-dlg .rd-alert-source {
+  grid-template-columns:1fr;
+  align-items:end;
+  margin-block:var(--tv-gap);
+}
+.race-dlg .rd-alert-source label,
+.race-dlg .rd-alert-source select {
+  font-size:var(--tv-label);
+  min-width:0;
+  max-width:100%;
+}
+.race-dlg .rd-alert-source select { min-height:var(--tv-hit); }
 #dialog:has(> .race-dlg) {
   width:min(96vw, 968px);
   max-width:calc(100vw - 12px);
@@ -60,7 +72,7 @@
 .rd-start-view b { font:750 1.5rem/1.2 var(--font-display); font-stretch:78%; }
 .rd-start-view .rd-section { font-size:.8rem; color:var(--muted); margin:0 0 .2rem; }
 .rd-prep-grid .btn.block.rd-web { font-size:.88rem; padding:.6rem .45rem; margin:.6rem 0 0; }
-.rd-prep-grid .race-studio-panel,.rd-prep-grid .rd-formats { margin:0; border:0; border-top:1px solid var(--line); }
+.rd-prep-grid .race-studio-panel { margin:0; border:0; border-top:1px solid var(--line); }
 .rd-prep-grid .race-install > summary { padding:12px 14px; }
 .rd-prep-grid .studio-options select { padding-inline:.35rem; }
 .race-dlg .race-replay,.race-dlg .race-preview-panel { background:var(--surface); }
@@ -176,5 +188,4 @@
 /* Compartir: primero ambos códigos, después los detalles del plan. */
 .rd-prep-codes .rd-code-head { margin-bottom:8px; }
 .rd-prep-codes .rd-destination { margin:4px 0 8px; }
-.rd-prep-codes .rd-share-details,.rd-prep-codes .rd-code-compat { margin:8px 0 0; }
-.rd-prep-codes .rd-code-compat > summary { min-height:var(--tv-hit); padding:8px 0; font-size:var(--tv-meta); }
+.rd-prep-codes .rd-share-details { margin:8px 0 0; }

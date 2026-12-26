@@ -16,7 +16,7 @@ function routePlan(cues = [], stop = false) {
   const t = Float64Array.from(stop ? [0, 260000, 460000] : [0, 200000, 400000]);
   if (stop) t.dw = [{ d: 900, ms: 60000, j: 0 }];
   const { code: planCode } = buildRacePlan(points, { t, total: t.at(-1) });
-  const displayCode = encodeDisplay(decodeRacePlan(planCode), DISPLAY_PRESETS.race, profile, cues);
+  const displayCode = encodeDisplay(decodeRacePlan(planCode), {...DISPLAY_PRESETS.race, edge63:{relief:30,fitAlerts:false}}, profile, cues);
   return { demo: false, planCode, displayCode, navigation: { points, turns } };
 }
 
@@ -100,7 +100,7 @@ try {
     await checkMap();
     assert.match(await label(), /DERECHA.*80\s*m.*DESFASE.*POT. 3 s W.*REST. km/);
     await race.click();
-    assert.match(await label(), /COMIDA.*BEBIDA.*RECARGA.*DERECHA/);
+    assert.match(await label(), /DEMO 30X.*NP TRAMO.*GEL 30 g.*BEBIDA 1\/4.*BEBIDA 1\/2.*DERECHA/);
     if (!await signal.isVisible()) await sim.locator('.sim-help summary').click();
     for (const view of [map, race]) {
       await view.click();
@@ -108,8 +108,14 @@ try {
       assert.match(await label(), /DERECHA/);
       for (const [value, warning] of [['lost', /SIN GPS/], ['off', /FUERA DE TRAYECTO/]]) {
         await signal.selectOption(value);
-        assert.match(await label(), warning);
-        assert.doesNotMatch(await label(), /IZQUIERDA|DERECHA|RECTO|DESFASE|VS. PLAN|RECARGA/);
+        const current = await label();
+        assert.doesNotMatch(current, /IZQUIERDA|DERECHA|RECTO/);
+        if (view === map) {
+          assert.match(current, warning);
+          assert.doesNotMatch(current, /DESFASE|VS\. PLAN/);
+        } else {
+          assert.match(current, /VS\. PLAN ESTIMADO.*NP TRAMO.*AVITUALL\. 7,2 km EST\./);
+        }
       }
       await signal.selectOption('ok');
       assert.match(await label(), /DERECHA/);
