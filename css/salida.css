@@ -1,5 +1,6 @@
 /* «Fecha y hora de salida» (salida.js). La ventana es la de comida.css. */
 #race-mobile[data-salida] .nt-body{max-width:560px;padding:12px 14px 20px}
+.sd-copy{margin:0 0 var(--tv-gap);overflow-wrap:anywhere}
 .sd-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
 #race-mobile .sd-quick button{min-height:50px;padding:6px 4px;border:1px solid var(--line-strong);border-radius:var(--tv-radius);background:var(--surface);color:var(--navy);font:650 var(--tv-label)/1.2 var(--font)}
 .sd-quick small{display:block;margin-top:2px;font:600 var(--tv-meta)/1.2 var(--mono);color:var(--muted)}

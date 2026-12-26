@@ -3,6 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as R from '../logic.js';
+
+test('La hora prevista se distingue del margen y del día siguiente en todas las pantallas',()=>{
+  const start=new Date(2026,1,1,9,0).getTime(),minute=60000;
+  assert.deepEqual(R.arrivalClocks(start,243*minute,297*minute),{at:'13:03',margin:'13:57'});
+  assert.equal(R.arrivalClocks(start,243*minute,243*minute+15000).margin,'');
+  assert.equal(R.arrivalClocks(start,243*minute,240*minute).margin,'');
+  assert.equal(R.arrivalClocks(start,243*minute,null).margin,'');
+  const late=R.arrivalClocks(start,15*60*minute-15000,16*60*minute);
+  assert.match(late.at,/^00:00 \(2\/2\)$/);
+  assert.match(late.margin,/^01:00 \(2\/2\)$/);
+  assert.deepEqual(R.arrivalClocks(start,undefined,297*minute),{at:'',margin:''});
+});
 import { buildCourseFit, fitPlanSchedule } from '../fit.js';
 
 const ejemplo = async () => R.parseGPX(await readFile(new URL('../ejemplo.gpx', import.meta.url), 'utf8'));

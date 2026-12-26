@@ -37,8 +37,8 @@ export const momentsHtml=list=>`<section class="bf-card" aria-label="Qué pasa y
   `<li><button type="button" class="bf-row${m.level?' lv-'+m.level:''}" data-act="planner-link" data-pv="${m.go}"><time>${m.at}${m.until&&m.until!==m.at?`<small>a ${m.until}</small>`:''}</time>${badge(m.kind)}<span><b>${esc(m.title)}</b><small>km ${numberKm(m.d)}${m.to&&m.kind!=='dry'?'–'+numberKm(m.to):''} · ${esc(m.note)}</small></span></button></li>`).join('')}</ol>`:'<p class="hint">Sin paradas, viento de cara ni subidas destacables.</p>'}</section>`;
 /** Cabecera: cuándo, cuánto y lo que puede estropear la salida. */
 export const dayHtml=({name,day,start,end,range,time,facts,bad})=>`<section class="bf-day"><p class="bf-name"><b>${esc(name)}</b><span>${esc(day)}</span></p>
-  <div class="bf-times"><div><span>Salida</span><b>${start}</b></div><div><span>Llegada</span><b>${esc(end)}</b></div><div><span>Duración</span><b>${time}</b></div></div>
-  <p class="bf-facts">${facts.filter(Boolean).map(esc).join(' · ')}</p></section>
+  <div class="bf-times"><div><span>Salida</span><b>${start}</b></div><div><span>Prevista</span><b>${esc(end)}</b></div><div><span>${range?'Con margen':'Duración'}</span><b>${range?esc(range):time}</b></div></div>
+  <p class="bf-facts">${[range?time+' h':'',...facts].filter(Boolean).map(esc).join(' · ')}</p></section>
   ${bad.length?`<button type="button" class="bf-alert" data-act="notice-open">${badge('alert')}<span><b>${esc(bad[0].text)}</b><small>${bad.length>1?`y ${bad.length-1} ${bad.length>2?'avisos críticos':'aviso crítico'} más · `:''}Resuélvelo antes de salir</small></span></button>`:''}`;
 /** Chuleta: lo que hay que llevar y lo que va a pasar, en cuatro cuadros que caben sin mover la pantalla. `tiles`: {kind,go,name,value,unit,note,sub,level,art}. */
 export const sheetHtml=tiles=>`<section class="bf-sheet" aria-label="Chuleta">${tiles.map(t=>`<button type="button" class="bf-tile is-${t.kind}${t.level?' lv-'+t.level:''}" data-act="${t.go?'planner-link':'step-configure'}"${t.go?` data-pv="${t.go}"`:''}>

@@ -146,6 +146,7 @@ function actions(m) {
        ${icon(noticeIcon, 18)}<span aria-live="polite">${escapeText(m.notice)}</span>${icon('next', 16)}
     </button>` : ''}
     ${m.delta ? `<p class="tv-meta" role="status">${escapeText(m.delta)}</p>` : ''}
+    ${m.breakdown ? `<p class="tv-meta ss-breakdown">${escapeText(m.breakdown)}</p>` : ''}
     <div class="ss-footer">
       <dl aria-live="polite" aria-atomic="true">${metric('Duración', m.duration)}${metric('Llegada', m.arrival)}${m.work ? metric('Trabajo previsto', m.work) : ''}</dl>
       <button type="button" data-act="step-create" class="tv-action${m.disabled ? '' : ' is-primary'}"${m.disabled ? ' disabled' : ''}>

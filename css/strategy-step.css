@@ -121,6 +121,8 @@ main:has(> .strategy-step) { max-width:1080px; }
 .strategy-step.tv-ui .tv-notice { cursor:pointer; padding:9px var(--tv-pad); border-inline-start:0; gap:8px; }
 .strategy-step .tv-notice span { flex:1; min-width:0; overflow-wrap:anywhere; }
 .strategy-step .ss-dock p { padding:10px var(--tv-pad) 0; }
+.strategy-step .ss-dock .ss-breakdown { padding:6px var(--ss-gutter) 0; text-wrap:pretty; }
+.strategy-step:has(.ss-breakdown) :is(button, summary, input, select) { scroll-margin-block-end:220px; }
 .strategy-step .ss-footer, .strategy-step .ss-footer dl { display:flex; align-items:center; gap:24px; flex-wrap:wrap; }
 .strategy-step .ss-footer { justify-content:space-between; padding:14px var(--tv-pad); }
 .strategy-step .ss-footer .tv-action { min-height:50px; min-width:15rem; font-weight:740; gap:8px; }

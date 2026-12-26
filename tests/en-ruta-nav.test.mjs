@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routeTurns, turnAt, courseAt, zoomFor, matchFix } from '../en-ruta-nav.js';
+import { rideBackAction } from '../race-mobile.js';
+
+test('Atrás cierra una sola capa y protege el GPS hasta confirmar',()=>{
+  for(const tracking of [false,true]){
+    const state={settings:true,expanded:true,inspecting:true,tracking,armed:false};
+    assert.equal(rideBackAction(state),'settings');
+    state.settings=false;
+    assert.equal(rideBackAction(state),'sheet');
+    state.expanded=false;
+    assert.equal(rideBackAction(state),'locate');
+    state.inspecting=false;
+    assert.equal(rideBackAction(state),tracking?'confirm':'exit');
+    state.armed=true;
+    assert.equal(rideBackAction(state),'exit');
+    state.settings=true;
+    assert.equal(rideBackAction(state),'settings');
+  }
+});
 
 const xy = (x,y) => ({lon:x/111195,lat:y/111195});
 function track(...rows) {

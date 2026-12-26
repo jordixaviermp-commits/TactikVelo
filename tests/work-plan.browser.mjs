@@ -59,7 +59,16 @@ try {
     const modal = page.locator('#race-mobile');
     const close = async () => {
       const back=modal.locator('[data-rm-back]'),live=await modal.locator('[data-rm-gps][aria-pressed="true"]').count();
-      await back.click();if(live)await back.click();
+      await back.click();
+      await modal.locator('.rm-settings').waitFor({state:'hidden'});
+      assert.equal(await modal.count(),1,'Atrás cierra los ajustes');
+      if(live){
+        assert.ok(await modal.locator('.rm-peek').isVisible(),'sigue visible el punto del perfil');
+        await back.click();
+        await modal.locator('.rm-peek').waitFor({state:'hidden'});
+      }
+      await back.click();
+      if(live)await modal.locator('[data-rm-back].is-sure').click();
       await modal.waitFor({state:'detached'});
     };
     const settings=modal.locator('[data-rm-options]');

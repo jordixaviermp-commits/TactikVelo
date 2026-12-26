@@ -67,5 +67,14 @@ export function groupedHistory(history,reports,render){
     if(!groups.has(id))groups.set(id,[]);
     groups.get(id).push(r);
   }
-  return [...groups.values()].map(g=>g.length===1?render(g):'<section class="an-copy-group"><div class="an-copy-header"><b>'+esc(history.entries.get(g[0].id).primary.routeName)+'</b><span class="tv-state is-warn">'+g.length+' informes · posible copia</span></div>'+render(g)+'</section>').join('');
+  const latestId=history.unique?.[0]?.id??reports[0]?.id;
+  return [...groups.values()].map(g=>g.length===1?render(g,latestId):'<section class="an-copy-group"><div class="an-copy-header"><b>'+esc(history.entries.get(g[0].id).primary.routeName)+'</b><span class="tv-state is-warn">'+g.length+' informes · posible copia</span></div>'+render(g,latestId)+'</section>').join('');
+}
+
+// La posición en la lista no identifica la estrategia. Una exportación más
+// reciente puede ser de otra ruta, de otro motor o de otro día.
+export function referenceChoice(plans,current,explicit){
+  if(explicit)return plans.find(p=>p.id===explicit);
+  if(current?.stage==='plan')return plans.find(p=>p.id===current.strategyRevision?.analyticsId&&p.routeId===current.id);
+  return plans[0];
 }

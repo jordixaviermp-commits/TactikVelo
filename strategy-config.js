@@ -88,7 +88,29 @@ function weatherBrief(rows){
   const {air,wind}=weatherStats(rows);
   return [air==='—'?'':air+' °C',wind==='—'?'':'Viento '+wind+' km/h'].filter(Boolean).join(' · ');
 }
-export function diagnostics(S,raw,calibrated,confirmed){
+/** El horario ya descuenta las paradas cercanas al rellenar y las fijadas al estimar pausas. */
+export function stopSummary(S,tl=S.tl){
+  const official=S.fuel?.officialOnly===true;
+  const onRoute=w=>w.d>0&&w.d<S.track.distance;
+  const fixed=(S.wps||[]).filter(w=>onRoute(w)&&w.stop>0&&(!official||(w.type==='oficial'&&!w.poi)));
+  const fills=official||!S.feeding?[]:JSON.parse(S.stopsKey||'[]').filter(onRoute);
+  const minutes=(rows,key='min')=>Math.round(rows.reduce((sum,w)=>sum+Math.min(180,+w[key]),0));
+  const fixedMin=minutes(fixed,'stop'),fillMin=minutes(fills),goalMin=minutes((S.goalStops||[]).filter(onRoute));
+  const planned=fixedMin+fillMin,total=planned+goalMin;
+  const names=[fixedMin&&fixed.length+(fixed.length===1?' parada':' paradas'),
+    fillMin&&fills.length+(fills.length===1?' recarga':' recargas')].filter(Boolean).join(' · ');
+  const supply=planned?names+' · '+planned+' min':'';
+  const logistics=goalMin?[names,names?'pausas estimadas':'Pausas estimadas',total+' min'].filter(Boolean).join(' · '):supply||'Sin tiempo de parada';
+  const automatic=[fillMin&&fillMin+(fills.length===1?' min de recarga':' min de recargas'),
+    goalMin&&goalMin+' min de pausas estimadas'].filter(Boolean).join(' + ');
+  // Las pausas pueden ser fracciones de minuto. Cuadrar con la duración que se ve en pantalla.
+  const moving=Math.round(tl?.total/60000)-total,hours=Math.floor(moving/60),rest=moving%60;
+  const duration=hours?hours+' h'+(rest?' '+String(rest).padStart(2,'0'):''):rest+' min';
+  const breakdown=total&&moving>=0?[duration+' en marcha',fixedMin&&fixedMin+(official?' min en paradas oficiales':' min en paradas fijadas'),automatic]
+    .filter(Boolean).join(' + ').replace(/\d+ h(?: \d+)?|\d+ min/g,unit=>unit.replaceAll(' ','\u00a0')):'';
+  return {logistics,supply,automatic,breakdown};
+}
+export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const prefs=preferences(S.sources),surf=surfaceInfo(prefs.surface?raw:[],S.track.distance,prefs.ground);
   const stale=prefs.weather&&!!S.wxStale;
   const forecast=prefs.weather?S.along||[]:[];
@@ -125,8 +147,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   const bottles=F?.bottles?.filter(q=>!q.pick)||[];
   const ml=(official?F.officialCapacity:null)??bottles.reduce((v,b)=>v+b.ml,0);
   const bottleText=(official?'Capacidad':bottles.length+(bottles.length===1?' bidón':' bidones'))+' · '+fmt(ml/1000,3)+' L';
-  const stops=S.wps.filter(w=>w.stop>0&&(!official||(w.type==='oficial'&&!w.poi&&w.d>0&&w.d<S.track.distance)));
-  const logistics=stops.length+(stops.length===1?' parada':' paradas')+' · '+fmt(stops.reduce((v,w)=>v+w.stop,0))+' min';
+  const {logistics,breakdown}=stopSummary(S,tl);
   if(S.view==='completa'){
     const water=S.fountains?.elements,services=S.services?.items;
     const waterText=water?.some(e=>isWater(e.tags))?'Puntos localizados. Caudal sin confirmar.':'Sin puntos de agua en la consulta.';
@@ -146,7 +167,7 @@ export function diagnostics(S,raw,calibrated,confirmed){
   else notice='Hay datos por completar. Puedes continuar.';
   return {rows,ready,total,prefs,surf,confidence:c.level,coverage,weatherCoverage:c.weatherCoverage,stale,power,weather:weather||states[meteo],weatherBrief:weatherBrief(forecast)||states[meteo],
     start,rider:bike+' · FTP '+S.pace.ftp+' W',pace:S.pace.intent==='custom'?'Manual':INTENTS[S.pace.intent]?.label,
-    nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,meals,logistics,notice,noticeTone};
+    nutrition:official?food+' · '+bottleText:S.gph+' g/h · '+food+' · '+bottleText,meals,logistics,breakdown,notice,noticeTone};
 }
 
 export function profileOf(track){
