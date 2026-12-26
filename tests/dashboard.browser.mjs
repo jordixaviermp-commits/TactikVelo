@@ -728,7 +728,7 @@ try {
     assert.ok(await welcome.locator('.welcome-resume').isVisible());
     assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.hm-facts').textContent(),/km/);
-    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Brífing','Ruta','Tiempo','Nutrición']);
+    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Comparar salida']);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();
@@ -763,9 +763,16 @@ try {
       await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-reference').waitFor();
       assert.equal(await analytics.locator('.an-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
-      assert.ok(await analytics.locator('#an-reference option').count()>=2);
-      const reference=await analytics.locator('#an-reference').inputValue();
-      const lastRef=await analytics.locator('#an-reference option').last().getAttribute('value');
+      // Este recorrido deshizo la creación para probar un plan antiguo. Ninguna
+      // exportación debe convertirse en su referencia sin elegirla expresamente.
+      const refs=analytics.locator('#an-reference option:not([value=""])');
+      assert.ok(await refs.count()>=2);
+      assert.equal(await analytics.locator('#an-reference').inputValue(),'');
+      assert.ok(await analytics.locator('[data-an="import"]').isDisabled());
+      const reference=await refs.first().getAttribute('value');
+      await analytics.locator('#an-reference').selectOption(reference);
+      assert.ok(await analytics.locator('[data-an="import"]').isEnabled());
+      const lastRef=await refs.last().getAttribute('value');
       await analytics.locator('#an-reference').selectOption(lastRef);
       const refresh=analytics.locator('[data-an="refresh"]');
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar actividades');
@@ -880,8 +887,10 @@ try {
       await analytics.getByText('Actividades actualizadas.',{exact:true}).waitFor();
       assert.equal(await analytics.locator('[data-an="report"]').count(),1);
       await analytics.locator('[data-an=open-import]').click();
-      await analytics.locator('#an-import-menu .an-legacy summary').click();
-      await page.locator('#dialog [data-act="hub-open"]').first().click();
+      // La ruta abierta sin referencia aparece directamente al importar.
+      const currentRoute=analytics.locator('#an-import-menu [data-act="hub-open"]').filter({hasText:'Comparar en Planner'});
+      assert.equal(await currentRoute.getAttribute('data-id'),beforeReview.id);
+      await currentRoute.click();
       await page.locator('#sec-compare').waitFor();
       assert.ok(await page.locator('#sec-compare [data-act="ride-pick"]').isVisible());
       await page.locator('#homebtn').click();
@@ -1105,7 +1114,11 @@ try {
   assert.ok(await bike.locator('.fit-dlg .race-update').isVisible());
   assert.equal(await bike.locator('.fit-dlg .btn',{hasText:'Descargar FIT'}).count(),1);
   const send=bike.locator('[data-act="race-share"]'), next=bike.locator('#dialog .garmin-next');
-  const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>p.raceId));
+  // Las dos estrategias ya tienen una referencia, independiente del envío a Garmin.
+  const plans=()=>bike.evaluate(async()=>(await (await import('./analytics-store.js')).all('plans')).map(p=>({id:p.id,raceId:p.raceId})));
+  const confirmed=await plans();
+  assert.equal(confirmed.length,2);
+  assert.ok(confirmed.every(p=>p.raceId==null));
   const {decodeRacePlan}=await import('../race-plan.js'), oldId=decodeRacePlan(before).id;
   await bike.evaluate(()=>window.failShare='AbortError');
   await send.click();
@@ -1113,14 +1126,16 @@ try {
   await bike.evaluate(()=>window.failShare='NotAllowedError');
   await send.click();
   assert.match(await next.textContent(),/Pulsa Descargar FIT/);
-  assert.deepEqual(await plans(),[]);
+  assert.deepEqual(await plans(),confirmed,'cancelar el envío conserva las referencias y no registra una exportación');
   await bike.evaluate(()=>window.failShare=null);
   await send.click();
   assert.match(await next.textContent(),/Comprueba/);
-  await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).length>0);
+  await bike.waitForFunction(async()=>(await (await import('./analytics-store.js')).all('plans')).some(p=>p.raceId!=null));
   // El viento cambió el horario: el FIT sale con el Planner actual y avisa de copiar los códigos.
   assert.match(await bike.locator('.fit-dlg .race-update:visible').textContent(),/vuelve a copiar los dos códigos/);
-  const [newId]=await plans();
+  const updated=await plans();
+  assert.deepEqual(updated.filter(p=>p.raceId==null),confirmed);
+  const {raceId:newId}=updated.find(p=>p.raceId!=null);
   assert.notEqual(newId,oldId);
   const fitReady=bike.waitForEvent('download');
   await bike.locator('[data-act="race-fit"]').click();
@@ -1318,6 +1333,7 @@ try {
   await syncNow(ca.p);
   assert.equal(cloudRow.snapshot.routes.length,1);
   assert.equal(cloudRow.snapshot.strategies.length,1);
+  assert.deepEqual(cloudRow.snapshot.plans,[],'el piloto mantiene su biblioteca de demostración sin datos de Analytics');
   // Actualizar de una versión anterior: la primera revisión debe volver
   // a leerse completa antes de confiar en la garantía de inmutabilidad.
   await ca.p.evaluate(async()=>{
@@ -1531,6 +1547,9 @@ try {
   await syncNow(publicUser.p);
   assert.equal(await account.getAttribute('data-state'),'auto');
   assert.equal(cloudRow.snapshot.routes.length,1);
+  const savedStrategy=cloudRow.snapshot.strategies[0];
+  assert.ok(cloudRow.snapshot.plans.some(p=>p.id===savedStrategy.strategyRevision.analyticsId&&p.routeId===savedStrategy.id),
+    'la biblioteca personal conserva la referencia de la estrategia');
   await publicUser.p.locator('[data-act="cloud-pause"]').click();
   assert.equal(await account.getAttribute('data-state'),'paused');
   await publicUser.p.locator('[data-act="cloud-logout"]').click();

@@ -25,6 +25,7 @@ body:has(#race-mobile[open]) { overflow:hidden }
 #race-mobile [data-rm-gps]{white-space:nowrap}
 #race-mobile .rm-top [data-rm-back].is-sure{width:auto;background:var(--bad);color:var(--surface)}
 #race-mobile .rm-top.rm-top.rm-top [data-rm-back].is-sure>span{display:block}
+.rm-plan-clock{flex:none;padding:3px 6px 5px;text-align:center;background:var(--navy);color:var(--surface);font:620 var(--tv-meta)/1.2 var(--font);font-variant-numeric:tabular-nums}
 .rm-tabs{border-bottom:1px solid var(--line);background:var(--surface);justify-content:center;position:relative;z-index:5}
 #race-mobile .rm-tabs button{border:0;border-radius:0;flex:1;max-width:315px}
 #race-mobile .rm-tabs [data-rm-options]{border-left:1px solid var(--line);flex:0 0 50px}

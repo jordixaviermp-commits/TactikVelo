@@ -1932,6 +1932,16 @@ export function rideLoad(seg, ftp = 0) {
 }
 /** Hidratos que sugiere cada intención (g/h): z2 50–60, tempo 70–80, sweet spot y competición 85–100+. `mid` es lo que aplica el botón. */
 /** Hora de un paso previsto, al minuto más cercano: la misma regla que las duraciones. Así «2 h 43» desde las 9:00 es siempre 11:43. */
+// Una única hora de paso a meta. La reserva solo se muestra si aporta otro minuto de reloj.
+export function arrivalClocks(start,total,marginTotal){
+  if(!Number.isFinite(start)||!Number.isFinite(total))return {at:'',margin:''};
+  const departure=new Date(start),format=t=>{
+    const d=new Date(t);
+    return clockTime(t)+(d.toDateString()===departure.toDateString()?'':' ('+d.toLocaleDateString('es-ES',{day:'numeric',month:'numeric'})+')');
+  };
+  const end=toMinute(start+total),limit=Number.isFinite(marginTotal)?toMinute(start+marginTotal):null;
+  return {at:format(end),margin:limit!==null&&limit>end?format(limit):''};
+}
 export const toMinute = (ms) => Math.round(ms / 60000) * 60000;
 export const clockTime = (ms) => new Date(toMinute(ms)).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 

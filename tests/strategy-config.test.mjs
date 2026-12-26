@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diagnostics, preferences, profileOf, scenariosHtml, statusHtml, surfaceInfo} from '../strategy-config.js';
-import {buildTrack, paceQuality, predictScenarios, samplePoints} from '../logic.js';
+import {diagnostics, preferences, profileOf, scenariosHtml, statusHtml, stopSummary, surfaceInfo} from '../strategy-config.js';
+import {buildTrack, goalStops, paceQuality, predictScenarios, refillDwells, samplePoints} from '../logic.js';
 import {strategyFor} from '../work-settings.js';
 import {surfaceModel} from '../lib/track.js';
 import {strategyStepHtml} from '../strategy-step.js';
@@ -171,6 +171,53 @@ test('El avituallamiento oficial usa objetivos propios y descarta paradas fuera 
   assert.equal(d.logistics,'1 parada · 7 min');
   assert.match(d.nutrition,/Capacidad · 0,75 L/);
   assert.doesNotMatch(d.notice,/tomas sin alimentos/);
+});
+
+test('La duración de cada modo explica solo los minutos incluidos en su horario',()=>{
+  const s=route(), moving=233*60000;
+  s.stopsKey=JSON.stringify(refillDwells([800,3500]));
+  for(const view of ['sencilla','rapida','completa']){
+    s.view=view;
+    s.feeding=view!=='sencilla';
+    s.tl={moving,total:moving+(s.feeding?10:0)*60000};
+    const d=inspect(s),html=strategyStepHtml({view,...d,duration:s.feeding?'04:03 h':'03:53 h'});
+    if(s.feeding){
+      assert.equal(d.logistics,'2 recargas · 10 min');
+      assert.equal(d.breakdown,'3\u00a0h\u00a053 en marcha + 10\u00a0min de recargas');
+      assert.match(html,/ss-breakdown.+3\sh\s53 en marcha \+ 10\smin de recargas[\s\S]+04:03 h/);
+    }else{
+      assert.equal(d.breakdown,'');
+      assert.doesNotMatch(html,/ss-breakdown|recarga/);
+    }
+    assert.equal(html.includes('data-act="step-logistics"'),view==='completa');
+    assert.ok(html.includes(d.notice));
+  }
+});
+
+test('Se descuenta la parada fijada al recargar y solo se explican las pausas adicionales del objetivo',()=>{
+  const s=route(),moving=180*60000;
+  s.feeding=true;
+  s.wps=[{d:450,stop:6},{d:0,stop:3},{d:s.track.distance,stop:8}];
+  const fills=refillDwells([500,1200,1400],[{d:450,min:6}]);
+  s.stopsKey=JSON.stringify(fills);
+  s.goalStops=goalStops({...s.pace,goal:'rodar'},{movingMs:moving,plannedMin:11,distance:s.track.distance});
+  s.tl={moving,total:moving+(11+s.goalStops.reduce((sum,w)=>sum+w.min,0))*60000};
+  const summary=stopSummary(s);
+  assert.equal(summary.breakdown.replaceAll('\u00a0',' '),'3 h en marcha + 6 min en paradas fijadas + 5 min de recarga + 10 min de pausas estimadas');
+  assert.equal(summary.supply,'1 parada · 1 recarga · 11 min');
+  assert.match(summary.logistics,/pausas estimadas · 21 min$/);
+  assert.match(stopSummary(s,{moving:moving+60000,total:s.tl.total+60000}).breakdown,/^3\sh\s01 en marcha/);
+});
+
+test('En Sencilla se explican las pausas del objetivo sin inventar avituallamientos',()=>{
+  const s=route(),moving=45*60000;
+  s.feeding=false;
+  s.goalStops=goalStops({...s.pace,goal:'rodar'},{movingMs:moving,distance:s.track.distance});
+  s.tl={moving,total:moving+5*60000};
+  const summary=stopSummary(s);
+  assert.equal(summary.breakdown.replaceAll('\u00a0',' '),'45 min en marcha + 5 min de pausas estimadas');
+  assert.equal(summary.supply,'');
+  assert.equal(summary.logistics,'Pausas estimadas · 5 min');
 });
 
 test('Los tres escenarios distinguen selección y disponibilidad en el selector',()=>{

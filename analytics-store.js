@@ -5,6 +5,7 @@ import { reviewMtb, validMtbComparison } from './mtb-history.js';
 const DB='tv-analytics-v2';
 let opening;
 function db(){
+  if(typeof indexedDB==='undefined')return Promise.reject(Error('Almacenamiento local no disponible.'));
   if(!opening)opening=new Promise((resolve,reject)=>{
     const req=indexedDB.open(DB,4);
     req.onupgradeneeded=()=>{for(const n of ['plans','reports','routes','strategies','syncmeta','races'])if(!req.result.objectStoreNames.contains(n))req.result.createObjectStore(n,{keyPath:'id'});};
@@ -29,6 +30,43 @@ export const get=(name,id)=>run(name,'readonly',s=>s.get(id));
 export const add=(name,data)=>run(name,'readwrite',s=>s.add(data));
 export const put=(name,data)=>run(name,'readwrite',s=>s.put(data));
 export const remove=(name,id)=>run(name,'readwrite',s=>s.delete(id));
+
+// La estrategia solo guarda el identificador de su copia en «plans». La copia
+// completa nunca se mete en localStorage ni se repite en cada versión del plan.
+// Al abrir la comparación justo después de confirmar, la escritura puede seguir
+// pendiente. Sin IndexedDB mantenemos las últimas copias durante esta sesión.
+const savingPlans=new Map(),sessionPlans=new Map();
+async function insertConfirmed(plan){
+  const d=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=d.transaction('plans','readwrite'),store=tx.objectStore('plans'),req=store.get(plan.id);
+    // Reconfirmar el mismo contenido conserva la primera fecha de creación.
+    // La lectura y la inserción quedan en la misma transacción entre pestañas.
+    req.onsuccess=()=>{
+      if(!req.result)store.add(plan);
+      else if(req.result.routeId!==plan.routeId)tx.abort();
+    };
+    tx.oncomplete=()=>resolve(true);
+    tx.onabort=tx.onerror=()=>reject(tx.error||Error('No se pudo guardar la estrategia.'));
+  });
+}
+export function saveConfirmedPlan(plan){
+  if(savingPlans.has(plan.id))return savingPlans.get(plan.id).done;
+  const done=insertConfirmed(plan).then(()=>{sessionPlans.delete(plan.id);return true;},()=>{
+    sessionPlans.set(plan.id,plan);
+    if(sessionPlans.size>3)sessionPlans.delete(sessionPlans.keys().next().value);
+    return false;
+  }).finally(()=>savingPlans.delete(plan.id));
+  savingPlans.set(plan.id,{plan,done});
+  return done;
+}
+export async function confirmedPlan(id,routeId){
+  if(typeof id!=='string'||!/^[a-f0-9]{16}$/.test(id))return null;
+  const plan=savingPlans.get(id)?.plan||sessionPlans.get(id)||await get('plans',id).catch(()=>null);
+  return plan?.id===id&&plan.routeId===routeId?plan:null;
+}
+export const waitForPlan=id=>savingPlans.get(id)?.done;
+
 // Recuperación atómica: las cuatro tablas se confirman juntas o ninguna.
 export async function restore(rows){
   const d=await db(),names=['routes','strategies','plans','reports'];

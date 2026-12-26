@@ -178,9 +178,11 @@ async function checkModes(page,width) {
   await consult.click();
   assert.match(await km.textContent(),/1,4/);
   assert.deepEqual(await calls(),['watch']);
-  if (width===320) await page.goBack();
-  else if (width===390) await page.keyboard.press('Escape');
-  else {await modal.locator('[data-rm-back]').click();assert.equal(await modal.count(),1,'con el GPS, un toque no sale');await modal.locator('[data-rm-back]').click()}
+  const back=()=>width===320?page.goBack():width===390?page.keyboard.press('Escape'):modal.locator('[data-rm-back]').click();
+  await back();
+  await modal.locator('[data-rm-back].is-sure').waitFor();
+  assert.deepEqual(await calls(),['watch'],'al pedir confirmación el GPS continúa activo');
+  await back();
   await page.locator('#race-mobile').waitFor({state:'detached'});
   assert.deepEqual(await calls(),['watch',0]);
   assert.deepEqual(await locks(),['screen','release','screen','release']);

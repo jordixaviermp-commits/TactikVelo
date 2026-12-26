@@ -60,7 +60,9 @@ try {
     assert.equal(await modal.locator('.rm-pin').count(),0);
     await modal.locator('[data-rm-layer=surface]').click();
     assert.match(await modal.locator('.rm-legend').innerText(),width===320 ? /no incluye/ : /Sendero/);
-    await options.click();
+    await page.goBack();
+    await modal.locator('.rm-settings').waitFor({state:'hidden'});
+    assert.equal(await modal.count(),1,'Atrás cierra solo Ajustes incluso sin GPS');
     assert.equal(await modal.locator('.rm-pin').count(),0);
     assert.match(await modal.locator('.rm-point.rm-water').innerText(),/sin verificar/i);
     await modal.locator('.rm-point.rm-water').click();
@@ -86,9 +88,21 @@ try {
     assert.match(await status.innerText(),/denegada/);
     assert.equal(await gps.getAttribute('aria-pressed'),'false');
     await gps.click();
-    if (width===320) await page.goBack();
-    else if (width===390) await page.keyboard.press('Escape');
-    else {await modal.locator('[data-rm-back]').click();assert.equal(await modal.count(),1,'con el GPS, un toque no sale');await modal.locator('[data-rm-back]').click()}
+    const exit=modal.locator('[data-rm-back]');
+    const back=()=>width===320?page.goBack():width===390?page.keyboard.press('Escape'):exit.click();
+    await modal.locator('[data-rm-mode="nav"]').click();
+    await modal.locator('[data-rm-sheet]').click();
+    await options.click();
+    await back();
+    await modal.locator('.rm-settings').waitFor({state:'hidden'});
+    assert.ok(await modal.evaluate(e=>e.classList.contains('rm-expanded')),'la chuleta sigue abierta');
+    await back();
+    await modal.locator('[data-rm-sheet]').waitFor();
+    assert.equal(await gps.getAttribute('aria-pressed'),'true');
+    await back();
+    await modal.locator('[data-rm-back].is-sure').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.calls),['start',0,'start'],'la confirmación no para el GPS');
+    await back();
     await page.locator('#race-mobile').waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>window.calls),['start',0,'start',0,'back']);
     if (width===390) {

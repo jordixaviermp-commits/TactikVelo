@@ -22,6 +22,15 @@ const cleanTurns=turns=>{
   return all.filter(t=>count.get(Math.round(t.d))===1).sort((a,b)=>a.d-b.d);
 };
 
+// Atrás siempre deshace una sola capa. La sesión solo se termina desde el
+// recorrido, y con el GPS encendido necesita una segunda acción explícita.
+export function rideBackAction({settings,expanded,inspecting,tracking,armed}){
+  if(settings)return 'settings';
+  if(expanded)return 'sheet';
+  if(inspecting)return 'locate';
+  return tracking&&!armed?'confirm':'exit';
+}
+
 export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePaths}){
   if(document.getElementById('race-mobile'))return;
   const total=route?.points?.at(-1)?.d;
@@ -402,22 +411,48 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   window.addEventListener('pageshow',()=>{if(wanted&&!document.hidden)start()},{signal});
   const observer=new ResizeObserver(()=>{redrawProfile();sheet.align()});
   observer.observe(profile);observer.observe(find('.rm-scroll'));
-  try{history.pushState({raceMobile:true},'');committed=true}catch{}
-  window.addEventListener('popstate',()=>{committed=false;modal.close()},{signal});
-  const back=()=>{if(committed&&history.state?.raceMobile)history.back();else modal.close()};
-  // Siguiendo la ruta, un toque sin querer no la corta: «Salir» pide otro toque.
-  const exit=find('[data-rm-back]');let armed=0;
+  const exit=find('[data-rm-back]');let armed=0,closing=false;
   const disarm=()=>{clearTimeout(armed);armed=0;exit.classList.remove('is-sure');exit.querySelector('span').textContent='Salir';exit.setAttribute('aria-label','Volver')};
   signal.addEventListener('abort',()=>clearTimeout(armed),{once:true});
-  exit.onclick=()=>{
-    if(!wanted||armed)return back();
-    exit.classList.add('is-sure');exit.querySelector('span').textContent='¿Salir?';exit.setAttribute('aria-label','Toca otra vez para salir y parar el GPS');armed=setTimeout(disarm,4000);
-  };
-  if(onPlannerMap)find('[data-rm-planner]').onclick=()=>{toPlanner=true;back()};
-  modal.addEventListener('cancel',e=>{
+  modal.addEventListener('click',e=>{if(armed&&!exit.contains(e.target))disarm()},{capture:true,signal});
+  function remember(){
+    try{history.pushState({raceMobile:true},'');committed=true}catch{}
+  }
+  function finish(){
+    if(closing)return;
+    closing=true;
+    if(committed&&history.state?.raceMobile)history.back();else modal.close();
+  }
+  function back(){
+    if(closing||!modal.open)return;
+    const action=rideBackAction({settings:!controls.hidden,expanded,inspecting:!!look,tracking:wanted,armed});
+    if(action==='exit')return finish();
+    // El navegador ya consumió la entrada. Reponerla solo si seguimos en ruta
+    // mantiene el siguiente Atrás dentro de la sesión, sin acumular entradas.
+    if(!committed)remember();
+    disarm();
+    if(action==='settings')return setSettings(false);
+    if(action==='sheet'){setExpanded(false);(nav?bar:find('[data-rm-expand]')).focus({preventScroll:true});return}
+    if(action==='locate')return locate();
+    exit.classList.add('is-sure');exit.querySelector('span').textContent='¿Salir?';
+    exit.setAttribute('aria-label','Pulsa otra vez para salir y parar el GPS');
+    exit.focus({preventScroll:true});armed=setTimeout(disarm,4000);
+  }
+  remember();
+  window.addEventListener('popstate',()=>{
+    committed=false;
+    if(closing)modal.close();else back();
+  },{signal});
+  exit.onclick=back;
+  if(onPlannerMap)find('[data-rm-planner]').onclick=()=>{if(!wanted){toPlanner=true;finish()}};
+  // El cierre nativo puede dejar de admitir preventDefault tras varios
+  // Escape seguidos. Consumir la tecla antes de que el diálogo se cierre.
+  modal.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented)return;
     e.preventDefault();
-    if(!controls.hidden)setSettings(false);else if(expanded)setExpanded(false);else back();
-  });
+    if(!e.repeat)back();
+  },{signal});
+  modal.addEventListener('cancel',e=>{e.preventDefault();back()});
   modal.addEventListener('close',()=>{
     observer.disconnect();life.abort();stop();void wake();audio?.close().catch(()=>{});
     modal.remove();

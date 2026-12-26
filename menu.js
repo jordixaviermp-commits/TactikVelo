@@ -16,6 +16,7 @@ export const MENU_INDEX=[
     ['mapcard','Mapa','Colores, capas y añadir puntos','satélite viento'],
     ['analisis','Análisis','Trabajo en kJ, confianza y motor','kilojulios intensidad if precisión porqué'],
     ['@strategies','Mis estrategias','Guardar varias para esta ruta, compararlas o empezar de cero','comparar versiones reiniciar resetear copia nueva'],
+    ['@recent','Mis rutas','Abrir una ruta guardada','biblioteca rutas guardadas recientes'],
     ['@change-route','Cambiar de ruta','Volver al inicio y abrir otra','gpx nueva inicio']]],
   ['Ritmo',[
     ['pace','Bicicleta y ritmo','FTP, vatios e intensidad','potencia zonas z2 tempo carrera'],
@@ -49,9 +50,11 @@ export const MENU_INDEX=[
     ['!notices','Avisos del plan','Lo que conviene revisar','campana problemas'],
     ['roadbook','Rutómetro','La ruta paso a paso','roadbook'],
     ['briefing','Brífing','Lo importante antes de salir','resumen chuleta'],
-    ['@er-open','En ruta','Seguir el plan mientras ruedas','navegar'],
+    ['@er-open','En ruta','Consultar la chuleta o seguir el GPS del móvil','navegar navegación seguimiento sin conexión offline mapa local preparar caminos'],
+    ['@nav-garmin','Códigos Garmin','Copiar plan y pantalla de Race Display','connect iq edge código tv1 td1 td2 td3'],
     ['!llevar','Llevar y compartir','Grupeta, ficha, enlace e imágenes','whatsapp pdf tarjeta'],
-    ['!fit','Al ciclocomputador','Trayecto FIT y GPX','garmin edge wahoo descargar exportar race display'],
+    ['!fit','Al ciclocomputador','Trayecto FIT y GPX','garmin edge wahoo descargar exportar'],
+    ['@ride-pick','Comparar actividad','Subir mi salida en FIT o GPX','importar entreno entrenamiento recorrido grabado comparar con el plan'],
     ['sec-compare','Después de la salida','Tu actividad frente al plan y calibración','analytics comparar strava registrar']]],
   ['Tú',[
     ['@rider-edit','Mis datos','FTP, peso y forma de bajar','perfil'],
@@ -62,6 +65,19 @@ const attrs=to=>typeof to==='object'?Object.entries(to).map(([k,v])=>`data-${k}=
 export const plain=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 /** Todas las palabras escritas tienen que estar; da igual el orden y los acentos. */
 export function menuMatch(text,query){const t=plain(text);return plain(query).trim().split(/\s+/).every(w=>t.includes(w))}
+
+// Las búsquedas concretas van a la acción, aunque también coincidan con el
+// nombre de una ruta o con una opción secundaria como la altitud por GPS.
+const shortcuts=[
+  ['er-open',['gps','seguir gps','en ruta','navegar','navegacion','seguimiento','sin conexion','offline','mapa local']],
+  ['nav-garmin',['garmin','codigos','codigo','codigos garmin','garmin connect','connect iq','race display','edge','tv1','td1','td2','td3']],
+  ['ride-pick',['subir','subir mi salida','subir salida','subir actividad','importar actividad','comparar actividad','comparar salida']],
+  ['recent',['mis rutas','rutas guardadas','biblioteca']]
+];
+export function menuShortcut(query){
+  const q=plain(query).trim().replace(/\s+/g,' ');
+  return shortcuts.find(([,words])=>words.includes(q))?.[0];
+}
 
 const row=(at,name,note,arrow,cls='')=>`<button type="button" class="mn-row ${cls}" ${at}><span><b>${name}</b>${note?`<small>${note}</small>`:''}</span>${arrow}</button>`;
 /** Cuántas salidas lleva la calibración y qué cambia en los tiempos. */
@@ -82,7 +98,17 @@ export function menuPanel({head,cal,install,extra='',arrow,mine=[]}){
 }
 /** Filtra el índice mientras se escribe. Sin texto, los apartados vuelven a quedar plegados. */
 export function menuSearch(nav,query){
-  const on=!!query.trim();let n=0;
+  const on=!!query.trim(),index=nav.querySelector('.mn-index'),action=menuShortcut(query);
+  // Mover la fila real mantiene el orden de lectura, tabulación e Intro.
+  // Al cambiar la búsqueda se devuelve a su apartado antes de filtrar.
+  const slot=index.querySelector('template.mn-slot');
+  if(slot)slot.replaceWith(index.querySelector(':scope > .mn-item'));
+  const hit=action&&index.querySelector('details:not(.mn-mine) [data-act="'+action+'"]')?.closest('.mn-item');
+  if(hit){
+    const place=document.createElement('template');place.className='mn-slot';
+    hit.replaceWith(place);hit.hidden=false;index.prepend(hit);
+  }
+  let n=hit?1:0;
   nav.classList.toggle('is-finding',on);
   for(const d of nav.querySelectorAll('.mn-index details')){
     // El mismo «name» deja abierto solo uno: al buscar hacen falta todos.
@@ -99,9 +125,13 @@ export function menuSearch(nav,query){
 // ---------- Después de la salida ----------
 const tile=(name,value,small,cls='')=>`<div class="${cls}"><span>${name}</span><b>${value}</b><small>${small}</small></div>`;
 /** Resultado de la actividad subida y si vale para calibrar. Se repinta al marcar sus casillas. */
-export function rideHtml(r){
-  if(!r)return `<div class="sl-say"><b>¿Acertó el plan?</b><p>Sube la actividad que has grabado y verás cuánto tardaste de más o de menos. No sale de tu dispositivo.</p></div>`;
-  return `<div class="sl-say"><b>${r.diffMin===0?'Clavado: el mismo tiempo que el plan':`${esc(r.diffText)} ${r.diffMin>0?'más lento':'más rápido'} que el plan`}</b><p>${esc(r.name)} · ${esc(r.day)} · ${r.km} km reconocidos</p></div>
+export function rideHtml(r,reference=null){
+  if(!r)return `<div class="sl-say"><b>${reference?'Comparar con '+esc(reference.name):'¿Acertó el plan?'}</b>
+    ${reference?`<p>${esc(reference.details)}</p>`:''}
+    <p>${reference&&!reference.frozen?'Sin copia de la estrategia original. Se reconstruirá con los ajustes actuales.':'Sube el FIT de la actividad o un GPX con horas para comparar el tiempo en marcha.'}</p></div>`;
+  return `<div class="sl-say"><b>${r.diffMin===0?'Clavado, el mismo tiempo que el plan':`${esc(r.diffText)} ${r.diffMin>0?'más lento':'más rápido'} que el plan`}</b>
+    ${r.reference?`<p>${esc(r.reference.name)} · ${esc(r.reference.details)}</p>`:''}
+    <p>${esc(r.name)} · ${esc(r.day)} · ${r.km} km reconocidos</p></div>
     <div class="sl-tiles">${tile('Plan',r.plan,'mismos km')}${tile('Tú',r.real,'en movimiento')}${tile('Diferencia',r.delta,'sobre el plan','is-key')}</div>
     <p class="sl-note">Paradas reconocidas: <b>${r.stopped}</b> · Sin clasificar: <b>${r.unknown}</b></p>
     ${r.warn.map(w=>`<p class="sl-warn">${esc(w)}</p>`).join('')}
@@ -110,11 +140,12 @@ export function rideHtml(r){
     <label class="check"><input type="checkbox" id="cmpgroup" ${r.group?'checked':''}> Fue en grupo</label>
     <p class="time-registration-state sl-note ${r.saved?'ok':''}" role="status">${r.saved?'Actividad registrada':esc(r.reason||'Actividad lista para registrar')} · <span class="num">${r.count}/3</span></p>
     <button type="button" class="btn block ${r.ready?'primary':''}" data-act="time-cal-save" ${r.saved?'disabled':''}>${r.saved?'Registrada':'Registrar para calibrar tiempo'}</button>
-    <p class="sl-note">${r.rebuilt?'Referencia reconstruida: puede aportar datos por firme, no al tiempo global.':'Referencia del plan actual con previsión a la hora de paso.'} Registrar no cambia tu FTP ni tus vatios.</p>`;
+    <p class="sl-note">${r.rebuilt?'La referencia reconstruida solo puede aportar datos por firme.':'Se ha usado la estrategia que confirmaste.'} Registrar no cambia tu FTP ni tus vatios.</p>`;
 }
-export function afterRideHtml({ride,cal,rows,arrow}){
-  return `<section class="sl" id="sec-compare" data-sec="compare"><div id="cmpres">${rideHtml(ride)}</div>
+export function afterRideHtml({ride,reference,cal,rows,arrow}){
+  return `<section class="sl" id="sec-compare" data-sec="compare"><div id="cmpres">${rideHtml(ride,reference)}</div>
     <button type="button" class="btn block ${ride?'':'primary'}" data-act="ride-pick">${ride?'Subir otra salida':'Subir mi salida (.fit o .gpx)'}</button>
+    ${row('data-act="analytics-open"','Abrir Analytics','Elegir otra estrategia o consultar informes',arrow)}
     <h3 class="mn-h">Calibración de tiempo</h3>${calibrationHtml(cal)}${rows?row('data-act="time-cal-clear"','Borrar la calibración','Los tiempos vuelven a ser los del motor',arrow):''}
-    <h3 class="mn-h">Analytics</h3>${row('data-act="analytics-open"','Abrir Analytics','Historial, tramos e informes',arrow)}${row('data-act="analytics-save"','Guardar referencia','Este plan, para comparar tu salida más adelante',arrow)}${row('data-act="analytics-legacy"','Reconstruir referencia','Para una ruta antigua, con los ajustes actuales',arrow)}</section>`;
+    <h3 class="mn-h">Otras referencias</h3>${row('data-act="analytics-save"','Guardar referencia','Guardar otra versión del plan actual',arrow)}${row('data-act="analytics-legacy"','Reconstruir referencia','Para una ruta antigua, con los ajustes actuales',arrow)}</section>`;
 }

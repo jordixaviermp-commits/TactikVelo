@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v178 · Navegabilidad y comparación
+
+- Inicio permite editar el último plan, consultar el Brífing, abrir En ruta con el GPS apagado y comparar la salida. Race Display identifica la ruta si hay otra fijada.
+- La llegada prevista se calcula con el mismo motor en Inicio, Planner, Brífing y En ruta. En Automático se enseña también el margen si añade tiempo. Se conserva la reserva para calcular las provisiones. El resumen separa marcha, paradas, recargas y pausas estimadas.
+- En ruta cierra primero la capa visible al volver atrás y pide confirmar la salida si el GPS está activo. El buscador reconoce GPS, Garmin y «subir mi salida».
+- Mis rutas respeta la fecha guardada. Repetir otro día pide fecha y crea una copia independiente, sin arrastrar horas de corte, exportaciones ni el historial del original.
+- La comparación usa la referencia guardada al crear la estrategia. Cuando falta, la app identifica el cálculo reconstruido. Analytics permite escoger otra estrategia.
+
 ## v175: factor de gasto personal (kJ)
 - `energyFactor` (motion-learning.js): kJ medidos / previstos en las últimas 12 salidas incluidas con potenciómetro, separando competición. Mínimo 3, tope 0,85–1,2; con vatios a mano no se aplica. Desde v176 solo en bici de montaña: en 12 salidas de carretera no mejoraba (error en kJ 3,5 → 3,9 %).
 - Se marca en `seg.energy`: solo cambian kJ (carga, curva de trabajo, avisos por kJ, Race Display). Ni horas ni vatios. El plan guardado conserva su `energy`.

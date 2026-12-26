@@ -89,10 +89,10 @@ try {
       assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('.library-dlg,.library-share-dlg,.recent-list,.recent-list > li,.library-garmin')].every(n=>n.scrollWidth<=n.clientWidth+1)),'Sin desbordamientos a '+width+' px');
     }
     await reloadLibrary();assert.equal(await rows.count(),2);await checkLayout();
-    // El desplegable de los tres puntos: cinco acciones con zona táctil suficiente.
+    // El desplegable de los tres puntos: siete acciones con zona táctil suficiente.
     await act('lib-options',row(first));
     const items=row(first).locator('.library-menu button');
-    assert.deepEqual(await items.allTextContents(),['Rutómetro','En ruta','Abrir en Planner','Renombrar','Eliminar ruta']);
+    assert.deepEqual(await items.allTextContents(),['Ver plan original','Repetir otro día','Comparar salida','Rutómetro','En ruta','Renombrar','Eliminar ruta']);
     for(const item of await items.all())assert.ok((await item.boundingBox()).height>=44,'Zona táctil a '+width+' px');
     await checkLayout();await page.keyboard.press('Escape');
     assert.equal(await items.first().isVisible(),false);assert.equal(await library.count(),1);

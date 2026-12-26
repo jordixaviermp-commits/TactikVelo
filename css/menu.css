@@ -42,7 +42,7 @@
 .sl-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 0 12px;background:var(--navy);color:var(--surface)}
 .sl-tiles>div{padding:0 8px 0 16px}.sl-tiles>div+div{border-left:1px solid var(--line-strong);padding-left:10px}
 .sl-tiles :is(span,small){display:block;color:var(--line);font:560 var(--tv-meta)/1.35 var(--font)}
-.sl-tiles b{font:750 clamp(1.05rem,5vw,1.6rem)/1.25 var(--mono);letter-spacing:-.04em;white-space:nowrap}
+.sl-tiles b{font:750 clamp(.875rem,4.35vw,1.6rem)/1.25 var(--mono);letter-spacing:-.04em;white-space:nowrap}
 .sl-tiles .is-key b{color:var(--volt)}
 .sl-note{margin:0;padding:10px 16px 0;color:var(--muted);font:500 var(--tv-label)/1.45 var(--font)}
 .sl-note b{color:var(--navy)}
