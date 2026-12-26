@@ -1732,6 +1732,42 @@ export const INTENTS = {
 // En montaña el llano y las bajadas se pedalean mucho menos que en carretera: medido en 21 salidas de MTB con
 // potenciómetro, el llano queda hacia el 61 % de los vatios de subida y la bajada hacia el 12 %. La subida no cambia.
 const MTB_SHARES = { z2: [0.45, 0.10], tempo: [0.52, 0.11], sweet: [0.55, 0.11], race: [0.59, 0.12] };
+/** «¿A qué vas?», solo en bici de montaña. Rellena la intensidad, cómo bajas en tierra y la fatiga, y suma el tiempo
+ *  que se pasa parado. Medido en 25 salidas de un solo ciclista: sin competir, las paradas fueron el 12 % del tiempo en
+ *  marcha y compitiendo casi cero. Lo de «a ritmo», las bajadas y la fatiga son suposiciones sin medir. */
+export const GOALS = Object.freeze({
+  rodar: { label:'A rodar', intent:'z2', dirt:'careful', drift:true, stopsPerHour:7 },
+  ritmo: { label:'A ritmo', intent:'tempo', dirt:'', drift:false, stopsPerHour:3.5 },
+  competir: { label:'A competir', intent:'race', dirt:'fast', drift:false, stopsPerHour:0 },
+});
+/** El ritmo con lo que rellena `key` ('' lo quita). No pisa lo que el ciclista haya cambiado a mano: solo escribe en la
+ *  bajada y la fatiga si siguen como las dejó la elección anterior (o sin tocar). Con «Personalizado» no cambia los vatios. */
+export function applyGoal(pace, key) {
+  const g = Object.hasOwn(GOALS,key) ? GOALS[key] : null, prev = pace.goalFill || {};
+  const { goal, goalFill, ...next } = pace, fill = {};
+  const dirt = pace.descent?.dirt || '';
+  fill.dirt = prev.dirt || '';
+  if (dirt === fill.dirt) {
+    fill.dirt = g?.dirt || '';
+    const { dirt:_, ...rest } = pace.descent || {}, descent = fill.dirt ? { ...rest, dirt:fill.dirt } : rest;
+    if (Object.keys(descent).length) next.descent = descent; else delete next.descent;
+  }
+  fill.drift = !!prev.drift;
+  if (!!pace.drift?.on === fill.drift) { fill.drift = !!g?.drift; next.drift = { ...pace.drift, on:fill.drift }; }
+  if (!g) return next;
+  if (next.intent !== 'custom') { next.intent = g.intent; delete next.migrated; }
+  return { ...next, goal:key, goalFill:fill };
+}
+/** Paradas que suma la elección ([{ d, min }]), repartidas por la ruta. Se descuentan las que ya están en el plan. */
+export function goalStops(pace, { movingMs, plannedMin = 0, distance } = {}) {
+  const g = pace?.profile === 'mtb' && Object.hasOwn(GOALS,pace.goal) ? GOALS[pace.goal] : null;
+  if (!g || !(movingMs > 0) || !(distance > 0)) return [];
+  const hours = movingMs / 3600000, min = Math.round(g.stopsPerHour * hours - plannedMin);
+  if (!(min >= 1)) return [];
+  const n = Math.max(1, Math.round(hours));
+  return Array.from({ length:n }, (_, i) => ({ d:Math.round(distance * (i + 1) / (n + 1)), min:+(min / n).toFixed(2) }));
+}
+
 /** Parte del FTP en llano, subida y bajada de una intención, según la bici. */
 export function intentShares(pace, k) {
   const it = INTENTS[k] || INTENTS.custom, mtb = pace?.profile === 'mtb' && MTB_SHARES[k];
@@ -1948,6 +1984,10 @@ export function migratePace(old) {
   const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
+  if (profile === 'mtb' && Object.hasOwn(GOALS, o.goal)) {
+    base.goal = o.goal;
+    base.goalFill = { dirt: ['careful','fast'].includes(o.goalFill?.dirt) ? o.goalFill.dirt : '', drift: !!o.goalFill?.drift };
+  }
   Object.assign(base, paceGear(o));
   if (roadBike({ profile }) && ['group','pack'].includes(o.company)) base.company = o.company;
   const own = climbPower(o.climbs);

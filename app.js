@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v169';
+const APP_VERSION = 'v170';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -510,6 +510,8 @@ function build() {
 const officialOnly = () => S.fuel?.officialOnly === true;
 const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0 && (!officialOnly() || (w.type==='oficial' && !w.poi && w.d>0 && w.d<S.track.distance))).map((w) => ({ d: w.d, min: w.stop }));
 const watts = () => R.paceWatts(S.pace);
+/** Las paradas que añade la app: rellenar agua y las de «¿A qué vas?». */
+const autoStops = () => [...JSON.parse(S.stopsKey||'[]'),...(S.goalStops||[])];
 /** El ritmo que recibe el motor: con la potencia propia de cada subida situada en el tramo y el sentido actuales. */
 // Mismo objeto mientras no cambie nada: los motores lo usan como clave de su caché.
 let PACE_NOW = {};
@@ -640,6 +642,7 @@ function scenariosFor(dwells,response){
 }
 function retime({engineOnly=false}={}) {
   if(!S.evaluating&&!engineOnly)SCENARIOS=[];
+  if(S.pace.profile!=='mtb' && S.pace.goal)S.pace=R.applyGoal(S.pace,'');
   if(S.pace.profile!=='mtb' && S.pace.mtbTrail)S.pace=withMtbTrail(S.pace,'auto');
   if(S.pace.company && !isRoad(S.pace)){
     S.pace=withCompany(S.pace,'solo');
@@ -656,7 +659,9 @@ function retime({engineOnly=false}={}) {
   Object.assign(S,{tlBase:S.tl,etasBase:S.etas,alongBase:S.along,
     tlBaseSlow:S.tlSlow,etasBaseSlow:S.etasSlow,alongBaseSlow:S.alongSlow});
   const stops=refillStopList();
-  if(stops.length)applyTimelines(calculate([...base,...stops]),validWx);
+  // El tiempo parado de «¿A qué vas?», menos lo que ya se para en el plan.
+  S.goalStops = R.goalStops(S.pace,{movingMs:S.tlBase.moving,plannedMin:[...base,...stops].reduce((a,w)=>a+w.min,0),distance:S.track.distance});
+  if(stops.length||S.goalStops.length)applyTimelines(calculate([...base,...stops,...S.goalStops]),validWx);
   S.stopsKey = JSON.stringify(stops);
   placeMeals();
   S.finalWind = validWx ? R.finalWind(P,S.tl.t,S.samples,S.wx,S.start) : null;
@@ -1361,7 +1366,7 @@ let BOD = { k: '', wx: null, v: null };
  * se comprueba por separado al aplicar la hora con los ajustes actuales. */
 function departureCandidate(st,samples=S.samples,response=S.wx) {
   const P=S.track.points;
-  const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],
+  const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...autoStops()],
     surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
   const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
   let tl,wx,slow,slowWx,auto,autoWx;
@@ -2964,6 +2969,7 @@ const RITMO_OPS={
     if(!options||!Object.hasOwn(options,c.value))return false;
     const {[c.key]:old,...pace}=S.pace;S.pace=c.value?{...pace,[c.key]:c.value}:pace;
   },
+  rideGoal:c=>{if((S.pace.goal||'')===c.value)return false;S.pace=R.applyGoal(S.pace,c.value);},
   descent:c=>{const next=riderDescent({...S.pace.descent,[c.key]:c.value}),{descent,...pace}=S.pace;S.pace=next?{...pace,descent:next}:pace;},
   /** Bici del garaje para esta ruta, sin cambiar cómo bajas aquí. */
   garage:c=>{
@@ -3924,7 +3930,7 @@ const strategyVersion=()=>({id:'e'+Date.now().toString(36)+Math.random().toStrin
   plan:planCopy(Object.fromEntries(STRATEGY_KEYS.map(k=>[k,S[k]??null]))),facts:strategyFacts()});
 /** Vuelve a lo que propone la app para esta ruta. Se quedan el recorrido, los puestos del archivo, tu bici, la intensidad, la salida y los nombres. */
 function clearStrategy(){
-  const {climbs,...pace}=S.pace;
+  const {climbs,...pace}=R.applyGoal(S.pace,'');
   S.pace={...pace,intent:pace.intent==='custom'?'z2':pace.intent,refillMin:5,stopMin:10,drift:{on:false,afterH:4,afterKm:100,pct:5}};
   Object.assign(S,{wps:S.wps.filter(w=>w.file).map(({d,type,name})=>({d,type,name,water:true,food:'no',file:true})),fuel:null,feedMode:'smart',every:30,gph:80,gphAuto:true,cutoffs:[],arrivalGoal:null,riskOff:{},exp:exportSettings()});
   applyWorkPreference();
@@ -4532,10 +4538,17 @@ function setupCompany(key){
   retime();update();
 }
 
+/** Lo que ha puesto «¿A qué vas?», tal como está ahora. */
+function goalNote(){
+  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas';
+  const down={careful:'prudentes',fast:'rápidas'}[S.pace.descent?.dirt]||'normales';
+  const stops=g.stopsPerHour?`${String(g.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
+  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`;
+}
 function setupIntentHtml(){
   // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
   const w=watts(),road=S.exp?.engine==='road',company=road&&Object.hasOwn(COMPANY,S.pace.company||'')?S.pace.company:'solo';
-  return nrGroup('Cómo la haces')+`<div class="nr-rows">${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),S.pace.intent==='custom'?'':`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
+  return nrGroup('Cómo la haces')+`<div class="nr-rows">${S.pace.profile==='mtb'?nrPick('¿A qué vas?','data-goal',setupOptions({'':'Sin decidir',...Object.fromEntries(Object.entries(R.GOALS).map(([k,v])=>[k,v.label]))},S.pace.goal||''),goalNote()):''}${nrPick('Intensidad','data-intent',setupOptions(Object.fromEntries(Object.entries(R.INTENTS).map(([k,v])=>[k,v.label])),S.pace.intent),S.pace.intent==='custom'?'':`${w.flat} W llano · ${w.climb} W subida · ${w.down} W bajada`)}
     ${S.pace.intent==='custom'?`<div class="nr-watts" role="group" aria-label="Tus vatios">${[['pFlat','Llano'],['pClimb','Subida'],['pDown','Bajada']].map(([k,t])=>`<label><span>${t}</span><span class="nr-w"><input type="number" inputmode="numeric" data-pace="${k}" value="${S.pace[k]}" min="${PACE_LIMITS[k][0]}" max="${PACE_LIMITS[k][1]}"><i>W</i></span></label>`).join('')}</div>`:''}
     ${isRoad(S.pace)?nrPick('¿Cómo vas?','data-setup-company',setupOptions(Object.fromEntries(Object.entries(COMPANY).map(([k,v])=>[k,v.label])),company),company==='solo'?'A rueda gastas menos contra el aire':'Lo calcula el Motor Road 2.0. Es una media: el margen de llegada se amplía'):''}</div>`;
 }
@@ -6962,7 +6975,7 @@ function exportFIT(mode = fitMode(), raceId = null, partner = true) {
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
   const tl=referenceTimeline(mode);
   if(!S.track||!tl)throw Error('Horario no disponible');
-  const baseline=R.timeline(S.track.points,R.paceTimeline(paceNow(),[...dwellsNow(),...JSON.parse(S.stopsKey||'[]')],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
+  const baseline=R.timeline(S.track.points,R.paceTimeline(paceNow(),[...dwellsNow(),...autoStops()],{...envFor(S.start),surfaces:surfSegs(),timeFactor:1}));
   const baseWeather=S.wx&&S.wxKey===wxKeyNow()?R.weatherAlong(S.samples,S.samples.map(q=>S.start+R.timeAt(S.track.points,baseline.t,q.d)),S.wx):[];
   const calibrationModel=!S.wxStale&&baseWeather.length&&baseWeather.every(w=>!w.outsideForecast&&[w.wind,w.windFrom,w.temp].every(Number.isFinite))?4:0;
   const weather=plannerWeather(mode).rows;
@@ -8938,6 +8951,7 @@ document.addEventListener('change', (e) => {
   else if(t.dataset.setupPosition!==undefined){
     const {position,...pace}=S.pace;S.pace=t.value?{...pace,position:t.value}:pace;BKEY=null;WMEMO=null;retime();update();
   }
+  else if (t.dataset.goal !== undefined) { S.pace = R.applyGoal(S.pace,t.value); BKEY=null; WMEMO=null; retime(); update(); }
   else if (t.dataset.intent !== undefined) {
     if (paceIntent(t.value)) { retime(); update(); }
   } else if (t.dataset.driftOn !== undefined) { S.pace.drift = { ...S.pace.drift, on: t.checked }; retime(); update(); }

@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v170 · «¿A qué vas?» en bici de montaña
+
+- En Nueva ruta («Cómo la haces») y en Ritmo: A rodar, A ritmo o A competir. `applyGoal` (`logic.js`) rellena intensidad (Z2, Tempo, Competición), bajadas en tierra, fatiga y paradas (`pace.goal`); no pisa lo cambiado a mano (`pace.goalFill`).
+- Las paradas (7, 3,5 y 0 min por hora de marcha) se suman a la llegada, descontando las del plan. Solo lo de «a rodar» y «a competir» está medido (25 salidas de un ciclista); «a ritmo», las bajadas y la fatiga son suposiciones.
+
 ## v167 · Automático usa el motor recomendado
 
 - En Automático las horas son las del motor recomendado para la bici y la ruta (`activeEngine`, `S.autoKey`). Antes eran las del Central.

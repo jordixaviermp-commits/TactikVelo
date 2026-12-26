@@ -1,7 +1,7 @@
 // Bicicleta y ritmo: con qué esfuerzo vas, dónde lo pones y a qué hora llegas. Es una cara de la ventana de detalle (sheet-view.js).
 // Aquí solo se pinta y se recoge el cambio. Los controles que ya tenía la página de Ritmo llevan sus mismos atributos `data-*`,
 // así que los atiende app.js; lo propio (arrastrar vatios, volver al motor, cambiar el material) va por `change`.
-import {INTENTS,BIKE_PROFILES,indexAt,intentShares} from './logic.js';
+import {INTENTS,GOALS,BIKE_PROFILES,indexAt,intentShares} from './logic.js';
 import {numberKm} from './en-ruta-view.js';
 import {icon} from './book-view.js';
 import {editorFor} from './book-edit.js';
@@ -230,12 +230,22 @@ function make(api){
       <p class="rt-ref">${marks.map(m=>m.mine?`<b>${INTENTS[m.id].short} ${m.w}</b>`:`${INTENTS[m.id].short} ${m.w}`).join(' · ')}</p>
       ${own?use(`El motor propone ${D.planned[k]} W para ${INTENTS[D.base].short}`,{'data-rt-back':k}):''}</div>`;
   }
+  /** «¿A qué vas?»: abierta mientras no se elige; después, plegada en una línea. */
+  function goals(){
+    const p=api.D.pace,g=GOALS[p.goal],down={careful:'bajadas prudentes',fast:'bajadas rápidas'};
+    const stops=x=>x.stopsPerHour?`${String(x.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
+    const line=x=>`${INTENTS[x.intent].short} · ${down[x.dirt]||'bajadas normales'}${x.drift?' · con fatiga':''}<br>${stops(x)}`;
+    return `<details class="nt-adv" data-nt-open="goal" ${!g||opened.has('goal')?'open':''}><summary><span><b>¿A qué vas?</b><small>${g?`${g.label} · ${stops(g)}`:'Sin decidir'}</small></span></summary>`
+      +`<div role="radiogroup" aria-label="¿A qué vas?">${Object.entries(GOALS).map(([k,x])=>`<button type="button" class="rt-int" role="radio" aria-checked="${p.goal===k}" data-rt-goal="${k}"><i class="rt-dot"></i><span><b>${x.label}</b><small>${line(x)}</small></span></button>`).join('')}</div>`
+      +`<p class="nt-why1">Rellena la intensidad, las bajadas en tierra, la fatiga y las paradas. Puedes cambiar cada cosa; lo que hayas puesto tú no se toca.${g?' <button type="button" class="step-link" data-rt-goal="">Quitar</button>':''}</p></details>`;
+  }
   function pace(){
     const D=api.D,p=D.pace,{own,todo}=facts(),d=p.drift,t=tired(),L=D.load,cust=custom(),ask=todo.filter(x=>x.ok),lim=D.limits,q=D.quality.tips.find(x=>x.id==='migrated');
     const other=INTENTS[D.base==='z2'?'tempo':'z2'],stops=(key,list)=>pick({'data-stopsel':key},p[key],[...new Set([...list,p[key]])].sort((a,b)=>a-b).map(m=>[m,m+' min']));
     return todo.filter(x=>x.fix&&x.tab==='ritmo').map(fix).join('')
       +(ask.length?`<div class="nt-who is-ask"><span><b>${plural(ask.length,'dato por confirmar','datos por confirmar')}</b>${ask.map(x=>esc(x.ok)).join(' · ')}</span><button type="button" data-act="pace-ok">Está bien así</button></div>`:'')
       +`<div class="nt-who"><button type="button" class="rt-motor" data-nt-cross="ruta:motor">${own.length?`<b>${plural(own.length,'decisión tuya','decisiones tuyas')}</b>${esc(own.slice(0,4).join(', '))}${own.length>4?'…':''}. El resto, del motor ${esc(D.engine)}.`:`<b>Sigues al motor ${esc(D.engine)} en todo</b>Tú eliges la intensidad; el motor calcula vatios y horas.`}<em>Por qué este motor y compararlo ›</em></button>${own.length?'<button type="button" data-nt-op="engine">Volver al motor</button>':''}</div>`
+      +(p.profile==='mtb'?goals():'')
       +group('Vatios','debajo, lo que propone el motor','vatios')+(q?`<p class="nt-why1">${esc(q.text)}</p>`:'')
       +ZONES.map(scale).join('')+(cust&&!(p.ok.pFlat&&p.ok.pClimb)?edit(confirm('Vatios puestos a mano','watts')):'')
       +'<div data-g="ftp">'+edit(row('Tu FTP '+(p.ok.ftp?'':doubt),num({'data-pace':'ftp'},p.ftp,'W',...lim.ftp),'De él salen todos los demás'),p.ok.ftp?'':confirm('¿Son los vatios que sostienes una hora?','ftp'))+'</div>'
@@ -374,6 +384,7 @@ function make(api){
     ops:{engine:()=>change({type:'engine'})},
     click(s){
       if(s.rtInt){change({type:'intent',value:s.rtInt});if(s.rtInt==='custom')this.go('vatios')}
+      else if(s.rtGoal!==undefined){opened.delete('goal');change({type:'rideGoal',value:s.rtGoal})}
       else if(s.rtOk)change({type:'confirm',what:s.rtOk});
       else if(s.rtBack)setWatts(s.rtBack,api.D.planned[s.rtBack]);
       else if(s.rtPlan)change({type:'climb',i:+s.rtPlan});
