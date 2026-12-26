@@ -127,8 +127,9 @@ function optionalSources(S,prefs){
   else{
     const cover=pct(Math.min(1,mappedM/totalM))+' de la ruta con mapa';
     const trees=woodedM?distance(woodedM)+' de bosque':'Sin bosque cartografiado';
-    const used=windUsedM?'Viento estimado en la bici un '+pct(1-FOREST_WIND)+' menor en '+distance(windUsedM):
-      woodedM?'Sin viento que ajustar en el bosque':'Sin ajuste de viento';
+    const used=!env.usesShelter?'Solo informativo · El abrigo se aplica con Astra y Astra Mountain Bike':
+      windUsedM?'Astra estima un viento en la bici un '+pct(1-FOREST_WIND)+' menor en '+distance(windUsedM):
+      woodedM?'Sin tramos con ajuste de viento':'Sin ajuste de viento';
     forest.detail=[cover,trees,used].join(' · ');
   }
   const soil={name:'Humedad del suelo · Open-Meteo',

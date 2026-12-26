@@ -1926,10 +1926,10 @@ export function conservativeTimeline(tl, range) {
  * Calcula cada escenario con su propio reloj meteorológico. El conservador
  * mantiene como mínimo el margen de cada tramo central y conserva las paradas.
  */
-export function predictScenarios(points, pace, { dwells = [], surfaces, timeFactor = 1, terrainFactors, samples = [], response = null, start = 0, forest = [] } = {}) {
+export function predictScenarios(points, pace, { dwells = [], surfaces, timeFactor = 1, terrainFactors, samples = [], response = null, start = 0 } = {}) {
   const etas = tl => samples.map(q => start + timeAt(points, tl.t, q.d));
   const along = e => response ? weatherAlong(samples, e, response) : null;
-  const opts = () => paceTimeline(pace, dwells, { surfaces, timeFactor, terrainFactors, envAt: response ? airEnv(samples, response, start, forest) : null });
+  const opts = () => paceTimeline(pace, dwells, { surfaces, timeFactor, terrainFactors, envAt: response ? airEnv(samples, response, start) : null });
   const tl = timeline(points, opts()), e = etas(tl), a = along(e);
   let range = paceRange(tl, pace.terrain, a || []), factor = range.slowFactor;
   const calc = () => response || pace.drift?.on ? timeline(points, { ...opts(), scenarioFactor: factor, minimumSegmentMs: tl.seg.dt.map(ms => ms * factor) }) : conservativeTimeline(tl, range);
@@ -1957,7 +1957,7 @@ export const WIND_AT_RIDER = 0.45;
  * `samples` (con `d`) y `response` (una respuesta de Open-Meteo por muestra) son los de `weatherAlong`; `startMs`,
  * la hora de salida. Solo cuenta el viento de cara o de cola (el lateral no frena). Cada tramo usa la muestra más cercana.
  */
-export function airEnv(samples, response, startMs, forest) {
+export function airEnv(samples, response, startMs) {
   const list = Array.isArray(response) ? response : [response];
   let k = 0;
   const memo = new Map();
@@ -1968,15 +1968,14 @@ export function airEnv(samples, response, startMs, forest) {
     const h = list[k]?.hourly;
     if (!h || !h.time?.length) return { wind: 0, rho: airDensity(ele) };
     // el viento no cambia en 5 minutos, 5° de rumbo o 50 m de altitud: se calcula una vez por cada hueco
-    const exposure=windExposure(forest,d);
-    const mk = Math.round(tMs / 300000), hk = Math.round(heading / 5), ek = Math.round(ele / 50), key = `${k}|${mk}|${hk}|${ek}|${exposure}`;
+    const mk = Math.round(tMs / 300000), hk = Math.round(heading / 5), ek = Math.round(ele / 50), key = `${k}|${mk}|${hk}|${ek}`;
     const hit = memo.get(key);
     if (hit) return hit;
     const ms = startMs + mk * 300000, hd = hk * 5;
     const vector = windVectorAt(h.time,h.wind_direction_10m,h.wind_speed_10m,ms);
     const temp = h.temperature_2m ? interpHourly(h.time, h.temperature_2m, ms) : null;
     const head = vector ? windRelative(hd,vector.dir,vector.speed).head : 0;
-    const out = { wind: (head / 3.6) * WIND_AT_RIDER * exposure, rho: airDensity(ek * 50, temp) };
+    const out = { wind: (head / 3.6) * WIND_AT_RIDER, rho: airDensity(ek * 50, temp) };
     memo.set(key, out);
     return out;
   };
@@ -3244,28 +3243,30 @@ export function windExposure(forest,d){
 
 // La previsión más próxima cambia en el punto medio entre muestras. Cruzar
 // sus límites con los del firme y el bosque conserva incluso senderos cortos.
-export function routeEnvironment(weather,surfaces,forest,totalM){
+export function routeEnvironment(weather,surfaces,forest,totalM,usesShelter=false,eligible=forest){
   const cuts=new Set([0,totalM]),mid=[];
   for(let i=1;i<weather.length;i++){
     const m=(weather[i-1].d+weather[i].d)/2;
     mid.push(m);cuts.add(m);
   }
-  for(const list of [surfaces,forest])for(const g of list){cuts.add(g.d0);cuts.add(g.d1);}
+  for(const list of [surfaces,forest,eligible])for(const g of list){cuts.add(g.d0);cuts.add(g.d1);}
   function at(pos){
     const d=Math.min(Math.max(0,totalM-1e-6),Math.max(0,pos));
     let lo=0,hi=mid.length;
     while(lo<hi){const i=(lo+hi)>>1;if(mid[i]<=d)lo=i+1;else hi=i;}
     const w=weather[lo],ground=intervalAt(surfaces,d)?.cls||'',wooded=intervalAt(forest,d)?.wooded??null;
     const valid=!w?.outsideForecast&&Number.isFinite(w?.wind)&&w.wind>=0&&Number.isFinite(w.windFrom);
-    const riderWind=valid?w.wind*WIND_AT_RIDER*(wooded?FOREST_WIND:1):null;
-    return {ground,wooded,riderWind,soil:null,rain6h:null,possibleMud:false,...soilAt(w,ground)};
+    const sheltered=usesShelter&&wooded===true&&valid&&w.wind>0&&windExposure(eligible,d)<1;
+    const riderWind=valid?w.wind*WIND_AT_RIDER*(sheltered?FOREST_WIND:1):null;
+    return {ground,wooded,sheltered,riderWind,soil:null,rain6h:null,possibleMud:false,...soilAt(w,ground)};
   }
   let woodedM=0,mappedM=0,windUsedM=0,offroadM=0,soilM=0,wettest=null,prev=0;
   for(const end of [...cuts].sort((a,b)=>a-b)){
     if(!(end>prev&&end<=totalM))continue;
     const len=end-prev,d=(prev+end)/2,p=at(d);
     if(p.wooded!==null)mappedM+=len;
-    if(p.wooded){woodedM+=len;if(p.riderWind>0)windUsedM+=len;}
+    if(p.wooded)woodedM+=len;
+    if(p.sheltered)windUsedM+=len;
     if(p.ground==='sendero'||p.ground==='pista')offroadM+=len;
     if(p.soil!==null){
       soilM+=len;
@@ -3273,7 +3274,7 @@ export function routeEnvironment(weather,surfaces,forest,totalM){
     }
     prev=end;
   }
-  return {woodedM,mappedM,totalM,windUsedM,offroadM,soilM,wettest,at};
+  return {woodedM,mappedM,totalM,usesShelter,windUsedM,offroadM,soilM,wettest,at};
 }
 
 // ---------- Vista rápida (salidas de 2-3 h) ----------

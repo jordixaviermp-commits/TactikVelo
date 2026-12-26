@@ -17,7 +17,9 @@ const most=(rows,key,sign=1)=>rows.filter(r=>ok(r[key])).reduce((b,r)=>!b||sign*
 
 // El pronóstico y sus avisos se conservan. Aparte, el viento a la altura de la bici y el suelo donde se conoce el firme.
 const hasSoil=p=>(p?.ground==='pista'||p?.ground==='sendero')&&ok(p.soil)&&p.soil>=0&&p.soil<=1;
-function terrain(p,brief=false){
+// El mapa es común a todos los motores. El viento de cada punto ya viene calculado por el motor elegido.
+const shelterLabel=(uses,active)=>uses===false?' (solo informativo)':uses===true&&active?' (abrigo Astra)':'';
+function terrain(p,env,brief=false){
   if(!p)return '';
   const parts=[];
   if(hasSoil(p)){
@@ -26,7 +28,7 @@ function terrain(p,brief=false){
     if(rain&&!brief)parts.push(n1(p.rain6h)+' mm en las 6 h previas');
     if(rain&&p.possibleMud)parts.push('posible barro');
   }
-  if(p.wooded===true)parts.push('Arbolado');
+  if(p.wooded===true)parts.push('Arbolado'+shelterLabel(p.sheltered===false?false:env?.usesShelter,ok(p.riderWind)&&p.riderWind>0));
   if(ok(p.riderWind)&&p.riderWind>=0)parts.push('Viento en bici ≈ '+n0(p.riderWind)+' km/h');
   return parts.join(' · ');
 }
@@ -135,24 +137,26 @@ function make(api){
   const partial=(a,b)=>ok(a)&&ok(b)&&a>0&&b-a>.01?(gap(a)===gap(b)?'parcial':'parcial en '+gap(a)+' de '+gap(b)):'';
   function surroundings(env){
     if(!env)return '';
-    const {woodedM,mappedM,totalM,soilM,offroadM,wettest:p}=env;
+    const {woodedM,mappedM,totalM,soilM,offroadM,wettest:p,usesShelter,windUsedM}=env;
     const soil=hasSoil(p)&&ok(p.d)&&p.d>=0&&p.d<=total;
     const woods=ok(woodedM)&&woodedM>0&&woodedM<=mappedM;
     if(!woods&&!soil)return '';
     const map=partial(mappedM,totalM),coverage=partial(soilM,offroadM);
     const summary=[];
-    if(woods)summary.push(gap(woodedM)+' de arbolado cartografiado'+(map?' · mapa '+map:''));
+    if(woods)summary.push(gap(woodedM)+' de arbolado cartografiado'+shelterLabel(usesShelter,windUsedM>0)+(map?' · mapa '+map:''));
     if(soil)summary.push('Humedad máxima del suelo ≈ '+n0(p.soil*100)+' % en el km '+numberKm(p.d));
+    const shelter=usesShelter===true?' Astra y Astra Mountain Bike estiman una protección moderada en el bosque cartografiado.':
+      usesShelter===false?' Este motor conserva su estimación habitual. Solo Astra y Astra Mountain Bike aplican el abrigo del bosque.':'';
     return `<details class="nt-adv" data-wx-environment data-nt-open="environment" ${opened.has('environment')?'open':''}><summary><span><b>${soil?'Suelo y viento en ruta':'Arbolado y viento en ruta'}</b><small>${summary.join(' · ')}</small></span></summary>
-      ${soil?edit(act('Mayor humedad estimada','km '+numberKm(p.d),{'data-wx-at':p.d},terrain(p)))+`<p class="nt-why1">La humedad es el porcentaje de agua por volumen en el primer centímetro del suelo. Es una estimación por zona en pistas y senderos.${coverage?' Cobertura '+coverage+'.':''} La lluvia de las seis horas anteriores al paso ayuda a valorar si puede haber barro.</p>`:''}
-      <p class="nt-why1">Estimamos el viento a la altura de la bici.${woods?' En el bosque cartografiado probamos una protección moderada. El mapa puede omitir árboles.':''} El viento de la previsión, las rachas y los avisos se mantienen.</p></details>`;
+      ${soil?edit(act('Mayor humedad estimada','km '+numberKm(p.d),{'data-wx-at':p.d},terrain(p,env)))+`<p class="nt-why1">La humedad es el porcentaje de agua por volumen en el primer centímetro del suelo. Es una estimación por zona en pistas y senderos.${coverage?' Cobertura '+coverage+'.':''} La lluvia de las seis horas anteriores al paso ayuda a valorar si puede haber barro.</p>`:''}
+      <p class="nt-why1">Estimamos el viento a la altura de la bici.${woods?shelter+' El mapa puede omitir árboles.':''} El viento de la previsión, las rachas y los avisos se mantienen.</p></details>`;
   }
   function hours(){
     const w=plan().wx,rows=w.table(w.mode),own=w.mode===w.key,list=own?memo().hours:hourGroups(rows),key=memo().peaks;
     // «Horario de paso» puede mostrar otra simulación solo en la lista. Su hora de lluvia y viento sería distinta.
     const env=own?W().environment:null,summary=surroundings(env);
     const detail=r=>{
-      const text=terrain(env?.at?.(r.d));
+      const text=terrain(env?.at?.(r.d),env);
       return text?`<small data-wx-terrain>${text}</small>`:'';
     };
     return (key.length?group('Lo que más se nota','toca para verlo en la ruta','claves')+key.map(p=>`<button type="button" class="rm-point rm-${p.kind}" data-nt-pick="${p.id}" aria-pressed="${api.sel===p.id}"><span class="rm-number">${numberKm(p.d)}</span><span class="rm-label">${badge(p.kind)}<span><b>${p.label}</b>${p.value?`<span class="rm-water-note">${p.value}</span>`:''}</span></span><strong>${esc(api.D.clock(p.d))}</strong></button>`).join(''):'')
@@ -288,7 +292,7 @@ function make(api){
     },
     read(d){
       const w=W(),r=mixAt(w.rows,d);if(!r||w.off)return '';
-      const context=terrain(w.environment?.at?.(d),true);
+      const context=terrain(w.environment?.at?.(d),w.environment,true);
       return `${val(r.wind,' km/h')} ${r.kind?SAID[r.kind]:''} · rachas ${val(r.gust,'')} · ${val(r.temp,' °C')} · lluvia ${val(r.pop,' %')}`+(context?' · '+context:'');
     },
     legend:()=>bare()?'':W().legend(mag).map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join(''),

@@ -8,6 +8,8 @@ try{
     const {page,errors}=await openPlan(browser,{width,sky:()=>({soil_moisture_0_to_1cm:.34,precipitation:.3}),
       inject:`window.testEnvironment=()=>{
         SURF_CTL?.abort();S.sLoading=false;S.sErr='';S.surfaceAttempted=true;S.pendingSurface=null;
+        Object.assign(S.pace,{profile:'mtb',terrain:'mtb'});
+        S.exp.engine='astra';
         const d1=S.track.distance;
         S.surf={segs:[{d0:0,d1,cls:'pista'}],quality:[],forest:[{d0:0,d1:d1*.5,wooded:true}]};
         retime();update();

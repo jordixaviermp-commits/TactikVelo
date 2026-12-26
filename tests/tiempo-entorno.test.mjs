@@ -33,6 +33,27 @@ test('Horas y perfil distinguen suelo y viento en bici del viento previsto y sus
   assert.deepEqual(face.visits,[1200,1200]);
 });
 
+test('El mapa se consulta con cualquier motor y solo los dos Astra aplican el abrigo al viento en bici',()=>{
+  const normal={...point,riderWind:9};
+  const astra=view({...env,usesShelter:true,windUsedM:750});
+  const other=view({...env,usesShelter:false,windUsedM:0,wettest:normal,at:d=>d===1200?normal:null});
+  const sheltered=astra.sheet(),plain=other.sheet();
+  for(const html of [sheltered,plain]){
+    assert.match(html,/750 m de arbolado cartografiado/);
+    assert.match(html,/Astra y Astra Mountain Bike/);
+    assert.match(html,/humedad del suelo ≈ 34 %/);
+  }
+  assert.match(sheltered,/arbolado cartografiado \(abrigo Astra\)/);
+  assert.match(plain,/arbolado cartografiado \(solo informativo\)/);
+  assert.match(plain,/Este motor conserva su estimación habitual/);
+  for(const html of [sheltered,astra.read(1200)])assert.match(html,/Arbolado \(abrigo Astra\) · Viento en bici ≈ 8 km\/h/);
+  for(const html of [plain,other.read(1200)])assert.match(html,/Arbolado \(solo informativo\) · Viento en bici ≈ 9 km\/h/);
+  assert.deepEqual(astra.notices(),other.notices());
+  const calm={...point,riderWind:0};
+  const still=view({...env,usesShelter:true,windUsedM:0,wettest:calm,at:()=>calm});
+  assert.doesNotMatch(still.sheet()+still.read(1200),/abrigo Astra/);
+});
+
 test('La humedad y la lluvia cero se distinguen de los datos ausentes y del firme desconocido',()=>{
   const zero={ground:'pista',soil:0,rain6h:0,riderWind:0};
   const face=view({at:d=>d===0?zero:d===1200?{...zero,soil:.24,rain6h:null,wooded:false,riderWind:null}:point});
@@ -50,7 +71,7 @@ test('La cobertura de humedad y la del mapa se explican por separado',()=>{
   const html=view({...env,soilM:900,offroadM:1500,mappedM:2499.999999999}).sheet();
   assert.match(html,/Cobertura parcial en 900 m de 1,5 km/);
   assert.doesNotMatch(html,/mapa parcial/);
-  const road=view({...env,wettest:null,at:()=>({wooded:true,riderWind:7})}).sheet();
+  const road=view({...env,usesShelter:true,wettest:null,at:()=>({wooded:true,riderWind:7})}).sheet();
   assert.match(road,/Arbolado y viento en ruta/);
   assert.match(road,/protección moderada/);
   assert.doesNotMatch(road,/Humedad máxima del suelo|posible barro/);

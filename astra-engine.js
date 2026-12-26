@@ -1,7 +1,7 @@
 // GPT 6.3 Astra Mountain Bike. Cálculo por distancia en SI. El plan central aporta las
 // paradas y sirve de referencia para la interfaz. Ninguna velocidad, potencia
 // ni corrección temporal de otro motor interviene en la simulación.
-import { airEnv, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
+import { airEnv, windExposure, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
 import { mtbTrailKey } from './mtb-history.js';
 
 const G=9.81, ETA=.97, RAD=Math.PI/180;
@@ -238,12 +238,14 @@ function advance(c,v,limit,power,mass,cda,{wind,rho}) {
 function simulate(input,cells,cap,gear) {
   const {pace,samples=[],response,start=0}=input;
   const mass=bounded(pace.rider,30,150,72)+bounded(pace.bike,5,30,12)+3;
-  const env=airEnv(samples||[],response,start,input.forest),plan=powerPlan(pace);
+  const env=airEnv(samples||[],response,start),plan=powerPlan(pace);
   let speed=0,moving=0,paused=0,trailMs=0,technicalMs=0,trailM=0,roughM=0,climbM=0,uncertainM=0;
   for(let i=0;i<cells.length;i++){
     const c=cells[i];
     if(c.pause){paused+=c.pause;plan.rest(c.pause);}
-    const air=env(c.d,moving+paused,c.heading,c.ele);
+    const base=env(c.d,moving+paused,c.heading,c.ele),exposure=windExposure(input.forest,c.d);
+    // airEnv reutiliza sus objetos. Mantener intacta la muestra original.
+    const air=exposure===1?base:{...base,wind:base.wind*exposure};
     const power=plan.target(c,moving,speed,cap[i+1]);
     const {u,watts,seconds}=advance(c,speed,cap[i+1],power,mass,gear.cda,air);
     speed=u;

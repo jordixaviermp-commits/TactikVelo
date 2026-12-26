@@ -7,7 +7,7 @@ const surfaces=[{d0:0,d1:455,cls:'carretera'},{d0:455,d1:495,cls:'sendero'},{d0:
 const weather=[{d:0,soil:.33,rain6h:1.2,wind:20,windFrom:0},{d:1000,soil:.19,rain6h:0,wind:0,windFrom:190}];
 
 test('La humedad conserva incluso un sendero corto entre muestras. La carretera y las zonas sin mapa se distinguen',()=>{
-  const e=routeEnvironment(weather,surfaces,[woods(0,460,false),woods(470,600)],1000);
+  const e=routeEnvironment(weather,surfaces,[woods(0,460,false),woods(470,600)],1000,true);
   assert.equal(e.totalM,1000);
   assert.equal(e.offroadM,545);
   assert.equal(e.soilM,545);
@@ -38,7 +38,7 @@ test('Una muestra fuera del horizonte no rellena huecos de viento ni de suelo y 
   assert.deepEqual(forestInRange(all,210,405),[woods(0,40),woods(40,380,false),woods(380,405)]);
   assert.equal(old[0].d1,300);
 });
-test('El mismo instante y rumbo se recalculan al cruzar el bosque, tanto de cara como a favor',()=>{
+test('El campo de aire compartido conserva la misma muestra al cruzar el bosque',()=>{
   const response={hourly:{time:[0,3600],temperature_2m:[15,15],wind_direction_10m:[0,0],wind_speed_10m:[36,36]}};
   const normal=airEnv([{d:0}],response,0),local=airEnv([{d:0}],response,0,[woods(10,30)]);
   for(const heading of [0,180]){
@@ -46,7 +46,7 @@ test('El mismo instante y rumbo se recalculan al cruzar el bosque, tanto de cara
     const base=query(normal,0);
     assert.ok(Math.abs(base.wind)>0);
     assert.deepEqual(query(local,0),base);
-    assert.deepEqual(query(local,10),{...base,wind:base.wind*FOREST_WIND});
+    assert.deepEqual(query(local,10),base);
     assert.deepEqual(query(local,30),base);
   }
 });

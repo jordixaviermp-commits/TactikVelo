@@ -325,7 +325,7 @@ test('Astra MTB distingue el firme descargado, el elegido a mano y la estimació
 
 test('Datos y buscadores muestra las dos aportaciones opcionales sin cambiar fuentes, avisos ni controles',()=>{
   const s=route(),base=inspect(s);
-  s.environment={totalM:10000,woodedM:1850,mappedM:6000,windUsedM:1500,offroadM:5000,soilM:4000,wettest:{soil:.31}};
+  s.environment={usesShelter:true,totalM:10000,woodedM:1850,mappedM:6000,windUsedM:1500,offroadM:5000,soilM:4000,wettest:{soil:.31}};
   const d=inspect(s),html=statusHtml(d,'data');
   assert.match(html,/Bosque y viento · OpenStreetMap \/ VersaTiles/);
   assert.match(html,/60 % de la ruta con mapa/);

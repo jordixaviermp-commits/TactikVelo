@@ -175,7 +175,7 @@ function mountainStudy(calculate,cache,choice=S.pace){
   const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather],saved=cache.get(tl);
   if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
   const study=calculate({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
-    samples:S.samples,response,forest:forestSegs(),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+    samples:S.samples,response,...(calculate===astraStudy?{forest:forestSegs()}:{}),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
   cache.set(tl,{key,study});
   return study;
 }
@@ -183,8 +183,8 @@ function mountainStudy(calculate,cache,choice=S.pace){
 function motionFor(engine='motion'){
   if(!S.track||!S.tl||!S.pace)return null;
   return energyStudy(parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
-    response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,forest:forestSegs(),rides:motionHistory,
-    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather]}));
+    response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,rides:motionHistory,
+    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]}));
 }
 // Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
 let GUSTS={key:'',members:null,points:[],state:''};
@@ -606,7 +606,7 @@ const arrivalMax = () => {
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
 const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
-const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start, forestSegs()) } : {});
+const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start) } : {});
 /** ¿Se puede hablar de IF y «% del FTP»? No con «Personalizado» si el FTP nunca se ha puesto (valdría el de fábrica). */
 const ftpShown = () => !(S.pace.intent === 'custom' && !S.pace.ok?.ftp);
 const loadHtml = () => {
@@ -684,7 +684,7 @@ function syncCarbTarget(){
 // el del plan si coinciden el ritmo, las paradas, el firme y la previsión. Cualquier otro cálculo empieza de cero.
 let SCENARIOS=[];
 function scenariosFor(dwells,response){
-  const points=S.track.points,pace=paceNow(),options={dwells,surfaces:surfSegs(),forest:forestSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,start:S.start};
+  const points=S.track.points,pace=paceNow(),options={dwells,surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,start:S.start};
   const refs=[points,S.samples,response,S.surf,JSON.stringify([pace,options])];
   let saved=SCENARIOS.find(q=>q.refs.every((v,i)=>v===refs[i]));
   if(!saved){
@@ -1260,7 +1260,14 @@ const TRAIL_VERSION = 1; // Material del sendero y grados distintos al subir y b
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
 const useForest=()=>S.sources?.surface!==false&&S.sources?.weather!==false;
 const forestSegs=(surface=S.surf)=>useForest()?R.forestInRange(surface?.forest,S.surfOffset||0,S.track.distance):[];
-const environmentFor=rows=>R.routeEnvironment(rows,surfSegs(),forestSegs(),S.track.distance);
+// El mapa es consultable con cualquier motor. Solo los dos Astra lo aplican.
+// Un margen conservador hereda el motor elegido, no la referencia de exportación.
+const astraWind=key=>key==='astra'||key==='precision';
+function environmentFor(rows){
+  const key=activeEngine(),forest=forestSegs();
+  const eligible=key==='precision'&&forest.length?precisionFor()?.sheltered||[]:forest;
+  return R.routeEnvironment(rows,surfSegs(),forest,S.track.distance,astraWind(key),eligible);
+}
 const mappedForest=segments=>(segments||[]).reduce((m,g)=>m+g.d1-g.d0,0);
 const needsForest=surface=>useForest()&&!!S.full&&mappedForest(surface?.forest)<S.full.distance-.01;
 let forestCtl=null;
@@ -1374,7 +1381,7 @@ function offerSurface(key,result){
   // El estado de una pista puede cambiar aunque la clase de firme se mantenga.
   const detailed=[activeEngine(),S.exp?.reference].some(k=>Wizard.detailField(k)==='detail')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
   const shelter=surface=>forestSegs(surface).filter(g=>g.wooded);
-  const forestChanged=JSON.stringify(shelter(S.surf))!==JSON.stringify(shelter(result));
+  const forestChanged=astraWind(activeEngine())&&JSON.stringify(shelter(S.surf))!==JSON.stringify(shelter(result));
   if(S.strategyRevision&&(forestChanged||graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
     if(next.length||forestChanged)S.pendingSurface={key,candidate:result,forestChanged};
     return update();
@@ -1477,7 +1484,7 @@ let BOD = { k: '', wx: null, v: null };
 function departureCandidate(st,samples=S.samples,response=S.wx) {
   const P=S.track.points;
   const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...autoStops()],
-    surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,forest:forestSegs(),samples,response,start:st});
+    surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
   const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
   let tl,wx,slow,slowWx,auto,autoWx;
   // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
@@ -6928,7 +6935,7 @@ function engineRow(key,row={}){
   }[key];
   const p=key==='precision'&&precisionFor();
   const effects=p?`<div class="precision-choice"><b>Qué suma o resta tiempo</b>
-        <small>Viento lateral en asfalto: ${p.windMs>=1000?'+'+dur(p.windMs):'sin efecto'}</small></div>`:'';
+        <small>${p.sheltered.length?'Viento y abrigo del bosque':'Viento lateral en asfalto'} · ${Math.abs(p.windMs)>=1000?(p.windMs<0?'−':'+')+dur(Math.abs(p.windMs)):'sin efecto'}</small></div>`:'';
   return engineFold({...shared,sec:key+'-study',tag,why:engineWhy(key,S.pace),open:isOpen(key+'-study'),...row,
     body:(row.lead??(key==='central'?'':engineTable({...shared,load:load(tl),baseLoad:load(base)})))+effects+'<p class="hint">'+info+'</p>'});
 }

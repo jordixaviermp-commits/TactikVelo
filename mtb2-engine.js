@@ -74,9 +74,9 @@ function retimed(tl,dt) {
 
 const ratios=new WeakMap(); // la corrección no depende de la hora de salida ni del viento
 
-export function mtb2Study({points,tl,pace,stops=[],surfaces=[],ground=null,forest,quality=[],samples=[],response=null,start=0,hasEle=true,noise=0}={}) {
+export function mtb2Study({points,tl,pace,stops=[],surfaces=[],ground=null,quality=[],samples=[],response=null,start=0,hasEle=true,noise=0}={}) {
   if(pace?.profile!=='mtb'||!tl)return null;
-  const own=motionStudy({points,pace,stops,surfaces,ground,forest,samples,response,start,hasEle,noise});
+  const own=motionStudy({points,pace,stops,surfaces,ground,samples,response,start,hasEle,noise});
   const climb=mtbStudy({points,tl,pace,surfaces,quality,hasEle,noise});
   if(!own||!climb)return null;
   const competing=pace.goal?pace.goal==='competir':pace.intent==='race';

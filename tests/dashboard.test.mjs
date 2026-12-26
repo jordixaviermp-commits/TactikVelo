@@ -1709,6 +1709,8 @@ test('Una ruta guardada consulta solo el bosque que le falta y respeta previsió
   assert.equal(api.planDiagnostics().extraSources[0].status,'off');
   S.sources={weather:true};
   S.stage='plan';
+  S.exp.engine='precision';
+  forecastFixture(api,Date.UTC(2030,0,1),{speed:20});
   await api.tacticaStart();
   const total=S.tl.total;
   await api.fetchSurface();
@@ -1742,4 +1744,33 @@ test('Un mapa lento no retrasa el firme y una consulta cancelada no cambia la ru
   await finished;
   assert.equal(S.surf.forest,undefined);
   assert.equal(api.planDiagnostics().extraSources[0].status,'missing');
+});
+
+test('El Planner solo aplica el bosque a Astra y Astra Mountain Bike, también con margen conservador',()=>{
+  const {S,api}=dashboard('sencilla'),d1=S.full.distance;
+  S.stage='plan';
+  const base={segs:[{d0:0,d1,cls:'carretera'}],quality:[]};
+  const trees={...base,forest:[{d0:0,d1,wooded:true}]};
+  for(const [profile,terrain] of [['road_endurance','road'],['gravel','gravel'],['mtb','mtb']]){
+    S.pace={...S.pace,profile,terrain,intent:'z2'};
+    forecastFixture(api,Date.UTC(2030,0,1),{speed:20});
+    for(const key of R.selectableEngines(S.pace))for(const margin of [false,true]){
+      const astra=key==='precision'||key==='astra',label=[profile,key,margin].join(' ');
+      S.exp={...S.exp,engine:margin?'slow':key,marginBase:margin?key:undefined};
+      S.surf=base;api.retime();
+      const before=S.tl,common=S.tlCentral;
+      S.surf=trees;api.retime();
+      assert.deepEqual(S.tlCentral.seg.dt,common.seg.dt,label+' central');
+      const detail=api.planDiagnostics().extraSources[0].detail;
+      if(astra){
+        assert.ok(S.tl.total<before.total,label);
+        assert.match(detail,/Astra estima/,label);
+      }else{
+        assert.equal(S.tl.total,before.total,label);
+        assert.deepEqual(S.tl.seg.dt,before.seg.dt,label);
+        assert.deepEqual(S.tl.seg.w,before.seg.w,label);
+        assert.match(detail,/Solo informativo/,label);
+      }
+    }
+  }
 });

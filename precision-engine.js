@@ -31,15 +31,19 @@ export function lateralDrag(v,head,cross,rho=1.225,cda=.32) {
   const forward=v+head;
   return .5*rho*cda*Math.hypot(forward,cross)*forward*v;
 }
-function lateralTimeFactor(v,head,cross,grade,physics) {
-  if(v<2||Math.abs(cross)<.5||v+head<=0||grade<-.015)return 1;
-  const baseline=powerFor(v,grade,{...physics,wind:head});
+// El Central conserva el viento original. Solo Astra resuelve, a igual
+// potencia, la diferencia por abrigo y por resistencia lateral combinadas.
+function windTimeFactor(v,head,cross,grade,physics,baseHead) {
+  const change=head!==baseHead;
+  if(v<2||(!change&&Math.abs(cross)<.5)||v+head<=0||grade<-.015)return 1;
+  const baseline=powerFor(v,grade,{...physics,wind:baseHead});
   if(!(baseline>0))return 1;
   const required=s=>powerFor(s,grade,{...physics,wind:head})+
     lateralDrag(s,head,cross,physics.rho,physics.cda)-lateralDrag(s,head,0,physics.rho,physics.cda);
-  let lo=v/1.15,hi=v;
+  const floor=change ? .9 : 1;
+  let lo=v/1.15,hi=v/floor;
   for(let i=0;i<20;i++){const m=(lo+hi)/2;if(required(m)>baseline)hi=m;else lo=m;}
-  return clamp(v/((lo+hi)/2),1,1.15);
+  return clamp(v/((lo+hi)/2),floor,1.15);
 }
 function surfaceCoverage(segs,a,b) {
   const length={carretera:0,pista:0,sendero:0};let last=a;
@@ -67,7 +71,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],has
   const delta = new Float64Array(points.length-1);
   const neutral=tl.seg.unlearnedDt??tl.seg.dt, neutralDt=neutral.slice();
   let learning=!!tl.seg.unlearnedDt;
-  const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,crossM=0,physicsMs=0,physicsWork=0,passiveMs=0;
+  const bend= windingFactors(points), sectors=[],sheltered=[];let i=0,wi=0,extra=0,crossM=0,physicsMs=0,physicsWork=0,passiveMs=0;
   let weighted=0;
   for(let a=0;a<total;a+=step){
     const b=Math.min(total,a+step),s=surfaceCoverage(segments,a,b),mid=(a+b)/2;
@@ -108,22 +112,33 @@ export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],has
       // en el horario sin ajuste para que no consuma el margen personal.
       const speed=len/(neutral[j]/1000);
       if(bend[j]<1)turnMs+=ms;
-      // Nunca extrapolar el viento de un punto sobre senderos, descensos o
-      // curvas; el resultado es una sensibilidad experimental en asfalto.
-      if(validWeather&&s.asphalt&&hasEle&&bend[j]===1&&speed>0){
+      // En pista fiable se ajusta únicamente la componente longitudinal.
+      // El lateral se sigue estimando exclusivamente en asfalto.
+      const d0=Math.max(a,points[j].d),d1=Math.min(b,points[j+1].d);
+      const exposure=windExposure(forest,(d0+d1)/2);
+      const path=exposure<1&&s.dominant==='pista'&&s.trail===0;
+      if(validWeather&&(s.asphalt||path)&&hasEle&&bend[j]===1&&speed>0){
         const g=gradeAt(points,(points[j].d+points[j+1].d)/2,100);
         const opts={mass:finite(physics.mass)?physics.mass:80,crr:finite(physics.crr)?physics.crr:.0045,cda:finite(physics.cda)?physics.cda:.32,rho:1.225};
-        const d=(Math.max(a,points[j].d)+Math.min(b,points[j+1].d))/2;
-        const scale=WIND_AT_RIDER*windExposure(forest,d);
-        const head=w.rel.head*scale/3.6,cross=w.rel.cross*scale/3.6;
+        const baseHead=w.rel.head*WIND_AT_RIDER/3.6;
+        const head=baseHead*exposure,cross=s.asphalt?w.rel.cross*WIND_AT_RIDER/3.6*exposure:0;
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
         physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
         if(power<=0)passiveMs+=ms;
-        const windDelay=neutral[j]*frac*(lateralTimeFactor(speed,head,cross,g,opts)-1);
+        const windDelay=neutral[j]*frac*(windTimeFactor(speed,head,cross,g,opts,baseHead)-1);
+        if(exposure<1&&windDelay!==0){
+          const last=sheltered.at(-1);
+          if(last?.d1===d0)last.d1=d1;else sheltered.push({d0,d1,wooded:true});
+        }
         neutralDt[j]+=windDelay;
         windMs+=windDelay;
-        if(windDelay>ms*.005)crossM+=len*frac; // solo donde retrasa al menos un 0,5 %
-        delta[j]+=windDelay;
+        if(Math.abs(cross)>=.5&&windDelay>ms*.005)crossM+=len*frac;
+        // Si el abrigo reduce el tiempo, el límite de Analytics se mide
+        // también sobre la nueva referencia física, no sobre la anterior.
+        const baselineMs=neutral[j]*frac+windDelay, adjustedMs=ms+correction+windDelay;
+        const bound=windDelay<0?clamp(adjustedMs,.9*baselineMs,1.1*baselineMs)-adjustedMs:0;
+        delta[j]+=windDelay+bound;
+        personalMs+=bound;
       }
     }
     if(turnMs>drive*.1&&s.trail>.1)reasons.push('Geometría sinuosa; dificultad real desconocida');
@@ -135,7 +150,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],forest,weather=[],has
   }
   const refined=tl.total+delta.reduce((sum,ms)=>sum+ms,0);
   const refinedWork=hasWork?delta.reduce((sum,ms,j)=>sum+(tl.seg.dt[j]+ms)*tl.seg.w[j]/1e6,0):null;
-  const study={sectors,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,crossM,
+  const study={sectors,sheltered,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,crossM,
     windMs:sectors.reduce((a,s)=>a+s.windMs,0),physics:physicsMs>0?{ms:physicsMs,work:physicsWork,passive:passiveMs}:null,work:hasWork?baseWork:null,slowWork:hasWork?slowWork:null,calibration};
   adjustments.set(study,{points,tl,delta,neutralDt:learning?neutralDt:null});
   return study;
