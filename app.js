@@ -5303,13 +5303,17 @@ function deadlineCompact(){
   const min=Math.min(...rows.map(r=>r.margin));
   return `<button class="btn block deadline-compact" data-act="deadlines"><span>Horarios objetivo · ${rows.length}</span><b class="num ${min<0?'bad':'ok'}">${analyticsDelta(min)}</b></button>`;
 }
-function fitStamp(mode){
+function fitStamp(mode,displayAlerts=false){
   const {reference,vpOff,...settings}=S.exp;
+  if(displayAlerts)settings.intakeOwner='display63';
   return fingerprint([S.id,S.name,S.start,mode,R.migratePace(S.pace),settings,S.wps,S.fuel,S.gph,S.every,S.feeding,S.cutoffs,S.arrivalGoal,
     S.track.points.map(p=>[p.lat,p.lon,p.d,p.es]),Array.from(referenceTimeline(mode)?.t||[]),exportData().wps]);
 }
 function fitStatusHtml(){
-  const e=S.exported;if(!e||!S.track||!S.tl||((!S.exp.reference||e.mode===S.exp.reference||e.mode==='off')&&e.stamp===fitStamp(e.mode)))return '';
+  const e=S.exported;
+  if(!e||!S.track||!S.tl)return '';
+  const displayAlerts=/-TV[A-Z0-9]{3}\.fit$/.test(e.file)&&displayState.edgeMode==='display';
+  if((!S.exp.reference||e.mode===S.exp.reference||e.mode==='off')&&e.stamp===fitStamp(e.mode,displayAlerts))return '';
   return '<button class="btn block fit-stale" data-act="llevar"><span>FIT desactualizado</span><b>Regenerar ›</b></button>';
 }
 function markFitExport(file,mode,stamp){
@@ -6986,6 +6990,7 @@ function exportData(schedule=null, timeline=S.tl, identifyIntake=false) {
   if (S.exp.climbs) exportClimbs().forEach((c) => { const i = S.climbs.indexOf(c); const p = pt(c.start), nm = climbName(c); wps.push({ lat: p.lat, lon: p.lon, d: c.start, rank: CP_RANK.subida, ty: CAT_ICON[catOf(c)] || 'summit', name: nm ? R.garminName(nm) : `Subida ${i + 1}`, desc: `${nm ? `${nm} - ` : ''}${km(c.length)} km al ${pct(c.avg)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ''), sym: 'Summit' }); });
   if (S.exp.tomas && S.feeding) {
     (schedule?.tomas ?? feeding()).forEach((f) => {
+      if(identifyIntake&&!f.items.length)return;
       const p = pt(f.d), onlyDrink = f.items.length && f.items.every((it) => it.food?.kind === 'bebida');
       const desc = `${hm(schedule?.dynamic ? S.start+f.ms : exportAt(f.d))} · ${f.items.map((it) => `${it.n > 1 ? `${it.n}x ` : ''}${it.food?.name || ''}`).join(' + ')} · ${Math.round(f.grams)} g`.replace(/·/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
       wps.push({ lat: p.lat, lon: p.lon, d: f.d, ...(identifyIntake?{intake:intakePoint(f)}:{}), ty: onlyDrink ? 'water' : 'food', name: tomaLabel(f), desc, sym: onlyDrink ? 'Drinking Water' : 'Food' });
@@ -7026,9 +7031,10 @@ function exportFIT(mode = fitMode(), raceId = null, partner = true, edge = null,
     points: S.track.points.map(({lat,lon,d})=>({lat,lon,d})), turns,
     excluded: S.wps.filter(confirmedTurn).length - turns.length, enabled: S.exp.wps
   } : null;
-  const bytes = buildCourseFit({ name: (raceId ? `TV${raceId} ${name}` : name).slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
+  const displayAlerts=edge?.fitAlerts===false;
+  const bytes = buildCourseFit({ name: (raceId ? `TV${raceId} ${displayAlerts?'RD ':''}${name}` : name).slice(0, 15), ...schedule, baseUnixMs: R.pastStart(S.start),
     cps, ascent: S.track.gain });
-  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}${edge?.fitAlerts===false?'-Display63':''}${raceId ? `-TV${raceId}` : ''}.fit`, stamp:fitStamp(mode), n: cps.length, cut: omitted, navigation };
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), file: `${base}${displayAlerts?'-Display63':''}${raceId ? `-TV${raceId}` : ''}.fit`, stamp:fitStamp(mode,displayAlerts), n: cps.length, cut: omitted, navigation };
 }
 // Congelar el plan antes de que cambie el ritmo, el firme o la previsión.
 function analyticsPlan(mode='central',source='guardado',raceId=null) {
@@ -7087,7 +7093,7 @@ function edgeDemoLabel(){
 }
 function edgeOwnerText(snap){
   return snap.displayData?.edge63?.fitAlerts===false?
-    'Race Display avisa de las tomas. Usa el FIT vinculado para navegar y conserva el campo activo.':
+    'Race Display avisa de las tomas. Activa el trayecto TV'+snap.plan.id+' RD y mantén el campo activo.':
     'El FIT avisa de las tomas. Activa el trayecto en el Edge.';
 }
 function edgeSelector(){
@@ -7314,7 +7320,7 @@ function racePreviewHtml(plan, d, delta) {
   }).join(''):'';
 
   const metricValues=['','—','—','—','—',km(plan.distance-d),raceClock(ref.t+delta),raceClock(Math.max(0,plan.total-ref.t)),'—'];
-  const cues = ['F','Q','H','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
+  const cues = display.edge63?.fitAlerts&&d>0?[]:['F','Q','H','W'].map(type=>nextDisplayCue(display.cues,type,d)).filter(Boolean);
   const aid=display.stops?.find(p=>p.type==='U'&&p.d>=d);
   const turn = raceSnapshot.fit.navigation?.turns.find(t=>t.d>=d && t.d-d<=200);
   const strip = turn ? `<div class="studio-turn"><span>${turnLabels[turn.dir]}</span><b>${distanceText(turn.d-d)}</b></div>` : '';
@@ -7370,9 +7376,9 @@ function currentDisplayData(plan,owner=edgeMode(displayState.edgeMode)){
   const last=S.climbs.at(-1);
   const added=curve && last ? Math.max(0,config.reserve-(workAt(curve,last.end)-workAt(curve,last.start))) : 0;
   const budget=config.budget || (added?Math.round(curve.total+added):0);
-  // El campo no lleva un contador propio de comida: enseña los mismos puntos que avisa el FIT.
+  // El plan decide el km de cada toma, incluso si avisa el campo.
   const work=curve?{...effectiveWorkConfig(config),budget,mode:'off',count:0,samples:curve.samples}:null;
-  const cues=S.feeding?[
+  const cues=owner==='legacy'&&S.feeding?[
     ...(S.exp.tomas?schedule.tomas:[]).filter(f=>f.items.length).map(f=>({type:f.items.every(it=>it.food?.kind==='bebida')?'W':'F',d:f.d})),
     // La bebida sale siempre, como en el FIT. Sin la casilla (v56) va en la columna general de agua.
     ...(S.exp.tomas&&S.exp.bebida!==false?drinkRemindersFor(tl,schedule,config).map(q=>({type:config.drinkDisplay?portionTag(q.portion):'W',d:q.d})):[]),
@@ -7422,7 +7428,7 @@ function studioCodeHtml(){
   const format=code.slice(0,3);
   const prefs=raceSnapshot.transfer.decoded;
   const ultra=prefs?.requiredVersion===55?('Código compacto para rutas largas: requiere Race Display v55. '+(prefs.positionResolution===1?'Posiciones al metro. ':'Paso de '+prefs.positionResolution+' m (error máximo '+prefs.positionResolution/2+' m). ')):'';
-  const notice=prefs?.edge63?'Usa Race Display v63. Pega este código en la casilla de pantalla de Connect IQ.':(prefs?.requiredVersion===56?'Los avisos de fracciones en el campo requieren Race Display v56 compatible. Con v55 desactiva esa opción y regenera el FIT. ':'')+ultra+(prefs?.view?((prefs.requiredVersion>=55?'':'Las vistas Race kJ y Subida requieren Race Display v54. ')+'Vuelve a copiar TD1/TD2.'+
+  const notice=prefs?.edge63?'':(prefs?.requiredVersion===56?'Los avisos de fracciones en el campo requieren Race Display v56 compatible. Con v55 desactiva esa opción y regenera el FIT. ':'')+ultra+(prefs?.view?((prefs.requiredVersion>=55?'':'Las vistas Race kJ y Subida requieren Race Display v54. ')+'Vuelve a copiar TD1/TD2.'+
     (!prefs.work?' Sin curva de trabajo: solo podrás ver el total medido. Revisa el plan en Planner.':'')+
     (prefs.view.autoClimb&&!prefs.view.climbs.length?' No hay subidas detectadas en esta preparación. La pantalla seleccionada se mantiene.':'')):prefs?.work?'':prefs?.fields?.includes(8)
     ? 'El total de kJ en Race Original requiere Race Display v52.1. Si usas una versión anterior, elige otro campo.'
@@ -7430,7 +7436,7 @@ function studioCodeHtml(){
   return `<button class="btn primary block" data-act="studio-copy">${ic('clip')} Copiar pantalla ${format}</button>
     <p id="studio-code-status" role="status" class="hint race-info" hidden></p>
     <details class="race-code-manual"><summary>Ver código ${format}</summary><label class="race-guide-code">Configuración TD1 / TD2 / TD3<textarea id="studio-code" rows="3" readonly>${esc(code)}</textarea></label></details>
-    ${notice&&!prefs?.edge63?`<details class="race-install rd-code-compat"><summary><b>Compatibilidad · revisar</b>${ic('chevronright')}</summary><div class="race-guide-body"><p class="warn">${notice}</p></div></details>`:''}`;
+    ${notice?`<details class="race-install rd-code-compat"><summary><b>Compatibilidad · revisar</b>${ic('chevronright')}</summary><div class="race-guide-body"><p class="warn">${notice}</p></div></details>`:''}`;
 }
 function changeMapSlot(index,value){
   const mapFields=mapSlots(displayPrefs);
@@ -7789,7 +7795,7 @@ function refreshRaceStatus() {
   try {
     const current=requireTimeline(mode);
     const sameRoute=current===timeline || raceForMode(mode,current).code===plan.code;
-    same=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
+    same=plannerRaceMode()===mode && sameRoute && raceSnapshot.fit.stamp===fitStamp(mode,raceSnapshot.displayData.edge63?.fitAlerts===false) && JSON.stringify(currentDisplayData(plan))===JSON.stringify(raceSnapshot.displayData) && sameStrategyReview(currentRaceReview(),raceSnapshot.strategyReview);
     if (same) raceSnapshot.timeline = current;
   } catch { same = false; }
   alert.dataset.stale=same?'':'1';

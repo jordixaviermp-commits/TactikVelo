@@ -413,7 +413,7 @@ function mountEnergy(get, route) {
     if (finished) message = 'Meta · '+index+' de '+count+' avisos emitidos.';
     else if (now) message = 'Aviso '+index+' de '+count+' · '+reasons[event.reason]+' · Ahora';
     else if (next.reason === 'complete') message = 'Se han emitido todos los avisos.';
-    else if (!field.edge63 && get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera por falta de referencia de navegación.';
+    else if (!field.edge63 && get('[data-sim-signal]').value!=='ok') message = 'Avisos en espera · sin referencia de navegación.';
     else if (next.reason === 'blocked') message = 'Aviso pendiente hasta reanudar la marcha.';
     else if (next.remainingKj > 1e-8) message = 'Próximo aviso en '+Math.ceil(next.remainingKj)+' kJ o en '+realTime(next.remainingSec)+' como máximo.';
     else message = 'Próximo aviso en '+realTime(next.remainingSec)+

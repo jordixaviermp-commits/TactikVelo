@@ -31,14 +31,11 @@ export function edgeData(plan,{track,waypoints,water,events,owner}) {
     if(p.type==='oficial'||p.type==='avit')mark(p.d,'U');
     else if(p.stop>0)mark(p.d,'S');
   }
-  const selected=owner==='fit'?new Set(selectCoursePoints(events,track.distance)):null;
-  let missing=0;
   for(const event of events){
     if(!event.intake)continue;
     const {type,kind,grams}=event.intake,d=Math.round(event.d);
     // Los avisos en meta o fuera del límite del TD permanecen en el FIT.
     if(!Number.isFinite(d)||d<0||d>=distance)continue;
-    if(selected&&!selected.has(event))missing++;
     reminders.push({type,d});
     if(type==='F'){
       const prev=portions.get(d);
@@ -48,8 +45,13 @@ export function edgeData(plan,{track,waypoints,water,events,owner}) {
   }
   const cues=displayCues(reminders,distance);
   const stops=displayStops(Array.from(pins,([d,type])=>({type,d})),distance);
-  return {...edgeProfile(track.points,track.hasEle),fitAlerts:owner==='fit',missing,cues,stops,
+  const data={...edgeProfile(track.points,track.hasEle),fitAlerts:owner==='fit',cues,stops,
     portions:cues.filter(c=>c.type==='F').map(c=>portions.get(c.d))};
+  // Incluso en modo Display hay avisos que solo puede emitir el FIT.
+  const linked=linkedPoints(events,data,plan);
+  const selected=new Set(selectCoursePoints(linked,track.distance));
+  data.missing=linked.filter(e=>e.intake&&!selected.has(e)).length;
+  return data;
 }
 
 // Solo se quitan las tomas que el Edge puede hacer sonar. Un W en una
@@ -63,7 +65,8 @@ export function linkedPoints(events,edge,plan) {
 
 export function edgeTransfer(plan,prefs,data,terrain,work,ranges) {
   const {relief,fitAlerts,missing,profile,cues,stops,portions}=data;
-  if(missing)throw Error('El FIT deja fuera '+missing+' avisos de tomas. Elige Race Display para los avisos o reduce puntos en Trayecto FIT.');
+  if(missing)throw Error('El FIT deja fuera '+missing+(missing===1?' aviso de toma. ':' avisos de tomas. ')+
+    (fitAlerts?'Elige Race Display para los avisos o reduce puntos en Trayecto FIT.':'Reduce puntos en Trayecto FIT.'));
   const code=encodeTerrainDisplay(plan,{...prefs,edge63:{relief,fitAlerts}},profile,cues,terrain,work,ranges,stops,portions);
   const decoded=decodeDisplay(code,plan);
   if(decoded.edge63?.fitAlerts!==fitAlerts||decoded.cues.length!==cues.length||
