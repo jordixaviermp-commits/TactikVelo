@@ -8,7 +8,7 @@ test('cada intención rellena intensidad, bajadas y fatiga',()=>{
   const a=applyGoal(pace,'rodar');
   assert.deepEqual([a.intent,a.descent.dirt,a.drift.on,a.goal],['z2','careful',true,'rodar']);
   const b=applyGoal(a,'competir');
-  assert.deepEqual([b.intent,b.descent.dirt,b.drift.on,b.goal],['race','fast',false,'competir']);
+  assert.deepEqual([b.intent,b.descent,b.drift.on,b.goal],['race',undefined,false,'competir']);
   const c=applyGoal(b,'');
   assert.deepEqual([c.intent,c.descent,c.drift.on,c.goal],['race',undefined,false,undefined]);
 });

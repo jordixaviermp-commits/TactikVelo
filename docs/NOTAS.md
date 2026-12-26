@@ -2,6 +2,10 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v173: «A competir» ya no marca bajadas rápidas
+- Con 50 salidas de montaña de un ciclista, sin usar sus vatios: en las 13 competiciones el error típico de Opus sube de 3,9 a 4,7 % con «Rápido». En las otras 37, «Prudente» lo baja de 6,3 a 5,7 % y se mantiene.
+- Compitiendo se baja un 10 % más deprisa en pista y asfalto, pero un 3 % más despacio en sendero; el ajuste «en tierra» no distingue.
+
 ## v172: el foco vuelve al botón que abrió la ventana
 - Al redibujarse el Planner, el foco saltaba al primer botón con el mismo `data-pv` (la llegada en vez del título). Ahora se restaura el mismo de la lista. Era el fallo intermitente de `work-app.browser.mjs`.
 

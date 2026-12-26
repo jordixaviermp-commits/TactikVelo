@@ -1734,11 +1734,12 @@ export const INTENTS = {
 const MTB_SHARES = { z2: [0.45, 0.10], tempo: [0.52, 0.11], sweet: [0.55, 0.11], race: [0.59, 0.12] };
 /** «¿A qué vas?», solo en bici de montaña. Rellena la intensidad, cómo bajas en tierra y la fatiga, y suma el tiempo
  *  que se pasa parado. Medido en 25 salidas de un solo ciclista: sin competir, las paradas fueron el 12 % del tiempo en
- *  marcha y compitiendo casi cero. Lo de «a ritmo», las bajadas y la fatiga son suposiciones sin medir. */
+ *  marcha y compitiendo casi cero. Bajadas, comprobadas con 50 salidas: «prudentes» al rodar mejora la predicción;
+ *  «rápidas» al competir la empeoraba (en sendero no baja más deprisa). «A ritmo» y la fatiga siguen sin medir. */
 export const GOALS = Object.freeze({
   rodar: { label:'A rodar', intent:'z2', dirt:'careful', drift:true, stopsPerHour:7 },
   ritmo: { label:'A ritmo', intent:'tempo', dirt:'', drift:false, stopsPerHour:3.5 },
-  competir: { label:'A competir', intent:'race', dirt:'fast', drift:false, stopsPerHour:0 },
+  competir: { label:'A competir', intent:'race', dirt:'', drift:false, stopsPerHour:0 },
 });
 /** El ritmo con lo que rellena `key` ('' lo quita). No pisa lo que el ciclista haya cambiado a mano: solo escribe en la
  *  bajada y la fatiga si siguen como las dejó la elección anterior (o sin tocar). Con «Personalizado» no cambia los vatios. */
