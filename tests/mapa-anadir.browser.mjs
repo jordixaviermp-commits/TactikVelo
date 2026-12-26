@@ -19,7 +19,18 @@ async function run(width,height){
   const stop=await put('stop'),at0=await read();await onPlot(.45);assert.notEqual(await read(),at0,'la gráfica mueve el sitio');
   const plotted=await read();await onMap(.7);assert.notEqual(await read(),plotted,'el mapa mueve el sitio');
   const where=(await read()).replace(' km','');assert.ok((await card.innerText()).includes(where),'la ficha dice el km de la línea');
-  assert.ok(await N.locator('.mp-adding').evaluate(el=>{const a=el.getBoundingClientRect(),m=document.querySelector('.rm-mapbox').getBoundingClientRect();return a.top>=m.top-1&&a.bottom<=m.bottom+1&&a.right<=innerWidth+1}),`${width}: la lista cabe en el mapa`);
+  // explored() sustituye la ficha al cambiar de km. Leer la ficha actual y su
+  // mapa en el mismo fotograma, sin guardar una referencia a la anterior.
+  const layout=await page.waitForFunction(()=>{
+    const map=document.querySelector('#race-mobile[data-mapa][open] .rm-mapbox');
+    const card=map?.querySelector('.mp-adding');
+    if(!card?.offsetHeight||!map.offsetHeight)return false;
+    const a=card.getBoundingClientRect(),m=map.getBoundingClientRect();
+    return {top:a.top-m.top,bottom:m.bottom-a.bottom,left:a.left-m.left,right:Math.min(innerWidth,m.right)-a.right};
+  });
+  const space=await layout.jsonValue();
+  await layout.dispose();
+  assert.ok(Object.values(space).every(gap=>gap>=-1),width+': la lista cabe en el mapa '+JSON.stringify(space));
   await o.shot('mapa-anadir');
   const n=(await wps()).length;await stop.tap();await page.waitForFunction(n=>TV.S.wps.length===n+1,n);
   assert.ok((await wps()).some(w=>w.type==='oficial'));await N.locator('.mp-card [data-mp-move]').waitFor();assert.match(await card.innerText(),/Parada/);
