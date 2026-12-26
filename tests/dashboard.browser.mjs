@@ -763,9 +763,16 @@ try {
       await analytics.locator('[data-an=open-import]').click();
       await analytics.locator('#an-reference').waitFor();
       assert.equal(await analytics.locator('.an-bar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
-      assert.ok(await analytics.locator('#an-reference option').count()>=2);
-      const reference=await analytics.locator('#an-reference').inputValue();
-      const lastRef=await analytics.locator('#an-reference option').last().getAttribute('value');
+      // Este recorrido deshizo la creación para probar un plan antiguo. Ninguna
+      // exportación debe convertirse en su referencia sin elegirla expresamente.
+      const refs=analytics.locator('#an-reference option:not([value=""])');
+      assert.ok(await refs.count()>=2);
+      assert.equal(await analytics.locator('#an-reference').inputValue(),'');
+      assert.ok(await analytics.locator('[data-an="import"]').isDisabled());
+      const reference=await refs.first().getAttribute('value');
+      await analytics.locator('#an-reference').selectOption(reference);
+      assert.ok(await analytics.locator('[data-an="import"]').isEnabled());
+      const lastRef=await refs.last().getAttribute('value');
       await analytics.locator('#an-reference').selectOption(lastRef);
       const refresh=analytics.locator('[data-an="refresh"]');
       assert.equal(await refresh.getAttribute('aria-label'),'Actualizar actividades');

@@ -34,12 +34,12 @@ export function makeView(route,canMap,canDownload){
       <button class="tv-action is-primary" data-rm-gps aria-pressed="false">${icon('gps')}<span>Seguir GPS</span></button>
       <button type="button" class="tv-action" data-rm-back aria-label="Volver" title="Volver">${icon('close')}${icon('back')}<span>Salir</span></button>
     </header>
-    <div class="rm-plan-clock" hidden></div>
     <div class="rm-tabs" role="group" aria-label="Modo de En ruta">
       <button class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Consulta</button>
       <button class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}Navegación</button>
       ${control('options','Ajustes de En ruta','options')}
     </div>
+    <div class="rm-plan-clock" hidden></div>
     <div class="rm-grid">
       <section class="rm-view" aria-label="Recorrido y perfil">
         <div class="rm-mapbox">

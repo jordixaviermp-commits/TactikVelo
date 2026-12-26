@@ -5710,7 +5710,7 @@ function pvHeading(id) {
 /** Al volver de una ventana, el resumen se completa con la mejor hora si aún no se había buscado. */
 const topLater=()=>{if(!bestHourReady())setTimeout(()=>{if(!BOOK&&S.track&&S.stage==='plan'&&!plannerPage&&document.getElementById('top'))renderTop();},60);};
 function renderTop() {
-  const t = S.track, end = S.start + Math.round(S.tl.total/60000)*60000, moving = S.tl.moving, tab = plannerPage;
+  const t = S.track, tab = plannerPage;
   const forecast=plannerWeather();
   const {skyMain,rainMain}=skyRain(forecast.rows);
   const RL = !tab ? riskList() : [];

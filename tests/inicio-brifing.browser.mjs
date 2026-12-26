@@ -64,6 +64,15 @@ async function run(width,height){
   assert.equal(await page.locator('#race-mobile .rm-read span').textContent(),'Plan '+predicted.slice(0,5));
   await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});
   assert.equal(await page.locator('[data-act="example"]').count(),0,'Inicio ya no ofrece la ruta de ejemplo');
+  // Desde Inicio cada acceso abre su propio destino con la misma ruta.
+  const id=(await o.plan()).id;
+  for(const [to,selector] of [['edit','#top .pv-board'],['briefing','#tp-briefing .bf-sheet'],['sec-compare','#sec-compare [data-act="ride-pick"]']]){
+    await card.locator('[data-to="'+to+'"]').tap();
+    await page.locator(selector).first().waitFor();
+    assert.equal((await o.plan()).id,id);
+    await page.locator('#homebtn').tap();
+    await card.waitFor();
+  }
   // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
   await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');
