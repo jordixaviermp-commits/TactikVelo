@@ -78,7 +78,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v180';
+const APP_VERSION = 'v181';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -533,8 +533,9 @@ function build() {
     if (part.length > 1) { S.surfOffset = S.full.points.find(p => p.d >= a && p.d <= b).d; S.track = R.buildTrack(part); } else { S.range = null; S.track = S.full; }
   } else S.track = S.full;
   S.climbs = R.findClimbs(S.track.points);
-  S.wallsWhy = R.wallsUnavailable(S.track, S.eleSrc);
-  S.walls = S.wallsWhy ? [] : R.findWalls(S.track.points);
+  const demFrom=useDem?S.demFrom:null;
+  S.wallsWhy = R.wallsUnavailable(S.track, S.eleSrc, demFrom);
+  S.walls = S.wallsWhy ? [] : R.findWalls(S.track.points,{maxGap:demFrom==='ign5'?50:Infinity});
   S.samples = R.samplePoints(S.track.points);
   retime();
 }
@@ -1067,7 +1068,7 @@ async function fetchDem() {
   try {
     let d = 0;
     const pts = S.raw.map(([lat, lon], i) => { if (i) d += R.haversine(S.raw[i - 1][0], S.raw[i - 1][1], lat, lon); return { lat, lon, d }; });
-    const fine = await ignElevation(pts, { signal });
+    const fine = await ignElevation(pts, { signal, mtb:S.pace?.profile==='mtb' });
     if (signal.aborted) return;
     const samples = fine?.samples || R.demSamples(pts);
     const elevs = fine?.elevs || [];
@@ -1088,7 +1089,7 @@ async function fetchDem() {
       elevs.push(...j.elevation);
     }
     S.dem = R.applyDem(pts, samples, elevs).map((e) => Math.round(e * 10) / 10);
-    S.demFrom = fine ? 'ign' : 'om';
+    S.demFrom = fine?.source || 'om';
     saveRecent(S.id, S.name, S.raw, S.dem);
   } catch (e) {
     if (signal.aborted) return;
@@ -1246,6 +1247,7 @@ const services = () => {
 };
 /** Firme de la ruta (carretera, pista, sendero) desde OpenStreetMap, por trozos de ~30 km; se guarda por ruta y sentido. */
 const K_SURF = 'tv-superficie';
+const TRAIL_VERSION = 1; // Material del sendero y grados distintos al subir y bajar.
 const surfKey = () => `${S.id}|${S.reversed ? 'r' : 'n'}`;
 async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   if(force&&S.sources)S.sources.surface=true;
@@ -1253,7 +1255,9 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   S.surfaceAttempted=true;
   const cache = store.get(K_SURF, {});
   const have = cache[surfKey()], miss = (have?.segs || []).filter((g) => g.miss);
-  if (!force && have && !miss.length) { S.surf = have; retime(); return update(); }
+  const topology=S.pace?.profile==='mtb';
+  const refreshTrail=topology && have?.trailVersion!==TRAIL_VERSION && have?.segs?.some(g=>g.cls==='sendero') && globalThis.navigator?.onLine!==false;
+  if (!force && have && !miss.length && !refreshTrail) { S.surf = have; retime(); return update(); }
   const key = surfKey(), P = S.full.points, all = R.surfaceChunks(P);
   // si ya hay trozos buenos guardados, se conservan y solo se piden los que faltan (los trozos son siempre los mismos para una ruta)
   const resume = miss.length && miss.every((g) => all.some((c) => c[0] === g.d0 && c[1] === g.d1));
@@ -1261,7 +1265,6 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   SURF_CTL?.abort(); const ctl = childCtl(parent); SURF_CTL = ctl; const sig = ctl.signal;
   S.sLoading = true; S.sErr = ''; const result = { at: Date.now(), segs: resume ? have.segs.filter((g) => !g.miss) : [], quality: resume ? [...(have.quality || [])] : [] }; refreshDataNotices();
   if(resume&&have.detail)result.detail=[...have.detail];
-  const topology=S.pace?.profile==='mtb';
   if(topology)result.junctions=resume?[...(have.junctions||[])]:[];
   if (resume && have.lite) result.lite = have.lite.filter(([a, b]) => !chunks.some((c) => c[0] === a && c[1] === b));
   const failed = []; let lastErr = '', down = false, kept = 0;
@@ -1273,18 +1276,27 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     if (sig.aborted) return;
     // Si ya han fallado todos los servidores, el resto de la ruta no vuelve a esperarlos.
     let { json, error } = down ? { error: lastErr } : await overpassWithin(R.surfaceQuery(P, d0, d1, topology), MAP_WAIT, sig);
-    if (!json && !sig.aborted) {
-      down = true; lastErr = error;
+    // Al renovar una caché anterior, una respuesta vacía no debe borrar
+    // caminos ya identificados ni impedir la consulta del trozo siguiente.
+    if ((!json || (refreshTrail && !json.elements?.length)) && !sig.aborted) {
+      if(!json){down = true; lastErr = error;}
       const inside = (g) => g.d0 >= d0 - 1 && g.d1 <= d1 + 1, old = resume ? [] : (have?.segs || []).filter(inside);
-      if (old.some((g) => g.cls) && !old.some((g) => g.miss) && !have.lite?.some((c) => c[0] === d0 && c[1] === d1)) {
+      const lite=have?.lite?.some((c) => c[0] === d0 && c[1] === d1);
+      if (old.some((g) => g.cls) && !old.some((g) => g.miss) && (!lite || refreshTrail)) {
         // Lo guardado es más completo que el respaldo: se conserva.
-        result.segs.push(...old); result.quality.push(...(have.quality || []).filter(inside));
+        if(lite)(result.lite ||= []).push([d0,d1]);
+        result.segs.push(...old);
+        for(const row of have.quality||[]){
+          if(row.d0<d1&&row.d1>d0)result.quality.push({...row,d0:Math.max(d0,row.d0),d1:Math.min(d1,row.d1)});
+        }
         if (have.detail) (result.detail ||= []).push(...have.detail.filter(inside));
         if (topology) result.junctions.push(...(have.junctions || []).filter((d) => d >= d0 && d < d1));
         kept++; continue;
       }
-      json = await surfaceTiles(P, d0, d1, { signal: sig });
-      if (json) (result.lite ||= []).push([d0, d1]);
+      if(!json){
+        json = await surfaceTiles(P, d0, d1, { signal: sig });
+        if (json) (result.lite ||= []).push([d0, d1]);
+      }
     }
     if (sig.aborted || key !== surfKey()) return; // cancelada: no se toca S.surf ni se guarda lo parcial (los trozos sin pedir no tendrían marca «miss»)
     if (!json) {
@@ -1293,8 +1305,8 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
       failed.push(`km ${Math.round(d0 / 1000)}-${Math.round(d1 / 1000)}`); lastErr = error;
     } else {
       result.segs.push(...R.matchSurface(P, json.elements || [], d0, d1, { quality: result.quality }));
-      // La misma respuesta trae el estado de cada pista. Lo usa el Motor Opus 5.6.
-      (result.detail||=[]).push(...matchGround(P,json.elements||[],d0,d1).map(g=>({d0:Math.round(g.d0),d1:Math.round(g.d1),k:g.k})));
+      // Opus y Astra comparten la misma información de firme y senderos.
+      (result.detail||=[]).push(...matchGround(P,json.elements||[],d0,d1).map(g=>({...g,d0:Math.round(g.d0),d1:Math.round(g.d1)})));
       // Reutilizar la geometría ya consultada. No se descargan teselas en lote.
       if(!LIB_REMOVED.has(S.id))void savePaths(key,d0,d1,pathSketch(json.elements||[])).catch(()=>{});
       if(topology)result.junctions.push(...mtbJunctions(P,json.elements||[],d0,d1));
@@ -1306,6 +1318,7 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
     }
   }
   S.sLoading = false; S.sProg = '';
+  if((!resume&&!kept)||have?.trailVersion===TRAIL_VERSION)result.trailVersion=TRAIL_VERSION;
   if (kept) { if (kept === chunks.length) result.at = have.at; toast('OpenStreetMap no contesta. Se mantiene el firme que ya tenías.', true); }
   result.segs.sort((a, b) => a.d0 - b.d0); result.quality.sort((a, b) => a.d0 - b.d0);
   result.detail?.sort((a,b)=>a.d0-b.d0);
@@ -1345,7 +1358,7 @@ function rawSurfaceSegments(surface=S.surf) {
 function groundSegs() {
   if(!Array.isArray(S.surf?.detail)||S.sources?.surface===false)return null;
   const off=S.surfOffset||0,len=S.track.distance,chosen=S.sources?.ground&&S.sources.ground!=='auto';
-  return S.surf.detail.filter(g=>!chosen||g.k!=='x').map(g=>({d0:Math.max(0,g.d0-off),d1:Math.min(len,g.d1-off),k:g.k})).filter(g=>g.d1>g.d0);
+  return S.surf.detail.filter(g=>!chosen||g.k!=='x').map(g=>({...g,d0:Math.max(0,g.d0-off),d1:Math.min(len,g.d1-off)})).filter(g=>g.d1>g.d0);
 }
 /** Estado de la dificultad para el panel MTB. El firme guardado antes de v124 no la lleva ('missing'). */
 function surfState() {
@@ -1356,7 +1369,7 @@ function surfState() {
 function surfQuality(surface=S.surf) {
   if (!surface||S.sources?.surface===false) return [];
   const off = S.surfOffset || 0, len = S.track.distance;
-  return [...(surface.quality||[]), ...surface.segs.filter((g) => !g.cls && !g.miss).map((g) => ({ d0: g.d0, d1: g.d1, q: 'unmapped' }))].map((g) => ({ d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off), q: g.q })).filter((g) => g.d1 > g.d0);
+  return [...(surface.quality||[]), ...surface.segs.filter((g) => !g.cls && !g.miss).map((g) => ({ d0: g.d0, d1: g.d1, q: 'unmapped' }))].map((g) => ({ ...g, d0: Math.max(0, g.d0 - off), d1: Math.min(len, g.d1 - off) })).filter((g) => g.d1 > g.d0);
 }
 const SURF = { carretera: 'Carretera', pista: 'Pista', sendero: 'Sendero', '': 'Sin datos' };
 const SURF_COL = { carretera: '#4b5563', pista: '#b5651d', sendero: '#2e7d32', '': '#8793A0' };
@@ -2114,7 +2127,7 @@ function loadRouteInputs(name,points,settings) {
     dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, feedMode:'smart', every:30, custom: null, fuel: null, versions:normalizeStrategies(settings?.versions), strategyName:typeof settings?.strategyName==='string'?settings.strategyName.slice(0,40):'', history:normalizeHistory(settings?.history), cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'mapFood', 'mapWps', 'mapClimbs', 'mapStops', 'mapGoals', 'mapNotes', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
-    if(S.dem&&['ign','om'].includes(settings.demFrom))S.demFrom=settings.demFrom;
+    if(S.dem&&Object.hasOwn(Wizard.demNames,settings.demFrom))S.demFrom=settings.demFrom;
     S.strategyLock=settings.strategyLock===true;
     if(typeof settings.strategyRevision?.stamp==='string' && /^[a-f0-9]{16}$/.test(settings.strategyRevision.stamp)&&Number.isFinite(settings.strategyRevision.at)&&['ready','review','conflict'].includes(settings.strategyRevision.state))S.strategyRevision={...settings.strategyRevision};
     if(S.fuel?.habits){
@@ -4613,7 +4626,7 @@ function eleNote() {
   const q = S.full?.quality || {};
   return S.demWait ? 'Open-Meteo pide esperar: en un minuto se vuelve a pedir la altitud del terreno…'
     : S.demLoading ? 'Cargando la altitud del terreno…'
-    : S.eleSrc === 'dem' ? 'Modelo del terreno: IGN (25 m) en España y Copernicus (90 m) en el resto. Es uniforme para cualquier track, pero no ve puentes ni túneles (se corrigen solos los saltos de ida y vuelta).'
+    : S.eleSrc === 'dem' ? (Wizard.demNames[S.demFrom]||'Modelo del terreno')+'. La altitud sigue el suelo y puede variar en puentes y túneles.'
     : !S.track.hasEle ? 'El archivo no trae altitud.'
     : `La que trae el archivo${q.noise ? ` (ruido ±${nf1.format(q.noise)} m${q.repaired ? `, ${q.repaired} salto${q.repaired > 1 ? 's' : ''} de túnel o puente arreglado${q.repaired > 1 ? 's' : ''}` : ''})` : ''}.`;
 }

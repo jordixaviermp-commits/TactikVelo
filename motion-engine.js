@@ -4,7 +4,7 @@
 // los demás motores. Distancias en m. El simulador trabaja en segundos y la
 // línea de tiempos sale en ms, con el mismo formato que `timeline`.
 import { gearEffect } from './bike-setup.js';
-import { airDensity, paceWatts, INTENTS, WIND_AT_RIDER as RIDER_WIND } from './logic.js';
+import { airDensity, paceWatts, INTENTS, WIND_AT_RIDER as RIDER_WIND, trailDetails, trailLevel, trailRolling } from './logic.js';
 import { limitLearning, setLearningBase } from './lib/track.js';
 
 const G=9.81, RAD=Math.PI/180, KX=111320, KY=110540;
@@ -59,7 +59,8 @@ export function groundCode(tags={}) {
 }
 
 /** Firme detallado entre d0 y d1. Mismo criterio de emparejamiento que `matchSurface`: la vía más
- *  cercana a menos de 25 m que lleve la dirección de la ruta. Devuelve [{ d0, d1, k }]. */
+ *  cercana a menos de 25 m que lleve la dirección de la ruta. Conserva el
+ *  código k original junto a los atributos MTB opcionales del sendero. */
 export function matchGround(points,ways,d0,d1,{step=25,maxDist=25}={}) {
   const kx=KX*Math.cos(points[0].lat*RAD), cell=100, index=new Map(), wanted=new Set();
   const total=points.at(-1).d;
@@ -79,13 +80,13 @@ export function matchGround(points,ways,d0,d1,{step=25,maxDist=25}={}) {
     wanted.add(key(cx,cy));
   }
   for(const way of ways||[]){
-    const g=way.geometry||[],k=groundCode(way.tags);
+    const g=way.geometry||[],k=groundCode(way.tags),trail=trailDetails(way.tags);
     for(let i=1;i<g.length;i++){
       const ax=g[i-1].lon*kx,ay=g[i-1].lat*KY,bx=g[i].lon*kx,by=g[i].lat*KY;
       const x0=Math.floor((Math.min(ax,bx)-maxDist)/cell),x1=Math.floor((Math.max(ax,bx)+maxDist)/cell);
       const y0=Math.floor((Math.min(ay,by)-maxDist)/cell),y1=Math.floor((Math.max(ay,by)+maxDist)/cell);
       if(!((x1-x0+1)*(y1-y0+1)<=2500))continue;
-      const seg={ax,ay,bx,by,k,angle:Math.atan2(bx-ax,by-ay)};
+      const seg={ax,ay,bx,by,k,trail,angle:Math.atan2(bx-ax,by-ay)};
       for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
         const q=key(x,y);
         if(!wanted.has(q))continue;
@@ -96,17 +97,17 @@ export function matchGround(points,ways,d0,d1,{step=25,maxDist=25}={}) {
   }
   const out=[];
   for(const p of probes){
-    let best='x',near=maxDist;
+    let best='x',near=maxDist,trail=null;
     for(const s of index.get(key(p.cx,p.cy))||[]){
       const vx=s.bx-s.ax,vy=s.by-s.ay,f=clamp(((p.x-s.ax)*vx+(p.y-s.ay)*vy)/(vx*vx+vy*vy||1),0,1);
       let dist=Math.hypot(p.x-s.ax-f*vx,p.y-s.ay-f*vy);
       const turn=Math.abs((s.angle-p.head+3*Math.PI)%(2*Math.PI)-Math.PI);
       if(Math.min(turn,Math.PI-turn)>.6)dist+=40; // un cruce, no el camino que se sigue
-      if(dist<=near){near=dist;best=s.k;}
+      if(dist<=near){near=dist;best=s.k;trail=s.trail;}
     }
     const last=out.at(-1);
-    if(last?.k===best)last.d1=p.b;
-    else out.push({d0:p.a,d1:p.b,k:best});
+    if(last?.k===best&&last.q===trail?.q&&last.uphill===trail?.uphill&&last.material===trail?.material)last.d1=p.b;
+    else out.push({d0:p.a,d1:p.b,k:best,...trail});
   }
   return out;
 }
@@ -394,14 +395,31 @@ function learnedFactors(input,neutral,strength){
   }));
 }
 
-function groundCells(track,bike,ground,surfaces) {
+const TRAIL_CODE={flow:'f',normal:'s',technical:'d',veryTechnical:'e'};
+function groundCells(track,bike,ground,surfaces,mtb,manual,reliable) {
   const {n,ds}=track,codes=new Uint8Array(n).fill(CODES.indexOf(bike.fallback)),known=new Uint8Array(n);
+  const rolling=mtb?new Float64Array(n):null;
   const paint=(rows,code)=>{
     for(const r of rows||[]){
       const k=code(r);
       if(!k||!finite(r.d0)||!finite(r.d1)||!(r.d1>r.d0))continue;
       const a=clamp(Math.round(r.d0/ds),0,n),b=clamp(Math.round(r.d1/ds),0,n);
-      for(let i=a;i<b;i++){codes[i]=CODES.indexOf(k);known[i]=1;}
+      for(let i=a;i<b;i++){
+        let surface=k;
+        if(mtb){
+          rolling[i]=0;
+          if(k!=='x'&&GROUND[k].group==='sendero'&&r.q!=null){
+            // Las clases antiguas no contienen q. En las nuevas, q vacío
+            // identifica un sendero cuyo material no declara la dificultad.
+            // En manual el selector ya fija el límite de velocidad y
+            // conserva la rodadura de un sendero sin grado declarado.
+            const level=trailLevel(r,reliable?track.g[i]:0);
+            surface=!manual&&Object.hasOwn(TRAIL_CODE,level)?TRAIL_CODE[level]:'s';
+            if(!manual&&!level)rolling[i]=trailRolling(r.material);
+          }
+        }
+        codes[i]=CODES.indexOf(surface);known[i]=1;
+      }
     }
   };
   // Las tres clases del Planner cubren las consultas guardadas antes de este motor.
@@ -413,7 +431,7 @@ function groundCells(track,bike,ground,surfaces) {
   paint(ground,r=>!Object.hasOwn(GROUND,r.k)||r.k==='x'&&!trail?null:r.k);
   const unmapped=CODES.indexOf('x');
   let covered=0;for(let i=0;i<n;i++)if(known[i]&&codes[i]!==unmapped)covered++;
-  return {codes,known,coverage:covered/n};
+  return {codes,known,rolling,coverage:covered/n};
 }
 
 /**
@@ -429,10 +447,10 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const own=road&&(isRoad(pace)||!BIKES[pace.profile]),frame=BIKES[pace.profile]||BIKES.road_endurance;
   const bike=own?{...frame,crr:frame.crr+ROAD.crr}:frame,company=own&&COMPANY[pace.company]||COMPANY.solo;
   const track=motionTrack(points,{half:bike.half,hasEle:!!hasEle,noise:finite(noise)?noise:0}),{n,ds}=track;
-  const {codes,known,coverage}=groundCells(track,bike,ground,surfaces);
   const trail=pace.profile==='mtb'?TRAIL[pace.mtbTrail]:null;
+  const {codes,known,coverage,rolling:material}=groundCells(track,bike,ground,surfaces,pace.profile==='mtb',trail?pace.mtbTrail:null,hasEle&&noise<4);
   const ride=gearEffect(pace),rolling=ride?Math.max(.002,bike.crr+ride.crr):bike.crr;
-  const crr=Float64Array.from(codes,k=>rolling+GROUND[CODES[k]].extra*bike.rough);
+  const crr=Float64Array.from(codes,(k,i)=>rolling+(GROUND[CODES[k]].extra+(material?.[i]||0))*bike.rough);
   /** Velocidad que admite cada celda por firme, bajada y curva. */
   const speeds=({paved=false,straight=false}={})=>{
     const limit=new Float64Array(n);

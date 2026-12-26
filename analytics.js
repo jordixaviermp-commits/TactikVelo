@@ -205,11 +205,24 @@ function returnSurfaces(plan,ride,projected,idx,flags){
   return {rows:reliableBySurface(plan,intervals,surf),intervals};
 }
 
+// Medias de los registros FIT ponderadas por tiempo, no puntuaciones
+// totales de Garmin. Un sensor puede aportar solo una de las dos señales.
+function addDynamics(row,sample,ms){
+  for(const key of ['grit','flow']){
+    const value=sample[key];
+    if(!finite(value)||value<0)continue;
+    const d=row.dynamics??={grit:null,gritMs:0,flow:null,flowMs:0};
+    const time=key+'Ms',before=d[time];
+    d[time]+=ms;
+    d[key]=((d[key]??0)*before+value*ms)/d[time];
+  }
+}
+
 // Una sola pasada ordenada. Los cortes de señal abren otro parcial incluso
 // si el GPS regresa al mismo metro. Una pausa en un límite corresponde al
 // tramo que sale de ese punto (salvo al final del registro).
 function splitReport(plan,intervals,stopRows){
-  const cuts=splitCuts(plan), splits=[],series=[];
+  const cuts=splitCuts(plan), splits=[],series=[],summary={};
   const plannedKj=plannedWork(plan);
   let planKj=plannedKj(0,0),workSum=0,workMs=0;
   const surfaceRows=Object.entries(labels).map(([cls,label])=>({cls,label,distance:0,plan:0,base:0,real:0,wSum:0,wTime:0,workSum:0,workMs:0,planKj:plannedKj(0,0),firstD:null}));
@@ -286,6 +299,10 @@ function splitReport(plan,intervals,stopRows){
       if(stop&&b===a&&a<range.b&&dwells[di]?.d===a)dwell+=dwells[di++].ms;
       row.moving+=move;row.stopped+=stop;row.reference+=ref;row.plannedStop+=dwell;
       moving+=move;reference+=ref;real+=move+stop;planned+=ref+dwell;
+      if(it.dynamics&&move>0){
+        addDynamics(row,it.dynamics,move);
+        addDynamics(summary,it.dynamics,move);
+      }
       if(finite(it.w)){row.wSum+=it.w*move;row.wTime+=move;}
       if(planKj!==null)planKj+=plannedKj(a,b);
       if(it.powerOK){
@@ -316,7 +333,7 @@ function splitReport(plan,intervals,stopRows){
   const power=({wTime,wSum,workSum,workMs,planKj,...r})=>({...r,watts:wTime?wSum/wTime:null,
     work:workSummary(planKj,workSum,workMs,r.moving??r.real)});
   return {
-    work:workSummary(planKj,workSum,workMs,moving),
+    ...summary,work:workSummary(planKj,workSum,workMs,moving),
     graph:reducedGraph(series).map(({keep,...q})=>q),
     splits:splits.map(r=>({...power(r),plan:r.reference+r.plannedStop,real:r.moving+r.stopped})),
     reliableSurfaces:reliableBySurface(plan,intervals,surf),
@@ -367,7 +384,14 @@ export function analyzeRide(plan,input,{name='Actividad',replayMtb=false,route=n
     if(realMove&&finite(b.w)){wSum+=b.w*dt;wTime+=dt;}
     while(doubt<doubtful.length&&doubtful[doubt].end<=a.t)doubt++;
     const uncertain=doubt<doubtful.length&&doubtful[doubt].start<b.t;
-    intervals.push({a:a.d,b:b.d,t0:a.t,t1:b.t,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1),uncertain});
+    const interval={a:a.d,b:b.d,t0:a.t,t1:b.t,ms:realMove,w:b.w,powerOK:finite(b.w)&&dt<=windowMs,stop:realStop,range:ranges.at(-1),uncertain};
+    // Solo marcha MTB sobre el trazado común. El índice de la muestra
+    // original conserva las señales que no necesita la proyección GPS.
+    if(deviations&&realMove&&!uncertain&&dt<=windowMs){
+      const {grit,flow}=ride[k];
+      if(grit!=null||flow!=null)interval.dynamics={grit,flow};
+    }
+    intervals.push(interval);
     if(pause){
       const last=pauses.at(-1);
       if(last&&last.end===a.t){last.end=b.t;last.ms+=dt;}

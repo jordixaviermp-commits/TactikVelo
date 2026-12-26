@@ -27,7 +27,25 @@ export function kilojoules(n,signed=false){
   return sign+formatKj.format(rounded)+' kJ';
 }
 const hasWork=w=>finite(w?.planKj)||finite(w?.realKj);
-const powerCoverage=n=>!finite(n)?'Sin datos':n<1&&n>=.995?'&gt;99 %':n>0&&n<.005?'&lt;1 %':Math.round(n*100)+' %';
+const signalCoverage=n=>!finite(n)?'Sin datos':n<1&&n>=.995?'&gt;99 %':n>0&&n<.005?'&lt;1 %':Math.round(n*100)+' %';
+// Cada canal puede tener cortes distintos. No confundir un cero válido con una ausencia.
+const dynamicScore=new Intl.NumberFormat('es-ES',{maximumFractionDigits:1,minimumFractionDigits:1});
+function dynamicsValues(row){
+  const d=row?.dynamics;
+  if(!d||!(row.moving>0))return '';
+  return [['Grit',d.grit,d.gritMs],['Flow',d.flow,d.flowMs]]
+    .filter(([,v,ms])=>finite(v)&&v>=0&&finite(ms)&&ms>0)
+    .map(([label,v,ms])=>label+' '+(v>0&&v<.05?'&lt;0,1':dynamicScore.format(v))+(ms<row.moving-1?' ('+signalCoverage(ms/row.moving)+')':''))
+    .join(' · ');
+}
+function dynamicsSummary(r){
+  const values=dynamicsValues(r);
+  if(!values)return '';
+  const grit=finite(r.dynamics.grit)?'Más Grit sugiere mayor dificultad. ':'';
+  const flow=finite(r.dynamics.flow)?'Menos Flow indica mayor fluidez. ':'';
+  return `<p class="an-tip" data-an-dynamics><b>Garmin MTB · ${values}</b><br>
+    ${grit}${flow}Medias por tiempo en marcha con señal fiable (% de cobertura). Garmin puntúa la sesión por separado. Estas medias no identifican el firme.</p>`;
+}
 function workLine(w){
   if(!hasWork(w))return '';
   const shown=[];
@@ -35,13 +53,13 @@ function workLine(w){
   if(finite(w.realKj))shown.push((w.missingMs?'Parcial ':'Medido ')+kilojoules(w.realKj));
   else shown.push('Sin medición completa');
   if(finite(w.deltaKj))shown.push('Dif. '+kilojoules(w.deltaKj,true));
-  if(w.missingMs)shown.push('Señal '+powerCoverage(w.coverage));
+  if(w.missingMs)shown.push('Señal '+signalCoverage(w.coverage));
   return '<small class="an-work-line">'+shown.join(' · ')+'</small>';
 }
 function workOverview(r){
   const w=r.work;
   if(!w)return '';
-  const coverage=finite(w.coverage)?powerCoverage(w.coverage)+' de la marcha con potencia':'Sin tiempo de marcha';
+  const coverage=finite(w.coverage)?signalCoverage(w.coverage)+' de la marcha con potencia':'Sin tiempo de marcha';
   const signal=!finite(w.realKj)?(finite(r.watts)?'Sin intervalos de potencia fiables.':'Sin potencia registrada en marcha.'):
     w.missingMs?'Faltan '+compact(w.missingMs)+' de potencia. Se muestra únicamente el subtotal medido.':'';
   const plan=finite(w.planKj)?'':'El plan no incluye potencia por tramo.';
@@ -105,7 +123,7 @@ function sessionFacts(r){
   const device=[['NP',session.np,'W'],['Pulso medio',session.hr,'lpm'],['Cadencia media',session.cadence,'rpm']]
     .filter(([,n])=>finite(n)).map(([label,n,unit])=>[label+' · FIT',n+' '+unit]);
   return `<div class="an-sensors">${[...entries,...device].map(([label,v])=>metrics(label,v)).join('')}</div>
-    ${device.length?'<p class="hint">Las métricas FIT corresponden a la sesión completa registrada por el dispositivo.</p>':''}`;
+    ${device.length?'<p class="hint">Las métricas con la etiqueta «FIT» corresponden a la sesión completa registrada por el dispositivo.</p>':''}`;
 }
 function diagnosis(r){
   const moving=r.moving-r.reference,stopped=r.stopped-r.plannedStop;
@@ -169,7 +187,7 @@ function engineOverview(c,mode,issue){
   const best=rows[0],margin=compact(Math.abs(gap(best)));
   const lead=compact(Math.abs(gap(rows[1])))===margin?'Empate al segundo':name(best);
   const power=c.powerMs>0&&finite(c.watts)
-    ?`Potencia media de ${watts(c.watts)}${finite(c.plannedWatts)?' frente a '+watts(c.plannedWatts)+' del plan':' sin previsión de potencia'} · ${powerCoverage(c.powerMs/c.realMs)} del tiempo con señal. El esfuerzo influye en el resultado.`
+    ?`Potencia media de ${watts(c.watts)}${finite(c.plannedWatts)?' frente a '+watts(c.plannedWatts)+' del plan':' sin previsión de potencia'} · ${signalCoverage(c.powerMs/c.realMs)} del tiempo con señal. El esfuerzo influye en el resultado.`
     :'Sin potencia comparable. No se puede comprobar si mantuviste el esfuerzo del plan.';
   const percent=n=>n>0&&n<.05?'&lt;0,1 %':n.toLocaleString('es-ES',{maximumFractionDigits:1})+' %';
   return `<details class="planner-detail" data-engine-report>
@@ -233,6 +251,7 @@ export function explorer(plan,r,tab,position,motion,work=false){
   </section>
   ${tab===1?`<label class="an-position"><span>Km <output id="an-km" class="num">${km(position)}</output></span><input id="an-position" type="range" min="0" max="${plan.points.at(-1).d}" step="any" value="${position}" aria-label="Kilómetro del recorrido"></label>`:''}
   <p class="an-tip">Toca el gráfico, el perfil o el mapa para ver el desfase${hasWork(r.work)?' y los kJ en ese punto':''}. Los valores entre muestras son aproximados.</p>
+  ${dynamicsSummary(r)}
   ${tab===0?diagnosis(r):''}`;
 }
 
@@ -242,7 +261,7 @@ export function focusDetail(r,d,s,tab,route){
   const title=s?esc(s.name):!q?'Sin referencia fiable':atEnd?(limited?'Último punto común':'Meta'):d===0?'Salida':'Tiempo de paso';
   const position=s?`Tramo · ${range(s)}`:`Acumulado · km ${km(d)}`;
   const endAction=(s||!atEnd)?button('finish',limited?'Ver último punto':'Ver meta','small'):button(tab===1?'summary':'segments',tab===1?'Ver resumen':'Ver tramos','small');
-  let fields='',detail='';
+  let fields='',detail='',dynamics='';
   if(s||q){
     const t=s||q,climb=!!s&&!finite(s.moving);
     const total=s?loss(s):q.total;
@@ -253,13 +272,15 @@ export function focusDetail(r,d,s,tab,route){
     if(!climb)fields+=metrics('Marcha',signed(moving),'',tone(moving))+metrics('Paradas',signed(total-moving),'',tone(total-moving));
     fields+=metrics(climb?'En marcha':s?'En el tramo':'Desfase',signed(total),'',tone(total));
     const sector=s||r.splits?.find(row=>d>=row.start&&d<=row.end);
+    const values=dynamicsValues(sector);
+    if(values)dynamics=`<small class="an-work-line" data-an-dynamics>Media ${s?'del tramo':range(sector)} · ${values}</small>`;
     const p=route?.points,idx=p&&indexAt(p,d);
     const elevation=!s&&p&&finite(p[idx].es)&&finite(p[Math.max(0,idx-1)].es)?Math.round(pointAt(p,d).es)+' m de altitud':'';
     const power=sector?[finite(sector.planWatts)?watts(sector.planWatts)+' plan':'',finite(sector.watts)?watts(sector.watts)+' reales':''].filter(Boolean).join(' / '):'';
     detail=[elevation,climb?'Solo en marcha':surfaces[sector?.cls],power?(s?'Media · ':'Media del tramo · ')+power:'',sector&&!finite(sector.watts)?'Sin sensor':''].filter(Boolean).join(' · ');
   }
   return `<div class="an-point"><small>${position}</small><b>${title}</b>${detail?'<span>'+detail+'</span>':''}</div>
-    ${fields?`<div class="an-focus-main"><div class="an-fields${s||!atEnd?' an-detail':''}">${fields}</div>${workLine(s?s.work:q.work)}</div>`:'<span>Sin datos para comparar en este punto.</span>'}
+    ${fields?`<div class="an-focus-main"><div class="an-fields${s||!atEnd?' an-detail':''}">${fields}</div>${workLine(s?s.work:q.work)}${dynamics}</div>`:'<span>Sin datos para comparar en este punto.</span>'}
     ${endAction}`;
 }
 function table(rows,kind,sorted=false){
@@ -268,11 +289,13 @@ function table(rows,kind,sorted=false){
   if(sorted)entries.sort((a,b)=>loss(b.s)-loss(a.s));
   return `<div class="an-table"><div class="an-tr an-th"><span>${kind==='surface'?'Firme':'Tramo'}</span><span>Plan</span><span>Real</span><span>Dif.</span></div>${entries.map(({s,i})=>{
     const detail=[kind==='split'?range(s):km(s.distance)+' km comunes',surfaces[s.cls]&&kind==='split'?surfaces[s.cls]:''].filter(Boolean);
+    const dynamics=kind==='split'&&dynamicsValues(s);
     const power=[finite(s.planWatts)?watts(s.planWatts)+' plan':'',finite(s.watts)?watts(s.watts)+' reales':'Sin sensor'].filter(Boolean);
     return `<button type="button" class="an-tr" data-an="${kind}" data-i="${i}">
       <span><b>${esc(s.name||s.label)}</b><small>${detail.join(' · ')}</small><small>${power.join(' · ')}</small></span>
       <span class="num">${compact(s.plan)}</span><span class="num">${compact(s.real)}</span>
-      <span class="num ${tone(loss(s))}">${signed(loss(s))}</span>${workLine(s.work)}</button>`;
+      <span class="num ${tone(loss(s))}">${signed(loss(s))}</span>${workLine(s.work)}
+      ${dynamics?`<small class="an-work-line" data-an-dynamics>${dynamics}</small>`:''}</button>`;
   }).join('')}</div>`;
 }
 export function segmentTables(r,plan,sorted){

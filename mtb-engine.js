@@ -3,7 +3,7 @@
 // Distancias en metros, tiempos en ms. La incertidumbre nunca genera trabajo.
 import { SURFACE_PHYSICS, bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
   limitLearning, setLearningBase, surfaceModel, timeAt, windingFactors } from './lib/track.js';
-import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
+import { BIKE_PROFILES, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
 import { gearEffect } from './bike-setup.js';
 import { mtbLabels as labels, mtbTrailKey } from './mtb-history.js';
 
@@ -311,7 +311,8 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
   const model=surfaceModel(distance,known,'mtb',null,null,ride);
   const chosen=mtbTrailKey(pace);
   const graded=(quality || []).filter(s=>s && finite(s.d0) && finite(s.d1) && s.d1>s.d0 &&
-    (s.q==='unmapped' || Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q))).sort((a,b)=>a.d0-b.d0);
+    (s.q==='unmapped' || Object.hasOwn(TRACK_CRR,s.q) || TRAIL_LEVELS.includes(s.q) ||
+      TRAIL_LEVELS.includes(s.uphill) || trailRolling(s.material))).sort((a,b)=>a.d0-b.d0);
   const osm={trail:0,levels:{},track:0,unmapped:0};
   const trail={metres:0,ms:0},walls={metres:0,ms:0,watts:0};
   const power=paceWatts(pace);
@@ -348,7 +349,8 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     for(let j=si;j<known.length && known[j].d0<b;j++){
       if(known[j].cls==='sendero')trailM+=Math.max(0,Math.min(b,known[j].d1)-Math.max(a,known[j].d0));
     }
-    const declared=graded[qi]?.d0<=mid ? graded[qi].q : '';
+    const info=graded[qi]?.d0<=mid ? graded[qi] : null;
+    const declared=trailLevel(info,usable?local[i]:0);
     // OSM respondió y no hay camino cerca: en MTB suele ser un sendero nuevo.
     const unmapped=!surface && !trailM && declared==='unmapped';
     if(unmapped){
@@ -402,11 +404,13 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
       rawMs*=speed(baseW,oldG,5/3.6)/speed(drive,g,2.5/3.6);
     }
     const softCrr=surface==='pista' && TRACK_CRR[declared] ? TRACK_CRR[declared]+(ride?.crr??0) : undefined;
-    if (softCrr){
-      osm.track+=len;
+    const material=surface==='sendero'&&!difficulty?trailRolling(info?.material):0;
+    if (softCrr||material){
+      if(softCrr)osm.track+=len;
       // Solo cambia la rodadura. Un cociente conserva viento y fatiga.
       const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda,crr})));
-      rawMs*=Math.max(1,roll(physics.crr)/roll(softCrr));
+      const ratio=roll(physics.crr)/roll(softCrr||physics.crr+material);
+      rawMs*=softCrr?Math.max(1,ratio):ratio;
     }
     // En rampa manda la gravedad: recortar un 30 % la velocidad equivaldría a
     // perder casi un tercio de los vatios. El recorte se retira al empinarse.

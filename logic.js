@@ -1,7 +1,7 @@
 // Planificador de ruta: reglas puras (sin DOM ni red) para poder probarlas con `node --test`.
 // La lectura de tracks, las subidas y el modelo de marcha viven en lib/track.js (copia de shared/track.js del repositorio de origen; una prueba exige que sean iguales).
 import { delayEffort, effortAt, effortDemand } from './drink-effort.js';
-import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
+import { mtbTrailKey, validMtbSnapshot, validMtbComparison, validMtbDynamics } from './mtb-history.js';
 import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
 import { validContestSnapshot, validContestResult } from './engine-comparison.js';
 import { normalizeHabits } from './rider-profile.js';
@@ -567,21 +567,39 @@ export function surfaceClass(tags = {}) {
   if (h === 'cycleway') return 'carretera';
   return 'carretera';
 }
-/**
- * Dificultad que declara OpenStreetMap, solo para el motor MTB. '' = sin dato útil.
- * Sendero: 'flow', 'normal' (el modelo de siempre), 'technical' o 'veryTechnical'. Manda `mtb:scale` (0 a 6);
- * si falta, `smoothness`. Con varios valores («1;2») cuenta el más difícil. `sac_scale` es de senderismo y no se usa.
- * Pista: 'rough' o 'broken' si el piso es blando o está roto. Manda `smoothness`; si falta, `tracktype`.
- */
+// OSM distingue mtb:scale (llano y bajada, 0–6) de mtb:scale:uphill (subida, 0–5).
+// Con varios valores («1;2») cuenta el más difícil. sac_scale es de senderismo.
+function mtbScale(raw,max) {
+  const grades = String(raw ?? '').split(';').map(v=>/^\s*([0-6])[+-]?\s*$/.exec(v)?.[1]).filter(v=>v!=null&&+v<=max);
+  return grades.length ? ['flow','normal','technical'][Math.max(...grades)] || 'veryTechnical' : '';
+}
+// Hipótesis inicial de rodadura respecto al sendero medio. Variaciones menores
+// que entre dos clases de sendero, sin deducir un grado técnico del material.
+const TRAIL_ROLLING = Object.freeze({compacted:-.001, fine_gravel:-.0005, gravel:.0003, rock:.0008, mud:.0012});
+export function trailRolling(material) {
+  return Object.hasOwn(TRAIL_ROLLING,material) ? TRAIL_ROLLING[material] : 0;
+}
+/** Conserva los dos grados para resolver el sentido con la altitud activa,
+ * incluso si se cambia de modelo de terreno después de guardar el mapa. */
+export function trailDetails(tags={}) {
+  if(surfaceClass(tags)!=='sendero')return null;
+  const scale=mtbScale(tags['mtb:scale'],6), up=mtbScale(tags['mtb:scale:uphill'],5), smooth=tags.smoothness;
+  const general=['excellent','good','intermediate'].includes(smooth)?'flow':smooth==='horrible'?'technical':
+    ['very_horrible','impassable'].includes(smooth)?'veryTechnical':'';
+  const material=(tags.surface||'').split(';')[0];
+  if(!scale&&!up&&!general&&!trailRolling(material))return null;
+  return {q:scale||general, ...(scale||up?{uphill:up||general}:{}), ...(trailRolling(material)?{material}:{})};
+}
+// Un 2 % deja margen a las pequeñas oscilaciones del perfil en llano.
+// En las cachés antiguas faltaba uphill. Un valor vacío en las nuevas
+// indica una subida sin grado propio, aunque el descenso esté clasificado.
+export function trailLevel(row,grade) {
+  return grade>=.02 && row?.uphill!=null ? row.uphill : row?.q || '';
+}
+/** Dificultad declarada, sin inferirla del material. En pista manda smoothness y después tracktype. */
 export function wayDifficulty(tags = {}) {
   const cls = surfaceClass(tags), smooth = tags.smoothness || '';
-  if (cls === 'sendero') {
-    const grades = String(tags['mtb:scale'] ?? '').split(';').map((v) => /^\s*([0-6])[+-]?\s*$/.exec(v)?.[1]).filter(Boolean).map(Number);
-    if (grades.length) return ['flow', 'normal', 'technical'][Math.max(...grades)] || 'veryTechnical';
-    if (['excellent', 'good', 'intermediate'].includes(smooth)) return 'flow';
-    if (smooth === 'horrible') return 'technical';
-    return ['very_horrible', 'impassable'].includes(smooth) ? 'veryTechnical' : '';
-  }
+  if (cls === 'sendero') return trailDetails(tags)?.q || '';
   if (cls !== 'pista') return '';
   if (['horrible', 'very_horrible', 'impassable'].includes(smooth)) return 'broken';
   if (smooth) return smooth === 'very_bad' ? 'rough' : '';
@@ -626,13 +644,14 @@ export function readOverpass(status, text) {
  * Firme a lo largo de la ruta entre d0 y d1: cada `step` m se busca el camino más cercano (a menos de
  * 25 m) que vaya en la misma dirección que la ruta (así un cruce no se confunde con la carretera).
  * Devuelve tramos [{ d0, d1, cls }] con cls carretera, pista, sendero o '' (desconocido).
- * `quality` (opcional): lista donde se añaden aparte los tramos { d0, d1, q } con dificultad declarada (`wayDifficulty`).
+ * `quality` (opcional): tramos { d0, d1, q, uphill?, material? }. q vacío indica grado desconocido.
  */
 export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25, quality = null } = {}) {
   const lat0 = points[0].lat, kx = 111320 * Math.cos(rad(lat0)), ky = 110540;
   const segs = [];
   for (const w of ways || []) {
-    const g = w.geometry || [], cls = surfaceClass(w.tags), q = quality ? wayDifficulty(w.tags) : '';
+    const g = w.geometry || [], cls = surfaceClass(w.tags);
+    const q = quality && (cls==='sendero' ? trailDetails(w.tags) : {q:wayDifficulty(w.tags)});
     for (let i = 1; i < g.length; i++) {
       const ax = g[i - 1].lon * kx, ay = g[i - 1].lat * ky, bx = g[i].lon * kx, by = g[i].lat * ky;
       segs.push({ ax, ay, bx, by, cls, q, ang: Math.atan2(bx - ax, by - ay), minx: Math.min(ax, bx) - maxDist, maxx: Math.max(ax, bx) + maxDist, miny: Math.min(ay, by) - maxDist, maxy: Math.max(ay, by) + maxDist });
@@ -657,9 +676,10 @@ export function matchSurface(points, ways, d0, d1, { step = 50, maxDist = 25, qu
       if (dist < bd) { bd = dist; best = s.cls; bestQ = s.q; }
     }
     push(d, dm, bd <= maxDist ? best : '');
-    if (quality && bestQ && bd <= maxDist) {
+    if (quality && (bestQ?.q || bestQ?.uphill || bestQ?.material) && bd <= maxDist) {
       const last = quality.at(-1);
-      if (last && last.q === bestQ && Math.abs(last.d1 - d) < 1e-6) last.d1 = dm; else quality.push({ d0: d, d1: dm, q: bestQ });
+      if (last && last.q===bestQ.q && last.uphill===bestQ.uphill && last.material===bestQ.material && Math.abs(last.d1 - d) < 1e-6) last.d1 = dm;
+      else quality.push({ d0: d, d1: dm, ...bestQ });
     }
   }
   return out;
@@ -1236,14 +1256,13 @@ export function trimOsm(elements, points) {
 
 // ---------- Muros (tramos muy empinados) ----------
 /**
- * ¿Se pueden detectar muros con esta altitud? Hace falta la del archivo (no la del modelo del terreno, que
- * es una cuadrícula de 90 m y aplana las rampas cortas) y que no tenga mucho ruido. Devuelve '' si se puede,
- * o el motivo en palabras.
+ * La altitud del archivo o la malla de 5 m permiten detectar muros con poco ruido.
+ * En los modelos de 25 o 90 m y en copias sin fuente se omiten las rampas cortas.
  */
-export function wallsUnavailable(track, eleSrc) {
+export function wallsUnavailable(track, eleSrc, demFrom) {
   if (!track.hasEle) return 'el archivo no trae altitud';
-  if (eleSrc === 'dem') return 'la altitud del terreno es demasiado suave para ver muros';
-  if ((track.quality?.noise ?? 0) > 3) return 'la altitud de este archivo tiene demasiado ruido para ver muros';
+  if (eleSrc === 'dem' && demFrom !== 'ign5') return 'la altitud del terreno es demasiado suave para ver muros';
+  if ((track.quality?.noise ?? 0) > 3) return 'la altitud tiene demasiado ruido para ver muros';
   return '';
 }
 /**
@@ -1251,7 +1270,7 @@ export function wallsUnavailable(track, eleSrc) {
  * limpia (sin picos ni saltos de túneles) y con solo ±30 m de suavizado. Los tramos seguidos (a menos de
  * 100 m) se funden en uno. Devuelve [{ start, end, length, avg, max }] (distancias en m).
  */
-export function findWalls(points, { win = 200, minLen = 100 } = {}) {
+export function findWalls(points, { win = 200, minLen = 100, maxGap = Infinity } = {}) {
   const n = points.length, total = points[n - 1].d;
   if (n < 5 || total < win) return [];
   const e = cleanElevation(points), sm = new Array(n);
@@ -1278,7 +1297,18 @@ export function findWalls(points, { win = 200, minLen = 100 } = {}) {
     }
     if (a === null) { a = a0; b = b0; }
     return { start: a, end: b, length: b - a, avg: (at(b) - at(a)) / (b - a), max: mx };
-  }).filter((w) => w.length >= minLen);
+  }).filter(w=>{
+    if(w.length<minLen)return false;
+    // Un track poco denso solo conserva la altura del terreno en sus vértices.
+    // Evitar avisos por una pendiente interpolada a través de un hueco.
+    if(Number.isFinite(maxGap)){
+      const last=indexAt(points,w.end);
+      for(let i=Math.max(1,indexAt(points,w.start));i<=last;i++){
+        if(points[i].d>w.start&&points[i].d-points[i-1].d>maxGap)return false;
+      }
+    }
+    return true;
+  });
 }
 /** Aviso de un muro para el Garmin: «Muro14%300m» (≤ 15 caracteres, sin espacios por si el Edge lo corta). */
 export function wallLabel(w) {
@@ -1569,7 +1599,7 @@ export function parseRideFIT(buf) {
     requireBytes(size);
     if (d.global === 31) throw new Error('Es un trayecto FIT, no una actividad grabada');
     if (d.global === 18) sessions++;
-    let q = p, lat = null, lon = null, w = null, ts = cts;
+    let q = p, lat = null, lon = null, w = null, ts = cts, grit, flow;
     for (const f of d.fields) {
       // Las rutas FIT también contienen registros con hora. Si se declara file_id.type,
       // solo el tipo 4 identifica una actividad. Se admiten grabaciones antiguas sin file_id.
@@ -1594,9 +1624,23 @@ export function parseRideFIT(buf) {
       else if (d.global === 20 && f.num === 0 && f.size === 4) { const v = dv.getInt32(q, d.little); if (v !== 0x7fffffff) lat = v * SEMI; }
       else if (d.global === 20 && f.num === 1 && f.size === 4) { const v = dv.getInt32(q, d.little); if (v !== 0x7fffffff) lon = v * SEMI; }
       else if (d.global === 20 && f.num === 7 && f.size === 2) { const v = dv.getUint16(q, d.little); if (v !== 0xffff) w = v; }
+      // FIT record: muestras de dinámica MTB. El cero es una lectura, el
+      // marcador inválido de float32 (todos los bits a 1) se lee como NaN.
+      else if (d.global === 20 && (f.num === 114 || f.num === 115) && f.size === 4 && f.type === 0x88) {
+        const v = dv.getFloat32(q, d.little);
+        if (Number.isFinite(v) && v >= 0) {
+          if (f.num === 114) grit = v;
+          else flow = v;
+        }
+      }
       q += f.size;
     }
-    if (d.global === 20 && lat !== null && lon !== null && ts !== null) out.push({ lat, lon, t: (ts + EPOCH) * 1000, w });
+    if (d.global === 20 && lat !== null && lon !== null && ts !== null) {
+      const sample = { lat, lon, t: (ts + EPOCH) * 1000, w };
+      if (grit !== undefined) sample.grit = grit;
+      if (flow !== undefined) sample.flow = flow;
+      out.push(sample);
+    }
     p += size;
   }
   if (sessions === 1 && cycling && Object.keys(session).length) {
@@ -3694,6 +3738,7 @@ export function readProjectBackup(text){
       Array.isArray(r.graph)&&!r.graph.every(q=>object(q)&&nonnegative(q.planKj)&&nonnegative(q.realKj))))
       throw Error('Datos de trabajo de Analytics no válidos.');
     if(object(r)&&r.splits!=null&&(!array(r.splits,5000)||!r.splits.every(validSplit)))throw Error('Parciales de Analytics no válidos.');
+    if(!validMtbDynamics(r)||r?.dynamics&&planIds.get(r.planId)?.pace?.profile!=='mtb')throw Error('Dinámica MTB no válida.');
     if(object(r)&&r.session!=null&&(!object(r.session)||!optionalNum(r.session,['np','hr','cadence'])))throw Error('Resumen de sensores no válido.');
     if(!object(r)||!id(r.id)||!planIds.has(r.planId)||!finite(r.at)||!finite(r.moving)||!finite(r.reference)||!object(r.c)||!array(r.graph,10000)||!r.graph.every(q=>pointValid(q)&&(q.gap===true||finite(q.moving)&&finite(q.total)&&optionalNum(q,['plan','real'])))||!array(r.ranges,300000)||!r.ranges.every(q=>object(q)&&finite(q.a)&&finite(q.b)&&q.a<=q.b)||!array(r.stopRows,300000)||!r.stopRows.every(q=>pointValid(q)&&finite(q.ms)&&finite(q.actual))||!array(r.surfaceRows,10)||!r.surfaceRows.every(q=>object(q)&&optionalNum(q,['firstD','base','watts'])&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.sections,1000)||!r.sections.every(q=>object(q)&&optionalNum(q,['firstD','lastD','planWatts'])&&finite(q.start)&&finite(q.end)&&finite(q.distance)&&finite(q.plan)&&finite(q.real))||!array(r.warn,100)||!r.warn.every(w=>typeof w==='string'))throw Error('Informe de Analytics no válido.');
   }

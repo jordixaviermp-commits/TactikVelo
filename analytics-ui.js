@@ -246,14 +246,18 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
       if(token!==seq||!active)return;
       const supplement=!complete&&old?.planId===p.id&&db.canAddPower(old,result);
       const surfaces=db.canAddSurfaces(old,result),addMtb=db.canAddMtb(old,result),fromCalibration=complete&&tab===3;
+      const addDynamics=db.canAddDynamics(old,result);
       if(complete){
         if(!old||old.id!==report.id||old.planId!==p.id)throw Error('Selecciona el archivo original de este informe.');
         await db.completeReport(result);
-      }else if(supplement||surfaces||addMtb)await db.completeReport(result);
+      }else if(supplement||surfaces||addMtb||addDynamics)await db.completeReport(result);
       else if(!old)await db.put('reports',result);
       if(token!==seq||!active)return;
       homeRefresh();
-      if(await selectReport(result.id,{preserve:fromCalibration}))message((surfaces?'Tramos revisados. Se conservan el informe y las notas.':complete?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.')+(addMtb?' Comparación MTB posterior añadida. Confirma los sectores fiables en Calibrar.':''));
+      if(await selectReport(result.id,{preserve:fromCalibration})){
+        const status=surfaces?'Tramos revisados. Se conservan el informe y las notas.':complete||addDynamics?'Informe completado. Se han conservado los datos originales.':supplement?'Medición de potencia añadida. Se han conservado las notas y la referencia.':old?'Esta actividad ya estaba en Analytics. Se ha abierto su informe original.':'Actividad analizada y guardada.';
+        message(status+(addDynamics?' Dinámica MTB de Garmin añadida.':'')+(addMtb?' Comparación MTB posterior añadida. Confirma los sectores fiables en Calibrar.':''));
+      }
     }catch(e){
       if(token===seq&&active)message('No se ha podido analizar: '+e.message,true,status);
     }finally{processing=false;controlsBusy(false);}

@@ -287,6 +287,34 @@ test('Si OpenStreetMap no contesta se usa el mapa de respaldo y no se pierde un 
   assert.equal(asked,0);
   assert.equal(JSON.stringify([S.surf.segs,S.surf.quality,S.surf.detail]),full);
 });
+test('MTB conserva el mapa antiguo si falla la actualización y recupera material y grado de subida al reintentar',async()=>{
+  const {S,api}=dashboard();
+  S.pace={...S.pace,profile:'mtb',terrain:'mtb'};
+  const key=S.id+'|n',d1=S.full.distance;
+  const old={at:1,segs:[{d0:0,d1,cls:'sendero'}],quality:[{d0:0,d1,q:'technical'}],detail:[{d0:0,d1,k:'d'}]};
+  api.store.set('tv-superficie',{[key]:old});
+  api.delayOverpass(Promise.resolve({error:'sin respuesta'}));
+  await api.fetchSurface();
+  assert.equal(S.surf.quality[0].q,'technical');
+  assert.equal(S.surf.trailVersion,undefined);
+  api.delayOverpass(Promise.resolve({json:{elements:[]}}));
+  await api.fetchSurface();
+  assert.equal(S.surf.quality[0].q,'technical','No se pierde la caché al recibir una respuesta vacía');
+  const geometry=S.raw.map(([lat,lon])=>({lat,lon}));
+  const tags={highway:'path',surface:'rock','mtb:scale:uphill':'3'};
+  api.delayOverpass(Promise.resolve({json:{elements:[{type:'way',tags,geometry}]}}));
+  await api.fetchSurface();
+  assert.equal(S.surf.trailVersion,1);
+  for(const rows of [S.surf.detail,S.surf.quality]){
+    assert.equal(rows[0].uphill,'veryTechnical');
+    assert.equal(rows[0].q,'');
+    assert.equal(rows[0].material,'rock');
+  }
+  api.delayOverpass(Promise.resolve({json:{elements:[]}}));
+  S.surf=null;
+  await api.fetchSurface();
+  assert.equal(S.surf.detail[0].material,'rock','Se reutiliza la respuesta actual');
+});
 test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o paradas manuales',async()=>{
   const {S,api,dialog,render}=dashboard();
   const F=api.fuel();F.bottlesMode='manual';F.drinkMode='manual';F.bottles=[];F.refills=[];

@@ -291,6 +291,8 @@ test('Las fuentes nuevas dicen si se han descargado y si las usa el motor elegid
   assert.deepEqual(status(),['ok','ok','ok']);
   const d=inspect(s);
   assert.match(row(d,terrain).detail,/IGN/);
+  s.demFrom='ign5';
+  assert.match(row(inspect(s),terrain).detail,/IGN LiDAR, malla de 5 m/);
   assert.match(row(d,gusts).detail,/40 previsiones/);
 
   Object.assign(s,{dem:null,demErr:'Sin conexión.',gusts:{state:'error'},surf:{segs:s.raw}});

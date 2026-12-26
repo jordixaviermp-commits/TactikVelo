@@ -1,4 +1,4 @@
-import { reviewMtb, validMtbComparison } from './mtb-history.js';
+import { reviewMtb, validMtbComparison, validMtbDynamics } from './mtb-history.js';
 
 // IndexedDB mantiene informes y planes separados de la caché de rutas.
 // No se elimina ninguna actividad por falta de espacio.
@@ -138,6 +138,11 @@ export function canAddMtb(saved,result){
   return !!saved && !saved.mtb && saved.id===result?.id && saved.planId===result?.planId &&
     result.mtb?.retrospective===true && validMtbComparison(result.mtb,result.elapsed);
 }
+export function canAddDynamics(saved,result){
+  return !!saved&&!saved.dynamics&&!!result?.dynamics&&saved.id===result.id&&saved.planId===result.planId&&
+    validMtbDynamics(result)&&(!saved.splits||saved.splits.length===result.splits?.length&&
+      saved.splits.every((s,i)=>['start','end','moving'].every(k=>Math.abs(s[k]-result.splits[i][k])<.01)));
+}
 export async function completeReport(result){
   const d=await db();
   return new Promise((resolve,reject)=>{
@@ -148,15 +153,28 @@ export async function completeReport(result){
     const req=store.get(result.id);
     req.onsuccess=()=>{
       const saved=req.result,addPower=canAddPower(saved,result),addSurfaces=canAddSurfaces(saved,result),addMtb=canAddMtb(saved,result);
-      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work&&!addPower&&!addSurfaces&&!addMtb)||
+      const addDynamics=canAddDynamics(saved,result);
+      if(!saved||saved.planId!==result.planId||(saved.splits&&saved.work&&!addPower&&!addSurfaces&&!addMtb&&!addDynamics)||
           (Number.isFinite(saved.watts)&&(!Number.isFinite(result.watts)||Math.abs(saved.watts-result.watts)>.001))||
           !['at','elapsed','reference','moving','stopped','plannedStop','unknown','distance'].every(k=>Math.abs(saved[k]-result[k])<.01)){
         reason=Error('El registro no coincide con el informe original o ya se ha completado.');
         tx.abort();return;
       }
       const mtb=addMtb?{mtb:{...result.mtb,approved:false}}:{};
-      if(addMtb&&saved.splits&&saved.work&&!addPower&&!addSurfaces){
-        store.put({...saved,...mtb});return;
+      // Completar también cuando el mismo FIT aporta a la vez vatios,
+      // firmes o una comparación retrospectiva. Conservar notas y ajustes.
+      const save=report=>{
+        if(addDynamics){
+          report.dynamics=result.dynamics;
+          report.splits=report.splits.map((s,i)=>{
+            const dynamics=result.splits[i].dynamics;
+            return dynamics?{...s,dynamics}:s;
+          });
+        }
+        store.put(report);
+      };
+      if((addMtb||addDynamics)&&saved.splits&&saved.work&&!addPower&&!addSurfaces){
+        save({...saved,...mtb});return;
       }
       const {splits,graph,ranges,sections,session,work}=result;
       if(!saved.splits&&!splits?.length){
@@ -190,7 +208,7 @@ export async function completeReport(result){
         // Si ya hay parciales y trabajo, conservarlos exactamente al añadir
         // los agregados sin posiciones dudosas, incluidas las notas recientes.
         if(saved.splits&&saved.work&&!addPower){
-          store.put({...saved,...mtb,reliableSurfaces:extra.reliableSurfaces,
+          save({...saved,...mtb,reliableSurfaces:extra.reliableSurfaces,
             ...(extra.returnSurfaces?{returnSurfaces:extra.returnSurfaces}:{})});
           return;
         }
@@ -200,7 +218,7 @@ export async function completeReport(result){
       const supplement=addPower?{watts:result.watts,...(result.motion?{motion:result.motion}:{}),
         ...(result.contest?{contest:result.contest}:{}),...(session&&!saved.session?{session}:{})}:{};
       if(result.navigation&&saved.navigation)extra.navigation=result.navigation;
-      store.put({...saved,...details,...extra,...supplement,...mtb,work});
+      save({...saved,...details,...extra,...supplement,...mtb,work});
     };
   });
 }

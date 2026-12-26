@@ -1,7 +1,7 @@
 // GPT 6.3 Astra Mountain Bike. Cálculo por distancia en SI. El plan central aporta las
 // paradas y sirve de referencia para la interfaz. Ninguna velocidad, potencia
 // ni corrección temporal de otro motor interviene en la simulación.
-import { airEnv, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts } from './logic.js';
+import { airEnv, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
 import { mtbTrailKey } from './mtb-history.js';
 
 const G=9.81, ETA=.97, RAD=Math.PI/180;
@@ -89,7 +89,7 @@ function sections(list) {
 }
 
 function prepare(input,total,stops,gear) {
-  const {points,pace,surfaces,ground,quality,hasEle=true,noise}=input;
+  const {points,pace,surfaces,ground,quality,hasEle=true,noise=0}=input;
   const {n,step,slope,heading,bend,turns,relief,z}=profile(points,total,hasEle,noise);
   const surface=sections(surfaces),detail=sections(ground),qualityAt=sections(quality);
   const efforts=sections(pace.efforts),override=mtbTrailKey(pace);
@@ -111,8 +111,12 @@ function prepare(input,total,stops,gear) {
   const cap=new Float64Array(dist.length).fill(Infinity);
   for(let i=0;i<dist.length-1;i++){
     const a=dist[i],b=dist[i+1],d=(a+b)/2,ds=b-a,j=Math.min(n-1,Math.floor(d/step));
-    const key=terrain(surface.at(d)?.cls,detail.at(d)?.k,qualityAt.at(d)?.q,override);
-    const [extra,top,lat,brake]=FLOOR[key],grade=slope[j];
+    const grade=slope[j],fine=detail.at(d),info=qualityAt.at(d)??fine;
+    const level=trailLevel(info,hasEle&&noise<4?grade:0);
+    // Un descenso graduado no implica el mismo grado en la subida.
+    const code=info?.uphill!=null&&Object.hasOwn(TRAIL,fine?.k)?'s':fine?.k;
+    const key=terrain(surface.at(d)?.cls,code,level,override);
+    const [extra,top,lat,brake]=FLOOR[key];
     const trail=TRAIL_TYPES.includes(key),rough=key==='technical'||key==='veryTechnical';
     const road=key==='a'||key==='b',unknown=key==='m';
     // Suma de giros en unos 100 m. En una ese los dos sentidos cuentan.
@@ -142,7 +146,10 @@ function prepare(input,total,stops,gear) {
     const soft=unknown?partial+terrainRisk:trail?1:key==='t' ? .45:0;
     const uphill=unit(grade/.04);
     const traction=road?0:unit((grade-.01)/.08)*(.006+extra*.3);
-    const crr=gear.crr+extra+traction+linked*(road?0:.005)+(unknown ? .004*partial:0)
+    // El material solo matiza la rodadura si no hay ni grado ni elección
+    // manual. No añade una segunda penalización por frenadas o tracción.
+    const material=trail&&!override&&!level ? trailRolling(info?.material) : 0;
+    const crr=gear.crr+extra+material+traction+linked*(road?0:.005)+(unknown ? .004*partial:0)
       +(unknown?(1-uphill)*.011*terrainRisk-.002*(1-partial)*(1-steep):0);
     // Frenadas y aceleraciones entre obstáculos más pequeños que la malla.
     // La energía perdida por metro es proporcional a la energía cinética.
