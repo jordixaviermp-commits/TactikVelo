@@ -1,0 +1,306 @@
+// GPT 6.3 Astra Mountain Bike. Cálculo por distancia en SI. El plan central aporta las
+// paradas y sirve de referencia para la interfaz. Ninguna velocidad, potencia
+// ni corrección temporal de otro motor interviene en la simulación.
+import { airEnv, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts } from './logic.js';
+import { mtbTrailKey } from './mtb-history.js';
+
+const G=9.81, ETA=.97, RAD=Math.PI/180;
+const finite=Number.isFinite;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const unit=v=>clamp(v,0,1);
+const bounded=(v,lo,hi,def)=>finite(v)?clamp(v,lo,hi):def;
+const mix=(a,b,f)=>a+(b-a)*f;
+
+// Valores iniciales de rodadura adicional, velocidad libre (km/h),
+// aceleración lateral (m/s²) y frenada (m/s²). Son hipótesis de partida.
+const FLOOR={
+  a:[0,59,3.8,3.3], b:[.001,54,3.6,3],
+  1:[.002,48,3.3,2.7], 2:[.004,44,3.1,2.5], t:[.005,41,2.9,2.4],
+  3:[.009,35,2.6,2.2], 4:[.014,30,2.3,2], 5:[.019,25,2,1.8],
+  flow:[.008,34,2.8,2.2], normal:[.012,28,2.4,1.9],
+  technical:[.015,25,2.1,1.65], veryTechnical:[.019,22,1.8,1.45],
+  m:[.008,34,2.6,2.1]
+};
+const TRAIL={f:'flow',s:'normal',d:'technical',e:'veryTechnical'};
+const TRAIL_TYPES=Object.values(TRAIL);
+
+function terrain(cls,k,q,override) {
+  const fine=Object.hasOwn(TRAIL,k)?TRAIL[k]:'';
+  if(fine||cls==='sendero'&&!['a','b'].includes(k)){
+    return override||(TRAIL_TYPES.includes(q)?q:fine||'normal');
+  }
+  if(k==='a'||k==='b')return k;
+  if(['1','2','3','4','5','t'].includes(k)||cls==='pista'){
+    if(q==='broken')return '5';
+    if(q==='rough'&&k!=='5')return '4';
+    return ['1','2','3','4','5'].includes(k)?k:'t';
+  }
+  return cls==='carretera'?'a':'m';
+}
+
+// Geometría en una malla uniforme. Así una curva muestreada con 50 puntos
+// pesa lo mismo que esa misma curva con un punto cada pocos metros.
+function profile(points,total,hasEle,noise) {
+  const n=clamp(Math.ceil(total/8),2,80000), step=total/n;
+  const x=new Float64Array(n+1),y=new Float64Array(n+1),z=new Float64Array(n+1);
+  const base=points[0], kx=111195*Math.cos(base.lat*RAD);
+  const ele=hasEle&&points.every(p=>finite(p.ele))?cleanElevation(points):
+    points.map(p=>finite(p.es)?p.es:finite(p.ele)?p.ele:0);
+  let j=0;
+  for(let i=0;i<=n;i++){
+    const d=i*step;
+    while(j<points.length-2&&points[j+1].d<d)j++;
+    const p=points[j],q=points[j+1],f=(d-p.d)/(q.d-p.d);
+    x[i]=(mix(p.lon,q.lon,f)-base.lon)*kx;
+    y[i]=(mix(p.lat,q.lat,f)-base.lat)*111195;
+    z[i]=hasEle?mix(ele[j],ele[j+1],f):0;
+  }
+  const head=(a,b)=>Math.atan2(x[b]-x[a],y[b]-y[a]);
+  const radius=clamp(Math.round((19+bounded(noise,0,10,0)*9)/step),1,16);
+  const slope=new Float64Array(n),heading=new Float64Array(n),bend=new Float64Array(n+1);
+  const turns=new Float64Array(n+1),relief=new Float64Array(n+1);
+  for(let i=0;i<n;i++){
+    // Dos escalas de pendiente. Con ruido crece la ventana de ambas.
+    const grade=r=>{
+      const a=Math.max(0,i+1-r),b=Math.min(n,i+r);
+      return (z[b]-z[a])/((b-a)*step);
+    };
+    slope[i]=clamp(mix(grade(radius),grade(2*radius),.25),-.4,.4);
+    heading[i]=head(Math.max(0,i-1),Math.min(n,i+2))/RAD;
+    if(i>0){
+      const r=Math.min(i,n-i,2),angle=head(i,i+r)-head(i-r,i);
+      const change=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)));
+      bend[i]=Math.max(0,change-.055)/(r*step);
+    }
+    relief[i+1]=relief[i]+Math.abs(slope[i]);
+    turns[i+1]=turns[i]+bend[i]*step;
+  }
+  return {n,step,slope,heading,bend,turns,relief,z};
+}
+
+function sections(list) {
+  const rows=(Array.isArray(list)?list:[]).filter(s=>finite(s?.d0)&&finite(s.d1)&&s.d1>s.d0)
+    .sort((a,b)=>a.d0-b.d0);
+  let i=0;
+  return {rows,at(d){
+    while(i<rows.length&&d>=rows[i].d1)i++;
+    return rows[i]?.d0<=d?rows[i]:null;
+  }};
+}
+
+function prepare(input,total,stops,gear) {
+  const {points,pace,surfaces,ground,quality,hasEle=true,noise}=input;
+  const {n,step,slope,heading,bend,turns,relief,z}=profile(points,total,hasEle,noise);
+  const surface=sections(surfaces),detail=sections(ground),qualityAt=sections(quality);
+  const efforts=sections(pace.efforts),override=mtbTrailKey(pace);
+  // Cortes exactos incluso si una parada o un cambio de firme cae entre dos puntos.
+  const cuts=new Set([0,total]);
+  for(let i=1;i<n;i++)cuts.add(i*step);
+  for(const s of stops)cuts.add(s.d);
+  for(const {rows} of [surface,detail,qualityAt,efforts]){
+    for(const s of rows){
+      if(s.d0>0&&s.d0<total)cuts.add(s.d0);
+      if(s.d1>0&&s.d1<total)cuts.add(s.d1);
+    }
+  }
+  // Un hueco aislado del mapa entre caminos sí aporta una pista de
+  // irregularidad. Si falta todo el mapa, esa evidencia desaparece.
+  const lengthKnown=surface.rows.reduce((m,s)=>m+(s.cls?Math.max(0,Math.min(s.d1,total)-Math.max(0,s.d0)):0),0);
+  const partial=unit((lengthKnown/total-.25)/.45);
+  const dist=[...cuts].sort((a,b)=>a-b),cells=[];
+  const cap=new Float64Array(dist.length).fill(Infinity);
+  for(let i=0;i<dist.length-1;i++){
+    const a=dist[i],b=dist[i+1],d=(a+b)/2,ds=b-a,j=Math.min(n-1,Math.floor(d/step));
+    const key=terrain(surface.at(d)?.cls,detail.at(d)?.k,qualityAt.at(d)?.q,override);
+    const [extra,top,lat,brake]=FLOOR[key],grade=slope[j];
+    const trail=TRAIL_TYPES.includes(key),rough=key==='technical'||key==='veryTechnical';
+    const road=key==='a'||key==='b',unknown=key==='m';
+    // Suma de giros en unos 100 m. En una ese los dos sentidos cuentan.
+    const lo=Math.max(0,j-6),hi=Math.min(n,j+7);
+    const linked=unit(((turns[hi]-turns[lo])-.55)/2.8);
+    // Si falta el mapa, el relieve y la repetición de giros alrededor del
+    // tramo distinguen una bajada de montaña de una recta en el valle. Un
+    // único giro no convierte toda la zona en un camino difícil.
+    const left=Math.max(0,j-30),right=Math.min(n,j+31);
+    const steep=unit(((relief[right]-relief[left])/(right-left)-.025)/.06);
+    const turnsPer100=(turns[right]-turns[left])*100/Math.max(100,(right-left)*step);
+    const dense=unit((turnsPer100-.45)/1.35);
+    const terrainRisk=unknown?(1-partial)*steep*(.3+.7*dense):0;
+    const down=unit(-grade/.045),style=road?gear.ride?.road:gear.ride?.dirt;
+    // Al bajar disminuye el campo de visión útil cuando se enlazan curvas.
+    // Una pista sin datos de calidad deja más incertidumbre que una compacta.
+    const blind=down*unit((-grade-.015)/.07);
+    const open=(unknown?mix(top,24,partial)-15*terrainRisk:top)*(1-blind*(key==='t' ? .17:unknown ? .13:road ? .045:.03));
+    const grip=1-down*(road ? .24:rough ? .12:.29);
+    const free=open/3.6*(1+down*((style??1)-1))*(1-linked*(road ? .06:trail ? .24:.18))
+      *(1-unit((-grade-.06)/.15)*(rough ? .30:trail ? .22:road?0:.1));
+    const corner=v=>Math.min(free,Math.sqrt(grip*lat/Math.max(.0001,v))*(1+down*((style??1)-1)));
+    cap[i]=Math.min(cap[i],corner(bend[j]));
+    cap[i+1]=Math.min(cap[i+1],corner(bend[j+1]));
+    // Pérdidas por tracción en rampas y por deformación del firme.
+    // La rugosidad se estima sólo en los caminos sin detalle.
+    const soft=unknown?partial+terrainRisk:trail?1:key==='t' ? .45:0;
+    const uphill=unit(grade/.04);
+    const traction=road?0:unit((grade-.01)/.08)*(.006+extra*.3);
+    const crr=gear.crr+extra+traction+linked*(road?0:.005)+(unknown ? .004*partial:0)
+      +(unknown?(1-uphill)*.011*terrainRisk-.002*(1-partial)*(1-steep):0);
+    // Frenadas y aceleraciones entre obstáculos más pequeños que la malla.
+    // La energía perdida por metro es proporcional a la energía cinética.
+    const loss=road ? .0004:.001+.002*soft+.002*linked+blind*(.001+.003*soft);
+    const fixed=efforts.at(d)?.w;
+    cells.push({a,b,d,ds,grade,linked,brake,crr,loss,terrainRisk,rough,trail,unknown,road,
+      fixed:finite(fixed)&&fixed>0?fixed:0,ele:z[j],heading:heading[j]});
+  }
+  // Propagar los límites hacia atrás. La gravedad dificulta frenar bajando.
+  const dwell=new Map();
+  for(const s of stops)dwell.set(s.d,(dwell.get(s.d)||0)+s.ms);
+  for(let i=cells.length-1;i>=0;i--){
+    const c=cells[i];
+    c.pause=dwell.get(c.a)||0;
+    const decel=Math.max(.65,c.brake*.8+G*c.grade);
+    cap[i]=c.pause?0:Math.min(cap[i],Math.sqrt(cap[i+1]**2+2*decel*c.ds));
+  }
+  return {cells,cap};
+}
+
+// El esfuerzo automático se reparte entre marcha sostenida y aceleraciones.
+// La reserva limita el trabajo extra en muros consecutivos. Es un presupuesto
+// del modelo, no una medición de capacidad anaeróbica del ciclista.
+function powerPlan(pace) {
+  const watts=paceWatts(pace),ftp=bounded(pace.ftp,80,600,250);
+  const auto=Object.hasOwn(INTENTS,pace.intent)&&pace.intent!=='custom';
+  const drift=pace.drift?.on?pace.drift:null;
+  const afterMs=bounded(drift?.afterH,.5,24,4)*3600000,afterM=bounded(drift?.afterKm,10,1000,100)*1000;
+  const capacity=ftp*42;
+  let reserve=capacity;
+  return {
+    flat:watts.flat,
+    target(c,ms,v,limit){
+      if(c.fixed)return c.fixed;
+      const g=c.grade,up=unit(g/.035),down=unit(-g/.04);
+      let base=mix(mix(watts.flat,watts.climb,up),watts.down,down);
+      const loss=drift?unit(Math.max((ms-afterMs)/3600000,(c.a-afterM)/20000))*bounded(drift.pct,1,30,5)/100:0;
+      c.tired=loss>0;
+      if(!auto)return base*(1-loss);
+      const launch=unit((limit-v)/2)*unit((6-v)/3);
+      const rolling=(1-up)*(1-down)*(c.road ? .09:.14+.045*c.linked);
+      const wall=unit((g-.03)/.095);
+      base+=ftp*(rolling-.09*c.terrainRisk*(1-up)*(1-down)+.06*wall+.17*down);
+      const boost=ftp*(.25*wall+.13*launch*(1-up))*(reserve/capacity);
+      c.steady=base*(1-loss);
+      return Math.min(1.25*ftp,base+boost)*(1-loss);
+    },
+    update(c,power,seconds) {
+      if(!auto)return;
+      const used=Math.max(0,power-(c.steady??watts.climb))*seconds;
+      const recovery=unit((.77*ftp-power)/(.48*ftp));
+      reserve=clamp(reserve-used+(capacity-reserve)*(1-Math.exp(-seconds*recovery/105)),0,capacity);
+    },
+    rest(ms){reserve=capacity-(capacity-reserve)*Math.exp(-ms/90000);}
+  };
+}
+
+// Balance de trabajo en la rueda. Para una velocidad final u, la fuerza
+// necesaria suma desnivel, rodadura, aire y variación de energía cinética.
+// La potencia de pedal sólo paga el trabajo positivo hasta el límite elegido.
+function advance(c,v,limit,power,mass,cda,{wind,rho}) {
+  const force=mass*G*(c.grade+c.crr)/Math.hypot(1,c.grade);
+  const inertia=.5*(mass+1.6)/c.ds; // incluye la inercia de las ruedas
+  const drag=.5*rho*cda;
+  function need(u){
+    const mean=(v+u)/2,air=mean+wind;
+    return (force+drag*air*Math.abs(air)+inertia*(u*u-v*v)+.5*mass*c.loss*mean*mean)*mean/ETA;
+  }
+  let u=limit,watts=power;
+  if(need(limit)>power){
+    let lo=0,hi=limit;
+    for(let i=0;i<16;i++){
+      const m=(lo+hi)/2;
+      if(need(m)>power)hi=m;
+      else lo=m;
+    }
+    u=(lo+hi)/2;
+    // Si hay que empujar la bici no se atribuyen vatios adicionales al pedal.
+    if(u<.82&&v<1.6&&c.grade>.12){u=Math.min(limit,.82);watts=0;}
+  }else watts=clamp(need(limit),0,power);
+  // Dos paradas dentro de una misma celda pueden dejar ambos extremos a cero.
+  const seconds=v+u>1e-5?2*c.ds/(v+u):2*Math.sqrt(c.ds/.8);
+  return {u,watts,seconds};
+}
+
+function simulate(input,cells,cap,gear) {
+  const {pace,samples=[],response,start=0}=input;
+  const mass=bounded(pace.rider,30,150,72)+bounded(pace.bike,5,30,12)+3;
+  const env=airEnv(samples||[],response,start),plan=powerPlan(pace);
+  let speed=0,moving=0,paused=0,trailMs=0,technicalMs=0,trailM=0,roughM=0,climbM=0,uncertainM=0;
+  for(let i=0;i<cells.length;i++){
+    const c=cells[i];
+    if(c.pause){paused+=c.pause;plan.rest(c.pause);}
+    const air=env(c.d,moving+paused,c.heading,c.ele);
+    const power=plan.target(c,moving,speed,cap[i+1]);
+    const {u,watts,seconds}=advance(c,speed,cap[i+1],power,mass,gear.cda,air);
+    speed=u;
+    plan.update(c,watts,seconds);
+    c.ms=seconds*1000;
+    c.watts=watts;
+    moving+=c.ms;
+    if(c.trail){trailM+=c.ds;trailMs+=c.ms;}
+    if(c.rough){roughM+=c.ds;technicalMs+=c.ms;}
+    if(c.grade>=.1-1e-9)climbM+=c.ds;
+    if(c.unknown)uncertainM+=c.ds;
+  }
+  return {trailM,trailMs,roughM,climbM,uncertainM,technicalMs,flat:plan.flat};
+}
+
+// Repartir tiempo y trabajo, no la media aritmética de vatios. Los saltos
+// de reloj sólo se añaden a t. seg y los kJ siempre son en movimiento.
+function project(points,cells,stops) {
+  const n=points.length-1,dt=new Float64Array(n),w=new Float32Array(n),tired=new Uint8Array(n);
+  const t=new Float64Array(n+1);
+  let j=0,k=0,moving=0,paused=0;
+  for(let i=0;i<n;i++){
+    const a=points[i].d,b=points[i+1].d;
+    let work=0;
+    while(j<cells.length&&cells[j].a<b){
+      const c=cells[j],span=c.ms*(Math.min(b,c.b)-Math.max(a,c.a))/c.ds;
+      dt[i]+=span;
+      work+=span*c.watts;
+      if(c.tired)tired[i]=1;
+      if(c.b>b)break;
+      j++;
+    }
+    w[i]=work/dt[i];
+    moving+=dt[i];
+    while(k<stops.length&&stops[k].j===i)paused+=stops[k++].ms;
+    t[i+1]=moving+paused;
+  }
+  if(stops.length)t.dw=stops;
+  return {t,total:t[n],moving,seg:{dt,w,tired}};
+}
+
+export function astraStudy(input={}) {
+  if(!input)return null;
+  const {pace,points,tl,stops:raw=tl?.t?.dw}=input;
+  if(pace?.profile!=='mtb'||pace.terrain&&pace.terrain!=='mtb'||!Array.isArray(points)||
+    points.length<2||points[0]?.d!==0||!tl?.t||tl.t.length!==points.length)return null;
+  if(points.some((p,i)=>!finite(p?.d)||i&&p.d<=points[i-1].d||!finite(p.lat)||!finite(p.lon)))return null;
+  const hasEle=input.hasEle!==false&&points.some(p=>finite(p.ele)||finite(p.es));
+  const total=points.at(-1).d,gear=bikePhysics(pace);
+  const stops=(Array.isArray(raw)?raw:[]).filter(s=>finite(s?.d)&&s.d>0&&s.d<total&&finite(s.ms??s.min)&&((s.ms??s.min)>0))
+    .map(({d,ms,min})=>{
+      const i=indexAt(points,d);
+      return {d,ms:ms??min*60000,j:points[i].d===d?i:i-1};
+    }).sort((a,b)=>a.d-b.d);
+  const {cells,cap}=prepare({...input,hasEle},total,stops,gear);
+  const {flat,...stats}=simulate(input,cells,cap,gear);
+  const timeline=project(points,cells,stops);
+  if(!finite(timeline.total)||timeline.moving<=0)return null;
+  const coverage=unit(1-stats.uncertainM/total);
+  timeline.power=flat;
+  timeline.astra=true;
+  timeline.wind=!!(input.response&&input.samples?.length);
+  timeline.surface={coverage,senderoShare:stats.trailM/total};
+  // Margen orientativo para los escenarios, pendiente de validación externa.
+  const margin=timeline.moving*(.075+.05*(1-coverage)+.05*stats.trailM/total+(hasEle?0:.1)+(timeline.wind?0:.015));
+  return {timeline,base:tl,...stats,margin,competing:pace.goal?pace.goal==='competir':pace.intent==='race'};
+}

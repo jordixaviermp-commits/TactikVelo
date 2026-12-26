@@ -57,11 +57,26 @@ function slowReason({slow,central,name='Central'}) {
   const min=Math.round((slow-central)/60000);
   return min>0?`Suma ${min} min al ${name}.`:'';
 }
+function astraReason({study,loading,hasEle}) {
+  const {trailM,trailMs,roughM,technicalMs,climbM,uncertainM}=study,parts=[];
+  const time=ms=>ms>0?' ('+(ms<60000?'menos de 1':Math.round(ms/60000))+' min)':'';
+  if(trailM>=100){
+    const allTechnical=trailM-roughM<.01;
+    const trail=km(trailM)+' de sendero'+(allTechnical?' técnico':'')+time(trailMs||(allTechnical?technicalMs:0));
+    const rough=!allTechnical&&roughM>=100?', con '+km(roughM)+' de terreno técnico'+time(technicalMs):'';
+    parts.push(trail+rough);
+  }
+  if(hasEle&&climbM>=100)parts.push(km(climbM)+' con pendiente del 10 % o más');
+  if(!hasEle)parts.push('pendientes sin confirmar');
+  if(loading)parts.push('firme aún en búsqueda');
+  else if(uncertainM>=100)parts.push(km(uncertainM)+' de firme sin confirmar');
+  return sentence(list(parts))||'Velocidad estimada según el firme y las curvas.';
+}
 function mtb2Reason({study,loading}) {
   const diff=Math.round((study.timeline.moving-study.opus.timeline.moving)/60000);
   return (loading?'Firme aún en búsqueda. ':'')+(study.competing?'Como en competición. ':'')+(diff?`${diff>0?'Suma':'Resta'} ${Math.abs(diff)} min en marcha al Opus 5.6.`:'En marcha, igual que el Opus 5.6.');
 }
-const reasons={mtb2:mtb2Reason,mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
+const reasons={astra:astraReason,mtb2:mtb2Reason,mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
 
 export function engineReason(key,data) {
   if(!reasons[key]||key!=='slow'&&!data?.study)return '';

@@ -29,3 +29,14 @@ test('más vatios, menos tiempo; competir se declara; solo montaña',()=>{
   assert.equal(run({...pace,intent:'race',goal:'competir'}).competing,true);
   assert.equal(run({...pace,profile:'road_endurance',terrain:'road'}),null);
 });
+
+test('MTB 2.0 separa el modelo fijo del trabajo aprendido y mantiene la referencia del propio motor',()=>{
+  const base=run(pace).timeline;
+  for(const timeFactor of [.6,1.8]){
+    const tl=timeline(points,paceTimeline(pace,[],{timeFactor}));
+    const {timeline:personal}=mtb2Study({points,tl,pace});
+    assert.ok(personal.moving/base.moving>=.9&&personal.moving/base.moving<=1.1);
+    const work=t=>t.seg.dt.reduce((sum,ms,i)=>sum+ms*t.seg.w[i],0);
+    assert.ok(Math.abs((personal.seg.personalWorkRatio??1)-work(personal)/work(base))<1e-6);
+  }
+});

@@ -1,7 +1,7 @@
 // El estudio es informativo hasta que se elige su horario explícitamente.
 // Todos los tiempos están en ms, las distancias en m. No modifica ningún plan.
 import { calibrationWindow, terrainEvidenceWindow, WIND_AT_RIDER } from './logic.js';
-import { timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
+import { limitLearning, setLearningBase, timeAt, gradeAt, powerFor, windingFactors } from './lib/track.js';
 const finite=Number.isFinite;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const median=a=>{ const x=[...a].sort((a,b)=>a-b); return x.length?(x[Math.floor((x.length-1)/2)]+x[Math.ceil((x.length-1)/2)])/2:null; };
@@ -16,11 +16,11 @@ export function precisionCalibration(rows,key) {
     if(values.length<4)return {n:values.length,factor:1,validated:false,before:null,after:null};
     const before=[],after=[];
     for(let i=3;i<values.length;i++) {
-      const expected=clamp(median(values.slice(0,i)),.85,1.25);
+      const expected=limitLearning(median(values.slice(0,i)));
       before.push(Math.abs(values[i]-1));after.push(Math.abs(values[i]-expected));
     }
     const a=median(before),b=median(after),validated=b<a;
-    return {n:values.length,factor:validated?clamp(median(values),.85,1.25):1,validated,before:a,after:b,evaluated:after.length};
+    return {n:values.length,factor:validated?limitLearning(median(values)):1,validated,before:a,after:b,evaluated:after.length};
   }
   return {global:fit(recent.map(r=>r.ratio)),terrain:Object.fromEntries(kinds.map(k=>[k,{...fit(terrainEvidenceWindow(rows,key,k).map(r=>r.ratio)),absolute:true}]))};
 }
@@ -65,6 +65,8 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   const slowWork=slow?.seg?.dt?.length===points.length-1?slow.seg.dt.reduce((sum,ms,i)=>sum+(finite(slow.seg.w?.[i])?ms*slow.seg.w[i]/1e6:0),0):null;
   const hasWork=tl.seg.w?.length===points.length-1&&tl.seg.w.every(x=>finite(x)&&x>=0);
   const delta = new Float64Array(points.length-1);
+  const neutral=tl.seg.unlearnedDt??tl.seg.dt, neutralDt=neutral.slice();
+  let learning=!!tl.seg.unlearnedDt;
   const bend= windingFactors(points), sectors=[];let i=0,wi=0,extra=0,crossM=0,physicsMs=0,physicsWork=0,passiveMs=0;
   let weighted=0;
   for(let a=0;a<total;a+=step){
@@ -80,10 +82,11 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
     if(!trained)reasons.push('Sin validación histórica');
     const local=calibration?.terrain?.[s.dominant];
     // Descontar la calibración que el horario central ya lleva aplicada.
-    const desired=local?.validated&&local.absolute?local.factor:(trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1);
-    const applied=(activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1);
-    const adjust=clamp(desired/applied,.9,1.1);
-    let drive=0,slowDrive=0,windMs=0,turnMs=0;
+    const desired=limitLearning(local?.validated&&local.absolute?local.factor:
+      (trained?calibration.global.factor:activeCalibration?.factor||1)*(local?.validated?local.factor:activeCalibration?.terrain?.[s.dominant]||1));
+    const applied=limitLearning((activeCalibration?.factor||1)*(activeCalibration?.terrain?.[s.dominant]||1));
+    const residual=limitLearning(desired/applied);
+    let drive=0,slowDrive=0,windMs=0,turnMs=0,personalMs=0;
     while(i<points.length-1&&points[i+1].d<=a)i++;
     for(let j=i;j<points.length-1&&points[j].d<b;j++){
       const len=points[j+1].d-points[j].d;
@@ -92,9 +95,18 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
       const ms=tl.seg.dt[j]*frac;
       if(!finite(ms)||ms<0)continue;
       // Si un segmento cruza varios sectores se acumula solo la fracción de cada uno.
-      delta[j]+=ms*(adjust-1);
+      // El central puede haber agotado el margen en un segmento pero no
+      // en el siguiente (mezcla de firmes o tope de descenso).
+      const inherited=limitLearning(tl.seg.dt[j]/neutral[j]);
+      const adjust=limitLearning(inherited*residual)/inherited;
+      if(adjust!==1)learning=true;
+      const correction=ms*(adjust-1);
+      delta[j]+=correction;
+      personalMs+=correction;
       drive+=ms;slowDrive+=(slow?.seg?.dt?.[j]??tl.seg.dt[j])*frac;
-      const speed=len/(tl.seg.dt[j]/1000);
+      // La resistencia lateral pertenece a la física de Astra. Se calcula
+      // en el horario sin ajuste para que no consuma el margen personal.
+      const speed=len/(neutral[j]/1000);
       if(bend[j]<1)turnMs+=ms;
       // Nunca extrapolar el viento de un punto sobre senderos, descensos o
       // curvas; el resultado es una sensibilidad experimental en asfalto.
@@ -105,7 +117,8 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
         const power=powerFor(speed,g,{...opts,wind:head})+lateralDrag(speed,head,cross,opts.rho,opts.cda)-lateralDrag(speed,head,0,opts.rho,opts.cda);
         physicsMs+=ms;physicsWork+=Math.max(0,power/.97)*ms/1e6;
         if(power<=0)passiveMs+=ms;
-        const windDelay=ms*(lateralTimeFactor(speed,head,cross,g,opts)-1);
+        const windDelay=neutral[j]*frac*(lateralTimeFactor(speed,head,cross,g,opts)-1);
+        neutralDt[j]+=windDelay;
         windMs+=windDelay;
         if(windDelay>ms*.005)crossM+=len*frac; // solo donde retrasa al menos un 0,5 %
         delta[j]+=windDelay;
@@ -113,7 +126,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
     }
     if(turnMs>drive*.1&&s.trail>.1)reasons.push('Geometría sinuosa; dificultad real desconocida');
     const level=!hasEle||s.known<.5||!validWeather?'baja':reasons.length?'media':'alta';
-    const refined=drive*adjust+windMs;
+    const refined=drive+personalMs+windMs;
     const uncertainty=Math.max(slowDrive-drive,drive*(level==='alta'?.06:level==='media'?.12:.22));
     extra+=uncertainty;weighted+=(b-a)*(level==='alta'?1:0);
     sectors.push({a,b,known:s.known,dominant:s.dominant,level,reasons,drive,refined,uncertainty,windMs,turnMs});
@@ -122,7 +135,7 @@ export function precisionStudy({points,tl,slow,surfaces=[],weather=[],hasEle=fal
   const refinedWork=hasWork?delta.reduce((sum,ms,j)=>sum+(tl.seg.dt[j]+ms)*tl.seg.w[j]/1e6,0):null;
   const study={sectors,central:tl.total,slow:slow?.total??null,refined,refinedWork,lower:Math.max(tl.total-tl.moving,refined-extra),upper:refined+extra,highCoverage:weighted/total,crossM,
     windMs:sectors.reduce((a,s)=>a+s.windMs,0),physics:physicsMs>0?{ms:physicsMs,work:physicsWork,passive:passiveMs}:null,work:hasWork?baseWork:null,slowWork:hasWork?slowWork:null,calibration};
-  adjustments.set(study,{points,tl,delta});
+  adjustments.set(study,{points,tl,delta,neutralDt:learning?neutralDt:null});
   return study;
 }
 
@@ -165,6 +178,7 @@ export function precisionTimeline(points,tl,study) {
      Math.abs(moving-(tl.moving+shift))>tolerance)return null;
   if(tl.t.dw)t.dw=stops.map(w=>({...w}));
   const seg={...tl.seg,dt,w:tl.seg.w.slice()};
+  if(source.neutralDt)setLearningBase(seg,source.neutralDt,tl.seg.unlearnedW);
   if(seg.tired)seg.tired=seg.tired.slice();
   return {...tl,t,seg,total:study.refined,moving,
     ...(movingAt?{movingAt}:{}),...(tl.surface?{surface:{...tl.surface}}:{})};

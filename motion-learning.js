@@ -2,6 +2,7 @@
 // das respecto al plan y cuánto tardas con esos vatios. Lo primero depende del objetivo elegido; lo segundo,
 // de la bici y del terreno. Solo se guardan sumas por tipo de pendiente, nunca la traza.
 import { gearKey } from './bike-setup.js';
+import { limitLearning } from './lib/track.js';
 const finite=Number.isFinite;
 const positive=x=>finite(x)&&x>0;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -105,8 +106,10 @@ const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.0
 /**
  * Factor de gasto (solo bici de montaña): kJ medidos entre kJ previstos, en las últimas 12 salidas con potenciómetro del mismo objetivo
  * (competir o no). Con menos de 3, o con vatios escritos a mano, es 1. No cambia horas ni vatios: solo los kJ.
+ * `workRatio` es el trabajo que resulta del tiempo y esfuerzo personalizados
+ * dividido por el del mismo motor sin esos ajustes, antes de este factor.
  */
-export function energyFactor(rides,pace,{before=Infinity}={}) {
+export function energyFactor(rides,pace,{before=Infinity,workRatio=1}={}) {
   if(pace?.profile!=='mtb'||pace.intent==='custom'||!positive(pace.ftp))return 1; // en carretera no mejoraba
   const race=pace.intent==='race';
   const past=(rides||[]).filter(r=>r?.m&&positive(r.at)&&positive(r.end)&&r.end<=before&&validMotionComparison(r.m)&&
@@ -119,7 +122,10 @@ export function energyFactor(rides,pace,{before=Infinity}={}) {
   }).filter(positive).slice(-12).sort((a,b)=>a-b);
   if(ratios.length<3)return 1;
   const mid=ratios.length>>1,median=ratios.length%2?ratios[mid]:(ratios[mid-1]+ratios[mid])/2;
-  return clamp(median,.85,1.2);
+  const factor=limitLearning(median);
+  // El tiempo y el esfuerzo pueden haber consumido parte de ese mismo 10 %.
+  if(!positive(workRatio)||workRatio===1)return factor;
+  return limitLearning(limitLearning(factor*workRatio)/workRatio);
 }
 
 /**

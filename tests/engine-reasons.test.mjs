@@ -66,3 +66,16 @@ test('La lista muestra el motivo escapado y lo omite si no lo hay',()=>{
   assert.match(scenariosHtml([{...model,why:'<b>'}],''),/En esta ruta:<\/b> &lt;b&gt;/);
   assert.doesNotMatch(scenariosHtml([model],''),/En esta ruta/);
 });
+
+test('Astra MTB distingue la parte técnica y su tiempo sin convertir el firme desconocido en sendero',()=>{
+  const study={trailM:5000,trailMs:722000,roughM:2500,technicalMs:486000,climbM:1500,uncertainM:3000};
+  const why=engineReason('astra',{study,hasEle:true});
+  assert.match(why,/5 km de sendero \(12 min\), con 2,5 km de terreno técnico \(8 min\)/);
+  assert.equal(engineReason('astra',{study:{trailM:5000,trailMs:722000,roughM:5000,technicalMs:722000},hasEle:true}),
+    '5 km de sendero técnico (12 min).');
+  assert.equal(engineReason('astra',{study:{trailM:150,trailMs:41000,roughM:0},hasEle:true}),
+    '0,2 km de sendero (menos de 1 min).');
+  assert.match(why,/1,5 km con pendiente del 10 % o más y 3 km de firme sin confirmar/);
+  assert.equal(engineReason('astra',{study:{uncertainM:3000},hasEle:false}),'Pendientes sin confirmar y 3 km de firme sin confirmar.');
+  assert.equal(engineReason('astra',{study:{uncertainM:3000},hasEle:true,loading:true}),'Firme aún en búsqueda.');
+});

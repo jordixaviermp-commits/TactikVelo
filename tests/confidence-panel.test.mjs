@@ -67,3 +67,9 @@ test('el detalle es seguro, se entiende sin color y no promete la hora',()=>{
   assert.ok(html.endsWith('<button>Ver</button></details>'));
   assert.doesNotMatch(confidenceBody(v),/undefined|NaN|<details/);
 });
+
+test('Astra MTB distingue la calibración del gasto de la validación del tiempo',()=>{
+  const rides=item(view({engine:'astra',rides:{n:6,factor:1.12}}),'rides');
+  assert.match(rides.gives,/gasto en kJ/);
+  assert.doesNotMatch(rides.gives,/12 %|alargan|acortan/);
+});

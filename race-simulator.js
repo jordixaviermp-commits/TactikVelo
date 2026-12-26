@@ -2,7 +2,7 @@ import { mtbArrival } from './mtb-route.js';
 import { arrivalForecast } from './precision-engine.js';
 // Reproductor web. La pantalla se carga solo al abrir el simulador.
 // El plan queda fijado al abrirlo. Los controles no modifican Planner ni Connect IQ.
-import { pointAt } from './lib/track.js';
+import { pointAt, STRATEGY_ENGINES } from './logic.js';
 import { workAt } from './work-plan.js';
 
 const glyph = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -270,7 +270,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       dark=next.dark;
       get('.sim-id').textContent=demo?'DEMO':'TV'+field.id;
       get('.sim-name').textContent=name;
-      get('.sim-info').textContent=[demo?'Demostración':mode==='mtb'?'Motor MTB':mode==='mtb2'?'MTB 2.0 Opus':mode==='precision'?'Motor GPT-6.3 Astra':mode==='road'?'Motor Road 2.0':mode==='motion'?'Motor Opus 5.6':mode==='slow'?'Plan conservador':'Plan central',
+      get('.sim-info').textContent=[demo?'Demostración':mode==='slow'?'Plan conservador':
+        mode!=='central'&&Object.hasOwn(STRATEGY_ENGINES,mode)?STRATEGY_ENGINES[mode]:'Plan central',
         distance(field.distance),'Objetivo '+clock(field.total)].join(' · ');
       get('.sim-terrain').hidden=demo || !displayCode?.startsWith('TD1');
       msg.hidden=!displayError;

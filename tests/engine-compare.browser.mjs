@@ -24,9 +24,14 @@ function forecast(params){
     wind_gusts_10m:all(38),precipitation_probability:all(0),precipitation:all(0),weather_code:all(0),cloud_cover:all(0),relative_humidity_2m:all(60),dew_point_2m:all(4),uv_index:all(2),is_day:all(1)},
     daily:{time:days,sunrise:days.map(d=>d+21600),sunset:days.map(d=>d+72000)}}));
 }
+const choices={
+  mtb:['astra','mtb','mtb2','motion'],
+  road_endurance:['precision','road','motion'],
+  gravel:['precision','motion']
+};
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 try{
-  for(const [width,profile,best,other,count] of [[320,'mtb','motion','mtb2',5],[390,'road_endurance','road','motion',4],[768,'gravel','motion','slow',3],[1280,'mtb','motion','precision',5]]){
+  for(const [width,profile,best,other] of [[320,'mtb','motion','astra'],[390,'mtb','motion','mtb2'],[390,'road_endurance','road','motion'],[768,'gravel','motion','precision'],[1280,'mtb','motion','astra']]){
     const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(10000);
@@ -60,10 +65,18 @@ try{
     await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage['tv-superficie']||'{}')).length>0);
 
     // Se recomienda un motor y se dice por qué. Nada cambia hasta elegirlo.
+    await engines.locator(':scope > summary').click();
+    const compare=engines.locator('[data-act=step-list]');
+    await compare.waitFor();
+    assert.equal(await compare.getAttribute('aria-expanded'),'false');
+    assert.equal(await engines.locator('[name=engine]').count(),0);
+    assert.match(await engines.locator('.engine-advice').innerText(),/Llegada[^]*kJ/);
+    await fits(engines,'Recomendación');
     await openWindow(page,'scenarios');
     const auto=await planTime();
     assert.ok(await radio('').isChecked());
-    assert.equal(await engines.locator('[name=engine]').count(),count+1);
+    // Un único Astra según la bici. El Central es interno y Automático va aparte.
+    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(nodes=>nodes.map(el=>el.value)),['',...choices[profile]]);
     assert.equal(await engines.locator('.engine-fold:has(em:text-is("Recomendado"))').getAttribute('data-sec'),best+'-study');
     const advice=await engines.locator('.engine-advice').innerText();
     assert.match(advice,profile==='gravel'?/Sin medir/:/Medido/);
@@ -77,16 +90,22 @@ try{
     assert.ok(await radio('').isChecked());
     const body=await fold(other).innerText();
     for(const text of [/A favor/,/En contra/,/En esta ruta/i,/Llegada/i])assert.match(body,text);
+    assert.doesNotMatch(body,/NaN|undefined/);
+    if(other==='astra'){
+      assert.match(body,/GPT 6\.3 Astra Mountain Bike/);
+      assert.match(body,/En prueba/);
+    }
     assert.ok(await fold(other).locator('.engine-verdict').isVisible());
     await fits(fold(other),'Comparación');
 
     // Con el teclado: elegir, conservar el foco y ver el horario nuevo.
     await radio('').focus();
     await page.keyboard.press('ArrowDown');
-    assert.equal(await focused(),'radio slow');
-    assert.ok(await radio('slow').isChecked());
+    assert.equal(await focused(),'radio '+choices[profile][0]);
+    assert.ok(await radio(choices[profile][0]).isChecked());
     await radio(other).check();
     assert.equal(await focused(),'radio '+other);
+    if(other==='astra')assert.ok(await engines.locator('[name=mtbTrail]').isVisible());
     assert.match(await fold(other).locator(':scope > summary').innerText(),/tu plan/);
     assert.equal(minutes(await fold(other).locator('.planner-note').first().innerText()),await planTime());
     assert.equal(await engines.locator(':scope > summary .ss-side').innerText(),await fold(other).locator('summary b').first().evaluate(b=>b.firstChild.textContent.trim()));
@@ -104,8 +123,10 @@ try{
       await company.selectOption('solo');
       assert.equal(await planTime(),chosen);
     }
+    const selected=other==='astra'?other:best;
+    if(selected!==best)await radio(selected).check();
     const plan=await confirmStrategy(page);
-    assert.equal(plan.exp.engine,best);
+    assert.equal(plan.exp.engine,selected);
 
     // Ruta enseña solo el motor del plan y lleva al comparador. Volver descarta lo que se haya tocado.
     const panel=await openAnalysis(page);
@@ -118,12 +139,19 @@ try{
     await act('step-back').click();
     await panel.locator('.engine-fold').waitFor(); // Volver enseña otra vez Análisis
     await closeSheet(page);
-    assert.equal((await saved()).exp.engine,best);
+    assert.equal((await saved()).exp.engine,selected);
     assert.deepEqual((await saved()).strategyRevision,plan.strategyRevision);
 
     // La elección rápida marca el recomendado y enlaza con la comparación.
     await page.locator('#top .pv-engine').click();
     assert.equal(await dialog.locator('.step-scenario:has(em)').locator('input').getAttribute('value'),best);
+    assert.deepEqual(await dialog.locator('[name=scenario]').evaluateAll(nodes=>nodes.map(el=>el.value)),choices[profile]);
+    if(selected==='astra'){
+      assert.ok(await dialog.locator('[name=scenario][value=astra]').isChecked());
+      assert.match(await dialog.innerText(),/GPT 6\.3 Astra Mountain Bike/);
+      assert.match(await dialog.innerText(),/En prueba/);
+      await fits(dialog,'Elección rápida');
+    }
     await dialog.locator('[data-act=step-compare]').click();
     assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(await focused(),'step-scenarios');

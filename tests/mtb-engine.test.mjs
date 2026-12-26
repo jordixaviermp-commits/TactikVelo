@@ -250,3 +250,24 @@ test('La simulación MTB rechaza referencias y tiempos incompatibles, intervalos
     assert.equal(mtbReplay(plan,{...report,...patch},route),null);
   }
 });
+
+test('global, firme y residual MTB comparten el mismo 10 % respecto al MTB sin aprendizaje',()=>{
+  const dwells=[{d:523,min:2}];
+  const work=tl=>tl.seg.dt.reduce((sum,ms,i)=>sum+ms*tl.seg.w[i],0);
+  for(const terrain of [{},{zig:true,ramp:50},{cls:'sendero',ramp:100,grade:-.12}]){
+    const input=example({...terrain,dwells});
+    const clean=mtbStudy(input);
+    for(const f of [.93,1.07]){
+      const x=f>1?1.1:.9;
+      const factors=Object.fromEntries(clean.sectors.map(s=>[s.kind,x]));
+      const tl=timeline(input.points,paceTimeline(pace,dwells,{surfaces:input.surfaces,timeFactor:f,terrainFactors:{pista:f,sendero:f}}));
+      const out=mtbStudy({...input,tl,factors}).timeline;
+      if(!terrain.zig&&!terrain.ramp)close(out.moving,clean.timeline.moving*x);
+      close(out.total-out.moving,120000);
+      close(out.seg.personalWorkRatio,work(out)/work(clean.timeline));
+      assert.ok(out.seg.dt.every((ms,i)=>ms>=.9*clean.timeline.seg.dt[i]-1e-7&&ms<=1.1*clean.timeline.seg.dt[i]+1e-7));
+      assert.deepEqual(out.seg.unlearnedDt,clean.timeline.seg.dt);
+      assert.deepEqual(out.seg.unlearnedW,clean.timeline.seg.w);
+    }
+  }
+});

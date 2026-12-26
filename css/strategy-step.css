@@ -69,6 +69,14 @@ main:has(> .strategy-step) { max-width:1080px; }
 /* Comparador: el círculo elige el motor y el resto de la fila abre su detalle. */
 .strategy-step .precision-choice { margin:0; gap:calc(2 * var(--tv-step)); font-size:var(--tv-label); }
 .strategy-step .engine-advice { border-color:var(--navy); }
+.strategy-step .engine-advice .step-estimates {
+  display:flex; flex-wrap:wrap; gap:var(--tv-step) var(--tv-gap);
+  padding-block:var(--tv-step); font-size:var(--tv-label); color:var(--navy);
+}
+.strategy-step .engine-advice .step-estimates > span { white-space:nowrap; }
+.strategy-step .engine-advice .tv-action { width:100%; min-height:var(--tv-hit); }
+.strategy-step .engine-choice.engine-margin { margin-block:calc(2 * var(--tv-step)); }
+.strategy-step .engine-fold > summary > b { text-wrap:balance; }
 .strategy-step .engine-choices { display:grid; min-width:0; gap:calc(2 * var(--tv-step)); }
 .strategy-step .engine-choice { position:relative; min-width:0; }
 .strategy-step .engine-choice:not(.is-auto) > label { position:absolute; inset:0 auto auto 0; display:grid; place-items:center; width:var(--tv-hit); height:var(--tv-hit); cursor:pointer; }

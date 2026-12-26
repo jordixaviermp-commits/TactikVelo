@@ -2,7 +2,7 @@
 // Puede compararse o elegirse como motor para esta ruta.
 // Distancias en metros, tiempos en ms. La incertidumbre nunca genera trabajo.
 import { SURFACE_PHYSICS, bearing, buildTrack, cleanElevation, gradeAt, haversine, pointAt, powerFor, speedFor,
-  surfaceModel, timeAt, windingFactors } from './lib/track.js';
+  limitLearning, setLearningBase, surfaceModel, timeAt, windingFactors } from './lib/track.js';
 import { BIKE_PROFILES, INTENTS, paceWatts } from './logic.js';
 import { gearEffect } from './bike-setup.js';
 import { mtbLabels as labels, mtbTrailKey } from './mtb-history.js';
@@ -327,11 +327,14 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
   const t=new Float64Array(n+1), dt=new Float64Array(n), w=new Float32Array(n);
   const movingAt=tl.movingAt?new Float64Array(n+1):null;
   const sectors=[], appliedFactors={};
+  const learning=!!tl.seg.unlearnedDt||Object.values(factors||{}).some(v=>limitLearning(v)!==1);
+  const neutralDt=learning?new Float64Array(n):null,neutralW=learning?new Float32Array(n):null;
   let moving=0, reference=0, windingM=0, uncertaintyMs=0, si=0, ti=0, ri=0, qi=0;
 
   for (let i=0;i<n;i++) {
     const a=points[i].d, b=points[i+1].d, mid=(a+b)/2, len=b-a;
-    const baseMs=tl.seg.dt[i], baseW=tl.seg.w[i];
+    const baseMs=tl.seg.dt[i], baseW=tl.seg.unlearnedW?.[i]??tl.seg.w[i];
+    const neutral=tl.seg.unlearnedDt?.[i]??baseMs;
     if (!finite(baseMs) || baseMs<0 || (baseMs===0)!==(len===0) ||
         !finite(baseW) || baseW<0) return null;
     if (!len) {t[i+1]=tl.t[i+1]+moving-reference; if (movingAt) movingAt[i+1]=moving; continue;}
@@ -361,7 +364,9 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     const reliable=!!profile.local && len<=15 &&
       finite(profile.local[clamp(Math.round(mid/5),3,profile.local.length-4)]);
     const g=local[i], oldG=grades[i], ramp=profile.ramps[ri], winding=bends[i]<1;
-    let watts=baseW, rawMs=baseMs;
+    // Resolver las curvas, la tracción y el esfuerzo del mismo MTB sin
+    // aprendizaje. La marcha personal se incorpora tras resolver la física.
+    let watts=baseW, rawMs=neutral;
     const common=model.at(a,b);
     const physics=!usable ? common : surface==='carretera' ? ROAD : unmapped ? TRAIL : common;
     // Forma de bajar: solo cambia los topes de velocidad en bajada.
@@ -374,7 +379,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     const maxSpeed=physics.vmax*descend/3.6;
     const cruiseSpeed=linked ? Math.min(maxSpeed,curves.cruising[i]*descend) : maxSpeed;
     const uphill=usable ? effortGrade(points,i,g,oldG,mid) : 0;
-    const exposure=baseMs/1000;
+    const exposure=neutral/1000;
     const fixed=!!pace.efforts && ownPower(mid);
     const extraW=canSurge && !fixed && surface!=='carretera' && uphill>.04 && baseW>0 ?
       surge(baseW,ftp,uphill,uphillSeconds+exposure/2) : 0;
@@ -383,7 +388,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     uphillSeconds=uphill>.04 ? Math.min(300,uphillSeconds+exposure) : uphillSeconds*Math.exp(-exposure/60);
 
     if (usable && (g!==oldG || extraW || (ramp && mid>=ramp.a && g>=.10))) {
-      // Cociente de velocidades para conservar viento, fatiga y calibración
+      // Cociente de velocidades para conservar viento y fatiga
       // ya presentes en el tramo. En muros se admite avanzar a menos de 5 km/h.
       const options={mass,cda,crr:physics.crr};
       const speed=(p,slope,min)=>Math.min(maxSpeed,Math.max(min,speedFor(.97*p,slope,options))*physics.speedMultiplier);
@@ -399,7 +404,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     const softCrr=surface==='pista' && TRACK_CRR[declared] ? TRACK_CRR[declared]+(ride?.crr??0) : undefined;
     if (softCrr){
       osm.track+=len;
-      // Solo cambia la rodadura. Un cociente conserva viento, fatiga y calibración.
+      // Solo cambia la rodadura. Un cociente conserva viento y fatiga.
       const roll=crr=>Math.min(maxSpeed,Math.max(2.5/3.6,speedFor(.97*watts,g,{mass,cda,crr})));
       rawMs*=Math.max(1,roll(physics.crr)/roll(softCrr));
     }
@@ -447,16 +452,25 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
     if(freeMs>rawMs && g<-.02)watts*=rawMs/freeMs;
     const capMs=1000/(trailLimit(difficulty,g,winding || linked)*descend);
     const extraTrail=ms=>trailM*Math.max(0,capMs-ms/len);
-    rawMs=freeMs+extraTrail(freeMs);
-    // Solo factores residuales validados fuera de este módulo.
+    const powerCap=auto?Math.max(baseW,ftp*1.1):baseW;
+    if(learning){
+      neutralDt[i]=freeMs+extraTrail(freeMs);
+      neutralW[i]=Math.min(g<-.02?watts*(freeMs/neutralDt[i]):watts,powerCap);
+    }
+    // El residual MTB solo dispone del margen que queda tras el ajuste
+    // global y por firme. Reaplicar los topes de bajada y de sendero.
+    const inherited=limitLearning(baseMs/neutral);
+    const inheritedMs=Math.max(rawMs*inherited,len*1000/cruiseSpeed);
+    rawMs=inheritedMs+extraTrail(inheritedMs);
     const learned=factors?.[type.kind];
-    const factor=type.level!=='baja' && finite(learned) && learned>0 ? clamp(learned,.9,1.1) : 1;
-    const adjusted=Math.max(freeMs*factor,len*1000/cruiseSpeed);
+    const residual=type.level!=='baja' && finite(learned) && learned>0 ? limitLearning(learned) : 1;
+    const factor=limitLearning(inherited*residual)/inherited;
+    const adjusted=Math.max(inheritedMs*factor,len*1000/cruiseSpeed);
     const trailDelay=extraTrail(adjusted);
     dt[i]=adjusted+trailDelay;
     if(trailDelay && g<-.02) watts*=adjusted/dt[i];
     if (factor!==1 && dt[i]!==rawMs) appliedFactors[type.kind]=factor;
-    w[i]=auto ? Math.min(watts, Math.max(baseW,ftp*1.1)) : Math.min(watts,baseW);
+    w[i]=Math.min(watts,powerCap);
     if(trailM>0 && !unmapped){
       trail.metres+=trailM;
       trail.ms+=trailDelay+adjusted*trailM/len;
@@ -481,6 +495,7 @@ export function mtbStudy({points,tl,pace,surfaces=[],quality=[],hasEle=true,nois
   if (tl.t.dw) t.dw=tl.t.dw.map(s=>({...s}));
   const timeline={...tl,mtb:true,t,total:t[n],moving,seg:{...tl.seg,dt,w},
     ...(movingAt?{movingAt}:{}),...(tl.surface?{surface:{...tl.surface}}:{})};
+  if(learning)setLearningBase(timeline.seg,neutralDt,neutralW);
   if (tl.seg.tired) timeline.seg.tired=tl.seg.tired.slice();
   if(walls.ms>0)walls.watts=wallWork/walls.ms;
   return {timeline,trail,osm,walls,sectors:compact(sectors),ramps:profile.ramps,gradeReliable:!!profile.reliable,

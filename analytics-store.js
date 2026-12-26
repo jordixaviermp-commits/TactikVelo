@@ -197,7 +197,8 @@ export async function completeReport(result){
       }
       const details=saved.splits?{}:{splits,graph,ranges,sections,...(session?{session}:{})};
       // Con los vatios medidos, el Motor Opus 5.6 separa el esfuerzo del tiempo.
-      const supplement=addPower?{watts:result.watts,...(result.motion?{motion:result.motion}:{}),...(session&&!saved.session?{session}:{})}:{};
+      const supplement=addPower?{watts:result.watts,...(result.motion?{motion:result.motion}:{}),
+        ...(result.contest?{contest:result.contest}:{}),...(session&&!saved.session?{session}:{})}:{};
       if(result.navigation&&saved.navigation)extra.navigation=result.navigation;
       store.put({...saved,...details,...extra,...supplement,...mtb,work});
     };

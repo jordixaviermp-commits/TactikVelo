@@ -50,17 +50,18 @@ test('el horario MTB y sus vatios se conservan en Analytics, la copia, FIT y TV1
 });
 
 test('la copia admite estrategias antiguas y todos los motores, MTB y Carretera solo con su bici',()=>{
-  for(const exp of [undefined,{reference:'slow'},...Object.keys(STRATEGY_ENGINES).map(engine=>({engine,reference:engine}))]){
+  for(const exp of [undefined,{reference:'slow'},{engine:'slow',marginBase:'astra'},...Object.keys(STRATEGY_ENGINES).map(engine=>({engine,reference:engine}))]){
     const own=exp?.engine==='road'?{pace:{profile:'road_aero'}}:{};
     const result=restore({...backup,strategies:[{...strategy,...own,exp}]});
     assert.deepEqual(result.strategies[0].exp,exp);
   }
-  for(const exp of [{engine:'beta'},{engine:'mtb'},{reference:'mtb'},{engine:'road'},{reference:'road'},{engine:['central']}]){
+  for(const exp of [{engine:'slow',marginBase:'astra'},{engine:'motion',marginBase:'precision'},{engine:'beta'},{engine:'mtb'},{reference:'mtb'},{engine:'astra'},{reference:'astra'},{engine:'road'},{reference:'road'},{engine:['central']}]){
     assert.throws(()=>restore({...backup,strategies:[{...strategy,exp,pace:{profile:'gravel'}}]}),/estrategia/);
   }
   assert.throws(()=>freezePlan({...input,pace:{profile:'gravel'}}),/MTB/);
   assert.throws(()=>freezePlan({...input,timeline:tl}),/MTB/);
   assert.throws(()=>restore({...backup,plans:[{...plan,mtb:null}]}),/MTB/);
+  assert.throws(()=>restore({...backup,plans:[{...plan,mode:'astra',pace:{profile:'gravel'}}]}),/MTB/);
   const changed=structuredClone(backup);
   changed.plans[0].mtb.sectors[0].predictedMs+=1000;
   assert.throws(()=>restore(changed),/MTB/);
@@ -84,10 +85,12 @@ test('trabajo, margen y variantes se calculan sobre el motor elegido sin borrar 
 test('los avisos del horario MTB identifican el motor sin duplicar un mismo fenómeno',()=>{
   const hour=3600000;
   const w={d:2000,eta:9*hour,wind:15,windFrom:90,gust:30,temp:12,feels:10,code:1,rainProb:0};
-  const v=planVerdict({start:8*hour,end:11*hour,sun:{rise:6*hour,set:20*hour},central:[w],
-    slow:[{...w,gust:52}],mtb:[{...w,gust:82}],dry:true,engine:'mtb'});
-  const gust=v.reasons.filter(r=>r.weatherEvent==='gust');
-  assert.equal(gust.length,1);
-  assert.equal(gust[0].scenario,'Motor MTB');
-  assert.match(v.line,/Falta agua · Motor MTB/);
+  for(const engine of ['mtb','astra']){
+    const v=planVerdict({start:8*hour,end:11*hour,sun:{rise:6*hour,set:20*hour},central:[w],
+      slow:[{...w,gust:52}],[engine]:[{...w,gust:82}],dry:true,engine});
+    const gust=v.reasons.filter(r=>r.weatherEvent==='gust');
+    assert.equal(gust.length,1);
+    assert.equal(gust[0].scenario,STRATEGY_ENGINES[engine]);
+    assert.ok(v.line.includes('Falta agua · '+STRATEGY_ENGINES[engine]));
+  }
 });

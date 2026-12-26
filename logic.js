@@ -3,9 +3,10 @@
 import { delayEffort, effortAt, effortDemand } from './drink-effort.js';
 import { mtbTrailKey, validMtbSnapshot, validMtbComparison } from './mtb-history.js';
 import { validMotionSnapshot, validMotionComparison } from './motion-learning.js';
+import { validContestSnapshot, validContestResult } from './engine-comparison.js';
 import { normalizeHabits } from './rider-profile.js';
 import { gearEffect, gearKey, paceGear } from './bike-setup.js';
-import { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
+import { limitLearning, haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 export { haversine, bearing, parseGPX, parseFIT, buildTrack, cleanElevation, indexAt, pointAt, gradeAt, headingAt, powerFor, speedFor, TERRAIN, timeline, timeAt, findClimbs, decimate, gradeColor, distAtTime } from './lib/track.js';
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
@@ -1797,9 +1798,21 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',mtb2:'MTB 2.0 Opus',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',mtb2:'MTB 2.0 Opus',astra:'GPT 6.3 Astra Mountain Bike',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
 const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
+export const mtbOnlyEngine = key => key==='mtb' || key==='mtb2' || key==='astra';
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
+
+// Las dos claves identifican cálculos distintos en los planes históricos.
+// En el Planner ocupan una misma posición, según la bici de la estrategia.
+export function astraForBike(key,pace) {
+  if(key!=='precision'&&key!=='astra')return key;
+  return mtbBike(pace)?'astra':'precision';
+}
+export function selectableEngines(pace) {
+  const specific=mtbBike(pace)?['mtb','mtb2']:roadBike(pace)?['road']:[];
+  return [astraForBike('precision',pace),...specific,'motion'];
+}
 
 /** Física de la bici de un ritmo, con sus neumáticos, postura y forma de bajar. `ride` es `null` si todo es «Normal». */
 export function bikePhysics(pace) {
@@ -3010,12 +3023,13 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, mtb2 = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, mtb2 = null, astra = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
   // `base`: el motor de las horas en Automático; `central` son sus filas.
   const scenarios = [[STRATEGY_ENGINES[base],central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
   if (mtb2) scenarios.push([STRATEGY_ENGINES.mtb2,mtb2]);
+  if (astra) scenarios.push([STRATEGY_ENGINES.astra,astra]);
   if (road) scenarios.push([STRATEGY_ENGINES.road,road]);
   if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
@@ -3368,7 +3382,7 @@ export function timeCalibration(rows, pace) {
     if(r.key===key||!unique.has(r.id))surfaces.set(r.id,r);
   }
   const recent=[...unique.values()].slice(-5), n=recent.length;
-  const factor=n<3 ? 1 : Math.max(.85,Math.min(1.25,medianOf(recent.map(r=>r.ratio))));
+  const factor=n<3 ? 1 : limitLearning(medianOf(recent.map(r=>r.ratio)));
   const terrain={},terrainCounts={};
   for(const k of ['carretera','pista','sendero']){
     // Los parciales miden real/base por firme. El factor general ya se
@@ -3380,7 +3394,12 @@ export function timeCalibration(rows, pace) {
     }
     if(ratios.length>5)ratios.splice(0,ratios.length-5);
     terrainCounts[k]=ratios.length;
-    if(ratios.length>=3)terrain[k]=Math.max(.9,Math.min(1.1,1+(medianOf(ratios)-1)/2));
+    if(ratios.length>=3){
+      // La parte atribuida al firme solo puede usar el margen que deja
+      // el factor global. Las observaciones conservan el error completo.
+      const residual=limitLearning(1+(medianOf(ratios)-1)/2);
+      terrain[k]=limitLearning(factor*residual)/factor;
+    }
   }
   const accuracy=n>=3?{medianAbs:medianOf(recent.map(r=>Math.abs(r.ratio-1))),bias:medianOf(recent.map(r=>r.ratio-1))}:null;
   return { n, factor,terrain,terrainCounts,accuracy };
@@ -3556,17 +3575,18 @@ export const workRanges = {
 function validEngineSettings({exp,pace}) {
   if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
   if(exp?.reference!=null && typeof exp.reference!=='string')return false;
+  if(exp?.marginBase!=null&&(exp.engine!=='slow'||!selectableEngines(pace).includes(exp.marginBase)))return false;
   const uses=key=>exp?.engine===key||exp?.reference===key;
-  return (!uses('mtb')&&!uses('mtb2')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
+  return (!mtbOnlyEngine(exp?.engine)&&!mtbOnlyEngine(exp?.reference)||mtbBike(pace)) && (!uses('road')||roadBike(pace));
 }
 
 // La referencia MTB elegida debe corresponder al mismo tiempo de marcha
 // que sus sectores. La comparación opcional v113 conserva su reloj original.
 export function validMtbReference(plan) {
   const end=plan.points.at(-1).d;
-  if(!validMtbSnapshot(plan.mtb,end))return false;
+  if(!validMtbSnapshot(plan.mtb,end)||mtbOnlyEngine(plan.mode)&&!mtbBike(plan.pace))return false;
   if(plan.mode!=='mtb')return plan.mode==null || typeof plan.mode==='string';
-  if(!mtbBike(plan.pace) || !plan.mtb)return false;
+  if(!plan.mtb)return false;
   const sectors=plan.mtb.sectors;
   return sectors[0].a===0 && Math.abs(sectors.at(-1).b-end)<.01 &&
     sectors.every((s,i)=>!i || Math.abs(s.a-sectors[i-1].b)<.01) &&
@@ -3634,7 +3654,7 @@ export function readProjectBackup(text){
   // Las otras estrategias guardadas de la misma ruta pasan las mismas comprobaciones que la que se usa.
   const versionOk=(v,id)=>object(v)&&typeof v.id==='string'&&typeof v.name==='string'&&object(v.plan)&&(v.facts==null||object(v.facts))&&strategyOk({...v.plan,id,stage:'plan'});
   for(const p of x.strategies)if(!strategyOk(p)||(p.versions!=null&&(!array(p.versions,8)||!p.versions.every(v=>versionOk(v,p.id)))))throw Error('La copia contiene una estrategia no válida.');
-  const planIds=new Set();
+  const planIds=new Map();
   for(const p of x.plans){
     if(!object(p)||!id(p.id)||!array(p.points,60000)||p.points.length<2||!p.points.every((q,i)=>object(q)&&finite(q.lat)&&Math.abs(q.lat)<=90&&finite(q.lon)&&Math.abs(q.lon)<=180&&finite(q.d)&&q.d>=0&&(!i||q.d>=p.points[i-1].d))||
       !Array.isArray(p.moving)||p.moving.length!==p.points.length||!p.moving.every((m,i)=>finite(m)&&m>=0&&(!i||m>=p.moving[i-1]))||
@@ -3643,7 +3663,8 @@ export function readProjectBackup(text){
       if(!object(n)||!['off','kj','time','adaptive'].includes(n.mode)||!array(n.meals,1500)||!array(n.drinks,2000)||!n.meals.every(validReminder)||!n.drinks.every(q=>validReminder(q)&&[1,2].includes(q.portion)))throw Error('Referencia nutricional no válida.');}
     if(!validMtbReference(p))throw Error('Sectores MTB no válidos.');
     if(!validMotionSnapshot(p.motion,p.points.at(-1).d))throw Error('Sectores del Motor Opus 5.6 no válidos.');
-    planIds.add(p.id);
+    if(!validContestSnapshot(p))throw Error('Previsiones de motores no válidas.');
+    planIds.set(p.id,p);
   }
   // Opcionales para poder restaurar las salidas anteriores a v61.
   const nonnegative=v=>v==null||(finite(v)&&v>=0);
@@ -3666,6 +3687,7 @@ export function readProjectBackup(text){
     if(!validMtbComparison(r?.mtb,r?.elapsed)||r?.navigation!=null&&(!object(r.navigation)||
        !['detourMs','uncertainMs','workMs'].every(k=>finite(r.navigation[k])&&r.navigation[k]>=0)||
        !nonnegative(r.navigation.workKj)||r.navigation.detourMs>r.elapsed))throw Error('Informe MTB no válido.');
+    if(!validContestResult(r,planIds.get(r?.planId)))throw Error('Comparación de motores no válida.');
     if(!validMotionComparison(r?.motion))throw Error('Comparación del Motor Opus 5.6 no válida.');
     if(object(r)&&(!validWork(r.work)||['surfaceRows','sections','splits'].some(k=>r[k]!=null&&
       (!Array.isArray(r[k])||!r[k].every(row=>object(row)&&validWork(row.work))))||

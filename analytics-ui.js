@@ -1,6 +1,6 @@
 import { menuHead, latestMenu, compactLearning, groupedHistory, rideProfile, referenceChoice } from './analytics-menu.js';
 import { reminderCoverage } from './hydration-reminders.js';
-import { learningHistory, learningProgress } from './analytics-learning.js';
+import { contestIssue, learningHistory, learningProgress, motionState } from './analytics-learning.js';
 import { activityStatus, activityReasons, progressPanel, contributionPanel } from './analytics-panel.js';
 import { sameRide } from './analytics-duplicates.js';
 import { precisionCalibration } from './precision-engine.js';
@@ -188,7 +188,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
   }
   async function selectReport(id,{preserve=false,review=false}={}){
     const token=++seq,scroll=dialog.scrollTop;
-    const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy')].map(d=>d.open):[];
+    const openDetails=preserve?[...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy,[data-engine-report]')].map(d=>d.open):[];
     try{
       await noteWrites;
       const r=await db.get('reports',id),p=r&&await db.get('plans',r.planId);
@@ -207,7 +207,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
       else position=Math.max(0,Math.min(position,p.points.at(-1).d));
       render();
       if(preserve){
-        [...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy')].forEach((d,i)=>d.open=!!openDetails[i]);
+        [...dialog.querySelectorAll('.an-confidence,.an-stop,.an-stop-scenario,.an-legacy,[data-engine-report]')].forEach((d,i)=>d.open=!!openDetails[i]);
         message('Informe actualizado.');dialog.scrollTop=scroll;
         dialog.querySelector('[data-an="refresh"]')?.focus({preventScroll:true});
       }
@@ -321,7 +321,11 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
     const covered=xs=>reminderCoverage(xs,report.ranges||[]);
     return `<section class="an-card"><h3>Estrategia nutricional · ${label}</h3><div class="an-results two">${metrics('Puntos de comida reconocidos',covered(n.meals)+'/'+n.meals.length)}${metrics('Puntos de bebida reconocidos',covered(n.drinks)+'/'+n.drinks.length)}</div><p class="hint">Coincidencia geográfica con el plan. El FIT permite comparar trabajo mecánico medido con el previsto; no acredita el consumo de comida o bebida ni el momento de una toma. Los avisos dinámicos pueden cambiar de punto. Registra aquí tus observaciones si quieres revisar la estrategia.</p><label>¿Cómo funcionaron los avisos?<select class="an-note" data-i="nutritionFeedback">${[['','Sin valorar'],['clear','Claros y oportunos'],['crowded','Demasiado juntos'],['missed','Difíciles de ver']].map(([value,text])=>`<option value="${value}" ${(report.notes?.nutritionFeedback||'')===value?'selected':''}>${text}</option>`).join('')}</select></label><label>Observaciones de las tomas y sensaciones<textarea class="an-note" data-i="nutrition" maxlength="300" rows="2">${esc(report.notes?.nutrition||'')}</textarea></label><p class="hint" role="status" id="an-note-status"></p></section>`;
   }
-  function summary(){return '<section class="an-menu-card tv-panel">'+menuHead('','Perfil de la salida',pct(report.coverage)+' reconocido')+rideProfile(plan,report)+'</section>'+overview(report,ic,replay,mode(plan))+routeBalance(report)+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);}
+  function summary(){
+    const issue=report.contest?contestIssue(learning.entries.get(report.id)):'';
+    return '<section class="an-menu-card tv-panel">'+menuHead('','Perfil de la salida',pct(report.coverage)+' reconocido')+rideProfile(plan,report)+'</section>'+
+      overview(report,ic,replay,mode(plan),issue)+routeBalance(report)+explorer(plan,report,tab,position,motion,work)+rideComparison(report,previous);
+  }
   function nutrition(){return '<section class="an-card"><h3>Trabajo mecánico</h3><div class="an-results two">'+metrics('Previsto',kilojoules(report.work?.planKj))+metrics(report.work?.missingMs?'Medido parcial':'Medido',kilojoules(report.work?.realKj))+'</div><p class="hint">Trabajo mecánico registrado por el potenciómetro. Las tomas y recargas requieren confirmación del ciclista.</p></section>'+ (nutritionReview()||'<section class="an-card"><p class="hint">No hay una estrategia de tomas guardada para esta salida.</p></section>');}
   function segments(){return explorer(plan,report,tab,position,motion,work)+'<div id="an-segments">'+segmentTables(report,plan,sorted)+'</div>';}
   function stops(){
@@ -386,10 +390,10 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
       ${mtbConsent(r,needsFile&&!saved)}${filePicker('an-complete-file')}</section>
       <section class="an-card"><h3>Ajuste general de Planner</h3>
       <div class="an-results two">${metrics('Muestra válida',String(current.n),'Salidas completas')}${metrics('Factor actual',current.factor.toFixed(3).replace('.',','))}</div>
-      <p class="hint">Para el factor global se necesita una comparación prácticamente completa; las demás salidas pueden aportar por firme o al motor MTB. La hora prevista no es un requisito. Se aplica la mediana de hasta cinco salidas a partir de la tercera. Se conservan el plan original, el FTP y los vatios objetivo.</p>
+      <p class="hint">Desde la tercera salida casi completa se usa la mediana de hasta cinco. Cada motor limita el ajuste personal del tiempo de marcha a ±10 % de su base, incluidos los ajustes por firme. Las salidas parciales pueden aportar por firme o al motor MTB. La hora prevista no es un requisito. Se conservan el plan original, el FTP y los vatios objetivo.</p>
       ${current.accuracy?`<p class="hint">Desviación mediana histórica sin ajuste · <b class="num">${Math.round(current.accuracy.medianAbs*100)} %</b>.</p>`:''}
-      ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor específico <b class="num">${f.toFixed(3).replace('.',',')}</b></p>`).join('')}
-      <details class="an-legacy"><summary>Motor GPT-6.3 Astra · validación cronológica</summary>
+      ${Object.entries(current.terrain).map(([k,f])=>`<p class="hint">${label[k]} · factor con el ajuste general incluido <b class="num">${(current.factor*f).toFixed(3).replace('.',',')}</b></p>`).join('')}
+      <details class="an-legacy"><summary>${p.pace?.profile==='mtb'?'Validación histórica del ajuste de tiempo':STRATEGY_ENGINES.precision+' · validación cronológica'}</summary>
       <p class="hint">El factor general usa salidas completas; cada firme utiliza sus muestras completas o parciales anteriores. Se conservan las referencias guardadas.</p>
       ${[['General',validation.global],...Object.entries(validation.terrain)].map(([k,v])=>`<p class="hint"><b>${label[k]||esc(k)}</b> · ${v.n} muestras · ${v.evaluated?`${v.evaluated} pruebas · error mediano frente a ausencia de ajuste ${Math.round(v.before*100)} % → ${Math.round(v.after*100)} % · ${v.validated?'mejora observada':'sin mejora'}`:'faltan muestras (mínimo 4)'}</p>`).join('')}</details>
       </section></div>${progressPanel(learning,entry.profile,{focus:{plan:entry.plan,report:entry.r}})}`;
@@ -398,7 +402,7 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
     view='report';
     const r=report,p=plan;
     const limited=partial(r);
-    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','road','motion'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
+    const subtitle=[date(r.at),BIKE_PROFILES[p.pace.profile]?.label||p.pace.profile,km(p.points.at(-1).d)+' km',['mtb','road','motion','astra'].includes(p.mode)?mode(p):'Plan '+mode(p).toLowerCase(),origin(p)].map(esc).join(' · ');
     show(`<div class="an-heading">
       <div><button class="an-back" type="button" data-an="back">‹ Salidas</button>
       <h2>${esc(r.routeName||p.name)}</h2><p>${subtitle}</p><small>${esc(r.notes?.comment||'')}</small></div>
@@ -605,7 +609,10 @@ export function createAnalyticsUI({dialog,toast,recentRoutes,recentPlan,currentS
   async function deleteReport(id){
     const state=await readLearning(),entry=state.entries.get(id);if(!entry)return;
     const removes=entry.linked;
-    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':' También se retirará su muestra de tiempo y de los motores GPT-6.3 Astra y Opus 5.6.'):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
+    const timeNotice=entry.plan?.pace?.profile==='mtb'?
+      ' También se retirará su muestra de tiempo'+(motionState(entry)==='in'?' y su aportación al motor Opus 5.6':'')+'.':
+      ' También se retirará su muestra de tiempo y de los motores GPT-6.3 Astra y Opus 5.6.';
+    const detail=removes?(entry.sample.key.startsWith('terrain:')?' También se retirarán sus muestras por firme.':timeNotice):entry.saved?' La muestra antigua compartida se conserva. Puedes retirarla desde Calibrar.':'';
     if(!confirm('¿Borrar el informe «'+entry.r.routeName+'»? Se conservarán la ruta y la referencia original.'+detail+(entry.r.mtb?.approved?' Se retirarán sus datos MTB.':'')))return;
     processing=true;
     try{

@@ -15,9 +15,31 @@ test('el factor sale de tus salidas con potencia y es prudente',()=>{
   assert.equal(energyFactor(three,{...pace,intent:'custom'}),1);
   assert.equal(energyFactor(three,{...pace,intent:'race'}),1);
   assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:null})),pace),1);
-  assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:400})),pace),1.2);
+  assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:400})),pace),1.1);
+  assert.equal(energyFactor(three.map(x=>ride(x.at,{},{realW:100})),pace),.9);
   assert.equal(energyFactor(three,pace,{before:15}),1);
   assert.equal(energyFactor(three.map(x=>ride(x.at,{profile:'road_aero'})),{...pace,profile:'road_aero'}),1);
+});
+
+test('el ajuste del gasto comparte el 10 % con el esfuerzo y el tiempo del mismo motor',()=>{
+  for(const realW of [100,210,400]){
+    const rides=[1,10,20].map(at=>ride(at,{},{realW}));
+    for(const workRatio of [.9,.95,1,1.05,1.1]){
+      const factor=energyFactor(rides,pace,{workRatio});
+      assert.ok(factor>=.9&&factor<=1.1);
+      assert.ok(factor*workRatio>=.9-1e-10&&factor*workRatio<=1.1+1e-10);
+      if(realW===400&&workRatio===1.1||realW===100&&workRatio===.9)assert.equal(factor,1);
+    }
+    assert.equal(rides[0].m.rows[0].realW,realW);
+  }
+});
+
+test('el límite nuevo no reescribe los kJ de referencias antiguas',()=>{
+  const seg={dt:Float64Array.of(600000),w:Float32Array.of(200)};
+  for(const energy of [.85,1.2]){
+    assert.ok(Math.abs(rideLoad({...seg,energy},300).kJ-120*energy)<1e-9);
+    assert.ok(Math.abs(workCurve([{d:0},{d:1000}],{seg:{...seg,energy}}).total-120*energy)<1e-9);
+  }
 });
 
 test('solo mueve los kJ, no los vatios ni el tiempo',()=>{

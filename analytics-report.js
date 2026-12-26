@@ -1,7 +1,7 @@
 // Presentación del informe. Todas las duraciones se reciben en ms y las distancias en m.
 import { clock, delta, planPower } from './analytics.js';
 import { readPoint } from './analytics-chart.js';
-import { indexAt, pointAt } from './logic.js';
+import { indexAt, pointAt, STRATEGY_ENGINES } from './logic.js';
 import { mtbTrailSelector } from './mtb-planner.js';
 import { motionReport } from './motion-planner.js';
 
@@ -158,7 +158,37 @@ export function mtbOverview(r,replay,mode){
     </div></details>`;
 }
 
-export function overview(r,ic,replay,mode){
+// El reloj común de los motores puede cubrir menos metros que el resumen general.
+// El signo conserva la convención del informe (marcha real menos previsión).
+function engineOverview(c,mode,issue){
+  if(c?.version!==1||!Array.isArray(c.rows)||!(c.realMs>0&&c.distance>0))return '';
+  const rows=c.rows.filter(q=>q&&Object.hasOwn(STRATEGY_ENGINES,q.key)&&finite(q.predictedMs)&&q.predictedMs>0&&finite(q.error)&&q.error>=0)
+    .sort((a,b)=>a.error-b.error);
+  if(rows.length<2)return '';
+  const gap=q=>c.realMs-q.predictedMs,name=q=>STRATEGY_ENGINES[q.key];
+  const best=rows[0],margin=compact(Math.abs(gap(best)));
+  const lead=compact(Math.abs(gap(rows[1])))===margin?'Empate al segundo':name(best);
+  const power=c.powerMs>0&&finite(c.watts)
+    ?`Potencia media de ${watts(c.watts)}${finite(c.plannedWatts)?' frente a '+watts(c.plannedWatts)+' del plan':' sin previsión de potencia'} · ${powerCoverage(c.powerMs/c.realMs)} del tiempo con señal. El esfuerzo influye en el resultado.`
+    :'Sin potencia comparable. No se puede comprobar si mantuviste el esfuerzo del plan.';
+  const percent=n=>n>0&&n<.05?'&lt;0,1 %':n.toLocaleString('es-ES',{maximumFractionDigits:1})+' %';
+  return `<details class="planner-detail" data-engine-report>
+    <summary><b>Predicción más cercana</b><small class="planner-note">${esc(lead)} · ${margin} de diferencia</small><span>Comparar</span></summary>
+    <div class="precision-body">
+      <p class="hint"><b>${clock(c.realMs)} en marcha · ${km(c.distance)} km</b> comunes a todos los motores. Se excluyen paradas, desvíos y tramos con GPS dudoso o sin señal.</p>
+      <table class="precision-table" aria-label="Previsiones guardadas por orden de acierto en esta salida">
+        <thead><tr><th scope="col">Motor</th><th scope="col">Previsión</th><th scope="col">Error</th></tr></thead>
+        <tbody>${rows.map(q=>`<tr><th scope="row">${esc(name(q))}${name(q)===mode?'<br><small>Tu plan</small>':''}</th>
+          <td class="num">${clock(q.predictedMs)}<br>${signed(gap(q))}</td><td class="num">${percent(q.error)}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="hint">${mode&&!rows.some(q=>name(q)===mode)?'Tu referencia · '+esc(mode)+'. ':''}El desfase indica retraso (+) o adelanto (−). El error se calcula sobre tu tiempo real.</p>
+      <p class="hint">${power}</p>
+      <p class="hint">${mode===STRATEGY_ENGINES.slow?'El margen conservador del plan queda fuera de esta tabla. ':''}Se comparan las previsiones guardadas, sin recalcularlas con tus vatios reales.</p>
+      <p class="hint"><b>Recomendación de motor</b> · ${esc(issue||'Esta salida cuenta junto con otras similares. Una sola no cambia la recomendación.')}</p>
+    </div></details>`;
+}
+
+export function overview(r,ic,replay,mode,issue){
   const prev=r.reference+r.plannedStop,actual=r.moving+r.stopped+(r.navigation?.detourMs||0),diff=actual-prev;
   const move=r.moving-r.reference,stops=r.stopped-r.plannedStop,limited=partial(r);
   const direction=tone(diff)==='bad'?'Por detrás del plan':tone(diff)==='ok'?'Por delante del plan':'En el tiempo previsto';
@@ -170,7 +200,7 @@ export function overview(r,ic,replay,mode){
     ${metrics('En paradas',signed(stops),'Frente a lo previsto',tone(stops))}
   </div>
   ${limited?`<p class="an-caution"><b>Comparación parcial.</b> Solo se comparan ${km(r.distance)} km comunes. Total del archivo · ${clock(r.elapsed)}.${r.unknown?' Sin clasificar · '+clock(r.unknown)+'.':''}</p>`:''}
-  ${motionReport(r.motion)}${mtbOverview(r,replay,mode)}
+  ${engineOverview(r.contest,mode,issue)}${motionReport(r.motion)}${mtbOverview(r,replay,mode)}
   ${workOverview(r)}
   ${featured(r,ic)}`;
 }
