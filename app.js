@@ -1,6 +1,7 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
 import { mtb2Study } from './mtb2-engine.js';
+import { energyFactor } from './motion-learning.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { effortBlocks, effortDemand, delayEffort } from './drink-effort.js';
 import { engineFold, engineTable } from './engine-fold.js';
@@ -76,7 +77,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v174';
+const APP_VERSION = 'v175';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -148,7 +149,7 @@ async function refreshMtbHistory(){
 }
 function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
-  return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
+  return energyStudy(parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory}));
 }
 // MTB 2.0 Opus: cálculo propio sin el ajuste de tus salidas, para no corregir dos veces las mismas costumbres.
 const mtb2Studies=new WeakMap();
@@ -165,9 +166,9 @@ function mtb2For(){
 // El Motor Opus 5.6 y el Motor Road 2.0 parten del ritmo elegido, no del horario central: de él solo toman las paradas.
 function motionFor(engine='motion'){
   if(!S.track||!S.tl||!S.pace)return null;
-  return parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
+  return energyStudy(parallelMotion({engine,track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,samples:S.samples,
     response:S.wx&&S.wxKey===wxKeyNow()?S.wx:null,rides:motionHistory,
-    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]});
+    surfaces:surfSegs,ground:groundSegs,deps:[S.surf,S.sources?.ground,S.sources?.surface]}));
 }
 // Previsiones posibles del viento para el margen del Opus 5.6. Se piden solo si se usa o se consulta ese motor.
 let GUSTS={key:'',members:null,points:[],state:''};
@@ -600,12 +601,26 @@ const loadHtml = () => {
 /** Con el motor MTB, la parte sin asfalto y el tiempo en marcha entran en los hidratos. `null` con los demás motores. */
 const trailFuel = (movingMs = R.rideLoad(S.tl?.seg)?.movingMs) =>
   activeEngine() === 'mtb' && S.pace.profile === 'mtb' && movingMs > 0 ? { movingMs, share: R.offroadShare(surfSegs()) } : null;
+const routeWorkCache=new WeakMap();
+/** La tabla de un motor enseña la misma carga que el plan. */
+function energyStudy(study){
+  if(study&&(withEnergy(study.timeline).seg.energy||1)!==(study.load?.energy||1))study.load=R.rideLoad(study.timeline.seg,S.pace.ftp);
+  return study;
+}
+/** Gasto según tus salidas con potenciómetro: marca el horario para que sus kJ lo cuenten (ver `energyFactor`). */
+function withEnergy(tl){
+  if(!tl?.seg||!S.pace)return tl;
+  const k=energyFactor(motionHistory,S.pace,{before:Math.min(S.start,Date.now())});
+  if((tl.seg.energy||1)!==k){tl.seg.energy=k;routeWorkCache.delete(tl);}
+  return tl;
+}
 // Cada pasada parte del escenario central original. El estudio MTB y el 2.0
 // jamás se encadenan, y el conservador sigue disponible para comparar.
 function applyTimelines(pair,validWx){
   Object.assign(S,{tl:pair.tl,etas:pair.e,along:pair.a,timeRange:pair.range,
     tlCentral:pair.tl,etasCentral:pair.e,alongCentral:pair.a,
     tlSlow:pair.slow,etasSlow:pair.se,alongSlow:pair.sa});
+  withEnergy(pair.tl);withEnergy(pair.slow);
   if(S.exp.reference==='mtb'&&S.pace.profile!=='mtb')S.exp.reference=S.exp.engine;
   if(S.exp.reference==='road'&&!isRoad(S.pace))delete S.exp.reference;
   S.tlSlowCentral=pair.slow;S.autoKey=null;S.alongAuto=null;
@@ -616,7 +631,7 @@ function applyTimelines(pair,validWx){
     const fast=(pair.range.fastTotalMs-(pair.tl.total-pair.tl.moving))/moving;
     const range={...pair.range,baseTimeSec:base.moving/1000,fastTimeSec:base.moving*fast/1000,slowTimeSec:base.moving*f/1000,
       centralTotalMs:base.total,fastTotalMs:base.moving*fast+stops,slowTotalMs:base.moving*f+stops};
-    const slow=R.conservativeTimeline(base,range),times=tl=>S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
+    const slow=withEnergy(R.conservativeTimeline(base,range)),times=tl=>S.samples.map(q=>S.start+R.timeAt(S.track.points,tl.t,q.d));
     const weather=etas=>validWx?R.weatherAlong(S.samples,etas,S.wx):null,etas=times(base),se=times(slow);
     S.autoKey=auto;
     const along=weather(etas);
@@ -6646,7 +6661,6 @@ function workSettings() {
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
-const routeWorkCache=new WeakMap();
 function routeWork(tl=S.tl) {
   if (!tl || !S.track) return null;
   if (!routeWorkCache.has(tl)) routeWorkCache.set(tl,workCurve(S.track.points,tl));
@@ -6697,6 +6711,9 @@ function precisionFor(){
 // El horario opcional se calcula una sola vez por estudio. Nunca sustituye al
 // central del que depende el comparador, ni se aplica dos veces al exportar.
 function referenceTimeline(mode) {
+  return withEnergy(engineClock(mode));
+}
+function engineClock(mode) {
   if(mode==='slow')return S.tlSlow;
   if(mode==='mtb')return mtbFor()?.timeline||null;
   if(mode==='mtb2')return mtb2For()?.timeline||null;

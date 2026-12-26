@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v175: factor de gasto personal (kJ)
+- `energyFactor` (motion-learning.js): kJ medidos / previstos en las últimas 12 salidas incluidas con potenciómetro, separando competición. Mínimo 3, tope 0,85–1,2; con vatios a mano no se aplica.
+- Se marca en `seg.energy`: solo cambian kJ (carga, curva de trabajo, avisos por kJ, Race Display). Ni horas ni vatios. El plan guardado conserva su `energy`.
+- Medido con un ciclista (76 salidas, solo con las anteriores): error típico en kJ de 6,1 a 4,4 %.
+
 ## v174: motor «MTB 2.0 Opus»
 - Se elige a mano en bici de montaña. No es el recomendado ni el de Automático.
 - `mtb2-engine.js`: corrige el Opus 5.6 cada 200 m con árboles de decisión (`mtb2-model.js`, generado; no se edita) y promedia con el Motor MTB. La corrección se calcula con el ritmo de referencia (Z2, o Competición) y se aplica sobre el ritmo del plan.

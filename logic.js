@@ -1927,7 +1927,8 @@ export function rideLoad(seg, ftp = 0) {
     np = (acc / (secs - 29)) ** 0.25;
   }
   const avgW = (kJ * 1000) / (ms / 1000);
-  return { kJ, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms };
+  const energy = seg.energy > 0 ? seg.energy : 1; // gasto aprendido de tus salidas: solo mueve los kJ
+  return { kJ: kJ * energy, avgW, np, if: ftp > 0 ? np / ftp : null, movingMs: ms, ...(energy !== 1 ? { energy } : {}) };
 }
 /** Hidratos que sugiere cada intención (g/h): z2 50–60, tempo 70–80, sweet spot y competición 85–100+. `mid` es lo que aplica el botón. */
 /** Hora de un paso previsto, al minuto más cercano: la misma regla que las duraciones. Así «2 h 43» desde las 9:00 es siempre 11:43. */

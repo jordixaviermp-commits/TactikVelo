@@ -103,6 +103,26 @@ function estimate(samples,{spread,prior,limits:[lo,hi]}) {
 const LIMITS=[.9,1.1],EFFORT={spread:.1,prior:.12,limits:LIMITS},TIME={spread:.05,prior:.05,limits:LIMITS};
 
 /**
+ * Factor de gasto: kJ medidos entre kJ previstos, en las últimas 12 salidas con potenciómetro del mismo objetivo
+ * (competir o no). Con menos de 3, o con vatios escritos a mano, es 1. No cambia horas ni vatios: solo los kJ.
+ */
+export function energyFactor(rides,pace,{before=Infinity}={}) {
+  if(!pace||pace.intent==='custom'||!positive(pace.ftp))return 1;
+  const race=pace.intent==='race';
+  const past=(rides||[]).filter(r=>r?.m&&positive(r.at)&&positive(r.end)&&r.end<=before&&validMotionComparison(r.m)&&
+    r.m.intent!=='custom'&&(r.m.intent==='race')===race&&family(r.m.profile)===family(pace.profile)&&Math.abs(Math.log(r.m.ftp/pace.ftp))<.08)
+    .sort((a,b)=>a.at-b.at);
+  const ratios=past.map(({m})=>{
+    const rows=m.rows.filter(row=>positive(row.realW)&&positive(row.rawW));
+    const planned=rows.reduce((a,row)=>a+row.rawW*row.rawMs,0);
+    return planned>0?rows.reduce((a,row)=>a+row.realW*row.realMs,0)/planned:null;
+  }).filter(positive).slice(-12).sort((a,b)=>a-b);
+  if(ratios.length<3)return 1;
+  const mid=ratios.length>>1,median=ratios.length%2?ratios[mid]:(ratios[mid-1]+ratios[mid])/2;
+  return clamp(median,.85,1.2);
+}
+
+/**
  * Ajuste personal para un ritmo. `rides`: [{ at, end, m }] con la comparación `m` de cada salida incluida.
  * Solo cuentan las terminadas antes de `before`, y más las de duración parecida a `ms`.
  * Los vatios se aprenden del mismo objetivo con un FTP similar; con vatios propios se respetan los escritos.
