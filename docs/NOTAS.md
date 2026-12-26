@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v174: motor «MTB 2.0 Opus»
+- Se elige a mano en bici de montaña. No es el recomendado ni el de Automático.
+- `mtb2-engine.js`: corrige el Opus 5.6 cada 200 m con árboles de decisión (`mtb2-model.js`, generado; no se edita) y promedia con el Motor MTB. La corrección se calcula con el ritmo de referencia (Z2, o Competición) y se aplica sobre el ritmo del plan.
+- Entrenado con 86 salidas de un ciclista. Prediciendo cada una solo con las anteriores (72), sin sus vatios: error típico 4,5 % (Opus 5.6: 5,5; Motor MTB: 4,8) y 80 % dentro del 8,6 %, que es su margen. Con Tempo o Sweet spot no está medido.
+- No usa el ajuste personal de las salidas importadas: corregiría dos veces.
+- Cambiar rasgos o su orden invalida el modelo: hay que volver a entrenar.
+
 ## v173: «A competir» ya no marca bajadas rápidas
 - Con 50 salidas de montaña de un ciclista, sin usar sus vatios: en las 13 competiciones el error típico de Opus sube de 3,9 a 4,7 % con «Rápido». En las otras 37, «Prudente» lo baja de 6,3 a 5,7 % y se mantiene.
 - Compitiendo se baja un 10 % más deprisa en pista y asfalto, pero un 3 % más despacio en sendero; el ajuste «en tierra» no distingue.

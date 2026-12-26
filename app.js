@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { mtb2Study } from './mtb2-engine.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
 import { effortBlocks, effortDemand, delayEffort } from './drink-effort.js';
 import { engineFold, engineTable } from './engine-fold.js';
@@ -75,7 +76,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v173';
+const APP_VERSION = 'v174';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -103,11 +104,11 @@ const FIT_VP_MODES = ['central', 'off'];
 let FIT_VP = store.get(FIT_VP_KEY, 'central');
 if (!FIT_VP_MODES.includes(FIT_VP)) FIT_VP = 'central';
 const REFERENCES = R.STRATEGY_ENGINES;
-const derivedMode = mode => mode==='precision'||mode==='mtb'||mode==='road'||mode==='motion';
+const derivedMode = mode => mode==='precision'||mode==='mtb'||mode==='mtb2'||mode==='road'||mode==='motion';
 // La dificultad de los senderos afina los dos motores que distinguen el terreno.
-const trailEngine = (key,pace=S.pace) => pace?.profile==='mtb'&&(key==='mtb'||key==='motion');
+const trailEngine = (key,pace=S.pace) => pace?.profile==='mtb'&&(key==='mtb'||key==='mtb2'||key==='motion');
 // El Central no se elige: es la base de los demás motores y el respaldo si el recomendado no puede calcular.
-const availableModes = (pace=S.pace) => Object.keys(REFERENCES).filter(k=>k!=='central'&&(k==='mtb'?pace?.profile==='mtb':k!=='road'||isRoad(pace)));
+const availableModes = (pace=S.pace) => Object.keys(REFERENCES).filter(k=>k!=='central'&&(k==='mtb'||k==='mtb2'?pace?.profile==='mtb':k!=='road'||isRoad(pace)));
 /** Motor que está dando las horas: el elegido o, en Automático, el recomendado para la ruta. */
 const activeEngine = () => S.exp?.engine||S.autoKey||'central';
 // Cada motor de terreno tiene su propia opción: la dificultad de los senderos o la compañía en carretera.
@@ -148,6 +149,18 @@ async function refreshMtbHistory(){
 function mtbFor(){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
   return parallelMtb({track:S.track,tl:S.tlCentral||S.tl,pace:paceNow(),start:S.start,surfaces:surfSegs(),quality:surfQuality(),reports:mtbHistory});
+}
+// MTB 2.0 Opus: cálculo propio sin el ajuste de tus salidas, para no corregir dos veces las mismas costumbres.
+const mtb2Studies=new WeakMap();
+function mtb2For(){
+  if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
+  const tl=S.tlCentral||S.tl,pace=paceNow(),response=S.wx&&S.wxKey===wxKeyNow()?S.wx:null;
+  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface],saved=mtb2Studies.get(tl);
+  if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
+  const study=mtb2Study({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
+    samples:S.samples,response,start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+  mtb2Studies.set(tl,{key,study});
+  return study;
 }
 // El Motor Opus 5.6 y el Motor Road 2.0 parten del ritmo elegido, no del horario central: de él solo toman las paradas.
 function motionFor(engine='motion'){
@@ -1262,9 +1275,9 @@ async function fetchSurface(force = false, parent = ROUTE_CTL.signal) {
   // Un cálculo confirmado conserva su firme hasta que el ciclista acepte el cambio.
   const current=rawSurfaceSegments().filter(g=>g.cls), next=rawSurfaceSegments(result).filter(g=>g.cls);
   // La dificultad solo mueve el horario del motor MTB.
-  const graded=activeEngine()==='mtb'&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
+  const graded=['mtb','mtb2'].includes(activeEngine())&&JSON.stringify(surfQuality())!==JSON.stringify(surfQuality(result));
   // El Motor Opus 5.6 también depende del estado de cada pista, aunque la clase de firme no cambie.
-  const detailed=[activeEngine(),S.exp?.reference].some(k=>k==='motion'||k==='road')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
+  const detailed=[activeEngine(),S.exp?.reference].some(k=>k==='motion'||k==='road'||k==='mtb2')&&JSON.stringify(S.surf?.detail||null)!==JSON.stringify(result.detail||null);
   if(S.strategyRevision&&(graded||detailed||JSON.stringify(current)!==JSON.stringify(next))){
     if(next.length)S.pendingSurface={key,candidate:result};
     return update();
@@ -3851,7 +3864,7 @@ function render() {
 // La configuración vive en un borrador local. Las consultas pertenecen a la ruta,
 // no al formulario. No copiar los puntos del GPX ni el histórico del ciclista.
 function lacksDetail(){
-  const engine=plannerMode(),field=engine==='mtb'?'quality':engine==='motion'||engine==='road'?'detail':'';
+  const engine=plannerMode(),field=engine==='mtb'?'quality':engine==='motion'||engine==='road'||engine==='mtb2'?'detail':'';
   return !!field&&!!S.surf&&(!Array.isArray(S.surf[field])||!!S.surf.lite?.length);
 }
 function startStepSearches(retry=false){
@@ -4060,7 +4073,7 @@ function engineWhy(key,pace){
     const base=S.autoKey?referenceTimeline(S.autoKey).total:central;
     return S.tlSlow&&base?engineReason(key,{slow:S.tlSlow.total,central:base,name:REFERENCES[S.autoKey]}):'';
   }
-  const study=key==='mtb'?mtbFor():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
+  const study=key==='mtb'?mtbFor():key==='mtb2'?mtb2For():key==='precision'?precisionFor():key==='motion'||key==='road'?motionFor(key):null;
   return engineReason(key,{study,loading:!!S.sLoading,hasEle:S.track.hasEle,trail:pace.mtbTrail,company:pace.company,
     climbs:S.climbs.filter(c=>c.kind==='puerto').length,wind:!!S.wx&&!S.wxStale&&S.wxKey===wxKeyNow()});
 }
@@ -4836,7 +4849,7 @@ function forecastVerdict(dry=false){
   return R.planVerdict({
     start:S.start,end:S.start+planTotal(),sun:sunTimes(),dry,stale:!!S.wxStale,
     base,central:base==='central'?plannerWeather('central').rows:S.alongAuto,slow:plannerWeather('slow').rows,
-    precision:extra('precision'),mtb:extra('mtb'),road:extra('road'),motion:extra('motion'),engine:S.exp?.engine,
+    precision:extra('precision'),mtb:extra('mtb'),mtb2:extra('mtb2'),road:extra('road'),motion:extra('motion'),engine:S.exp?.engine,
     climbs:S.climbs||[],off:S.range?.[0]||0,fmt:pvClock
   });
 }
@@ -6686,6 +6699,7 @@ function precisionFor(){
 function referenceTimeline(mode) {
   if(mode==='slow')return S.tlSlow;
   if(mode==='mtb')return mtbFor()?.timeline||null;
+  if(mode==='mtb2')return mtb2For()?.timeline||null;
   if(mode==='motion'||mode==='road')return motionFor(mode)?.timeline||null;
   if(mode!=='precision')return mode==='off'?S.tl:S.tlCentral||S.tl;
   const study=precisionFor();
@@ -6715,7 +6729,8 @@ function engineRow(key,row={}){
   const info={
     central:'Sigue el ritmo que has elegido, con las pendientes, el firme y el viento previstos.',
     slow:'Mismo recorrido con un margen de tiempo añadido, para no quedarte corto de agua, comida o luz.',
-    precision:'Ajusta el Central por tramos, según el viento lateral en asfalto y la calidad de los datos.'
+    precision:'Ajusta el Central por tramos, según el viento lateral en asfalto y la calidad de los datos.',
+    mtb2:'Parte del Opus 5.6 y del Motor MTB y corrige cada 200 m con lo aprendido de las salidas de montaña de un solo ciclista. Con «A competir» usa lo aprendido en competición.'
   }[key];
   const p=key==='precision'&&precisionFor();
   const effects=p?`<div class="precision-choice"><b>Qué suma o resta tiempo</b>

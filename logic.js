@@ -1797,7 +1797,7 @@ export function resolveClimbs(pace, { off = 0, rev = false } = {}) {
 }
 // El motor pertenece a la estrategia de la ruta. El protocolo de Garmin
 // conserva sus dos cabeceras y transporta los tiempos resultantes.
-export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
+export const STRATEGY_ENGINES = Object.freeze({central:'Central',slow:'Conservador',precision:'Motor GPT-6.3 Astra',mtb:'Motor MTB',mtb2:'MTB 2.0 Opus',road:'Motor Road 2.0',motion:'Motor Opus 5.6'});
 const roadBike = pace => ['road_aero','road_endurance'].includes(pace?.profile);
 const mtbBike = pace => pace?.profile==='mtb' && (!pace.terrain || pace.terrain==='mtb');
 
@@ -2999,11 +2999,12 @@ export function weatherDigest(risks) {
   return [...others,summary];
 }
 
-export function planVerdict({ central = [], slow = [], precision = null, mtb = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
+export function planVerdict({ central = [], slow = [], precision = null, mtb = null, mtb2 = null, road = null, motion = null, engine, base = 'central', dry = false, stale = false, ...opts }) {
   // `base`: el motor de las horas en Automático; `central` son sus filas.
   const scenarios = [[STRATEGY_ENGINES[base],central || []],['Conservador',slow || []]];
   if (precision) scenarios.push([STRATEGY_ENGINES.precision,precision]);
   if (mtb) scenarios.push([STRATEGY_ENGINES.mtb,mtb]);
+  if (mtb2) scenarios.push([STRATEGY_ENGINES.mtb2,mtb2]);
   if (road) scenarios.push([STRATEGY_ENGINES.road,road]);
   if (motion) scenarios.push([STRATEGY_ENGINES.motion,motion]);
   const active = Object.hasOwn(STRATEGY_ENGINES,engine) ? STRATEGY_ENGINES[engine] : '';
@@ -3545,7 +3546,7 @@ function validEngineSettings({exp,pace}) {
   if(exp?.engine!=null && (typeof exp.engine!=='string' || !Object.hasOwn(STRATEGY_ENGINES,exp.engine)))return false;
   if(exp?.reference!=null && typeof exp.reference!=='string')return false;
   const uses=key=>exp?.engine===key||exp?.reference===key;
-  return (!uses('mtb')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
+  return (!uses('mtb')&&!uses('mtb2')||mtbBike(pace)) && (!uses('road')||roadBike(pace));
 }
 
 // La referencia MTB elegida debe corresponder al mismo tiempo de marcha

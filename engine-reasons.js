@@ -57,7 +57,11 @@ function slowReason({slow,central,name='Central'}) {
   const min=Math.round((slow-central)/60000);
   return min>0?`Suma ${min} min al ${name}.`:'';
 }
-const reasons={mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
+function mtb2Reason({study,loading}) {
+  const diff=Math.round((study.timeline.moving-study.opus.timeline.moving)/60000);
+  return (loading?'Firme aún en búsqueda. ':'')+(study.competing?'Como en competición. ':'')+(diff?`${diff>0?'Suma':'Resta'} ${Math.abs(diff)} min en marcha al Opus 5.6.`:'En marcha, igual que el Opus 5.6.');
+}
+const reasons={mtb2:mtb2Reason,mtb:mtbReason,road:roadReason,motion:motionReason,precision:precisionReason,slow:slowReason};
 
 export function engineReason(key,data) {
   if(!reasons[key]||key!=='slow'&&!data?.study)return '';

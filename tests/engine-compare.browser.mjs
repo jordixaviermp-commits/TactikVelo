@@ -26,7 +26,7 @@ function forecast(params){
 }
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 try{
-  for(const [width,profile,best,other,count] of [[320,'mtb','motion','mtb',4],[390,'road_endurance','road','motion',4],[768,'gravel','motion','slow',3],[1280,'mtb','motion','precision',4]]){
+  for(const [width,profile,best,other,count] of [[320,'mtb','motion','mtb2',5],[390,'road_endurance','road','motion',4],[768,'gravel','motion','slow',3],[1280,'mtb','motion','precision',5]]){
     const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(10000);
