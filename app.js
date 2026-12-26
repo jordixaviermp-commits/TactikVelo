@@ -75,7 +75,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v171';
+const APP_VERSION = 'v172';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -5666,8 +5666,10 @@ function renderTop() {
     if(tab==='briefing')html=briefingHtml();
     content=pvHeading(tab)+(html?`<div class="tp" id="tp-${tab}">${html}</div>`:'');
   }
+  // Hay botones que abren lo mismo (título y llegada): el foco vuelve al que lo tenía, no al primero.
+  const nth = keep ? [...topEl.querySelectorAll(keep)].indexOf(ae) : 0;
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
-  if (keep && !dialog.open) topEl.querySelector(keep)?.focus({preventScroll:true});
+  if (keep && !dialog.open) topEl.querySelectorAll(keep)[Math.max(0, nth)]?.focus({preventScroll:true});
 }
 
 function hardest() {

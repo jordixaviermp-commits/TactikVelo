@@ -2,6 +2,9 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v172: el foco vuelve al botón que abrió la ventana
+- Al redibujarse el Planner, el foco saltaba al primer botón con el mismo `data-pv` (la llegada en vez del título). Ahora se restaura el mismo de la lista. Era el fallo intermitente de `work-app.browser.mjs`.
+
 ## v171: cuándo usar cada opción de «¿Cómo vas?»
 - Cada opción de compañía (`COMPANY.when`) explica debajo cuándo usarla. No cambia el cálculo.
 - Comprobado con 14 salidas de carretera y sus vatios reales (Road 2.0): «Solo» acierta en entrenos (1,1 %) y grupetas (2,5 %). En la Quebrantahuesos 2023, «Pelotón» deja la hora un 2,8 % lenta y «Solo» un 9,3 %; en la Montsec-Montsec 2022, con el grupo roto, acierta «Solo». Son dos marchas: falta confirmarlo.
