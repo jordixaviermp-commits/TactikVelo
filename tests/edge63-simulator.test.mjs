@@ -30,10 +30,12 @@ function route(distance=23000,total=2300) {
 const edge63={relief:350,fitAlerts:false};
 
 test('La demo v63 activa tres subidas, muestra las dos estaciones y mantiene las tomas tras media ruta',async()=>{
-  const canvas=screen(), edge=await createEdge850(canvas,{demo:true,edge63:true,speed:30});
-  assert.equal(edge.edge63,true);
+  const canvas=screen(), edge=await createEdge850(canvas,{demo:true});
   edge.render(0,{start:true});
   assert.match(canvas.label,/PLAN CARGADO AUTO 3/);
+  edge.render(1);
+  assert.match(canvas.label,/DEMO 30X/);
+  edge.render(0,{start:true});
   assert.match(canvas.label,/GEL 30 g/);
   edge.render(0);
   assert.match(canvas.label,/AVITUALL\. 8,2 km/);
@@ -55,7 +57,7 @@ test('La demo v63 activa tres subidas, muestra las dos estaciones y mantiene las
 });
 
 test('La NP de tramo requiere 30 muestras, se reinicia por control y admite ceros reales',async()=>{
-  const canvas=screen(), edge=await createEdge850(canvas,{demo:true,edge63:true,effort:'fixed',watts:231});
+  const canvas=screen(), edge=await createEdge850(canvas,{demo:true,effort:'fixed',watts:231});
   assert.equal(edge.render(29).segmentNP,null);
   assert.equal(edge.render(30).segmentNP,231);
   assert.match(canvas.label,/NP TRAMO 231 W/);
@@ -63,9 +65,9 @@ test('La NP de tramo requiere 30 muestras, se reinicia por control y admite cero
   assert.equal(edge.render(194).segmentNP,null);
   assert.equal(edge.render(195).segmentNP,231);
   assert.equal(edge.render(29).segmentNP,null);
-  const coast=await createEdge850(canvas,{demo:true,edge63:true,effort:'coast'});
+  const coast=await createEdge850(canvas,{demo:true,effort:'coast'});
   assert.equal(coast.render(30).segmentNP,0);
-  const lost=await createEdge850(canvas,{demo:true,edge63:true,effort:'lost'});
+  const lost=await createEdge850(canvas,{demo:true,effort:'lost'});
   assert.equal(lost.render(100).segmentNP,null);
   assert.match(canvas.label,/NP TRAMO SIN POTENCIA/);
 });
@@ -110,7 +112,7 @@ test('El perfil extenso interpola los límites, mantiene los puestos y recoloca 
   assert.doesNotMatch(canvas.label,/AVITUALL\./);
 });
 
-test('Una ruta sin cotas conserva el próximo puesto y los TD clásicos conservan la presentación',async()=>{
+test('Una ruta sin cotas conserva el próximo puesto',async()=>{
   const planCode=route(), plan=decodeRacePlan(planCode);
   const canvas=screen();
   const displayCode=encodeDisplay(plan,{edge63},[],[],null,[],[{type:'U',d:1850}]);
@@ -119,18 +121,23 @@ test('Una ruta sin cotas conserva el próximo puesto y los TD clásicos conserva
   assert.match(canvas.label,/PERFIL NO DISPONIBLE/);
   edge.render(40);
   assert.match(canvas.label,/AVITUALL\. 1,5 km/);
-  const legacy=await createEdge850(canvas,{planCode,displayCode:encodeDisplay(plan,{},Array(24).fill(1),[])});
-  assert.equal(legacy.edge63,false);
-  legacy.render(65);
-  assert.match(canvas.label,/NP EST\. CALCULANDO/);
-  assert.doesNotMatch(canvas.label,/NP TRAMO/);
-  const demo=await createEdge850(canvas,{demo:true});
-  demo.render(0,{start:true});
-  assert.match(canvas.label,/RECARGA/);
+});
+
+test('El plan guardado y la simulación sin TD usan las mismas casillas y el mismo cálculo de desvíos',async()=>{
+  const planCode=route(), plan=decodeRacePlan(planCode), canvas=screen();
+  for (const displayCode of [encodeDisplay(plan,{},Array(24).fill(1),[]), '']) {
+    const edge=await createEdge850(canvas,{planCode,displayCode,effort:'fixed',watts:207});
+    assert.equal(edge.render(65).segmentNP,207);
+    assert.match(canvas.label,/PLAN TRAMO .*VEL\. MEDIA .*NP TRAMO 207 W/);
+    edge.render(75,{signal:'off'});
+    assert.equal(edge.render(87).detourSeconds,12);
+    assert.match(canvas.label,/DESVIO 0:00:12 AJUST\. -0:12/);
+    assert.ok(canvas.points.every(p=>p.every(Number.isFinite)));
+  }
 });
 
 test('Fuera de trayecto se estima el plan, se suman varios desvíos y se recupera la subida',async()=>{
-  const canvas=screen(), edge=await createEdge850(canvas,{demo:true,edge63:true});
+  const canvas=screen(), edge=await createEdge850(canvas,{demo:true});
   const off={signal:'off'},lost={signal:'lost'};
   edge.render(190);
   assert.match(canvas.label,/CIMA kJ EST\./);

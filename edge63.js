@@ -1,10 +1,19 @@
-// La ficha de Connect IQ no comunica la versión instalada a la web.
-// Cada preparación guarda el modelo de avisos junto a sus propios códigos.
+// Cada preparación guarda quién avisa junto a los códigos y su FIT.
 import {selectCoursePoints} from './fit.js';
 import {displayCues,displayStops,edgeProfile,encodeTerrainDisplay,decodeDisplay} from './display-studio.js';
 
 export function edgeMode(value) {
-  return value==='fit'||value==='display'?value:'legacy';
+  return value==='display'?'display':'fit';
+}
+
+// Las preparaciones previas se vuelven a generar desde su estrategia.
+// No se deben combinar un FIT guardado y una pantalla de otro reparto de avisos.
+export function isEdgePreparation(snap) {
+  const data=snap?.displayData,td=snap?.transfer?.decoded;
+  return !!data?.edge63 && !!td?.edge63 &&
+    data.edge63.fitAlerts===td.edge63.fitAlerts &&
+    (edgeMode(snap.screen?.edgeMode)==='fit')===td.edge63.fitAlerts &&
+    !!data.terrain===!!td.terrain;
 }
 
 // El origen de un aviso importa aunque se llame igual que una fuente.

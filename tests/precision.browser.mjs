@@ -30,7 +30,7 @@ try{
     const noteOf=async(box,sec)=>(await box.locator('[data-sec='+sec+'-study] > summary .planner-note').innerText()).split(' · ')[0];
     await panel.locator('[data-act=step-compare]').click();
     const folds=engines.locator('.engine-fold');await folds.first().waitFor();
-    assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['slow-study','precision-study','road-study','motion-study']);
+    assert.deepEqual(await folds.evaluateAll(el=>el.map(x=>x.dataset.sec)),['precision-study','road-study','motion-study']);
     for(const fold of await folds.all()){
       await fold.locator(':scope > summary').click();
       assert.ok(await fold.evaluate(e=>e.scrollWidth<=e.clientWidth+1));

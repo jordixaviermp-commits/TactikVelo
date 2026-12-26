@@ -54,7 +54,7 @@ function ridesItem({rides:{n,all=n,other=0,factor=1,typical=null},engine,learned
     `Con ${RIDES}, el horario se corrige con tus tiempos reales y se ve cuánto suele fallar.`)+terrain;
   return {key:'rides',name:'Tus salidas',ok,state:ok?'Listo':n+' de '+RIDES,
     have:n?count(all,'actividad comparable incluida','actividades comparables incluidas')+'.'+(all>n?` Cuentan las ${n} últimas.`:''):'Ninguna actividad comparable incluida.',
-    gives:[own?learning:general,own&&!ok?`Con ${RIDES} se comprueba además cuánto suele fallar el plan.`:'',
+    gives:[engine==='astra'?name+' estima el tiempo por terreno y esfuerzo. Las salidas con potenciómetro pueden ajustar el gasto en kJ.':own?learning:general,own&&!ok?`Con ${RIDES} se comprueba además cuánto suele fallar el plan.`:'',
       other?`Tienes ${count(other,'más','más')} con otra bici, ritmo, FTP o peso: aquí no ${other===1?'cuenta':'cuentan'}.`:''].filter(Boolean).join(' '),
     todo:[['incluye',count(RIDES-n,'actividad comparable','actividades comparables')]],note:n?(RIDES-n===1?'Falta ':'Faltan ')+count(RIDES-n,'actividad comparable','actividades comparables'):'Sin actividades comparables'};
 }

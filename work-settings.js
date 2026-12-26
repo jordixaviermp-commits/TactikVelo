@@ -14,11 +14,11 @@ export function strategyFor(value) {
   result.enabled=value.enabled===true;
   result.live=value.live===true;
   if (value.auto===true) result.auto=true;
-  if ([1,2].includes(value.drinkPortion)) { result.drinkPortion=value.drinkPortion; result.drinkDisplay=value.drinkDisplay===true; }
+  if ([1,2].includes(value.drinkPortion)) result.drinkPortion=value.drinkPortion;
   for (const [k,[min,max]] of Object.entries(ranges)) {
     const n=value[k];
     if (Number.isInteger(n) && n>=min && n<=max) result[k]=n;
-    else {result.live=result.enabled=false;delete result.drinkPortion;delete result.drinkDisplay;}
+    else {result.live=result.enabled=false;delete result.drinkPortion;}
   }
   return result;
 }
@@ -66,16 +66,15 @@ export function workForm(c,terrain,total,hasClimb,hasFood) {
     <fieldset><legend>Recordatorios de bebida</legend>
       <label>Fracción del bidón de tu plan<select name="drinkPortion"><option value="0" ${!c.drinkPortion?'selected':''}>Sin recordatorios adicionales</option><option value="1" ${c.drinkPortion===1?'selected':''}>¼ de bidón</option><option value="2" ${c.drinkPortion===2?'selected':''}>½ bidón</option></select></label>
       <p>Se reparten según tus bidones y ritmo de bebida ya configurados. Son recordatorios orientativos; no miden cuánto has bebido ni cambian el volumen previsto.</p>
-      <label class="wk-check"><input name="drinkDisplay" type="checkbox" ${c.drinkDisplay?'checked':''}> Separar la bebida de las recargas en Race Display (requiere v56 compatible)</label>
-      <p>El FIT y la pantalla llevan los mismos puntos de bebida. Sin la casilla, la pantalla los muestra como «Agua», junto con las recargas.</p>
+      <p>Race Display distingue los avisos de bebida de las recargas de agua.</p>
     </fieldset>
     <fieldset><legend>Objetivo de trabajo</legend>
       <div class="wk-fields">${field('budget','Total · kJ','Automático')}${hasClimb?field('reserve','Última subida · kJ','Automático'):''}</div>
       <p>La reserva forma parte del total. Deja los campos vacíos para usar la estimación de la ruta.</p>
     </fieldset>
     <label class="wk-check"><input name="live" type="checkbox" ${c.live?'checked':''}>Incluir los kJ previstos en Race Display</label>
-    <p>Requiere Race Display v53 o posterior. El FIT lleva siempre todos los avisos; la pantalla muestra la distancia a esos mismos puntos. Los avisos del Garmin siguen el km previsto y no cambian con tu esfuerzo real.</p>
-    <label class="wk-check"><input type="checkbox" name="remember">Recordar avisos y versión del Garmin para nuevas rutas de ${sport} en este dispositivo</label>
+    <p>Al preparar el Garmin, elige si te avisa el trayecto FIT o Race Display. Los avisos de comida y bebida siguen el km previsto aunque cambie tu esfuerzo.</p>
+    <label class="wk-check"><input type="checkbox" name="remember">Recordar los avisos y el ajuste de kJ para nuevas rutas de ${sport} en este dispositivo</label>
     <button class="btn primary block" type="submit">Aplicar a esta ruta</button>
   </form>`;
 }
@@ -83,7 +82,6 @@ export function workForm(c,terrain,total,hasClimb,hasFood) {
 export function bindWorkForm(form,original,apply,preview) {
   const update=()=>{
     const mode=form.elements.mode.value;
-    form.elements.drinkDisplay.disabled=!Number(form.elements.drinkPortion.value);
     for(const panel of form.querySelectorAll('[data-wk]')) {
       panel.hidden=!panel.dataset.wk.split(' ').includes(mode);
       for(const field of panel.querySelectorAll('input')) field.disabled=panel.hidden;
@@ -92,9 +90,9 @@ export function bindWorkForm(form,original,apply,preview) {
   const read=()=>{
     const mode=form.elements.mode.value;
     const c={...original,enabled:mode!=='off',mode:mode==='off'?original.mode:mode,live:form.elements.live.checked};
-    delete c.drinkPortion;delete c.drinkDisplay;
+    delete c.drinkPortion;
     const portion=Number(form.elements.drinkPortion.value);
-    if(portion){c.drinkPortion=portion;c.drinkDisplay=form.elements.drinkDisplay.checked;}
+    if(portion)c.drinkPortion=portion;
     for (const k of Object.keys(ranges)) {
       const field=form.elements[k];
       if(field && !field.disabled) c[k]=Number(field.value);

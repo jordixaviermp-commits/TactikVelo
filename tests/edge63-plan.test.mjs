@@ -4,7 +4,7 @@ import {buildCourseFit,plannerCoursePoints} from '../fit.js';
 import {buildRacePlan} from '../race-plan.js';
 import {asRecord,fromRecord} from '../race-event.js';
 import {displayTerrain} from '../display-studio.js';
-import {edgeMode,edgeData,edgeTransfer,linkedPoints,intakePoint} from '../edge63.js';
+import {edgeMode,isEdgePreparation,edgeData,edgeTransfer,linkedPoints,intakePoint} from '../edge63.js';
 import {GARMIN_STORE_ID} from '../config.js';
 import {storeListing} from '../garmin-transfer.js';
 
@@ -31,8 +31,9 @@ const prepare=(owner,custom={})=>edgeData(plan,{track,waypoints,events,water,own
 const send=(data,terrain=displayTerrain(points,true,climbs))=>edgeTransfer(plan,{autoClimb:true},data,terrain,null,climbs);
 
 test('La selección previa es compatible y la ficha de tienda es la pública',()=>{
-  assert.equal(edgeMode(undefined),'legacy');
-  assert.equal(edgeMode('other'),'legacy');
+  assert.equal(edgeMode(undefined),'fit');
+  assert.equal(edgeMode('legacy'),'fit');
+  assert.equal(edgeMode('other'),'fit');
   assert.equal(storeListing(GARMIN_STORE_ID),'https://apps.garmin.com/apps/f030a7ea-f528-4350-86db-d3f24d58a42a');
   assert.equal(linkedPoints(events,null,plan),events);
 });
@@ -53,6 +54,10 @@ test('La pantalla v63 comparte plan, puntos y subidas con el FIT y se vuelve a a
   const copy=fromRecord(structuredClone(asRecord(snap)),'id');
   assert.equal(copy.transfer.code,transfer.code);
   assert.equal(copy.screen.edgeMode,'fit');
+  assert.equal(isEdgePreparation({...copy,displayData:{...copy.displayData,terrain:copy.transfer.decoded.terrain}}),true);
+  assert.equal(isEdgePreparation({...copy,screen:{edgeMode:'display'}}),false);
+  assert.equal(isEdgePreparation({...copy,transfer:{decoded:{}}}),false);
+  assert.equal(isEdgePreparation(null),false);
   assert.deepEqual(copy.displayData.edge63,data);
   assert.deepEqual(new Uint8Array(await copy.fit.blob.arrayBuffer()),new Uint8Array(bytes));
 });

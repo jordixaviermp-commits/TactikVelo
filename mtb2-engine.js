@@ -2,6 +2,7 @@
 // montaña de UN ciclista, y promediado con el Motor MTB. Probado prediciendo cada salida solo con las anteriores y sin
 // sus vatios (72 salidas): error típico 4,5 % y 4 de cada 5 dentro del 8,6 %; Opus 5.6, 5,5 %. No sabe cómo va otra persona.
 import { paceTimeline, timeline } from './logic.js';
+import { setLearningBase } from './lib/track.js';
 import { motionStudy, matchGround } from './motion-engine.js';
 import { mtbStudy } from './mtb-engine.js';
 import { MODEL } from './mtb2-model.js';
@@ -96,5 +97,9 @@ export function mtb2Study({points,tl,pace,stops=[],surfaces=[],ground=null,quali
   const mine=own.timeline.seg.dt,other=climb.timeline.seg.dt;
   const dt=Float64Array.from(mine,(x,i)=>x*(.5*saved.fix[i]+.25)+.25*other[i]);
   const result=retimed(own.timeline,dt);
+  // El modelo fijo y Opus sin historial son la base de MTB 2.0. Solo se
+  // personaliza la cuarta parte procedente del horario de montaña.
+  const neutral=climb.timeline.seg.unlearnedDt;
+  if(neutral)setLearningBase(result.seg,Float64Array.from(mine,(x,i)=>x*(.5*saved.fix[i]+.25)+.25*neutral[i]));
   return {timeline:result,opus:own,mtb:climb,competing,margin:result.moving*ERROR80};
 }

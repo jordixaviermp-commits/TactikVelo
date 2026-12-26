@@ -27,7 +27,7 @@ try{
     await page.locator('[data-act=go]').click();
     const engines=await openWindow(page,'scenarios');
     const dialog=page.locator('#dialog[open]');
-    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','slow','precision','mtb','mtb2','motion']);
+    assert.deepEqual(await engines.locator('[name=engine]').evaluateAll(el=>el.map(x=>x.value)),['','astra','mtb','mtb2','motion']);
     const radio=key=>dialog.locator('[name=scenario][value='+key+']');
     const apply=dialog.locator('.step-dialog button.is-primary[type=submit]');
     const chosen=()=>page.evaluate(()=>JSON.parse(localStorage['tv-ultima']).exp.engine);
@@ -39,12 +39,13 @@ try{
     if(process.env.MTB_PREVIEW&&width===390)await page.screenshot({path:process.env.MTB_PREVIEW+'-route.png'});
     await motor.click();
     assert.ok(await radio('mtb').isChecked());
-    await radio('slow').check();
+    await dialog.locator('[name=conservative]').check();
     await page.keyboard.press('Escape');
     assert.equal(await chosen(),'mtb');
-    for(const key of ['slow','precision','mtb']){
+    for(const key of ['slow','astra','mtb']){
       await motor.click();
-      await radio(key).check();
+      await dialog.locator('[name=conservative]').setChecked(key==='slow');
+      if(key!=='slow')await radio(key).check();
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       if(process.env.MTB_PREVIEW&&key==='mtb')await page.screenshot({path:process.env.MTB_PREVIEW+'-selector-'+width+'.png'});
       await apply.click();

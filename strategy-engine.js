@@ -1,6 +1,7 @@
 // Selección de una estrategia de ruta. No modifica el ritmo elegido ni los
 // datos personales. Los candidatos proceden del mismo simulador del Planner.
 import { terrainEvidenceWindow } from './logic.js';
+import { limitLearning } from './lib/track.js';
 const MIN = 60000;
 export function strategyStatus(s, buffer = 5 * MIN) {
   const details = [];
@@ -85,7 +86,8 @@ export function calibrationEvidence(rows,key) {
     for(const r of a){if(!groups.has(r.t))groups.set(r.t,[]);groups.get(r.t).push(r.v);}
     const v=[...groups.values()].map(median), before=[],after=[];
     for(let i=3;i<v.length;i++){
-      const expected=Math.min(1.25,Math.max(.85,median(v.slice(0,i))));
+      // Solo se acota la corrección que se habría aplicado, nunca el error observado.
+      const expected=limitLearning(median(v.slice(0,i)));
       before.push(Math.abs(v[i]-1));after.push(Math.abs(v[i]-expected));
     }
     const b=median(before),a1=median(after);

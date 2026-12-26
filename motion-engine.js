@@ -5,6 +5,7 @@
 // línea de tiempos sale en ms, con el mismo formato que `timeline`.
 import { gearEffect } from './bike-setup.js';
 import { airDensity, paceWatts, INTENTS, WIND_AT_RIDER as RIDER_WIND } from './logic.js';
+import { limitLearning, setLearningBase } from './lib/track.js';
 
 const G=9.81, RAD=Math.PI/180, KX=111320, KY=110540;
 const STEP=10, MAX_CELLS=60000;
@@ -308,7 +309,7 @@ function simulate(track,o) {
   cap[n]=limit[n-1];
   for(let i=n-1;i>=0;i--)cap[i]=Math.min(limit[i],Math.sqrt(cap[i+1]**2+2*brake*ds));
   const inertia=mass*1.0175/2; // incluye las ruedas girando
-  let v=2,t=0,joules=0,rho=0,sin=0,cos=0,braked=0;
+  let v=2,t=0,joules=0,rho=0,sin=0,cos=0,braked=0,capped=false;
   for(let i=0;i<n;i++){
     let wind=0,cross=0,warm=NaN;
     if(air){
@@ -363,10 +364,18 @@ function simulate(track,o) {
       }
     }
     if(u<VMIN)u=VMIN;
-    const dt=2*ds/(u+v)*(factor?factor[i]:1);
+    let dt=2*ds/(u+v)*(factor?factor[i]:1);
+    // Los vatios aprendidos y el factor de tiempo comparten un solo límite.
+    // Se compara contra idéntica celda sin aprendizaje, antes de las pausas.
+    if(o.reference){
+      const span=o.reference[i+1]-o.reference[i];
+      const bounded=span*limitLearning(dt/span);
+      if(Math.abs(bounded-dt)>1e-9)capped=true;
+      dt=bounded;
+    }
     t+=dt;joules+=power*dt;T[i+1]=t;J[i+1]=joules;v=u;
   }
-  return {T,J,tired,braked};
+  return {T,J,tired,braked,capped};
 }
 
 // ---------- Estudio ----------
@@ -378,6 +387,12 @@ const timeFactor=(track,time,bike)=>Float64Array.from(track.effort,(g,i)=>{
   return (flat+((g>0?time.up:time.down)-flat)*f)*(1+bike.thin*clamp((track.gap[i]-15)/100,0,1.5));
 });
 const NEUTRAL={effort:{flat:1,climb:1,down:1},time:{up:1,flat:1,down:1}};
+function learnedFactors(input,neutral,strength){
+  return Object.fromEntries(Object.keys(neutral).map(k=>{
+    const value=limitLearning(input?.[k]);
+    return [k,1+strength*(value-1)];
+  }));
+}
 
 function groundCells(track,bike,ground,surfaces) {
   const {n,ds}=track,codes=new Uint8Array(n).fill(CODES.indexOf(bike.fallback)),known=new Uint8Array(n);
@@ -468,17 +483,42 @@ export function motionStudy({points,pace,stops=[],surfaces=[],ground=null,sample
   const shelter=company.drag<1?Float64Array.from(track.effort,g=>1-(1-company.drag)*clamp((.06-g)/.03,0,1)):null;
   const base={mass,shelter,cda:bike.cda*(ride?.cda??1),crr,limit,brake:bike.brake,air,drift,stopSum,chosen,upright:auto?0:hard,hard,factor:timeFactor(track,NEUTRAL.time,bike)};
   const raw=simulate(track,{...base,watts});
-  let run=raw;
-  const learned=learning&&(learning.effort||learning.time)?{effort:{...NEUTRAL.effort,...learning.effort},time:{...NEUTRAL.time,...learning.time}}:null;
-  if(learned){
-    const {effort,time}=learned;
-    const mine={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down,ref:plan.ref&&plan.ref*effort.flat};
-    run=simulate(track,{...base,watts:profile(mine),factor:timeFactor(track,time,bike)});
+  let run=raw,learned=null,appliedLearning=learning;
+  if(learning&&(learning.effort||learning.time)){
+    // Solo si los cambios combinados también desvían el trabajo más del 10 %
+    // se atenúa el aprendizaje y se simula de nuevo. Sin retocar los vatios
+    // de los tramos manuales ni ajustar los julios a posteriori.
+    let strength=1;
+    for(let pass=0;pass<4;pass++){
+      const effort=learnedFactors(learning.effort,NEUTRAL.effort,auto?strength:0);
+      const time=learnedFactors(learning.time,NEUTRAL.time,strength);
+      learned={effort,time};
+      const mine={flat:plan.flat*effort.flat,climb:plan.climb*effort.climb,down:plan.down*effort.down,ref:plan.ref&&plan.ref*effort.flat};
+      const target=profile(mine);
+      // La extrapolación en muros puede amplificar la diferencia entre dos anclajes.
+      for(let i=0;i<n;i++)target[i]=watts[i]*limitLearning(target[i]/watts[i]);
+      run=simulate(track,{...base,watts:target,factor:timeFactor(track,time,bike),reference:raw.T});
+      const deviation=Math.abs(run.J[n]-raw.J[n]);
+      if(deviation<=.1*raw.J[n])break;
+      if(pass===3||!raw.J[n]){strength=0;run=raw;learned=NEUTRAL;break;}
+      strength*=.098*raw.J[n]/deviation;
+    }
+    if(strength<1||run.capped){
+      const changes=(learning.changes||[]).map(c=>({...c,factor:1+strength*(c.factor-1)})).filter(c=>Math.abs(c.factor-1)>=.01);
+      appliedLearning={...learning,...learned,capped:true,changes};
+    }
   }
-  const timeline=stitch(points,track,run,list,{flat:plan.flat,air,coverage,codes});
+  const project=r=>stitch(points,track,r,list,{flat:plan.flat,air,coverage,codes});
+  const timeline=project(run);
+  if(run!==raw){
+    // El factor de kJ se aplica tras redondear los vatios de cada tramo.
+    // Comparar en la misma representación que usarán Planner y Analytics.
+    const neutral=project(raw).seg;
+    setLearningBase(timeline.seg,neutral.dt,neutral.w);
+  }
   const again=change=>simulate(track,{...base,watts,...change});
   const spared=change=>(raw.T[n]-again(change).T[n])*1000;
-  return {timeline,track,raw,run,company,stopSum,codes,known,coverage,learned,air:!!air,plan,watts,shape,mass,simulate:again,
+  return {timeline,track,raw,run,company,stopSum,codes,known,coverage,learned,appliedLearning,air:!!air,plan,watts,shape,mass,simulate:again,
     // Sin confirmar el firme o el viento el margen crece.
     margin:timeline.moving*(bike.margin+company.margin+(1-coverage)*.03+(air?0:.015)),
     /** ms que añade cada cosa, repitiendo la simulación sin ella. */

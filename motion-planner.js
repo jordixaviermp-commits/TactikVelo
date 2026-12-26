@@ -45,7 +45,7 @@ export function parallelMotion({track,tl,pace,start,surfaces,ground,samples,resp
     hasEle:track.hasEle,noise:track.quality?.noise,learning,road:engine==='road'});
   if(study){
     study.engine=engine;
-    study.learning=learning;
+    study.learning=study.appliedLearning;
     study.base=tl;
     study.load=rideLoad(study.timeline.seg,pace.ftp);
     study.baseLoad=rideLoad(tl.seg,pace.ftp);

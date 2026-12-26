@@ -51,7 +51,7 @@ export function compactLearning(history,profile,ic){
   const candidates=new Set(waiting.flatMap(e=>Object.keys(e.candidate?.terrain||{})));
   const row=(name,n)=>'<div class="an-menu-meter"><b>'+name+'</b><span class="an-menu-steps" aria-hidden="true">'+[0,1,2].map(i=>'<i class="'+(n>i?'filled':'')+'"></i>').join('')+'</span><span class="num">'+n+'/3</span></div>';
   const title=current.n>=3?'Ajuste de tiempo activo':included.length?'Ajuste por firme activo':learning.length?'Aprendiendo de '+learning.map(k=>labels[k].toLowerCase()).join(' y '):'Recogiendo muestras';
-  const msg=current.n>=3?'Factor '+current.factor.toFixed(3).replace('.',',')+' · marcha del perfil':waiting.length?waiting.length+(waiting.length===1?' salida por confirmar':' salidas por confirmar'):learning.length?'El ajuste necesita tres muestras por firme.':'Faltan '+(3-current.n)+' salidas completas comparables.';
+  const msg=current.n>=3?'Factor de marcha '+current.factor.toFixed(3).replace('.',',')+' · límite ±10 % por motor':included.length?'Límite ±10 % por motor':waiting.length?waiting.length+(waiting.length===1?' salida por confirmar':' salidas por confirmar'):learning.length?'El ajuste necesita tres muestras por firme.':'Faltan '+(3-current.n)+' salidas completas comparables.';
   const scoped=[...history.entries.values()].filter(e=>e.profile===profile);
   const activityN=predicate=>new Set(scoped.filter(predicate).map(e=>e.primary.id)).size;
   const counts='<p class="an-menu-note">'+activityN(()=>true)+' salidas distintas · '+activityN(e=>e.saved||e.r.mtb?.approved)+' incluidas · '+activityN(e=>e.canSave||e.canApprove)+' por confirmar</p>';

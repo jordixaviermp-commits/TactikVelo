@@ -165,7 +165,8 @@ try{
     await water.locator('[data-rm-back]').click();await water.waitFor({state:'detached'});
     await book.locator('.rm-point.rm-start[aria-expanded="true"]').waitFor();
     await edit('set-motor').click();
-    await page.locator('#dialog input[name="scenario"][value="slow"]').check();
+    assert.equal(await page.locator('#dialog input[name="scenario"][value="slow"]').count(),0);
+    await page.locator('#dialog input[name="conservative"]').check();
     await page.locator('#dialog form button[type="submit"]:not([name="automatic"])').click();
     await opened.filter({hasText:'Conservador'}).waitFor();
     await edit('set-motor').click();await page.locator('#dialog button[name="automatic"]').click();

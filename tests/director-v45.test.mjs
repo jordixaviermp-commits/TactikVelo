@@ -31,14 +31,17 @@ test('Deriva gradual sin cambio brusco de potencia a partir del umbral',()=>{
  assert.ok(watts.at(-1)<watts[0]);
  assert.ok(watts.every((w,i)=>!i||Math.abs(w-watts[i-1])<3));
 });
-test('Aprendizaje por firme solo con tres actividades distintas, limitado y separado del global',()=>{
+test('Aprendizaje por firme con tres actividades distintas y límite combinado con el ajuste global',()=>{
  const key=R.timeCalibrationKey(pace);
  const rows=[1,2,3].map(i=>({key,id:String(i),ratio:1.04,terrain:{pista:1.5,sendero:.7}}));
  const a=R.timeCalibration(rows,pace);
- assert.equal(a.factor,1.04);assert.equal(a.terrain.pista,1.1);assert.equal(a.terrain.sendero,.9);
+ assert.equal(a.factor,1.04);
+ assert.equal(a.terrain.pista,1.1/1.04);
+ assert.equal(a.terrain.sendero,.9);
+ assert.ok(Math.abs(a.terrain.pista*a.factor-1.1)<1e-10);
  assert.ok(Math.abs(a.accuracy.medianAbs-.04)<1e-8);
  assert.deepEqual(R.timeCalibration([rows[0],rows[0],rows[1]],pace).terrain,{});
- const known=R.timeline(points,R.paceTimeline(pace,[],{surfaces:[{d0:0,d1:total,cls:'pista'}],terrainFactors:{pista:1.1}}));
+ const known=R.timeline(points,R.paceTimeline(pace,[],{surfaces:[{d0:0,d1:total,cls:'pista'}],timeFactor:a.factor,terrainFactors:a.terrain}));
  const base=R.timeline(points,R.paceTimeline(pace,[],{surfaces:[{d0:0,d1:total,cls:'pista'}]}));
  assert.ok(Math.abs(known.moving/base.moving-1.1)<1e-6);
  const unknown=R.timeline(points,R.paceTimeline(pace,[],{surfaces:[],terrainFactors:{pista:1.1}}));

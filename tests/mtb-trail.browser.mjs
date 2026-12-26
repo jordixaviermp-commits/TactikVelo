@@ -74,8 +74,11 @@ try{
     assert.notEqual(await time(),flow);
     assert.ok(await trail.evaluate(el=>document.activeElement===el));
     assert.ok(await engines.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await engine('precision').check();
-    assert.equal(await trail.count(),0);
+    await engine('astra').check();
+    assert.equal(await trail.inputValue(),'veryTechnical');
+    await engines.locator('[name=conservative]').check();
+    assert.equal(await trail.inputValue(),'veryTechnical');
+    await engines.locator('[name=conservative]').uncheck();
     await engine('mtb').check();
     assert.equal(await trail.inputValue(),'veryTechnical');
     const created=await confirmStrategy(page,{mode});
@@ -94,8 +97,11 @@ try{
     assert.notEqual(await duration.innerText(),slowest);
     assert.ok(await select.evaluate(el=>document.activeElement===el));
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await radio('precision').check();
-    assert.equal(await select.isVisible(),false);
+    await radio('astra').check();
+    assert.equal(await select.inputValue(),'technical');
+    await dialog.locator('[name=conservative]').check();
+    assert.equal(await select.isVisible(),true);
+    await dialog.locator('[name=conservative]').uncheck();
     await radio('mtb').check();
     assert.equal(await select.inputValue(),'technical');
     await apply.click();

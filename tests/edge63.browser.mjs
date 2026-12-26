@@ -30,7 +30,7 @@ try{
     const button=act=>dlg.locator('[data-act="'+act+'"]:visible').first();
     await page.locator('#top [data-act="llevar"]').first().click();
     await button('race-open').click();
-    const picker=dlg.locator('#studio-version'), owner=dlg.locator('#studio-owner');
+    const owner=dlg.locator('#studio-owner');
     const check=async()=>{
       const plan=decodeRacePlan(await dlg.locator('#race-code-text').inputValue());
       const td=await dlg.locator('#studio-code').inputValue();
@@ -38,12 +38,11 @@ try{
       assert.equal(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'ancho '+width);
       return {plan,td,decoded};
     };
-    assert.equal(await picker.inputValue(),'legacy');
-    const legacy=await check();
-    await picker.selectOption('63');
+    assert.equal(await dlg.locator('#studio-version,#studio-terrain-format').count(),0);
+    assert.doesNotMatch(await dlg.textContent(),/v62|Race Display instalado|¿TD1 o TD2/);
     assert.equal(await owner.inputValue(),'fit');
     const on=await check();
-    assert.equal(on.plan.id,legacy.plan.id);
+    assert.equal(on.decoded.requiredVersion,63);
     assert.equal(on.decoded.edge63.fitAlerts,true);
     assert.equal(on.decoded.view.autoClimb,true);
     assert.ok(on.decoded.profile.length>24);
@@ -55,7 +54,7 @@ try{
     await owner.selectOption('display');
     const custom=await check();
     assert.equal(custom.decoded.edge63.fitAlerts,false);
-    assert.equal(custom.plan.id,legacy.plan.id);
+    assert.equal(custom.plan.id,on.plan.id);
     assert.equal(await dlg.locator('#studio-code').count(),1);
     const [download]=await Promise.all([page.waitForEvent('download'),button('edge-fit').click()]);
     assert.ok(download.suggestedFilename().endsWith('-TV'+custom.plan.id+'.fit'));
@@ -70,8 +69,9 @@ try{
     await button('race-open').click();
     assert.equal(await owner.inputValue(),'display');
     assert.equal((await check()).td,custom.td);
-    await picker.selectOption('legacy');
-    assert.equal((await check()).decoded.edge63,undefined);
+    await dlg.locator('[data-act="studio-step"][data-step="3"].rd-step').click();
+    await owner.selectOption('fit');
+    assert.equal((await check()).decoded.edge63.fitAlerts,true);
     await button('race-back').click();
     await button('race-open').waitFor();
     assert.deepEqual(issues,[]);

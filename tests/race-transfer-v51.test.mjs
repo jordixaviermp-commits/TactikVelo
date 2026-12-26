@@ -101,7 +101,7 @@ test('Motor GPT-6.3 Astra comparte la preparación guardada y requiere confirmar
 test('la guía dibuja una vista previa del simulador vigente y los recursos están en caché',()=>{
   assert.match(source,/data-guide-plan=/);
   assert.match(source,/image\.src=canvas\.toDataURL\('image\/png'\)/);
-  assert.match(source,/createEdge850\(canvas,demo\?\{demo:true,edge63:edgeMode\(displayState\.edgeMode\)!=='legacy'\}:/);
+  assert.match(source,/createEdge850\(canvas,demo\?\{demo:true\}:/);
   assert.doesNotMatch(source,/src="icons\/race-display-v53\.png"/);
   const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
   assert.match(sw,/'lib\/edge850-v50\.js'/);
@@ -109,7 +109,7 @@ test('la guía dibuja una vista previa del simulador vigente y los recursos est�
   assert.match(sw,/'edge63\.js'/);
 });
 
-test('la guía v50 calcula el tiempo de cada plan y conserva sus códigos',()=>{
+test('la guía v63 calcula el tiempo de cada plan y conserva sus códigos',()=>{
   const c=fixture();
   const panel=c.raceReplayGuide({id:'G20',total:18877},true);
   assert.match(panel,/race-replay" open/);
@@ -123,10 +123,11 @@ test('la guía v50 calcula el tiempo de cada plan y conserva sus códigos',()=>{
   assert.doesNotMatch(c.dialog.innerHTML,/Descargar FIT/);
 });
 
-test('TD2 por defecto, TD1 explícito conserva compatibilidad y ruta sin altimetría no genera TD2',()=>{
+test('La altimetría decide el formato incluso si se había elegido TD1 en una preparación anterior',()=>{
   const c=fixture();
   c.openRace(); assert.equal(c.raceSnapshot.useTerrain,true);
-  c.displayState.terrain=false; c.openRace(); assert.equal(c.raceSnapshot.useTerrain,false);
+  c.displayState.terrain=false; c.openRace(); assert.equal(c.raceSnapshot.useTerrain,true);
+  assert.doesNotMatch(c.dialog.innerHTML,/studio-version|studio-terrain-format|v62/);
   c.displayState.terrain=true; c.currentDisplayData=()=>({terrain:null});
   c.openRace('central',true); assert.equal(c.raceSnapshot.useTerrain,false);
   assert.equal(c.displayState.terrain,true);

@@ -2,6 +2,33 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v180 · Recomendación y comparación de motores
+
+- En «Elegir motor», la primera vista explica la recomendación y muestra duración, llegada, kJ y NP disponibles. «Comparar motores» abre los demás horarios de esa bicicleta. El acceso desde Análisis abre la comparación directamente. La selección manual prevalece sobre la recomendación.
+- El margen conservador se puede aplicar sobre cualquier motor o sobre Automático. El tiempo de marcha aumenta con el factor existente de la ruta. Se mantienen los minutos de cada parada. Las estrategias con margen conservan el identificador de horario `slow` para el Garmin y guardan el motor elegido en `exp.marginBase`. Las anteriores sin esa propiedad siguen al automático. En Tiempo puede consultarse el escenario conservador.
+- Al guardar una referencia de Analytics o preparar una para Garmin, FIT o GPX con horas, se conservan también los tiempos en marcha de los motores compatibles. Cada alternativa añade solo tiempos por segmento, sin duplicar la geometría. Se admite la restauración de planes anteriores. Las referencias reconstruidas quedan fuera de la comparación.
+- Al importar una actividad con esas previsiones, el Balance presenta el error absoluto porcentual de cada motor y el desfase firmado respecto al tiempo de marcha real. Se recortan todos los horarios a los mismos intervalos fiables. Las paradas, los huecos y los desvíos no suman. La potencia se contrasta con la referencia en los intervalos con señal y se muestra su cobertura. No se modifican las predicciones con los vatios posteriores.
+- El informe se puede consultar sin incluir la actividad en Calibrar. Para personalizar la recomendación se exige una salida incluida, individual, sin duplicar y con referencia previa, como mínimo 2 km, 10 minutos en movimiento y el 50 % de la distancia en común fiable. Con al menos un 70 % de cobertura de potencia y un objetivo disponible, una diferencia de más del 20 % de potencia media deja la salida solo para consulta.
+- Se emparejan los resultados por tipo de recorrido. Carretera y gravel tienen sus propios historiales. En MTB se distinguen rutas con poco sendero, mixtas y técnicas por senderos confirmados marcados como difíciles, curvas enlazadas o muros cortos repartidos. Con pocas señales se mantiene la recomendación general. Para cambiarla se necesitan cinco salidas anteriores comparables de todos los motores y una ventaja de al menos un punto porcentual de error medio frente al segundo. Si otro motor supera así al MTB original, se conserva como histórico en la comparación completa y en las estrategias que lo usaban. Estos umbrales son criterios iniciales, pendientes de validación en campo.
+
+### Límite del aprendizaje personal
+- Las mediciones reales y los informes guardados conservan todos sus valores. Al calcular una estrategia, los ajustes de Analytics tienen un margen compartido de ±10 % del tiempo en marcha y de los kJ de ese mismo motor sin aprendizaje. Se compara con la misma bicicleta, ruta, potencia configurada y condiciones de cálculo. Cambiar de motor o de ritmo puede dar una diferencia mayor. Las paradas y el margen conservador se tratan por separado.
+- La calibración general y la del firme se combinan antes de limitar su efecto. Los motores que parten de un horario ya corregido conservan la referencia sin aprendizaje para evitar volver a aplicar el 10 %. El factor de kJ adicional solo aprovecha el margen que deja la personalización de marcha y esfuerzo. La potencia introducida a mano permanece intacta. Las comprobaciones de precisión respetan los mismos topes.
+- Esta versión sustituye los márgenes de calibración descritos en notas anteriores. Los cocientes observados siguen disponibles para analizar errores de cualquier magnitud.
+
+## v179 · Una sola opción Astra por bicicleta
+
+- En MTB, «GPT 6.3 Astra Mountain Bike» ocupa el lugar del motor Astra anterior. Carretera y gravel conservan «Motor GPT-6.3 Astra». `selectableEngines` define las opciones de configuración, elección rápida, tiempo, referencia de Analytics y recomendaciones. Central sigue como base de cálculo y respaldo interno.
+- Al recalcular una estrategia editable, el motor y la referencia de exportación se adaptan por separado a la bicicleta. Una referencia alternativa sigue siendo independiente. El modo de consulta y los planes congelados conservan su cálculo original. Las claves `precision` y `astra` permiten distinguirlos en el historial.
+- El mapa de precisión y la validación del ajuste general siguen disponibles. En MTB, Analytics identifica esa validación por su función para distinguirla del cálculo de tiempo del nuevo Astra.
+
+### GPT 6.3 Astra Mountain Bike
+
+- Se elige a mano en una estrategia MTB con la clave `astra`. Se mantienen la recomendación automática, el motor general `precision` y las estrategias guardadas. Se puede seleccionar para calcular o como referencia.
+- `astra-engine.js` remuestrea la ruta cada 8 m aproximadamente, hasta 80 000 celdas, y añade cortes en las paradas, los cambios de firme y los esfuerzos manuales. Suaviza la pendiente en dos escalas y mide tanto la curva inmediata como los giros enlazados. Cuando falta el mapa, el relieve y los giros modulan el tiempo y los metros quedan sin clasificar.
+- Primero propaga hacia atrás los límites de velocidad por frenada. Después resuelve el balance de trabajo de cada celda con inercia, tracción, rodadura, viento y pérdidas entre obstáculos. Los muros cortos consumen una reserva de esfuerzo que se recupera progresivamente. Los vatios manuales y los de las subidas elegidas limitan la potencia. Las paradas cuentan para la hora de paso y el descanso.
+- El horario conserva tiempo y trabajo al volver a los puntos del GPX. El Planner aplica su factor de gasto una sola vez. La estimación distingue los minutos de sendero y la parte técnica. El selector de dificultad solo afecta a los senderos identificados.
+- Motor experimental. Sus coeficientes y margen son orientativos. La simulación se puede comprobar con `node --test tests/astra-engine.test.mjs`. En cualquier comparación hay que separar los recorridos usados para ajustar de los reservados, descontar las pausas y medir el error por tramos además del total.
 ## v178 · Navegabilidad y comparación
 
 - Inicio permite editar el último plan, consultar el Brífing, abrir En ruta con el GPS apagado y comparar la salida. Race Display identifica la ruta si hay otra fijada.
@@ -209,12 +236,12 @@ Error medio del tiempo en marcha al recalcular salidas de un solo ciclista con l
 - **Gasto de manejo:** la sugerencia muestra las kcal que los vatios no miden (0,24 kcal por kg y km sin asfalto). Es informativo: no se convierte en gramos.
 - **Fuente:** Oosthuyse, Muros y Zabala, [Nutrition for Mountain Biking and Cyclocross](https://doi.org/10.1123/ijsnem.2025-0036), proyecto de nutrición de la UCI: 60–90 g/h en maratón MTB. Los +15 y +10 g/h y el límite de 60 min son criterio propio dentro de ese rango.
 
-## v179 · Preparar el Garmin con Race Display v63
+## v181 · Preparar el Garmin con Race Display v63
 
-- En Preparar el Garmin se indica la versión instalada. Las preparaciones antiguas mantienen su formato. La selección se guarda en el dispositivo y en cada preparación. Cambiar de versión mantiene TV1 y genera el TD y el FIT correspondientes. Si Planner ha cambiado, antes hay que comparar las estrategias.
+- El Planner prepara únicamente Race Display v63. Si la ruta tiene altimetría genera TD2 y, si falta, TD1. En Mis rutas se puede preparar una ruta anterior con su estrategia actual. Abrir la lista conserva los datos y evita copiar un código antiguo.
 - En Compartir se copian TV1 y un único TD. El botón Descargar FIT entrega el trayecto de esa misma revisión. El nombre del trayecto empieza por TV y el identificador de tres caracteres del plan. El archivo, los códigos y los avisos se guardan juntos. El GPX y el FIT independiente conservan sus propios puntos.
 - En v63 el FIT avisa por defecto. Si se elige Race Display, solo se retiran del FIT vinculado las tomas que puede avisar el campo. Los puntos de agua, recargas, giros y avituallamientos siguen en el trayecto según las casillas del Planner. Las tomas siguen por distancia, como en v144. Para cambiar el reparto hay que volver a enviar la pantalla y el FIT.
-- Al elegir v63 por primera vez se activa Subida automática. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
+- Subida automática está activa de inicio y al restablecer un perfil. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
 - El bloque J de TD1/TD2 transmite quién avisa y el rango de elevación en metros. Las marcas U son los avituallamientos del Planner. El perfil admite hasta 192 muestras y el bloque N indica producto y gramos por toma. Si no caben todos los avisos o una toma quedaría fuera del FIT a cargo de los avisos, se indica cómo corregirlo.
 - Las cuatro casillas de Race se cambian en Connect IQ. El simulador refleja la disposición inicial del Edge 850. La NP de tramo queda bajo Plan tramo. La vista web permite probar el desvío, el retorno, las subidas y las distancias a los puestos con datos simulados.
 

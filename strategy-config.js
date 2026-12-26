@@ -37,7 +37,7 @@ export function surfaceInfo(segs, total, ground='auto'){
 }
 const state = (enabled,loading,have,partial=false) => !enabled?'off':loading?'loading':!have?'missing':partial?'partial':'ok';
 const states={ok:'Disponible',partial:'Parcial',loading:'Buscando',off:'Desactivado',missing:'Sin datos',unused:'No se usa'};
-const engineUses={motion:'Motor Opus 5.6',road:'Motor Road 2.0',mtb:'Motor MTB'};
+export const detailField=engine=>engine==='mtb'?'quality':['road','motion','mtb2','astra'].includes(engine)?'detail':'';
 const demNames={ign:'IGN, malla de 25 m',om:'Open-Meteo, malla de 90 m'};
 
 /** Altitud descargada. Si se usa la del archivo, no cuenta como dato pendiente. */
@@ -48,13 +48,14 @@ function terrainRow(S){
   if(S.demErr)return [S.demErr+' Se usa la altitud del archivo.','missing'];
   return [S.dem?from+' descargado. Se usa la altitud del archivo.':'Se usa la altitud del archivo.','unused'];
 }
-/** Estado de las pistas (Opus 5.6 y Road 2.0) o dificultad de los senderos (MTB). */
+/** Estado de las pistas o dificultad de los senderos según el motor. */
 function detailRow(S,prefs,engine){
-  if(!engineUses[engine])return ['Lo usan los motores Opus 5.6, Road 2.0 y MTB.','unused'];
+  const field=detailField(engine);
+  if(!field)return ['Este motor no usa el detalle del firme.','unused'];
   if(!prefs.surface)return ['No se consulta el firme.','off'];
   if(engine==='mtb'&&mtbTrailKey(S.pace))return ['Has elegido la dificultad a mano.','unused'];
   if(S.sLoading)return ['Consulta en curso','loading'];
-  const mtb=engine==='mtb',have=mtb?S.surf?.quality:S.surf?.detail;
+  const mtb=field==='quality',have=S.surf?.[field];
   if(!Array.isArray(have)||!S.surf.segs?.some(g=>!g.miss))return ['Sin detalle descargado. El motor usa el tipo de firme.','missing'];
   if(S.surf.lite?.length)return [mtb?'El mapa de respaldo no trae la dificultad de los senderos.':'Mapa de respaldo. Falta parte del estado de las pistas.','partial'];
   return [(mtb?'Dificultad de los senderos':'Estado de las vías')+' donde OpenStreetMap lo indica',S.surf.segs.some(g=>g.miss)?'partial':'ok'];
@@ -117,7 +118,7 @@ export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const coverage=!prefs.surface&&prefs.ground==='auto'?0:S.tl.surface?.coverage||0;
   const c=estimationConfidence({coverage,hasEle:S.track.hasEle,
     noise:S.track.quality?.noise||0,meteo:forecast,stale,calibrated,confirmed});
-  const engine=S.exp?.engine||S.exp?.reference||S.autoKey||'central';
+  const engine=(S.exp?.engine==='slow'?S.exp.marginBase:S.exp?.engine||S.exp?.reference)||S.autoKey||'central';
   // Solo fuentes externas. Lo que configura el ciclista ya se ve en la misma pantalla.
   const rows=[];
   const add=(name,detail,status='ok',key='')=>rows.push({name,detail,status,key});
@@ -126,7 +127,8 @@ export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const start=new Date(S.start).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   add('Altitud del terreno · IGN y Open-Meteo',...terrainRow(S));
   const fixed=surf.missing>0&&prefs.ground!=='auto';
-  const fallback=fixed?terrain[prefs.ground]+' a mano':surf.coverage>0?'Estimación según la bici y los tramos conocidos':
+  const fallback=fixed?terrain[prefs.ground]+' a mano':engine==='astra'?'Se estima como tierra, según la pendiente y las curvas':
+    surf.coverage>0?'Estimación según la bici y los tramos conocidos':
     S.pace.terrain==='mtb'?'Estimación MTB · 80 % pista y 20 % sendero':S.pace.terrain==='gravel'?'Se estima como pista':'Se estima como asfalto';
   const surface=state(prefs.surface,S.sLoading,surf.coverage>0,surf.missing>.01||!!S.sErr);
   add(labels.surface,pct(surf.coverage)+' identificado'+(surf.missing>.01?' · '+fallback:'')+(prefs.surface&&S.surf?.lite?.length?' · Con mapa de respaldo':'')+(prefs.surface&&S.sErr?' · '+S.sErr:''),surface,'surface');
@@ -194,6 +196,8 @@ const scenarioNotes={
   slow:'Añade un margen de tiempo.',
   precision:'Ajuste por tramos y viento lateral.',
   mtb:'Rampas, frenadas y relanzamientos.',
+  mtb2:'Corrige cada 200 m según salidas de montaña.',
+  astra:'En prueba. Tracción, frenada y aceleración entre curvas.',
   road:'Asfalto, puertos, viento y rodar en grupo.',
   motion:'Inercia, firme detallado y viento de cada hora.'
 };
