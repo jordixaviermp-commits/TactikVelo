@@ -7,10 +7,10 @@
 .pv-glance-end .pv-arrival strong{font-size:1.25rem}
 /* Con la estrategia al día, sus ajustes van en la línea de los modos. */
 #top .pv-new .pv-actions:has(.dash-tactic.is-ready){display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
-.pv-actions:has(.is-ready) .vsel{flex:1 1 200px;min-width:0}
+.pv-actions:has(.is-ready) .vsel{flex:1 1 194px;min-width:0}
 .pv-actions .dash-tactic.is-ready{display:contents}
-.pv-actions .dash-tactic.is-ready .tv-ui.tv-strategy-bar{grid-template-columns:var(--tv-hit);flex:none}
-.pv-actions .is-ready .tv-strategy-info{width:44px;min-width:44px}
+.pv-actions .dash-tactic.is-ready .tv-ui.tv-strategy-bar{grid-template-columns:repeat(2,var(--tv-hit));flex:none}
+.pv-actions .is-ready [data-act="tactica"]{border-inline-start:0}
 .pv-actions .is-ready>:is(.tv-strategy-status,.btn){flex:1 0 100%;margin:0}
 /* El mismo conflicto ya sale debajo, con lo que falta. */
 .pv-rail:has(.pv-next.is-bad) .tv-strategy-status.is-error{display:none}
@@ -33,10 +33,14 @@
 /* La barra no tapa el final de la página ni los avisos. */
 body:has(.pv-end){padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
+@media(max-width:399px){
+  #top .pv-new .pv-actions:has(.is-ready) #view{grid-template-columns:1fr .94fr 1.22fr}
+  #top .pv-new .pv-actions:has(.is-ready) #view button{padding-inline:0;font-size:.8125rem}
+}
 @media(max-width:370px){
   .pv-end .pv-btn{font-size:.75rem}
   #top .pv-new .pv-actions:has(.is-ready) #view button{padding-inline:0;font-size:.75rem;letter-spacing:-.2px}
-  #top .pv-new .pv-actions:has(.is-ready){gap:3px}
+  #top .pv-new .pv-actions:has(.is-ready),#top .pv-actions:has(.is-ready) .vsel{gap:3px}
 }
 @media(min-width:700px){
   .pv-glance .gl-plot{height:calc(92px + var(--more))}.pv-glance .gl-plot.has-pins{--h:92px;height:calc(var(--h) + var(--more) - 6px + var(--up))}
@@ -71,8 +75,7 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
 #top .pv-glance .pv-nofood{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;margin:0 0 6px;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:var(--tv-radius);background:none;color:var(--navy);font:600 var(--tv-label)/1.3 var(--font);text-align:left}
 .pv-glance-end{justify-content:space-between;flex-wrap:wrap}.pv-glance-end .gl-key{padding:0;gap:4px 10px;flex:1 1 0;min-width:0}
 
-/* El resultado abre la misma portada, sin una pantalla intermedia.
-   Al estar al día, Modificar sustituye al icono de ajustes junto al rayo. */
+/* Resumen sobre el perfil. Las acciones conservan su lugar en las barras del Planner. */
 .pv-result{margin-bottom:var(--tv-gap);min-width:0;background:var(--surface)}
 .pv-result-times,.pv-result-line{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);text-align:center;align-items:stretch}
 .pv-result-times>div,#top .pv-result-times .pv-arrival,.pv-result-line>span{
@@ -85,9 +88,7 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
 #top .pv-result-times strong{font:740 var(--tv-title)/1.12 var(--mono);letter-spacing:-.04em;color:var(--navy)}
 .pv-result-line{border-top:1px solid var(--line)}
 .pv-result-line b{font:680 var(--fs-5)/1.25 var(--mono);letter-spacing:-.03em;color:var(--navy)}
-.pv-result-buttons{display:grid;grid-template-columns:1fr .85fr 1.65fr;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
-#top .pv-result-buttons .tv-action{padding:4px 2px;font-size:var(--tv-label);min-height:var(--tv-hit);white-space:normal;overflow-wrap:anywhere}
-.pv-reasons{border-bottom:1px solid var(--line);margin:0}
+.pv-reasons{border-block:1px solid var(--line);margin:0}
 .pv-reasons summary{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:var(--tv-hit);list-style:none;cursor:pointer;font:680 var(--tv-label)/1.3 var(--font);color:var(--navy)}
 .pv-reasons summary::-webkit-details-marker{display:none}
 .pv-reasons summary::after{content:'+';font-size:var(--fs-6)}
@@ -95,7 +96,7 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
 .pv-reasons p{font:480 var(--tv-label)/1.45 var(--font);color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
 .pv-reasons b{color:var(--navy)}
 @container(max-width:350px){
-  #top .pv-result-buttons .tv-action,.pv-result-line>span{font-size:.75rem}
+  .pv-result-line>span{font-size:.75rem}
   .pv-result-line b{font-size:var(--fs-4)}
 }
 @container(min-width:650px){
@@ -103,6 +104,5 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
   .pv-result-times{grid-row:1/3;align-self:center}
   .pv-result-line{grid-column:2}
   .pv-result-times+.pv-result-line{border-top:0}
-  .pv-result-buttons,.pv-reasons{grid-column:1/-1}
-  .pv-result-buttons{grid-template-columns:1fr 1fr 1.4fr}
+  .pv-reasons{grid-column:1/-1}
 }

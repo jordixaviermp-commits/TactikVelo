@@ -203,6 +203,20 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
   }
 });
 
+test('El resumen deja la edición junto al rayo y el Brífing en la barra inferior',async()=>{
+  const {S,api,render}=dashboard('completa');
+  await api.tacticaStart();
+  for(const mode of ['completa','rapida','sencilla']){
+    S.view=mode;
+    const html=render();
+    assert.match(html,/class="dash-tactic is-ready">\s*<div class="tv-ui tv-strategy-bar"><button [^>]+data-act="tactica"[^>]*>[\s\S]*?<\/button>\s*<button [^>]+data-act="step-configure" aria-label="Modificar estrategia"/);
+    assert.equal((html.match(/data-act="step-configure"/g)||[]).length,1);
+    assert.match(html,/class="pv-end"[\s\S]*?data-pv="briefing"/);
+    assert.match(html,/Resultado de la estrategia[\s\S]*?¿Por qué este plan\?/);
+    assert.doesNotMatch(html,/pv-result-buttons|result-brief|Llevar al Garmin/);
+  }
+});
+
 test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
   const {S,api,dialog,render}=dashboard();
   S.fLoading=true; S.sLoading=true; S.svLoading=true;

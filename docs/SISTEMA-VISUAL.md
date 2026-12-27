@@ -73,7 +73,7 @@ Conserva el significado de `--k-*` y `--w-*` en mapas, perfiles y leyendas, y lo
 | `.tv-state` | Estado textual breve. Usa `.is-ok`, `.is-warn` o `.is-error` según el significado. Una fuente «Sin verificar» queda neutral. |
 | `.tv-notice` | Aviso contextual. Un dato, una consecuencia y acceso a la decisión. Una consulta en curso se muestra como información, una consulta fallida como aviso y un conflicto comprobado como crítico. La campana identifica el origen y permite consultar la sección correspondiente. |
 | `.tv-action` | Acción secundaria por defecto. Añade `.is-primary` para la prioridad en lima o `.is-navy` para la variante marino. |
-| `.tv-strategy-bar` | Acción Crear/Actualizar estrategia (o Llevar y compartir, si no hay cambios que recalcular) y ayuda «i» en una fila de 48 px de altura mínima. Iconos de 20 px. El estado de consulta, breve y fuera del botón, no cambia su tamaño. Un toque calcula y guarda; la ayuda abre los detalles opcionales, no un formulario obligatorio. Los motivos de los avisos se consultan en la campana. |
+| `.tv-strategy-bar` | El rayo crea o actualiza la estrategia. A su derecha, el icono de ajustes permite modificarla. Con el plan al día, los dos iconos quedan junto al selector de modos. Cada control tiene un nombre accesible y una zona táctil de al menos 44 px. Los avisos se consultan en la campana. |
 | `.tv-check-group` y etiquetas con checkbox | Casilla nativa de 18 px a la izquierda, texto a su lado y fila pulsable de al menos 44 px. Agrupa consultas con divisores discretos, sin cajas ni espacios verticales redundantes. Los chips del mapa y las listas de equipo conservan su patrón propio. |
 | `.tv-action-pair` | Dos acciones en la misma fila, con prioridad de anchura 2:1, altura alineada, icono y texto. El detalle de la acción principal puede aparecer debajo de su nombre. |
 
@@ -88,7 +88,7 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 
 ## Paso de configuración del Planner · v112
 
-La portada del Planner presenta el resultado dentro de la tarjeta del perfil. Duración y llegada se leen en la primera fila. Debajo van potencia, nutrición y recargas según la modalidad. Los tres botones de acción usan el estilo compartido `.tv-action`. Modificar sustituye al icono de ajustes cuando la estrategia está al día. «¿Por qué este plan?» se despliega en la misma tarjeta. Si hay un conflicto se conserva su acceso por encima del resultado.
+La portada del Planner presenta el resultado dentro de la tarjeta del perfil. Duración y llegada se leen en la primera fila. Debajo van potencia, nutrición y recargas según la modalidad. El resumen deja la edición junto al rayo, el Brífing en la barra inferior y el acceso al Garmin en Compartir. «¿Por qué este plan?» se despliega en la misma tarjeta. Si hay un conflicto se conserva su acceso por encima del resultado.
 
 **Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
 

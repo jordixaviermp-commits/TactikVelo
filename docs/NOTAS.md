@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v186 · Resumen del Planner
+
+- El resultado conserva los tiempos, la potencia y los datos de alimentación de cada modalidad. «¿Por qué este plan?» sigue plegado sobre el perfil.
+- El icono de ajustes junto al rayo vuelve a abrir la estrategia. Para consultar el Brífing se usa la barra inferior. Para preparar el Garmin se entra desde Compartir. Se elimina la fila que repetía esos accesos.
+
 ## v185 · Senderos cortos y viento en Astra MTB
 
 - En un cambio de camino, Astra MTB usa el detalle del firme de OpenStreetMap muestreado cada 25 m. La muestra general de 50 m podía sustituir un paso de roca o un grado técnico por el de la vía contigua. En los mapas actuales un sendero sin grado se muestra como estimado. Los mapas antiguos conservan la información general disponible.

@@ -80,7 +80,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v185';
+const APP_VERSION = 'v186';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -5386,10 +5386,10 @@ function dashboardTacticHtml(ready) {
   const saved=!!S.strategyRevision;
   const busy=strategyBusy?.route===S.id;
   const label=busy?'Calculando…':saved?'Actualizar estrategia':'Crear estrategia';
-  // Sin cambios que recalcular el botón grande no hace falta.
-  // Al día queda el rayo para actualizar la previsión y los ajustes pasan al resultado.
+  // El rayo recalcula. Los ajustes abren el mismo plan para editarlo.
+  const editLabel=saved?'Modificar estrategia':'Configurar estrategia';
   const again='Volver a calcular con la previsión de ahora';
-  const run=`<button type="button" class="tv-action is-navy ${ready?'tv-strategy-info':'dash-tac-btn'}" data-act="tactica" aria-label="${ready?again:label}"${ready?` title="${again}"`:''}${busy?' disabled aria-busy="true"':''}>${ic('bolt')}${ready?'':`<span>${label}</span>`}</button>`,primary=ready?'':run;
+  const run=`<button type="button" class="tv-action is-navy ${ready?'tv-strategy-info':'dash-tac-btn'}" data-act="tactica" aria-label="${ready?again:label}"${ready?` title="${again}"`:''}${busy?' disabled aria-busy="true"':''}>${ic('bolt')}${ready?'':`<span>${label}</span>`}</button>`;
   const data=strategyDataNotices();
   const recent=strategyLastCheck;
   const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
@@ -5400,9 +5400,13 @@ function dashboardTacticHtml(ready) {
   const pending=data.some(r=>!r.loading&&r.required);
   const status=critical?'Avisos críticos · consulta la campana':loading?'Actualizando datos de la ruta…':pending?'Datos pendientes · consulta la campana':'';
   // Al bajar por la página el botón se queda a mano bajo la cabecera; ver watchStrategyButton.
-  const floating=primary?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
-  return `<div class="dash-tactic${primary?'':' is-ready'}">
-    <div class="tv-ui tv-strategy-bar">${ready?run:primary+`<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button>`}</div>
+  const floating=!ready?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
+  return `<div class="dash-tactic${ready?' is-ready':''}">
+    <div class="tv-ui tv-strategy-bar">${run}
+      <button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="${editLabel}" title="${editLabel}"${busy?' disabled':''}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg>
+      </button>
+    </div>
     ${S.pendingSurface?`<button type="button" class="btn block" data-act="step-review-data">Nuevo ${S.pendingSurface.forestChanged?'mapa':'firme'} de OpenStreetMap · Comparar</button>`:''}
     ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}${floating}
   </div>`;
@@ -5830,11 +5834,6 @@ function strategyResult(flow,ref,arrival,wt,I,forecast){
       ${plannerButton('ruta','Llegada<strong>'+esc(arrival.at)+'</strong><small>'+esc(detail)+'</small>','pv-arrival')}
     </div>
     <div class="pv-result-line">${power}</div>${food}
-    <div class="pv-result-buttons">
-      <button type="button" class="tv-action" data-act="step-configure">Modificar</button>
-      ${plannerButton('result-brief','Brífing','tv-action')}
-      <button type="button" class="tv-action is-navy" data-act="nav-garmin" aria-haspopup="dialog">Llevar al Garmin</button>
-    </div>
     <details class="pv-reasons" ${why?'open':''}><summary>¿Por qué este plan?</summary><div>${why?resultReasons(supply,forecast):''}</div></details>
   </div>`;
 }
@@ -5892,7 +5891,6 @@ function planAt(id){
 /** Botón de la portada que abre un destino. Si hay varios, el título de su apartado. */
 function pvButton(id){const all=[...document.querySelectorAll('#top [data-pv]')].filter(e=>e.dataset.pv===id);return all.find(e=>e.matches('.pv-head'))||all[0]}
 function plannerLink(id) {
-  if(id==='result-brief')return goTo('briefing',id);
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
@@ -8845,14 +8843,14 @@ function planChrome(on) {
 }
 /** Un cambio de panel sustituye el contenido en el mismo sitio. La vuelta
  * recupera la posición de lectura y conserva el modo y los cálculos. */
-function goTo(id,origin='') {
+function goTo(id) {
   closeMenu();
   if(id==='roadbook')return openBook();
   if(openAt(id))return;
   let target=id==='top'?'':id;
   if(!plannerPage && target){
     plannerScroll=window.scrollY;
-    plannerFocus=origin||document.activeElement?.dataset?.pv||id;
+    plannerFocus=document.activeElement?.dataset?.pv||id;
   }
   if(!['','briefing','sec-compare'].includes(target))target='';
   if (plannerPage!==target) {
@@ -9043,7 +9041,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
   else if (act === 'change-route') returnHome();
   else if (act === 'nav-garmin') {
-    // Desde el resultado o el buscador todavía no está abierto el diálogo de Compartir.
+    // El buscador abre los códigos sin pasar por el diálogo de Compartir.
     // Si se cierra durante la lectura, withSavedRace descarta la respuesta.
     dialog.innerHTML=`<div class="dlg"><h3>Códigos Garmin<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p role="status">Abriendo la preparación…</p></div>`;
     const loading=dialog.firstElementChild;
