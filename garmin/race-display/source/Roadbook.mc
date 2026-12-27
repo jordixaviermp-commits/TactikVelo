@@ -163,8 +163,9 @@ class Roadbook {
         if(v.alertActive() || v.turnKind()!=0){
             compact();autoAt=now;return false;
         }
-        top=!v.started?257:v.strategyMode()!=0?393:325;
-        bottom=v.started?473:424;
+        var layout=v.strategyMode();
+        top=!v.started?257:layout==1?264:layout==2?314:326;
+        bottom=v.started?558:424;
         if(!manual && (!v.started || v.paused || v.finishTime!=null || v.stopIndex>=0)){
             autoAt=now;visible=false;
         }

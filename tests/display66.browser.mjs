@@ -1,0 +1,168 @@
+import {readFile} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {confirmStrategy} from './strategy-flow.mjs';
+import {decodeRacePlan} from '../race-plan.js';
+import {decodeDisplay,DEFAULT66} from '../display-studio.js';
+const root=resolve(import.meta.dirname,'..'), base='http://localhost/TactikVelo/';
+const gpx=await readFile(resolve(root,'ejemplo.gpx'),'utf8');
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
+try{
+for(const width of [320,390,1280]){
+  const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',hasTouch:width<600});
+  page.setDefaultTimeout(15000);
+  const errors=[];
+  page.on('pageerror',err=>{errors.push(err.message);console.error(err.message);});
+  await page.route('**/*',r=>{
+    const url=r.request().url();
+    if(!url.startsWith(base))return r.abort();
+    const f=resolve(root,new URL(url).pathname.slice(new URL(base).pathname.length)||'index.html');
+    return f.startsWith(root+sep)?r.fulfill({path:f}):r.abort();
+  });
+  await page.addInitScript(()=>Object.defineProperty(navigator,'share',{value:async obj=>window.shared=obj}));
+  const hub=page.locator('#dialog[open]');
+  const field=s=>hub.locator(s);
+  const act=(action,owner=hub)=>owner.locator('[data-act="'+action+'"]').click();
+  const open=()=>act('hub-race',page.locator('.welcome'));
+  const step=i=>field('.rd-step[data-step="'+i+'"]').click();
+  const tab=s=>field('[data-studio-view="'+s+'"]').click();
+  const td=()=>field('#studio-code').inputValue(),tv=()=>field('#race-code-text').inputValue();
+  const decode=async()=>decodeDisplay(await td(),decodeRacePlan(await tv()));
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-display-studio-v1')));
+  const check=async(tag)=>{
+    assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),tag+' · '+width);
+    await field('#studio-editor-canvas canvas').waitFor({state:'attached'});
+    assert.ok(await field('#studio-editor-canvas canvas').getAttribute('aria-label'));
+  };
+  const load=async(name,size)=>{
+    const sample=gpx.replace(/<name>.*?<\/name>/,'<name>'+name+'</name>')
+      .replace(/<trkseg>[\s\S]*?<\/trkseg>/,'<trkseg>'+gpx.match(/<trkpt [^>]+>.*?<\/trkpt>/g).slice(0,size).join('')+'</trkseg>');
+    await page.locator('#file').setInputFiles({name:name+'.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(sample)});
+    await act('go',page);
+    await confirmStrategy(page);
+    if(size===1450){
+      await page.locator('#top .pv-route-title [data-pv="ruta"]').click();
+      const sheet=page.locator('#race-mobile[open]');
+      await sheet.locator('[data-nt-tab="subidas"]').click();
+      await sheet.locator('[data-climbview="todas"]').click();
+      await sheet.locator('.nt-body .rm-climb').first().click();
+      await sheet.locator('.ru-name').fill('Subida de los Naranjos');
+      await sheet.locator('.ru-name').press('Enter');
+      await sheet.locator('.nt-body .rm-climb',{hasText:'Subida de los Naranjos'}).waitFor();
+      await page.keyboard.press('Escape');
+      if(await sheet.count())await page.keyboard.press('Escape');
+      await sheet.waitFor({state:'detached'});
+    }
+    await page.locator('#homebtn').click();
+    await page.locator('.welcome').waitFor();
+  };
+  const meter=(group,n)=>field('[data-meter="'+group+'"][data-meter-index="'+n+'"]');
+  const markers=field('#studio-overlays .studio-marker');
+  const mark=async(n,count,control)=>{
+    await markers.nth(count-1).waitFor();
+    assert.equal(await markers.count(),count);
+    const previous=await control.inputValue();
+    await markers.nth(n).click();
+    await page.keyboard.press('Escape');
+    assert.equal(await control.inputValue(),previous);
+    assert.ok(await control.evaluate(el=>el===document.activeElement));
+  };
+  try{
+    await page.goto(base);
+    // La primera ruta conserva los campos y el nombre escrito por el ciclista.
+    await load('Volta als Secans',1450);
+    await open();
+    await act('rd-pin');
+    await act('race-open');
+    const plan=await tv();
+    const device=field('#studio-device'),slot=field('#studio-slot');
+    assert.equal((await decode()).requiredVersion,63);
+    assert.equal(await device.inputValue(),'legacy');
+    await device.selectOption('66');
+    assert.equal((await decode()).requiredVersion,66);
+    assert.equal(await field('[data-preview-view="kj"] strong').textContent(),'Race XCM');
+    await field('[data-studio-canvas="kj"] canvas').waitFor({state:'attached'});
+    await step(2);
+    assert.deepEqual((await decode()).race66,DEFAULT66.race66);
+    await check('race');
+    await mark(0,6,meter('race66',0));
+    await meter('race66',0).selectOption('2');
+    assert.deepEqual((await decode()).race66,[2,1,0,3]);
+    await field('[data-studio-field="0"]').selectOption('2');
+    await field('[data-studio-field="1"]').selectOption('3');
+    assert.deepEqual((await decode()).fields,[2,3]);
+    await check('race6');
+    await mark(5,6,field('[data-studio-field="1"]'));
+    await tab('climb');
+    await check('climb');
+    assert.equal((await decode()).view.climbs[0].name,'SUBIDA DE LOS NARANJOS');
+    assert.match(await field('#studio-editor-canvas canvas').getAttribute('aria-label'),/SUBIDA DE LOS NARANJOS/);
+    await mark(4,5,meter('climb66',4));
+    await meter('climb66',2).selectOption('20');
+    assert.deepEqual((await decode()).climb66,[0,16,20,18,19]);
+    await field('#studio-autoclimb').uncheck();
+    assert.ok(!(await decode()).view?.autoClimb);
+    await field('#studio-autoclimb').check();
+    await tab('map');
+    await mark(1,3,field('[data-map-field="1"]'));
+    await field('[data-map-field="1"]').selectOption('3');
+    assert.deepEqual((await decode()).mapFields,[0,3,2]);
+    const configured=await td();
+    await slot.selectOption('xcm');
+    assert.equal(await field('#studio-layout').inputValue(),'kj');
+    assert.equal((await decode()).view.layout,'kj');
+    await check('xcm');
+    await mark(1,2,meter('xcm66',1));
+    await meter('xcm66',0).selectOption('13');
+    assert.deepEqual((await decode()).xcm66,[13,9]);
+    const xcm=await td();
+    await slot.selectOption('race');
+    assert.equal(await td(),configured);
+    await device.selectOption('legacy');
+    assert.equal((await decode()).requiredVersion,63);
+    await device.selectOption('66');
+    assert.equal(await td(),configured);
+    assert.equal((await stored()).profiles.race.v66,true);
+    assert.deepEqual((await stored()).profiles.xcm.xcm66,[13,9]);
+    await slot.selectOption('xcm');
+    assert.equal(await td(),xcm);
+    assert.equal(await tv(),plan);
+    await step(3);
+    assert.match(await field('#studio-send-summary').innerText(),/v66.*Race XCM/);
+    await act('rd-share-codes');
+    const sent=await page.evaluate(()=>window.shared.text);
+    assert.ok(sent.includes(xcm)&&sent.includes('Race Display v66')&&sent.includes(plan));
+    await act('close');
+    await page.reload();
+    await open();
+    await act('race-open');
+    assert.equal(await td(),xcm);
+    assert.equal(await tv(),plan);
+    await step(2);
+    assert.equal(await slot.inputValue(),'xcm');
+    assert.equal(await device.inputValue(),'66');
+    await act('close');
+    // Una ruta nueva hereda el perfil. Cambiarlo no altera el plan fijado.
+    await load('Segunda ruta',550);
+    await open();
+    await act('hub-routes');
+    await field('.race-hub-plans li').filter({hasText:'Segunda ruta'}).locator('[data-act=hub-open]').click();
+    assert.notEqual(await tv(),plan);
+    await step(2);
+    assert.equal(await device.inputValue(),'66');
+    assert.equal(await slot.inputValue(),'xcm');
+    assert.deepEqual((await decode()).xcm66,[13,9]);
+    await slot.selectOption('race');
+    assert.deepEqual((await decode()).race66,[2,1,0,3]);
+    await act('close');
+    await page.reload();
+    await open();
+    await act('race-open');
+    assert.equal(await td(),xcm);
+    assert.equal(await tv(),plan);
+    assert.deepEqual(errors,[]);
+    console.log(width,'px · legado, v66, intercambio, secundarios, subida, mapa, XCM, dos rutas, recarga y compartir OK.');
+  }finally{await page.close();}
+}
+}finally{await browser.close();}

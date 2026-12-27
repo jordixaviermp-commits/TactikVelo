@@ -7,7 +7,21 @@ export function mapSlots(prefs){
   const m=prefs?.mapFields;
   return Array.isArray(m)&&m.length===3&&new Set(m).size===3&&m.every(x=>Number.isInteger(x)&&x>=0&&x<MAP_FIELDS.length)?[...m]:[0,1,2];
 }
+// El orden 0–15 coincide con los ajustes de campos de Connect IQ.
+export const FIELD66 = ['Potencia 3 s','Potencia objetivo','Velocidad media','NP tramo','NP ruta','Velocidad actual','Pulso','Cadencia','Altitud','Trabajo total (kJ)','Tiempo en desvíos','Desfase real','Desfase sin desvíos','Próximo avituallamiento','Distancia restante','Tiempo transcurrido','NP subida','Potencia objetivo de subida','Tiempo de subida','Tiempo objetivo de subida','Distancia a cima'];
+export const DEFAULT66 = {race66:[0,1,2,3],climb66:[0,16,17,18,19],xcm66:[0,9]};
+function slots66(key,a){
+  return Array.isArray(a)&&a.length===DEFAULT66[key].length&&new Set(a).size===a.length&&
+    a.every(x=>Number.isInteger(x)&&x>=0&&x<(key==='climb66'?21:16));
+}
+function studio66(value){
+  if(value?.v66!==true)return {};
+  const result={v66:true};
+  for(const key of Object.keys(DEFAULT66))result[key]=[...(slots66(key,value[key])?value[key]:DEFAULT66[key])];
+  return result;
+}
 export const DISPLAY_PRESETS = {
+  xcm:{layout:'kj',v66:true,autoClimb:true,fields:[0,0],profile:true,theme:'dark'},
   race:{fields:[0,0],profile:true,theme:'dark'},
   mtb:{fields:[0,4],profile:true,theme:'dark'},
   road:{fields:[3,2],profile:true,theme:'light'},
@@ -19,7 +33,7 @@ export function normalizeDisplay(value, preserveLegacy=false) {
   let b=valid(value?.fields?.[1])?value.fields[1]:2;
   if(a && a===b)b=0;
   const mapFields=mapSlots(value);
-  return {...(value?.layout==='kj'?{layout:'kj'}:{}),...(value?.autoClimb===true?{autoClimb:true}:{}),...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
+  return {...studio66(value),...(value?.layout==='kj'?{layout:'kj'}:{}),...(value?.autoClimb===true?{autoClimb:true}:{}),...(mapFields.join('')==='012'?{}:{mapFields}),fields:[a,b].map(x=>!preserveLegacy&&x===5?0:x),profile:value?.profile!==false,theme:value?.theme==='light'?'light':'dark'};
 }
 function sampleElevations(points, hasEle, count) {
   if(!Number.isInteger(count)||count<24||count>192)throw Error("Resolución de perfil inválida");
@@ -187,11 +201,72 @@ function expandPosition(q,step,distance){
   return Math.min(distance,q*step);
 }
 function sortedRanges(ranges,distance){
-  const climbs=Array.isArray(ranges)?ranges.map(c=>({start:Math.round(c.start),end:Math.round(c.end)}))
+  const climbs=Array.isArray(ranges)?ranges.map(c=>({start:Math.round(c.start),end:Math.round(c.end),name:c.name,autoName:c.autoName}))
     .sort((a,b)=>a.start-b.start):[];
   if(climbs.some((c,i)=>!Number.isInteger(c.start)||!Number.isInteger(c.end)||c.start<0||c.end<=c.start||
     c.end>distance||(i&&c.start<climbs[i-1].end)))throw Error('Subidas incompatibles con la pantalla');
   return climbs;
+}
+// Extensión opcional Y1. 0 es espacio, Z introduce un carácter de la tabla.
+// Se conserva el alfabeto del canal TD y la suma de control cubre todo el bloque.
+const EXTRA66="0ZÁÉÍÓÚÀÈÒÏÜÑÇ'-·.";
+function title66(name){
+  const plain=String(name??'').normalize('NFC').toUpperCase().replace(/’/g,"'").replace(/[^A-Z0-9ÁÉÍÓÚÀÈÒÏÜÑÇ'·.-]+/g,' ').trim();
+  if(!plain||/^(SUBIDA|PUERTO|PUJADA|CLIMB) ?\d+$/.test(plain))return '';
+  let title='';
+  for(const ch of plain){
+    const index=EXTRA66.indexOf(ch),token=index>=0?'Z'+enc(index,1):ch===' '?'0':ch;
+    if(title.length+token.length>35)break;
+    title+=token;
+  }
+  return title;
+}
+function write66(p,climbs,autoBudget){
+  if(!p.v66)return '';
+  const titles=[];
+  climbs.forEach((c,i)=>{
+    const title=title66(c.name);
+    if(!title)return;
+    const entry=enc(i,2)+enc(title.length,1)+title;
+    if(c.autoName){
+      if(entry.length>autoBudget)return;
+      autoBudget-=entry.length;
+    }
+    titles.push(entry);
+  });
+  return 'Y1'+[...p.race66,...p.climb66,...p.xcm66].map(x=>enc(x,1)).join('')+enc(titles.length,2)+titles.join('');
+}
+function read66(code,start,end){
+  const invalid=()=>{throw Error('Configuración v66 inválida');};
+  if(start+15>end||code[start+1]!=='1')invalid();
+  const prefs={v66:true},names=new Map();
+  start+=2;
+  for(const key of Object.keys(DEFAULT66)){
+    const n=DEFAULT66[key].length;
+    prefs[key]=[...code.slice(start,start+n)].map(x=>parseInt(x,36));
+    if(!slots66(key,prefs[key]))invalid();
+    start+=n;
+  }
+  const size=parseInt(code.slice(start,start+2),36);
+  start+=2;
+  for(let i=0;i<size;i++){
+    if(start+3>end)invalid();
+    const k=parseInt(code.slice(start,start+2),36),len=parseInt(code[start+2],36);
+    start+=3;
+    if(!len||start+len>end||names.has(k))invalid();
+    let name='';
+    for(let to=start+len;start<to;start++){
+      const ch=code[start];
+      if(ch==='Z'){
+        if(++start>=to)invalid();
+        const extra=EXTRA66[parseInt(code[start],36)];
+        if(!extra)invalid();
+        name+=extra;
+      }else name+=ch==='0'?' ':ch;
+    }
+    names.set(k,name);
+  }
+  return {prefs,names,start};
 }
 function compactRanges(view,climbs,step,distance){
   if(!view)return '';
@@ -284,7 +359,7 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     throw Error('Hay avisos o paradas repetidos o fuera del recorrido. Revisa la preparación.');
   if(scale?.fitAlerts&&work?.count>0&&work.mode!=='off')
     throw Error('Los avisos por tiempo o kJ requieren Race Display.');
-  const band=(scale?'J'+(scale.fitAlerts?'1':'0')+enc(nums.length?scale.relief:0,3):'')+(p.mapFields?'M'+p.mapFields.join(''):'');
+  const band=(scale?'J'+(scale.fitAlerts?'1':'0')+enc(nums.length?scale.relief:0,3):'')+(p.mapFields?'M'+p.mapFields.join(''):'')+write66(p,climbs,prefs.autoBudget66===0?0:120);
   const marks=encodePortions(portions,ordered,work)+ordered.map(c=>c.type+enc(c.d,4)).join('');
   const curves=[];
   let settings='',summits=[];
@@ -330,6 +405,9 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
     }
     if(!chosen||chosen.capacity<desiredKnots)chosen=fallback;
   }
+  if(!chosen&&p.v66&&prefs.autoBudget66!==0&&climbs.some(c=>c.autoName&&c.name)){
+    return encodeTerrainDisplay(plan,{...prefs,autoBudget66:0},profile,cues,terrain,work,ranges,stops,portions);
+  }
   if(!chosen){
     if(view||summits.length>40)throw Error('El recorrido supera los 837 caracteres incluso con subidas compactadas. Conservamos todas las subidas: reduce otros datos de pantalla o divide el recorrido.');
     if(work)throw Error('El trabajo y los avisos superan la longitud de 837 caracteres. Reduce los avisos o divide el recorrido.');
@@ -371,6 +449,8 @@ export function decodeDisplay(code,plan) {
     mapFields=[...band].map(Number);
     start+=4;
   }
+  const custom=start<end&&code[start]==='Y'?read66(code,start,end):null;
+  if(custom)start=custom.start;
   if(start<end&&code[start]==='V'){
     let mode=Number(code[start+1]);
     const compact=mode>=4&&mode<=6;
@@ -401,6 +481,10 @@ export function decodeDisplay(code,plan) {
       }
     }
     view={layout:mode&1?'kj':'original',autoClimb:!!(mode&2),climbs};
+  }
+  if(custom)for(const [i,name] of custom.names){
+    if(!view?.climbs[i])throw Error('Nombre de subida sin tramo');
+    view.climbs[i].name=name;
   }
   if(start<end&&code[start]==='K'){
     const parsed=readWork(code,start,end,plan.distance);
@@ -465,8 +549,8 @@ export function decodeDisplay(code,plan) {
     (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
   if(portions)validateOrder(portions.length,cues,work);
-  const requiredVersion=edge63?63:portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
-  return {fields,...(edge63?{edge63}:{}),...(portions?{portions}:{}),...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
+  const requiredVersion=custom?66:edge63?63:portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  return {fields,...custom?.prefs,...(edge63?{edge63}:{}),...(portions?{portions}:{}),...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
     ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
     ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};
 }

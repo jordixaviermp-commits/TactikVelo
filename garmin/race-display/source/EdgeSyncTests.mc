@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.Test;
 
@@ -114,6 +115,37 @@ function edgeRejectInvalidAndLate(logger as Test.Logger) as Boolean {
     Test.assertEqual(first,view.plan);
     Test.assertEqual(saved["rev"],sync.restore()["rev"]);
     EdgeSync.clearCache();
+    return true;
+}
+
+(:test)
+function edgeTwoArgumentCallback(logger as Test.Logger) as Boolean {
+    var sync=new TestEdgeSync("0123456789abcdef0123456789abcdef");
+    sync.tick(0);
+    var offline=new EdgeSyncReply(sync,sync.last).method(:onResponse);
+    offline.invoke(Communications.BLE_CONNECTION_UNAVAILABLE,null);
+    Test.assertEqual("SIN CONEXION",sync.label);
+    sync.local=true;
+    sync.tick(10000);
+    var late=new EdgeSyncReply(sync,sync.last).method(:onResponse);
+    sync.reopen();
+    sync.tick(15000);
+    Test.assertEqual(3,sync.requests);
+    late.invoke(200,sync.example());
+    Test.assert(sync.incoming==null);
+    new EdgeSyncReply(sync,sync.last).method(:onResponse).invoke(Communications.BLE_CONNECTION_UNAVAILABLE,null);
+    Test.assertEqual("LOCAL SIN RED",sync.label);
+    sync.tick(25000);
+    var data=sync.example();
+    new EdgeSyncReply(sync,sync.last).method(:onResponse).invoke(200,data);
+    Test.assertEqual(data,sync.incoming);
+    sync.incoming=null;
+    sync.saved(data["rev"]);
+    sync.tick(25001);
+    Test.assertEqual(data["rev"],sync.revision);
+    new EdgeSyncReply(sync,sync.last).method(:onResponse).invoke(Communications.BLE_CONNECTION_UNAVAILABLE,null);
+    Test.assertEqual("GUARDADO LOCAL",sync.label);
+    Test.assert(sync.local && !sync.confirmed);
     return true;
 }
 
