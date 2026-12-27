@@ -17,6 +17,7 @@ import {heroHtml,othersHtml,untilText} from '../home.js';
 import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
 import {astraStudy} from '../astra-engine.js';
+import {packAstraGrid,astraElevations} from '../terrain-ign.js';
 import {mtb2Study} from '../mtb2-engine.js';
 import {energyFactor} from '../motion-learning.js';
 import * as motionPlanner from '../motion-planner.js';
@@ -60,9 +61,9 @@ function dashboard(view='completa') {
   const location = {search:'',hash:''}, mem = new Map();
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
-  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},coverMap(f){forestCover=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,buildRacePair,studioTransfer,fitAlertsHtml,exportClimbs,catOf})', {
+  const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,fetchDem,terrainRequest(f){ignElevation=f},rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},coverMap(f){forestCover=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,buildRacePair,studioTransfer,fitAlertsHtml,exportClimbs,catOf})', {
     getComputedStyle:()=>({getPropertyValue:()=>''}), ...edge, ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, mtb2Study, astraStudy, energyFactor, ...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsClock, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
-    ...precision, ...work, ...settings, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, forestCover:async()=>[], freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
+    ...precision, ...work, ...settings, packAstraGrid, astraElevations, ignElevation:async()=>null, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, forestCover:async()=>[], freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
@@ -1800,4 +1801,42 @@ test('El Planner solo aplica el bosque a Astra y Astra Mountain Bike, también c
       }
     }
   }
+});
+
+test('El perfil IGN de 5 m conserva muros entre puntos GPX solo en Astra MTB y se recupera al reabrir',async()=>{
+  const {S,api}=dashboard('sencilla');
+  const raw=Array.from({length:13},(_,i)=>[i*160/R.haversine(0,0,1,0),0,300]);
+  const settings={id:'synthetic',stage:'plan',start:Date.UTC(2030,0,1),exp:{engine:'astra'},
+    sources:{surface:false,weather:false},pace:{...S.pace,profile:'mtb',terrain:'mtb',intent:'z2'}};
+  api.loadRouteInputs('Sube y baja',raw,settings);api.build();
+  const totals=()=>Object.fromEntries(['central','mtb','mtb2','motion','astra'].map(k=>[k,api.referenceTimeline(k).moving]));
+  const flat=totals();
+  api.terrainRequest(async(pts,opts)=>{
+    assert.equal(opts.mtb,true);
+    const total=pts.at(-1).d,samples=Array.from({length:Math.ceil(total/5)+1},(_,i)=>({d:Math.min(i*5,total)}));
+    return {source:'ign5',samples,elevs:samples.map(({d})=>300+.15*Math.min(d%160,160-d%160))};
+  });
+  S.eleSrc='dem';await api.fetchDem();
+  const withGrid=totals();
+  assert.ok(withGrid.astra>flat.astra*1.1,'la malla fina recupera el relieve entre dos puntos');
+  for(const key of ['central','mtb','mtb2','motion'])assert.equal(withGrid[key],flat[key],key);
+  assert.equal(S.track.points.length,raw.length);
+  assert.ok(S.astraProfile.length>300);
+  assert.match(api.planDiagnostics().rows[0].detail,/Astra MTB usa el perfil cada 5 m/);
+  const oldDem=S.dem;
+  const reload=()=>api.loadRouteInputs('Sube y baja',raw,{...settings,eleSrc:'dem',dem:oldDem,demFrom:'ign5'});
+  reload();api.build();
+  assert.deepEqual(totals(),withGrid);
+  S.eleSrc='file';api.build();
+  assert.equal(S.astraProfile,null);
+  assert.deepEqual(totals(),flat);
+  S.eleSrc='dem';S.reversed=true;S.range=[310,1140];api.build();
+  assert.equal(S.astraProfile[0].d,0);
+  assert.equal(S.astraProfile.at(-1).d,S.track.distance);
+  assert.ok(S.astraProfile.length>100);
+  api.loadRouteInputs('Otra ruta',raw,{...settings,id:'other',eleSrc:'dem',dem:oldDem,demFrom:'ign5'});
+  api.build();
+  assert.equal(S.astraProfile,null);
+  assert.deepEqual(totals(),flat);
+  assert.match(api.planDiagnostics().rows[0].detail,/puntos del archivo/);
 });

@@ -10,7 +10,7 @@ import { engineReason } from './engine-reasons.js';
 import { contestErrors, routeKind, engineAdvice, engineComparison, engineGuide, engineTraits, groundParts, ownErrors, recommendEngine, trailTime } from './engine-compare.js';
 import { confidenceBody, confidenceFold, confidencePath, confidenceView } from './confidence-panel.js';
 import { parallelMotion, motionPanel, companySelector, withCompany } from './motion-planner.js';
-import { ignElevation } from './terrain-ign.js';
+import { ignElevation, packAstraGrid, astraElevations } from './terrain-ign.js';
 import { forestCover } from './forest-cover.js';
 import { surfaceTiles } from './surface-tiles.js';
 import { ensemblePoints, ensembleUrl, ensembleMembers } from './wind-ensemble.js';
@@ -80,7 +80,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v183';
+const APP_VERSION = 'v184';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -173,10 +173,10 @@ function mountainStudy(calculate,cache,choice=S.pace){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
   const pace=choice===S.pace?paceNow():withMtbTrail(paceNow(),choice.mtbTrail);
   const tl=S.tlCentral||S.tl,response=S.wx&&S.wxKey===wxKeyNow()?S.wx:null;
-  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.sources?.ground,S.sources?.surface,S.sources?.weather],saved=cache.get(tl);
+  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.astraProfile,S.sources?.ground,S.sources?.surface,S.sources?.weather],saved=cache.get(tl);
   if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
   const study=calculate({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
-    samples:S.samples,response,...(calculate===astraStudy?{forest:forestSegs()}:{}),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+    samples:S.samples,response,...(calculate===astraStudy?{forest:forestSegs(),elevationProfile:S.astraProfile}:{}),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
   cache.set(tl,{key,study});
   return study;
 }
@@ -488,7 +488,7 @@ function saveLast() {
 function saveRecent(id,name,pts,dem=null){
   if(S.raceView)return;
   const existing=libraryRoutes().find(r=>r.id===id);
-  if(!saveRouteRecord({...existing,id,name,pts,dem,at:Date.now()}))toast('El track no cabe en el almacenamiento local. Exporta una copia.',true);
+  if(!saveRouteRecord({...existing,id,name,pts,dem,astraGrid:S.astraGrid||undefined,at:Date.now()}))toast('El track no cabe en el almacenamiento local. Exporta una copia.',true);
 }
 function recentPlan(id){
   const last=store.get(K_LAST,null);
@@ -536,6 +536,8 @@ function build() {
   } else S.track = S.full;
   S.climbs = R.findClimbs(S.track.points);
   const demFrom=useDem?S.demFrom:null;
+  S.astraProfile=demFrom==='ign5'&&S.astraGrid
+    ?astraElevations(S.astraGrid,S.full,S.surfOffset,S.track.distance,S.reversed):null;
   S.wallsWhy = R.wallsUnavailable(S.track, S.eleSrc, demFrom);
   S.walls = S.wallsWhy ? [] : R.findWalls(S.track.points,{maxGap:demFrom==='ign5'?50:Infinity});
   S.samples = R.samplePoints(S.track.points);
@@ -1100,6 +1102,7 @@ async function fetchDem() {
     }
     S.dem = R.applyDem(pts, samples, elevs).map((e) => Math.round(e * 10) / 10);
     S.demFrom = fine?.source || 'om';
+    S.astraGrid = fine?.source==='ign5'?packAstraGrid(fine):null;
     saveRecent(S.id, S.name, S.raw, S.dem);
   } catch (e) {
     if (signal.aborted) return;
@@ -2195,10 +2198,11 @@ function loadRouteInputs(name,points,settings) {
   Object.assign(S, { id, name, raw: pts, sources:Wizard.preferences(settings?.sources), view:'sencilla',
     stepSession:null, pendingSurface:null, surfaceAttempted:false, routeFormat:settings?.routeFormat==='FIT'?'FIT':'GPX', exp: exportSettings(settings?.exp), simpCache: null,
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
-    dem: settings?.dem || null, demFrom: null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, feedMode:'smart', every:30, custom: null, fuel: null, versions:normalizeStrategies(settings?.versions), strategyName:typeof settings?.strategyName==='string'?settings.strategyName.slice(0,40):'', history:normalizeHistory(settings?.history), cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
+    dem: settings?.dem || null, demFrom: null, astraGrid:null, astraProfile:null, eleSrc: 'file', demErr: '', fountains: null, fErr: '', services: null, svErr: '', svProg: '', svLoading: false, fLoading: false, sLoading: false, surf: null, sErr: '', sProg: '', reversed: false, range: null, rangeArchive:null,cutoffs:[],arrivalGoal:null,exported:null,strategyLock:false,strategyRevision:null, open: settings?.open || store.get('tv-open', {}), stage: 'setup', wps: [], feeding: false, feedMode:'smart', every:30, custom: null, fuel: null, versions:normalizeStrategies(settings?.versions), strategyName:typeof settings?.strategyName==='string'?settings.strategyName.slice(0,40):'', history:normalizeHistory(settings?.history), cnames: {}, wx: null, wxKey: '', wxErr: '', wxStale: null, cursorD: null, tCursor: null, cmp: null });
   if (settings) {
     for (const k of ['start', 'pace', 'eleSrc', 'stage', 'range', 'rangeArchive','cutoffs','arrivalGoal','exported', 'climbView', 'profColor', 'reversed', 'wps', 'gph', 'gphAuto', 'every', 'feeding', 'view', 'mode', 'charts', 'profAxis', 'showFont', 'showServ', 'showKm', 'feedOnMap', 'mapFood', 'mapWps', 'mapClimbs', 'mapStops', 'mapGoals', 'mapNotes', 'mapArrows', 'windAnim', 'open', 'feedMode', 'custom', 'fuel', 'cnames', 'riskOff']) if (settings[k] !== undefined) S[k] = settings[k];
     if(S.dem&&Object.hasOwn(Wizard.demNames,settings.demFrom))S.demFrom=settings.demFrom;
+    if(S.demFrom==='ign5')S.astraGrid=libraryRoutes().find(r=>r.id===id)?.astraGrid||null;
     S.strategyLock=settings.strategyLock===true;
     if(typeof settings.strategyRevision?.stamp==='string' && /^[a-f0-9]{16}$/.test(settings.strategyRevision.stamp)&&Number.isFinite(settings.strategyRevision.at)&&['ready','review','conflict'].includes(settings.strategyRevision.state))S.strategyRevision={...settings.strategyRevision};
     if(S.fuel?.habits){
@@ -4225,7 +4229,8 @@ function finishStep(save){
 }
 function planDiagnostics(){
   const {name,rows}=plannerWeather();
-  return Wizard.diagnostics({...S,along:rows,forestLoading:fetchingForest(),environment:environmentFor(rows),weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk,stepTimeline());
+  const astraTerrain=activeEngine()==='astra'?astraFor():null;
+  return Wizard.diagnostics({...S,along:rows,astraTerrain,forestLoading:fetchingForest(),environment:environmentFor(rows),weatherLabel:name,gusts:GUSTS.key===wxKeyNow()?GUSTS:null},rawSurfaceSegments(),timeCal().n,paceQ().allOk,stepTimeline());
 }
 function stepDiagnostics(){
   const engine=S.exp.engine==='slow'?activeEngine():plannerMode(),motion=engine==='motion'||engine==='road';

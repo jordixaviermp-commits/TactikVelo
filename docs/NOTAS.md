@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v183 · Crear y consultar una estrategia
+## v184 · Crear y consultar una estrategia
 
 - Nueva ruta reúne el tipo de bici, la hora y la intensidad. Los datos del ciclista y el garaje siguen disponibles. Se puede continuar con valores estimados.
 - En la creación se explica qué incluye cada modalidad. Sencilla y Automática siguen seleccionadas para una ruta nueva. Los datos incompletos muestran su proporción y el aviso permite revisarlos.
@@ -19,6 +19,14 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 - Subida automática está activa de inicio y al restablecer un perfil. En Personalizar → Subida se puede desactivar. El resumen del TD confirma los intervalos enviados y los kilómetros de avituallamiento. Para el aviso flotante en actividad real, activa TactikVelo en Alertas → Connect IQ del perfil del Edge.
 - El bloque J de TD1/TD2 transmite quién avisa y el rango de elevación en metros. Las marcas U son los avituallamientos del Planner. El perfil admite hasta 192 muestras y el bloque N indica producto y gramos por toma. Si no caben todos los avisos o una toma quedaría fuera del FIT a cargo de los avisos, se indica cómo corregirlo.
 - Las cuatro casillas de Race se cambian en Connect IQ. El simulador refleja la disposición inicial del Edge 850. La NP de tramo queda bajo Plan tramo. La vista web permite probar el desvío, el retorno, las subidas y las distancias a los puestos con datos simulados.
+
+## v183 · Relieve de Astra MTB y viento local de Astra
+
+- «Datos y buscadores» muestra la longitud de sendero y, con Astra MTB, en qué parte se aplicó una dificultad del mapa. Indica por separado los metros de subida con grado específico y los que usan el material para estimar la rodadura. Un material conocido no determina la dificultad. La elección manual tiene prioridad.
+- Cuando se elige la altitud del terreno y se obtiene el IGN de 5 m, Astra MTB conserva las cotas intermedias aunque el GPX tenga pocos puntos. Solo se añade a la ruta el perfil de elevación en decímetros. Se comprueba su correspondencia con el recorrido y se admite invertir o recortar la ruta. Los planes antiguos mantienen su altitud hasta que se actualice el terreno.
+- En zonas de sube y baja, Astra MTB acorta el suavizado si hay al menos tres rampas breves de signo alterno y suficientes cotas coherentes. Las laderas largas, los huecos de altitud y los picos aislados conservan el filtro habitual. La detección es aproximada y no corrige todas las rampas.
+- Astra de carretera y gravel calcula el viento según el rumbo de cada tramo. Corta el cálculo en los límites del mapa y de las muestras meteorológicas para excluir los metros sin datos. El horario compartido y los demás motores mantienen su comportamiento. El límite de personalización de Analytics sigue siendo del ±10 %.
+- Las pruebas usan recorridos sintéticos. La consulta del bosque y del terreno no requiere nuevas peticiones para esta versión. Los datos del suelo siguen siendo informativos.
 
 ## v182 · Bosque, viento y humedad del suelo
 
