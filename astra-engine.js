@@ -1,7 +1,7 @@
 // GPT 6.3 Astra Mountain Bike. Cálculo por distancia en SI. El plan central aporta las
 // paradas y sirve de referencia para la interfaz. Ninguna velocidad, potencia
 // ni corrección temporal de otro motor interviene en la simulación.
-import { airEnv, windExposure, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
+import { airEnv, FOREST_WIND, bikePhysics, cleanElevation, indexAt, INTENTS, paceWatts, trailLevel, trailRolling } from './logic.js';
 import { mtbTrailKey } from './mtb-history.js';
 
 const G=9.81, ETA=.97, RAD=Math.PI/180;
@@ -177,12 +177,19 @@ function prepare(input,total,stops,gear) {
   let gradedTrailM=0,uphillGradeM=0,materialTrailM=0;
   for(let i=0;i<dist.length-1;i++){
     const a=dist[i],b=dist[i+1],d=(a+b)/2,ds=b-a,j=Math.min(n-1,Math.floor(d/step));
-    const grade=slope[j],fine=detail.at(d),info=qualityAt.at(d)??fine;
+    const grade=slope[j],fine=detail.at(d),general=qualityAt.at(d);
+    const cls=surface.at(d)?.cls,isTrail=Object.hasOwn(TRAIL,fine?.k);
+    // El detalle se muestrea cada 25 m. La etiqueta de los 50 m puede
+    // corresponder al camino vecino. Un sendero sin grado en el mapa
+    // actual también es información. Los mapas antiguos solo guardaban k.
+    const localTrail=isTrail&&(input.trailDetailsCurrent||fine.q!=null||fine.uphill!=null||fine.material!=null);
+    const localTrack=input.trailDetailsCurrent&&cls==='sendero'&&['1','2','3','4','5','t'].includes(fine?.k);
+    const info=(localTrail||localTrack)?fine:(general??fine);
     const localGrade=hasEle&&(noise<4||supported?.[j])?grade:0;
     const level=trailLevel(info,localGrade);
     // Un descenso graduado no implica el mismo grado en la subida.
-    const code=info?.uphill!=null&&Object.hasOwn(TRAIL,fine?.k)?'s':fine?.k;
-    const key=terrain(surface.at(d)?.cls,code,level,override);
+    const code=(localTrail||(isTrail&&info?.uphill!=null))?'s':fine?.k;
+    const key=terrain(localTrack?'pista':cls,code,level,override);
     const [extra,top,lat,brake]=FLOOR[key];
     const trail=TRAIL_TYPES.includes(key),rough=key==='technical'||key==='veryTechnical';
     const road=key==='a'||key==='b',unknown=key==='m';
@@ -284,13 +291,20 @@ function powerPlan(pace) {
 // Balance de trabajo en la rueda. Para una velocidad final u, la fuerza
 // necesaria suma desnivel, rodadura, aire y variación de energía cinética.
 // La potencia de pedal sólo paga el trabajo positivo hasta el límite elegido.
-function advance(c,v,limit,power,mass,cda,{wind,rho}) {
+function advance(c,v,limit,power,mass,cda,{wind,rho},wooded) {
   const force=mass*G*(c.grade+c.crr)/Math.hypot(1,c.grade);
   const inertia=.5*(mass+1.6)/c.ds; // incluye la inercia de las ruedas
   const drag=.5*rho*cda;
   function need(u){
     const mean=(v+u)/2,air=mean+wind;
-    return (force+drag*air*Math.abs(air)+inertia*(u*u-v*v)+.5*mass*c.loss*mean*mean)*mean/ETA;
+    let resistance=drag*air*Math.abs(air);
+    // Ponderar la fuerza por metros. Partir la celda para cada árbol
+    // introduciría aceleraciones artificiales hasta con viento en calma.
+    if(wooded>0){
+      const under=mean+wind*FOREST_WIND;
+      resistance=mix(resistance,drag*under*Math.abs(under),wooded);
+    }
+    return (force+resistance+inertia*(u*u-v*v)+.5*mass*c.loss*mean*mean)*mean/ETA;
   }
   let u=limit,watts=power;
   if(need(limit)>power){
@@ -312,16 +326,31 @@ function advance(c,v,limit,power,mass,cda,{wind,rho}) {
 function simulate(input,cells,cap,gear) {
   const {pace,samples=[],response,start=0}=input;
   const mass=bounded(pace.rider,30,150,72)+bounded(pace.bike,5,30,12)+3;
-  const env=airEnv(samples||[],response,start),plan=powerPlan(pace);
+  const env=airEnv(samples||[],response,start,{strict:true}),plan=powerPlan(pace);
+  const forest=input.stale?[]:input.forest||[],sheltered=[];
+  let fi=0,windKnown=false;
   let speed=0,moving=0,paused=0,trailMs=0,technicalMs=0,trailM=0,roughM=0,climbM=0,uncertainM=0;
   for(let i=0;i<cells.length;i++){
     const c=cells[i];
     if(c.pause){paused+=c.pause;plan.rest(c.pause);}
-    const base=env(c.d,moving+paused,c.heading,c.ele),exposure=windExposure(input.forest,c.d);
-    // airEnv reutiliza sus objetos. Mantener intacta la muestra original.
-    const air=exposure===1?base:{...base,wind:base.wind*exposure};
+    const air=env(c.d,moving+paused,c.heading,c.ele);
+    if(air.validWind)windKnown=true;
+    // Solo el viento longitudinal interviene. El coseno de 90° no es
+    // exactamente cero. Conservar para el panel los metros de uso real.
+    let covered=0;
+    if(Math.abs(air.wind)>1e-8){
+      while(fi<forest.length&&forest[fi].d1<=c.a)fi++;
+      for(let f=fi;f<forest.length&&forest[f].d0<c.b;f++){
+        const g=forest[f];
+        if(g.wooded!==true)continue;
+        const d0=Math.max(g.d0,c.a),d1=Math.min(g.d1,c.b),last=sheltered.at(-1);
+        if(!(d1>d0))continue;
+        covered+=d1-d0;
+        if(last?.d1===d0)last.d1=d1;else sheltered.push({d0,d1,wooded:true});
+      }
+    }
     const power=plan.target(c,moving,speed,cap[i+1]);
-    const {u,watts,seconds}=advance(c,speed,cap[i+1],power,mass,gear.cda,air);
+    const {u,watts,seconds}=advance(c,speed,cap[i+1],power,mass,gear.cda,air,unit(covered/c.ds));
     speed=u;
     plan.update(c,watts,seconds);
     c.ms=seconds*1000;
@@ -332,7 +361,7 @@ function simulate(input,cells,cap,gear) {
     if(c.grade>=.1-1e-9)climbM+=c.ds;
     if(c.unknown)uncertainM+=c.ds;
   }
-  return {trailM,trailMs,roughM,climbM,uncertainM,technicalMs,flat:plan.flat};
+  return {trailM,trailMs,roughM,climbM,uncertainM,technicalMs,flat:plan.flat,sheltered,windKnown};
 }
 
 // Repartir tiempo y trabajo, no la media aritmética de vatios. Los saltos
@@ -375,13 +404,13 @@ export function astraStudy(input={}) {
       return {d,ms:ms??min*60000,j:points[i].d===d?i:i-1};
     }).sort((a,b)=>a.d-b.d);
   const {cells,cap,...used}=prepare({...input,hasEle},total,stops,gear);
-  const {flat,...stats}=simulate(input,cells,cap,gear);
+  const {flat,windKnown,...stats}=simulate(input,cells,cap,gear);
   const timeline=project(points,cells,stops);
   if(!finite(timeline.total)||timeline.moving<=0)return null;
   const coverage=unit(1-stats.uncertainM/total);
   timeline.power=flat;
   timeline.astra=true;
-  timeline.wind=!!(input.response&&input.samples?.length);
+  timeline.wind=windKnown;
   timeline.surface={coverage,senderoShare:stats.trailM/total};
   // Margen orientativo para los escenarios, pendiente de validación externa.
   const margin=timeline.moving*(.075+.05*(1-coverage)+.05*stats.trailM/total+(hasEle?0:.1)+(timeline.wind?0:.015));

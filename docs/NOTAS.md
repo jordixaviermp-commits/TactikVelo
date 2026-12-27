@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v185 · Senderos cortos y viento en Astra MTB
+
+- En un cambio de camino, Astra MTB usa el detalle del firme de OpenStreetMap muestreado cada 25 m. La muestra general de 50 m podía sustituir un paso de roca o un grado técnico por el de la vía contigua. En los mapas actuales un sendero sin grado se muestra como estimado. Los mapas antiguos conservan la información general disponible.
+- La dificultad elegida a mano conserva la prioridad. La de subida se usa en su sentido. El material solo modifica la rodadura cuando no hay un grado aplicable.
+- El viento se calcula con la hora de paso, incluidas las paradas. Astra MTB descarta las horas sin previsión y los huecos entre datos horarios. El abrigo se calcula sobre los metros de bosque con viento de cara o de cola y previsión actualizada. «Datos y buscadores» distingue el bosque cartografiado de la parte donde se aplicó el ajuste.
+- Se mantiene la hipótesis del 10 % de reducción del viento en bosque. La humedad sigue siendo informativa. Los demás motores conservan su cálculo.
+
 ## v184 · Crear y consultar una estrategia
 
 - Nueva ruta reúne el tipo de bici, la hora y la intensidad. Los datos del ciclista y el garaje siguen disponibles. Se puede continuar con valores estimados.

@@ -1956,8 +1956,9 @@ export const WIND_AT_RIDER = 0.45;
  * Entorno de cada tramo para `timeline` (`envAt`): viento de cara (m/s) y densidad del aire a la hora de paso.
  * `samples` (con `d`) y `response` (una respuesta de Open-Meteo por muestra) son los de `weatherAlong`; `startMs`,
  * la hora de salida. Solo cuenta el viento de cara o de cola (el lateral no frena). Cada tramo usa la muestra más cercana.
+ * Astra MTB opta por la hora exacta y la misma cobertura de datos que weatherAlong.
  */
-export function airEnv(samples, response, startMs) {
+export function airEnv(samples, response, startMs, {strict=false}={}) {
   const list = Array.isArray(response) ? response : [response];
   let k = 0;
   const memo = new Map();
@@ -1967,6 +1968,15 @@ export function airEnv(samples, response, startMs) {
     while (k > 0 && Math.abs(samples[k - 1].d - d) < Math.abs(samples[k].d - d)) k--;
     const h = list[k]?.hourly;
     if (!h || !h.time?.length) return { wind: 0, rho: airDensity(ele) };
+    if (strict) {
+      // Redondear a cinco minutos puede rescatar la última hora fuera de su vigencia
+      // o convertir un hueco de la serie en viento aparentemente confirmado.
+      const ms = startMs + tMs, range = hourlyRange(h.time, ms);
+      if (!range || h.time[range.hi] - h.time[range.lo] > 3600) return {wind:0, rho:airDensity(ele)};
+      const vector = windVectorAt(h.time, h.wind_direction_10m, h.wind_speed_10m, ms, range);
+      const head = vector ? windRelative(heading, vector.dir, vector.speed).head : 0;
+      return {wind:head / 3.6 * WIND_AT_RIDER, rho:airDensity(ele, hourlyValue(h.temperature_2m, range)), validWind:!!vector};
+    }
     // el viento no cambia en 5 minutos, 5° de rumbo o 50 m de altitud: se calcula una vez por cada hueco
     const mk = Math.round(tMs / 300000), hk = Math.round(heading / 5), ek = Math.round(ele / 50), key = `${k}|${mk}|${hk}|${ek}`;
     const hit = memo.get(key);
