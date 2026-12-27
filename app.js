@@ -7804,7 +7804,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <details class="race-install race-install-help">
       <summary><b>${'Configurar la pantalla en tu Garmin'}</b>${ic('chevronright')}</summary>
       <div class="race-guide-body">
-        ${storeUrl ? '' : '<p>Si tienes la beta instalada, entra directamente en sus ajustes de Connect IQ. La web todavía no enlaza la ficha pública.</p>'}
+        ${storeUrl ? '' : '<p>Busca TactikVelo Race Display en Connect IQ. Si ya lo tienes instalado, abre sus ajustes.</p>'}
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>

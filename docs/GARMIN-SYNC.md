@@ -8,7 +8,7 @@ El trayecto FIT se gestiona aparte. Si el FIT se encarga de los avisos de tomas,
 
 ## Primera vinculación
 
-1. Instala la versión v64 del campo de datos y añádela al perfil del Edge. Para las pruebas selecciona **TactikVelo v64 BETA**. La versión pública conserva su propia identidad.
+1. Actualiza el campo de datos de la [ficha pública de Connect IQ](https://apps.garmin.com/es-ES/apps/f030a7ea-f528-4350-86db-d3f24d58a42a) y sincroniza el Edge. Si ya usabas la v63 pública, conserva la misma pantalla. Si es la primera instalación, añade **TactikVelo v64 Race Display** al perfil de ciclismo.
 2. En la web, abre una estrategia y pulsa **Llevar al Garmin**. Inicia sesión en TactikVelo si se solicita. Se puede mantener en pausa la copia de la biblioteca.
 3. Pulsa **Vincular mi Garmin**. Copia la clave privada antes de salir de esa pantalla. En Connect IQ abre el campo instalado, entra en Configuración y pega el valor en **Clave de vínculo**. Guarda y sincroniza. Conserva la clave en privado.
 4. Si pierdes la clave antes de configurar el campo, usa **Gestionar vínculo → Desvincular Garmin** y genera otra. La revocación impide futuras descargas. Para borrar los datos sincronizados en el Edge, vacía la clave en Connect IQ, sincroniza y abre el campo con el cronómetro a cero.
@@ -44,5 +44,5 @@ Las pruebas del navegador usan una cuenta y un servidor simulados. Las pruebas S
 - El servidor conserva una huella de la clave aleatoria de 128 bits y una única pareja TV1 y TD. Un UUID distingue cada envío. La confirmación se aplica solo al UUID vigente. El navegador compara también la huella de ambos textos. El servidor no recibe el FIT, la actividad grabada ni la biblioteca a través de estas funciones.
 - Ejecutar `supabase/tests/tactikvelo_edge_sync_v1.sql` en el entorno de prueba con la migración aplicada. El script revierte los registros de prueba al terminar.
 - Ejecutar `node --test tests/edge-sync.test.mjs tests/garmin-channels.test.mjs` y, con Playwright, `node tests/edge-sync.browser.mjs`. Las pruebas nativas están en `garmin/race-display/source/EdgeSyncTests.mc`.
-- Compilar con el SDK Connect IQ y la clave de firma del proyecto. Usar el canal BETA en la ficha de pruebas y PUBLICA únicamente en su ficha correspondiente. El archivo IQ es un paquete para Connect IQ. No se copia directamente en la carpeta de actividades del Edge.
+- Compilar con el SDK Connect IQ y la clave de firma del proyecto. Subir el paquete PUBLICA como actualización de la misma ficha que la v63 pública. El archivo IQ es un paquete para Connect IQ. No se copia directamente en la carpeta de actividades del Edge.
 - Antes de promover a producción, comprobar la prueba física, confirmar que la versión web y la caché coinciden y revisar que el nuevo permiso de comunicaciones se haya concedido en Garmin.
