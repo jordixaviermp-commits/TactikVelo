@@ -40,7 +40,9 @@ async function run(width,height){
   if(await T.locator('[data-wx-view="graficas"]').getAttribute('aria-pressed')!=='true')await T.locator('[data-wx-view="graficas"]').tap();
   await T.locator('[data-wx-chart="temp"]').waitFor();await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await o.settle();await T.locator('[data-wx-chart="temp"]').evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const before=await read();await drag(await box('[data-wx-chart="temp"] svg[role=img]'),.2,.7,30);assert.notEqual(await read(),before,'la gráfica responde al dedo');
-  await T.locator('[data-nt-tab="salida"]').tap();const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
+  await T.locator('[data-nt-tab="salida"]').tap();
+  await T.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();
+  const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const at=await hour.inputValue(),ride=await box('.wx-ride');await send('touchStart',ride.x+4,ride.y+ride.height-6);
   for(let i=1;i<=10;i++){await send('touchMove',ride.x+4+i*6,ride.y+ride.height-6);await page.waitForTimeout(16)}await send('touchEnd');
   await page.waitForFunction(v=>document.querySelector('[data-wx-start]')?.value!==v,at);await T.locator('[data-wx-go]').waitFor();
@@ -78,5 +80,6 @@ async function run(width,height){
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');
   assert.deepEqual(errors,[]);await page.close();
 }
-try{await Promise.all([run(390,664),run(320,568)])}finally{await browser.close()}
+// Cada gesto y el cálculo de la hora se prueban con una sola página táctil activa.
+try{await run(390,664);await run(320,568)}finally{await browser.close()}
 console.log('Chuleta, inicio, gráficas y compartir comprobados con el dedo a 320 y 390 px.');

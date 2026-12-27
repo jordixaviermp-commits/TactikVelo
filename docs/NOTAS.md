@@ -4,6 +4,7 @@ App web estática (sin servidor) para planificar rutas en bici. Es un proyecto p
 
 ## v186 · Resumen del Planner
 
+- «Mis estrategias» se abre desde la cabecera de la ruta. El nombre de la estrategia aparece si se ha personalizado o si hay otras versiones guardadas.
 - El resultado conserva los tiempos, la potencia y los datos de alimentación de cada modalidad. «¿Por qué este plan?» sigue plegado sobre el perfil.
 - El icono de ajustes junto al rayo vuelve a abrir la estrategia. Para consultar el Brífing se usa la barra inferior. Para preparar el Garmin se entra desde Compartir. Se elimina la fila que repetía esos accesos.
 

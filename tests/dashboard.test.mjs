@@ -217,6 +217,18 @@ test('El resumen deja la edición junto al rayo y el Brífing en la barra inferi
   }
 });
 
+test('La cabecera abre Mis estrategias y omite la numeración cuando solo hay un plan',()=>{
+  const {S,render}=dashboard();
+  const title=()=>render().match(/<div class="pv-plan-title">([\s\S]*?)<\/div>/)[1];
+  assert.match(title(),/data-act="strategies"[\s\S]*?>Mis estrategias<\/span>/);
+  assert.doesNotMatch(title(),/Estrategia 1/);
+  S.strategyName='Largo & rápido';
+  assert.match(title(),/Mis estrategias · Largo &amp; rápido/);
+  S.strategyName='';
+  S.versions=[{id:'uno',name:'Estrategia 1'}];
+  assert.match(title(),/Mis estrategias · Estrategia 2/);
+});
+
 test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
   const {S,api,dialog,render}=dashboard();
   S.fLoading=true; S.sLoading=true; S.svLoading=true;

@@ -12,6 +12,13 @@ try{
     const why=result.locator('.pv-reasons');
     await result.waitFor();
     await page.evaluate(()=>document.fonts.ready);
+    const plans=page.locator('#top .pv-intro [data-act="strategies"]');
+    assert.equal(await plans.textContent(),'Mis estrategias');
+    assert.equal(await page.locator('#top [data-act="strategies"]').count(),1);
+    assert.ok(await plans.evaluate(b=>{
+      const rect=b.getBoundingClientRect(),date=b.closest('.pv-intro').querySelector('.pv-date').getBoundingClientRect();
+      return rect.height>=44&&rect.right<=date.left&&b.contains(document.elementFromPoint(rect.x+rect.width/2,rect.bottom-6));
+    }),'Toda la zona del nombre de ruta abre las estrategias sin tapar la fecha');
     assert.deepEqual(await bar.locator('button').evaluateAll(nodes=>nodes.map(b=>b.dataset.act)),['tactica','step-configure']);
     assert.ok(await edit.isVisible());
     assert.equal(await result.locator('button:not(.pv-arrival)').count(),0);
@@ -39,6 +46,7 @@ try{
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
     await page.locator('#change').click();
     await page.locator('#dialog[open] .share-list [data-act="race-open"]').click();
+    await page.locator('#dialog[open] .rd-step[data-step="2"]').click();
     await page.locator('#dialog[open] .rd-step[data-step="3"]').click();
     const codes=page.locator('#dialog[open] [data-studio-step="3"]');
     await codes.locator('[data-act="studio-copy"]').waitFor();

@@ -5920,10 +5920,13 @@ function plannerLink(id) {
   return goTo(id);
 }
 function plannerIntro(notices) {
-  return '<div class="pv-intro"><div><span class="pv-eyebrow">Planner</span><h2>'+esc(S.name)+'</h2></div>'+
+  const active=S.versions.length||S.strategyName ? strategyName() : '';
+  const label=active?'Mis estrategias · '+active:'Mis estrategias';
+  return '<div class="pv-intro"><div class="pv-plan-title">'+
+    '<button type="button" class="pv-plans" data-act="strategies" aria-haspopup="dialog" title="'+esc(label)+'">'+
+    '<span class="pv-eyebrow">'+esc(label)+'</span>'+ic('chevdn')+'</button><h2>'+esc(S.name)+'</h2></div>'+
     plannerButton('!start-calendar',plannerIcon('cal')+'<span><small>'+esc(dayShort(S.start))+'</small><b>'+hm(S.start)+'</b></span>','pv-date','Cambiar fecha y hora de salida, '+dayShort(S.start)+' '+hm(S.start))+
-    noticeButton(notices)+'</div>'+
-    '<button type="button" class="pv-plans" data-act="strategies"><b>'+esc(strategyName())+'</b><span>'+(S.versions.length?'Comparar con '+(S.versions.length===1?'otra guardada':S.versions.length+' guardadas'):'Mis estrategias')+' ›</span></button>';
+    noticeButton(notices)+'</div>';
 }
 
 function pvSecondary(key,title,html){

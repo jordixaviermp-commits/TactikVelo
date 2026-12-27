@@ -88,6 +88,8 @@ En Bidones prueba la sudoración y el consumo por separado. Sin previsión compl
 
 ## Paso de configuración del Planner · v112
 
+En la cabecera, «Mis estrategias» y el título de la ruta comparten una zona táctil. El nombre del plan aparece cuando hay alternativas guardadas o un nombre personalizado. La fecha y los avisos conservan sus propios controles.
+
 La portada del Planner presenta el resultado dentro de la tarjeta del perfil. Duración y llegada se leen en la primera fila. Debajo van potencia, nutrición y recargas según la modalidad. El resumen deja la edición junto al rayo, el Brífing en la barra inferior y el acceso al Garmin en Compartir. «¿Por qué este plan?» se despliega en la misma tarjeta. Si hay un conflicto se conserva su acceso por encima del resultado.
 
 **Vamos a crear tu TactikVelo** se abre entre **Nueva ruta** y el Planner. La vista usa los componentes compartidos en `.strategy-step`. La distribución de esta pantalla se encuentra en `css/strategy-step.css`.
