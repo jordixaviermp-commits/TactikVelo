@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v192 · Referencia de Garmin en Inicio
+
+- La última ruta muestra la referencia corta de su preparación de Garmin junto al estado de la salida. Se actualiza al preparar los códigos desde Compartir, incluso antes de volver al Planner.
+- Si el horario, la revisión de la estrategia, el sentido o la referencia ya difieren, se conserva el código guardado y se indica «El plan ha cambiado». La tarjeta no confirma la recepción en el Edge.
+- Abrir Inicio solo consulta la preparación local de esa ruta. Sin una pareja de plan y pantalla válida, la referencia se omite.
+
 ## v191 · Planner, Compartir desde Inicio e hidratos por hora en el Brífing
 
 - «Mis estrategias» se abre desde la cabecera de la ruta. El nombre de la estrategia aparece si se ha personalizado o si hay otras versiones guardadas.

@@ -19,10 +19,15 @@ function homeHint(start,summary,now=Date.now()){
   if(duration>0&&now>=start+duration)return 'Plan guardado';
   return until;
 }
+export function homeGarminHtml(code,changed){
+  return `<span class="hm-reference" title="Código del plan de Garmin">Garmin <b class="num">TV${esc(code)}</b></span>${changed?'<span class="hm-changed">El plan ha cambiado</span>':''}`;
+}
 export function heroHtml({id,name,ready,when,facts,trace,track,close,arrival,start,summary}){
   if(track)glanceRead('home',d=>heightText(track,d,gradeAt(track.points,d,150)));
   return `<section class="welcome-resume hm-plan" aria-label="Última ruta">
-    <button type="button" class="hm-main" data-act="resume-at">${trace}<span><small>${ready?homeHint(start,summary):'En preparación'}</small><b class="welcome-route-name" id="welcome-title" role="heading" aria-level="2">${esc(name)}</b><small class="num">${esc(when)}</small></span></button>
+    <button type="button" class="hm-main" data-act="resume-at">${trace}<span>
+      <small class="hm-status">${ready?homeHint(start,summary):'En preparación'}${ready?`<span data-home-garmin="${esc(id)}"></span>`:''}</small>
+      <b class="welcome-route-name" id="welcome-title" role="heading" aria-level="2">${esc(name)}</b><small class="num">${esc(when)}</small></span></button>
     <button type="button" class="welcome-dismiss" data-act="forget" aria-label="Ocultar última ruta" title="Ocultar última ruta">${close}</button>
     <p class="hm-facts num">${facts.filter(Boolean).map(([t,c])=>`<span class="${c||''}">${esc(t)}</span>`).join('')}</p>
     ${ready&&arrival?.at?`<p class="hm-clock"><span>Prevista <b>${esc(arrival.at)}</b></span>${arrival.margin?`<span>Con margen <b>${esc(arrival.margin)}</b></span>`:''}</p>`:''}

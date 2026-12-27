@@ -110,6 +110,12 @@
 .hm-main{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:80px;padding:10px 40px 8px 0;border:0;background:none;color:var(--navy);text-align:left;cursor:pointer}
 .hm-main .library-trace{width:56px;height:56px;border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--card-2)}
 .hm-main small{display:block;color:var(--muted);font:600 var(--tv-meta)/1.4 var(--font)}
+.hm-main .hm-status{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
+.hm-status [data-home-garmin]{display:contents}
+.hm-reference{white-space:nowrap}
+@media(min-width:380px){.hm-reference{padding-inline-start:8px;border-inline-start:1px solid var(--line)}}
+.hm-reference b{font:740 var(--tv-body)/1.1 var(--mono);color:var(--navy)}
+.hm-changed{flex-basis:100%;color:var(--tv-warn)}
 #main .hub .hm-main .welcome-route-name{display:block;margin:0;font-size:1.3rem;line-height:1.15;overflow-wrap:anywhere}
 .hm-plan .welcome-dismiss{position:absolute;top:6px;right:4px}
 .hm-facts{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;color:var(--navy);font:660 var(--tv-label)/1.4 var(--mono);letter-spacing:-.03em}
