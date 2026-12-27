@@ -2,6 +2,11 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v188 · Compartir desde Inicio
+
+- «Nueva ruta · GPX / FIT» permanece en lima con o sin plan. En la tarjeta de la última ruta preparada, «Compartir» abre «Llevar y compartir» para esa ruta en cualquier fecha. Al cerrar se vuelve a Inicio.
+- Editar, Brífing y En ruta conservan su posición. La comparación sigue disponible en Analytics y en el menú de cada plan en Mis rutas.
+
 ## v187 · Enviar a Garmin con Race Display v64
 
 - En Llevar al Garmin se puede vincular el campo y enviar el plan con su pantalla. Es independiente de la sincronización de la biblioteca. Solo se envían TV1 y TD1 o TD2 al pulsar el botón.

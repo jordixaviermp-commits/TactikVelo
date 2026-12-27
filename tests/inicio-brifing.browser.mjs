@@ -66,13 +66,28 @@ async function run(width,height){
   assert.equal(await page.locator('[data-act="example"]').count(),0,'Inicio ya no ofrece la ruta de ejemplo');
   // Desde Inicio cada acceso abre su propio destino con la misma ruta.
   const id=(await o.plan()).id;
-  for(const [to,selector] of [['edit','#top .pv-board'],['briefing','#tp-briefing .bf-sheet'],['sec-compare','#sec-compare [data-act="ride-pick"]']]){
+  for(const [to,selector] of [['edit','#top .pv-board'],['briefing','#tp-briefing .bf-sheet']]){
     await card.locator('[data-to="'+to+'"]').tap();
     await page.locator(selector).first().waitFor();
     assert.equal((await o.plan()).id,id);
     await page.locator('#homebtn').tap();
     await card.waitFor();
   }
+  // Compartir abre directamente el plan de la tarjeta y vuelve a Inicio incluso tras consultar el Brífing.
+  const share=card.getByRole('button',{name:'Compartir',exact:true}),sheet=page.locator('#dialog[open] .library-share-dlg');
+  const saved=await o.plan();
+  const color=el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
+  assert.equal(await color(page.locator('.hub-toolbar [data-act="file"]')),'rgb(210, 255, 0)');
+  assert.equal(await color(share),'rgb(210, 255, 0)');
+  await share.tap();await sheet.waitFor();
+  assert.equal(await sheet.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
+  await sheet.locator('[data-act="lib-prepare"],[data-act="lib-copy-plan"]').first().waitFor();
+  await sheet.locator('[data-do="briefing"]').tap();
+  await page.getByRole('button',{name:'Volver a Llevar y compartir'}).tap();
+  await sheet.getByRole('button',{name:'Volver a Inicio'}).tap();
+  await page.locator('#dialog[open]').waitFor({state:'detached'});
+  assert.deepEqual(await o.plan(),saved);
+  await card.waitFor();await wide('regreso a Inicio');
   // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
   await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');
