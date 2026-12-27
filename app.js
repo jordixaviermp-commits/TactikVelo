@@ -80,7 +80,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v184';
+const APP_VERSION = 'v185';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -173,10 +173,12 @@ function mountainStudy(calculate,cache,choice=S.pace){
   if(S.pace?.profile!=='mtb'||!S.track||!S.tl)return null;
   const pace=choice===S.pace?paceNow():withMtbTrail(paceNow(),choice.mtbTrail);
   const tl=S.tlCentral||S.tl,response=S.wx&&S.wxKey===wxKeyNow()?S.wx:null;
-  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.astraProfile,S.sources?.ground,S.sources?.surface,S.sources?.weather],saved=cache.get(tl);
+  const astra=calculate===astraStudy;
+  const key=[JSON.stringify(pace),S.start,S.samples,response,S.surf,S.astraProfile,S.sources?.ground,S.sources?.surface,S.sources?.weather,astra&&!!S.wxStale],saved=cache.get(tl);
   if(saved&&saved.key.every((v,i)=>v===key[i]))return saved.study;
   const study=calculate({points:S.track.points,tl,pace,stops:tl.t.dw||[],surfaces:surfSegs(),ground:groundSegs(),quality:surfQuality(),
-    samples:S.samples,response,...(calculate===astraStudy?{forest:forestSegs(),elevationProfile:S.astraProfile}:{}),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
+    samples:S.samples,response,...(astra?{forest:forestSegs(),elevationProfile:S.astraProfile,
+      trailDetailsCurrent:S.surf?.trailVersion===TRAIL_VERSION,stale:!!S.wxStale}:{}),start:S.start,hasEle:S.track.hasEle,noise:S.track.quality?.noise||0});
   cache.set(tl,{key,study});
   return study;
 }
@@ -1269,7 +1271,8 @@ const forestSegs=(surface=S.surf)=>useForest()?R.forestInRange(surface?.forest,S
 const astraWind=key=>key==='astra'||key==='precision';
 function environmentFor(rows){
   const key=activeEngine(),forest=forestSegs();
-  const eligible=key==='precision'&&forest.length?precisionFor()?.sheltered||[]:forest;
+  const eligible=key==='precision'&&forest.length?precisionFor()?.sheltered||[]:
+    key==='astra'&&forest.length?astraFor()?.sheltered||[]:forest;
   return R.routeEnvironment(rows,surfSegs(),forest,S.track.distance,astraWind(key),eligible);
 }
 const mappedForest=segments=>(segments||[]).reduce((m,g)=>m+g.d1-g.d0,0);
