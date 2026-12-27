@@ -8,7 +8,9 @@ async function run(size){
   const names=async()=>(await list.locator('.cb-go>b').allInnerTexts()).map(x=>x.trim());
   const open=async()=>{if(await N.locator('.rm-settings').isHidden())await N.locator('.rm-top [data-rm-options]').click();await list.waitFor();await settle()},shut=()=>N.locator('[data-rm-done]').click();
   const wide=()=>N.evaluate(el=>[...el.querySelectorAll('.rm-settings,.rm-top')].every(x=>x.scrollWidth<=x.clientWidth+1));
-  assert.equal(await page.locator('#top [data-pv="cambios"]').count(),0,'sin cambios no ocupa sitio en el Planner');
+  const front=page.locator('#top .dp-review .dp-mine[data-pv="cambios"]');
+  assert.ok(await front.isVisible(),'El historial queda a mano aunque no haya cambios');
+  assert.equal(await front.locator('strong b').count(),0);
 
   // El motor que se sigue, con su nombre, y de ahí al comparador.
   await page.locator('#top [data-pv="pace"]').first().click();await N.waitFor();await settle();assert.equal(await count(),null);
@@ -50,7 +52,8 @@ async function run(size){
   assert.ok(!(await names()).includes('Toma añadida'));await list.locator('[data-nt-op="undo"]').click();await left(all.length);assert.deepEqual(await names(),all);
   await shut();await N.locator('[data-nt-face="nutri"]').click();await closeSheet(page);
   // En el Planner sale el resumen y abre la lista.
-  const front=page.locator('#top [data-pv="cambios"]');await front.filter({hasText:/cambios tuyos/}).waitFor();
+  assert.match(await front.innerText(),/Tus cambios/i);
+  assert.equal(Number(await front.locator('strong b').textContent()),all.length);
   if(process.env.OUT){await page.waitForTimeout(500);await page.screenshot({path:process.env.OUT+`/cbp-${size.width}.png`});}
   await front.click();await N.waitFor();await list.waitFor();assert.deepEqual(await names(),all);
   if(size.width===390){await list.locator('.cb-go').filter({hasText:'Toma añadida'}).click();await page.locator('#race-mobile[data-nutri][open] [data-nt-pick][aria-expanded="true"]').waitFor();

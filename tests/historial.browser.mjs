@@ -9,7 +9,9 @@ try{
     const {page,errors,shot,settle}=await openPlan(browser,{width,height,inject}),N=page.locator('#race-mobile[open]');
     const log=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).history.map(r=>r.name+'|'+r.was+'|'+r.now));
     assert.deepEqual(await log(),['Estrategia creada||'],'crear no son cambios');
-    assert.equal(await page.locator('#top [data-pv="cambios"]').count(),0);
+    const row=page.locator('#top .dp-review .dp-mine[data-pv="cambios"]');
+    assert.equal(await row.count(),1);
+    assert.equal(await row.locator('strong b').count(),0,'Crear la estrategia no suma cambios');
     // Ritmo: vatios de una subida, desde su ventana.
     await page.locator('#top [data-pv="pace"]').first().click();await N.waitFor();await settle();
     await N.locator('[data-nt-tab="tramos"]').click();await settle();await N.locator('.nt-body .rm-point.rm-climb').first().click();
@@ -26,7 +28,8 @@ try{
     for(const re of [/^Toma cambiada\|/,/^Parada añadida\|\|Bar de l’Alp, 10 min · km 50,0/,/^Bidón en ruta añadido\|\|600 ml · km 22,0/,/Relleno/])assert.ok(rows.some(r=>re.test(r)),re+'\n'+rows.join('\n'));
     assert.ok(rows.length<=8,'un cambio, una línea:\n'+rows.join('\n'));
     // Planner: lo último, y de ahí a la lista.
-    const row=page.locator('#top [data-pv="cambios"]').first();assert.match(await row.innerText(),/Último: Bidón en ruta añadido · km 22,0/);
+    assert.match(await row.innerText(),/Bidón en ruta añadido/);
+    assert.match(await row.getAttribute('aria-label'),/Bidón en ruta añadido · km 22,0/);
     assert.ok(await row.evaluate(e=>e.scrollWidth<=e.clientWidth+1));await shot('historial-planner');
     await row.click();const H=N.locator('.hs');await H.waitFor();await H.scrollIntoViewIfNeeded();await settle();await shot('historial-hora');
     assert.match(await H.locator('.hs-last').innerText(),/km 50,0 de 69,6/);

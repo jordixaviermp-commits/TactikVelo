@@ -1,4 +1,4 @@
-import {chooseEngine,confirmStrategy} from './strategy-flow.mjs';
+import {assertPlannerMode,chooseEngine,confirmStrategy,openLegacyMode} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -203,18 +203,18 @@ try {
     await menu.locator('[data-act="menu-close"]').click();
     assert.equal(await menu.isVisible(),false);
     const mode = width===320?'sencilla':width===390?'rapida':'completa';
-    await top.locator('[data-view="'+mode+'"]').click();
+    await openLegacyMode(page,mode);
     await assertBoard(mode);
     if(mode==='sencilla'){
       assert.equal(await board.locator('[data-pv="f-paradas"]').count(),0);
-      await top.locator('[data-view="completa"]').click();
+      await openLegacyMode(page,'completa');
     }
     assert.equal(await page.locator('[data-nt-kms]').count(),0);
     await board.locator('.pv-head[data-pv="f-paradas"]').click();await sheet.waitFor();
     assert.ok(await body.locator('[data-nt-kms]').first().isVisible(),'Paradas accesibles sin estrategia en Rápida y Completa');
     assert.ok(await body.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await closeSheet(page);
-    if(mode==='sencilla')await top.locator('[data-view="sencilla"]').click();
+    if(mode==='sencilla')await openLegacyMode(page,'sencilla');
     const stableInput=await page.locator('#ridefile').elementHandle();
     await page.locator('#menubtn').click();
     const chooserPromise=page.waitForEvent('filechooser');
@@ -231,7 +231,7 @@ try {
     const compare=page.locator('#sec-compare');
     await compare.locator('#cmpcomparable').waitFor();
     assert.ok(await compare.isVisible());
-    assert.equal(await top.locator('#view').count(),0);
+    assert.equal(await top.locator('.pv-board,[data-act="step-configure"]').count(),0);
     // El archivo histórico sin firmes confirmados no aporta una muestra parcial.
     assert.match(await compare.locator('.time-registration-state').textContent(),/firme/);
     await compare.locator('#cmpcomparable').check();
@@ -242,19 +242,23 @@ try {
     assert.match(await menu.locator('.mn-cal').innerText(),/0 de 3/);
     await menu.locator('[data-act="menu-close"]').click();
     await back();
-    assert.equal(await top.locator('[data-view="'+mode+'"]').getAttribute('aria-pressed'),'true');
+    await assertPlannerMode(page,mode);
 
-    assert.equal(await top.locator('#vsel-d').count(),0);
-    await top.locator('[data-act="view-info"]').click();
-    await page.locator('#dialog').getByText('Completa',{exact:true}).waitFor();
-    await page.locator('#dialog [data-act="close"]').click();
-    if(mode==='sencilla')await top.locator('[data-view="completa"]').click();
+    // Los tres modos se explican en Ajustes. Cancelar conserva el elegido.
+    await top.locator('[data-act="step-configure"]').click();
+    const modes=page.getByRole('group',{name:'¿Qué quieres planificar?'});
+    assert.deepEqual(await modes.locator('small').allInnerTexts(),
+      ['Tiempo, ritmo y potencia','Añade nutrición y bidones','Añade fuentes y paradas']);
+    assert.equal(await modes.locator('[aria-pressed=true]').getAttribute('data-act'),'step-'+mode);
+    await page.locator('[data-act="step-back"]').click();
+    await assertPlannerMode(page,mode);
+    if(mode==='sencilla')await openLegacyMode(page,'completa');
     await top.locator('[data-act="strategies"]').click();
     const mine=page.locator('#race-mobile[data-estrategias]');
     await mine.locator('[data-nt-open="help"] summary').click();await mine.getByText('Totales e inventario de salida',{exact:true}).waitFor();
     await mine.locator('[data-rm-back]').click();await mine.waitFor({state:'detached'});
     // Una salida de noche debe anunciar NO-GO sin dedicar espacio a sus motivos.
-    const start=top.locator('.pv-intro [data-pv="!start-calendar"]'), prior=(await start.locator('b').textContent()).split(':');
+    const start=top.locator('.dp-time [data-pv="!start-calendar"]'), prior=(await start.locator('strong').textContent()).split(':');
     const changeTime=async(h,m)=>{
       await start.click();
       const dlg=page.locator('#race-mobile[data-salida]');
@@ -277,16 +281,20 @@ try {
     await page.locator('#menu #pv-search').waitFor();
     await page.locator('#menu [data-act="menu-close"]').click();
     if(await sheet.count())await closeSheet(page);
-    const bell=top.locator('.pv-intro > [data-act="notice-open"]');
-    assert.equal(await board.locator('.notice-bell').count(),0);
-    assert.equal(await top.locator('[data-pv="guide"]').count(),0);
-    assert.match(await bell.getAttribute('aria-label'),/Avisos del plan/i);
+    const bell=board.locator('.dp-review .dp-alert[data-act="notice-open"]');
+    assert.equal(await top.locator('[data-act="notice-open"]').count(),1);
+    assert.equal(await top.locator('.pv-intro [data-act="notice-open"],[data-pv="guide"]').count(),0);
+    assert.match(await bell.innerText(),/Avisos/i);
     assert.ok(Number(await bell.locator('.notice-count').textContent())>0);
     assert.equal(await bell.locator('[data-source]').count(),0);
     assert.ok(await bell.evaluate(el=>{
-      const box=el.getBoundingClientRect(),intro=el.parentElement.getBoundingClientRect(),date=el.parentElement.querySelector('.pv-date').getBoundingClientRect(),symbol=el.querySelector('svg').getBoundingClientRect(),badge=el.querySelector('.notice-count').getBoundingClientRect();
-      return box.height>=44&&box.width>=44&&symbol.width===16&&symbol.height===16&&badge.height===16&&el.scrollWidth<=el.clientWidth+1&&box.left>=date.right-1&&box.top>=intro.top-1&&box.bottom<=intro.bottom+1&&Math.abs(box.right-intro.right)<=1;
-    }),'Campana compacta dentro de la fila de cabecera');
+      const box=el.getBoundingClientRect(),group=el.closest('.dp-review').getBoundingClientRect();
+      const badge=el.querySelector('.notice-count').getBoundingClientRect();
+      const mine=el.closest('.dp-review').querySelector('[data-pv="cambios"]').getBoundingClientRect();
+      return box.height>=44&&box.width>=44&&badge.width>0&&badge.height>0&&el.scrollWidth<=el.clientWidth+1&&
+        badge.left>=box.left&&badge.right<=box.right&&box.top>=group.top-1&&
+        (box.bottom<=mine.top+1||box.right<=mine.left+1)&&mine.bottom<=group.bottom+1;
+    }),'Avisos, contador y cambios comparten la misma bandeja sin taparse');
     // Leer un riesgo crítico no lo elimina ni desactiva su indicador.
     await top.locator('[data-act="notice-open"]').click();
     const notices=page.locator('#race-mobile[data-avisos][open]');
@@ -318,7 +326,7 @@ try {
     assert.match(await work.innerText(),/kJ de trabajo/);
     await closeSheet(page);
     await changeTime(prior[0],prior[1]);
-    await top.locator('[data-view="sencilla"]').click();
+    await openLegacyMode(page,'sencilla');
     const beforeReview=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     const strategy=page.locator('#race-mobile[data-estrategias]');
     const openStrategyDetails=async()=>{
@@ -341,7 +349,7 @@ try {
     const reviewed=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')));
     assert.equal(reviewed.feeding,false);
     assert.equal(reviewed.exp.tomas,false);
-    assert.equal(await top.locator('[data-view="sencilla"]').getAttribute('aria-pressed'),'true');
+    await assertPlannerMode(page,'sencilla');
     assert.ok(await top.locator('.dash-tactic.is-ready').isVisible());
     assert.ok(reviewed.strategyRevision?.stamp);
     assert.deepEqual(reviewed.pace,beforeReview.pace);
@@ -350,12 +358,12 @@ try {
     // Se conserva para verificar la compatibilidad con los planes anteriores.
     await top.locator('[data-act="strategies"]').click();
     await page.locator('#race-mobile [data-act="smart-undo"]').click();
-    await top.locator('[data-view="completa"]').click();
+    await openLegacyMode(page,'completa');
     await openStrategyDetails();
     await strategy.locator('[data-es="todo"]').click();await strategy.waitFor({state:'detached'});
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding===true);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).feeding),true);
-    assert.equal(await top.locator('[data-view="completa"]').getAttribute('aria-pressed'),'true');
+    await assertPlannerMode(page,'completa');
     assert.equal(await page.locator('#tacbtn').count(),0);
     await openWater();
     await unfold(body);
@@ -674,33 +682,33 @@ try {
     await back();
     assert.equal(await top.locator('.dash-tac-summary,.dash-tac-status,[data-act="smart-undo"]').count(),0);
     for(const mode of ['sencilla','rapida','completa']) {
-      await top.locator('#view [data-view="'+mode+'"]').click();
+      await openLegacyMode(page,mode);
       await assertBoard(mode);
       assert.ok(await top.locator('[data-act="step-configure"]').isVisible());
       const tactic=top.locator('.dash-tactic');
       assert.deepEqual(await tactic.locator('.tv-strategy-bar button').evaluateAll(nodes=>nodes.map(el=>el.dataset.act)),
         ['tactica','step-configure']);
       assert.ok(await tactic.evaluate(el=>el.firstElementChild.matches('.tv-strategy-bar')&&
-        [...el.children].slice(1).every(child=>child.matches('.tv-strategy-status,.pv-float'))&&
+        [...el.children].slice(1).every(child=>child.matches('[data-act="step-review-data"],.pv-float'))&&
         el.closest('.pv-actions').nextElementSibling.matches('.pv-board')));
     }
-    await top.locator('#view [data-view="sencilla"]').click();
+    await openLegacyMode(page,'sencilla');
     assert.equal(await page.locator('#rest [data-act="tactica"]').count(),0);
     const sizes=await top.evaluate(el=>{
       const bounding = selector=>el.querySelector(selector).getBoundingClientRect();
-      return { overflow:el.scrollWidth-el.clientWidth, mode:bounding('#view').bottom,
+      return { overflow:el.scrollWidth-el.clientWidth, mode:bounding('[data-act="step-configure"]').bottom,
         pace:bounding('.pv-figures').top, title:bounding('.pv-route-title').bottom,
         createEnd:bounding('.dash-tac-btn').bottom,board:bounding('.pv-board').top};
     });
     assert.ok(sizes.overflow<=1,`desbordamiento de portada a ${width}px`);
     assert.ok(sizes.mode<=sizes.board+1&&sizes.createEnd<=sizes.board+1&&sizes.title<=sizes.pace+1,`orden/solapamiento a ${width}px`);
-    await top.locator('#view [data-view="completa"]').click();
+    await openLegacyMode(page,'completa');
     await top.locator('.pv-end [data-pv="roadbook"]').click();
     const book=page.locator('#race-mobile[open]');
     await book.locator('.rm-point').first().waitFor();
     assert.equal(await book.locator('[data-rm-link="roadbook"]').count(),0);
     await book.locator('[data-rm-back]').click();await book.waitFor({state:'detached'});
-    await top.locator('#view [data-view="sencilla"]').click();
+    await openLegacyMode(page,'sencilla');
     await top.locator('[data-act="strategies"]').click();
     const tacticHelp=page.locator('#race-mobile[data-estrategias]');
     assert.ok(await tacticHelp.locator('.tactic-state-summary').isVisible());
@@ -967,7 +975,7 @@ try {
   assert.equal(first.wps[0].stop,10);
   assert.equal(first.wps[0].water,false);
   await closeSheet(page);
-  await top.locator('[data-view="completa"]').click();
+  await openLegacyMode(page,'completa');
   await top.locator('.dash-tac-btn').click();
   await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('tv-ultima'))?.strategyRevision?.stamp,{},{timeout:20000});
   assert.equal(await page.locator('#dialog').evaluate(el=>el.open),false);

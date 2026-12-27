@@ -5,7 +5,7 @@ import {openExample} from './ventanas.mjs';
 const inject='globalThis.TV={update,retime,fuel,get S(){return S}};',browser=await launch();
 async function run(width,height){
   const {page,errors}=await openPlan(browser,{width,height,inject}),W=page.locator('#race-mobile[open]'),C=page.locator('#race-mobile[data-salida][open]'),E=page.locator('#race-mobile[data-estrategias][open]');
-  const plan=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima'))),date=page.locator('.pv-intro [data-pv="!start-calendar"]');
+  const plan=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima'))),date=page.locator('.dp-time [data-pv="!start-calendar"]');
   const fits=async n=>{assert.deepEqual(await W.evaluate(el=>[...el.querySelectorAll('*')].filter(e=>e.offsetWidth&&!e.closest('.nt-ribbon,.nt-strip')&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.className||e.tagName).slice(0,3)),[],width+' '+n);await page.waitForTimeout(60);if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/salida-${width}-${n}.png`})};
   // Calendario: mirar no cambia nada; se aplica con el botón y una hora imposible no se acepta.
   await page.waitForTimeout(3500);const was=(await plan()).start;await date.click();await C.waitFor();await fits('calendario');

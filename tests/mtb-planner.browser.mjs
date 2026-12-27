@@ -1,4 +1,4 @@
-import {confirmStrategy} from './strategy-flow.mjs';
+import {assertPlannerMode,confirmStrategy} from './strategy-flow.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -31,7 +31,6 @@ try {
   const turn = form.locator('#wpturn');
   const km = form.locator('#wpkm');
   const submit = form.locator('[type="submit"]');
-  const full = page.locator('#top [data-view="completa"]');
   const sheet = page.locator('#race-mobile[data-sheet][open]');
   // Los giros se cambian en Ruta › Datos.
   const openPoints = async () => {
@@ -106,8 +105,7 @@ try {
 
   await openExample(page);
   await page.locator('[data-act="go"]').click();
-  await confirmStrategy(page);
-  await full.click();
+  await confirmStrategy(page,{mode:'completa'});
   await page.locator('.pv-tools [data-pv="mapcard"]').click();
   await sheet.waitFor();
   assert.ok(await sheet.getAttribute('data-mapa') !== null);
@@ -130,7 +128,7 @@ try {
   // Al recargar se conservan tanto los metros como la dirección elegida.
   await page.reload();
   await page.locator('.welcome [data-act="resume"]').click();
-  await full.click();
+  await assertPlannerMode(page,'completa');
   await openPoints();
   await edit.first().waitFor();
   assert.equal(await edit.count(), 1);

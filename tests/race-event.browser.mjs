@@ -84,7 +84,7 @@ try {
     if(width===390){
       // Cambiar el motor en el Planner tampoco puede aceptar una nueva salida implícitamente.
       await act('resume',page.locator('.welcome'));
-      await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
+      await page.locator('.dp-time [data-pv="!start-calendar"]').click();
       const hour=page.locator('#race-mobile[data-salida]').locator('#start-hour');
       const originalHour=await hour.inputValue();
       const otherHour=String((Number(originalHour)+4)%24).padStart(2,'0');
