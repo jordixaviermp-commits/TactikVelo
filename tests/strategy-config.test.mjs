@@ -175,7 +175,7 @@ test('El avituallamiento oficial usa objetivos propios y descarta paradas fuera 
 
 test('La duración de cada modo explica solo los minutos incluidos en su horario',()=>{
   const s=route(), moving=233*60000;
-  s.stopsKey=JSON.stringify(refillDwells([800,3500]));
+  s.stopsKey=JSON.stringify(refillDwells([800,3500],[],5));
   for(const view of ['sencilla','rapida','completa']){
     s.view=view;
     s.feeding=view!=='sencilla';
@@ -198,9 +198,9 @@ test('Se descuenta la parada fijada al recargar y solo se explican las pausas ad
   const s=route(),moving=180*60000;
   s.feeding=true;
   s.wps=[{d:450,stop:6},{d:0,stop:3},{d:s.track.distance,stop:8}];
-  const fills=refillDwells([500,1200,1400],[{d:450,min:6}]);
+  const fills=refillDwells([500,1200,1400],[{d:450,min:6}],5);
   s.stopsKey=JSON.stringify(fills);
-  s.goalStops=goalStops({...s.pace,goal:'rodar'},{movingMs:moving,plannedMin:11,distance:s.track.distance});
+  s.goalStops=goalStops({...s.pace,goal:'rodar',estimatedPauses:true},{movingMs:moving,plannedMin:11,distance:s.track.distance});
   s.tl={moving,total:moving+(11+s.goalStops.reduce((sum,w)=>sum+w.min,0))*60000};
   const summary=stopSummary(s);
   assert.equal(summary.breakdown.replaceAll('\u00a0',' '),'3 h en marcha + 6 min en paradas fijadas + 5 min de recarga + 10 min de pausas estimadas');
@@ -212,7 +212,7 @@ test('Se descuenta la parada fijada al recargar y solo se explican las pausas ad
 test('En Sencilla se explican las pausas del objetivo sin inventar avituallamientos',()=>{
   const s=route(),moving=45*60000;
   s.feeding=false;
-  s.goalStops=goalStops({...s.pace,goal:'rodar'},{movingMs:moving,distance:s.track.distance});
+  s.goalStops=goalStops({...s.pace,goal:'rodar',estimatedPauses:true},{movingMs:moving,distance:s.track.distance});
   s.tl={moving,total:moving+5*60000};
   const summary=stopSummary(s);
   assert.equal(summary.breakdown.replaceAll('\u00a0',' '),'45 min en marcha + 5 min de pausas estimadas');

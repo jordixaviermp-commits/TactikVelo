@@ -2,12 +2,19 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v196 · Tomas y balance de hidratos en el Brífing
+## v197 · Tomas y balance de hidratos en el Brífing
 
 - Beber indica el volumen y la mezcla de cada grupo de bidones. Comer mantiene el objetivo por hora entre comida y bebida. El objetivo total usa la duración empleada para preparar el inventario, incluido el margen si se aplica.
 - Al salir suma los bidones llenos, el maillot y los sobres de recarga. Recoges cuenta los bidones que te entregan, los hidratos que aporta la mezcla del puesto y la comida que te dan. Los sobres que ya llevas cuentan solo en la salida. Consumo total incluye las tomas de los puestos y solo la parte de los bidones que está previsto beber.
 - El perfil sitúa las tomas, los avisos de bebida activados, las paradas, los rellenos y las recogidas. Se conserva la banda de viento. Al tocar una marca se lee el detalle. El listado conserva cada km y hora aunque se agrupen símbolos. En Solo puestos se muestra el objetivo y en una ruta sin nutrición se omiten los totales.
 - El detalle de bebida usa la misma simulación de Bidones. Si cambia la mezcla, indica cuánto queda antes del cambio. Si se mantiene, muestra cuánto falta para completar el bidón. El cálculo de los ritmos y los tiempos de parada se conserva.
+
+## v196 · Paradas a elección del ciclista
+
+- Los planes nuevos empiezan con 0 min de parada. En Planner → Ruta → Paradas, «Editar» abre los avituallamientos y permite asignar de 0 a 180 min a cada punto. Marcar agua o comida conserva esos minutos. Al asignar tiempo a una recarga, se fija ese punto en la ruta.
+- En MTB, «A rodar» y «A ritmo» ofrecen una estimación opcional. Se añade solo al pulsar «Añadir … min» y se puede quitar sin perder las paradas manuales. Por ejemplo, si la propuesta son 17 min y ya has fijado 5, el botón ofrece añadir 12. También se puede entrar desde el resumen de tiempos del Planner.
+- La elección se guarda para ese plan. Al cambiar de objetivo, importar otro recorrido o repetir la salida, la estimación vuelve a estar desactivada. No cambian los motores de marcha ni las referencias que ya se enviaron a Garmin.
+- Al abrir planes anteriores, se conservan los minutos guardados en cada punto. Los antiguos ajustes generales de fábrica de 5 min por recarga y 10 min por parada nueva vuelven a cero porque las versiones anteriores guardaban esos valores sin distinguir si los había elegido el ciclista. Se conservan los demás valores personalizados.
 
 ## v195 · Nombres de los avituallamientos y horarios del Brífing
 

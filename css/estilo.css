@@ -1568,7 +1568,8 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .pv-four .pv-stat strong{font-size:clamp(15px,4.6cqw,20px)}
 .pv-stat strong{white-space:normal;overflow-wrap:normal;word-break:normal;font-size:clamp(17px,5.1cqw,22px)}
 .pv-stat em{display:inline-block;font-size:10px}
-.pv-aux{width:100%;justify-content:space-between;border-top:1px solid #e8edf2;padding:5px 9px;min-height:32px;font-size:12px;color:#425368;font-weight:500;flex-wrap:wrap}
+.pv-aux .pv-btn{font:inherit;min-height:32px;text-align:left}
+.pv-aux{display:flex;align-items:center;width:100%;justify-content:space-between;border-top:1px solid #e8edf2;padding:5px 9px;min-height:32px;font-size:12px;color:#425368;font-weight:500;flex-wrap:wrap}
 .pv-aux b{color:#15283c;font-weight:680;letter-spacing:-.35px}
 .pv-power{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;align-items:stretch;background:#f8fafc;line-height:1.15;text-align:left;min-height:48px}
 .pv-power>span{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:6px 2px 6px 9px;gap:2px;position:relative}

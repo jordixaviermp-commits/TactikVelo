@@ -131,7 +131,12 @@ test('En ruta recupera las dos recargas de una ruta guardada antes de la v178 si
   assert.equal(recovered.timeline.marginTotal,original.timeline.marginTotal);
   const off=open({...saved,sources:{...saved.sources,water:false}});
   assert.equal(off.mobileWater.length,0);
-  assert.equal(Math.round((recovered.timeline.total-off.timeline.total)/60000),10);
+  assert.equal(recovered.timeline.total,off.timeline.total,'Las dos recargas sin tiempo elegido añaden cero minutos');
+  const legacy=open({...saved,pace:{...saved.pace,refillMin:5,stopMin:10}});
+  assert.equal(legacy.timeline.total,off.timeline.total);
+  const timed=open({...saved,pace:{...saved.pace,refillMin:5,manualStopTimes:true}});
+  assert.equal(timed.mobileWater.length,2);
+  assert.equal(Math.round((timed.timeline.total-off.timeline.total)/60000),10);
   localStorage.setItem('tv-osm3',JSON.stringify({otra:S.fountains}));
   assert.equal(open(saved).mobileWater.length,0);
 });

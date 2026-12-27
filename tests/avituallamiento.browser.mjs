@@ -52,11 +52,23 @@ async function run(width){
   // Rellenos y paradas: en el km de la gráfica, escribiéndolos, arrastrando y quitando.
   await tab('paradas');await fits('paradas');await toTop();await cursor(20000);
   await A.locator('[data-nt-add="water"]').click();await picked('water').waitFor();const at=(await F()).fuel.refills.find(r=>Math.abs(r.d-20000)<100).d;
+  assert.equal(await A.locator('[data-nt-refill-min]').inputValue(),'0');
+  await type('[data-nt-refill-min]',7);
+  await saved(p=>p.wps.some(w=>w.stop===7&&w.water&&w.d===at)&&!p.fuel.refills.some(r=>r.d===at));
+  await picked('stop').waitFor();
+  await type('[data-ststop]',0);await saved(p=>p.wps.some(w=>w.d===at&&w.stop===0));
+  await undo.click();await saved(p=>p.wps.some(w=>w.d===at&&w.stop===7));
+  await undo.click();await saved(p=>p.fuel.refills.some(r=>r.d===at));
+  if(!await picked('water').count())await A.locator('.nt-body [data-nt-pick^="water-"]').first().click();
   await toTop();await drag('.nt-plot .nt-chip.rm-water.is-on',36);await saved(p=>p.fuel.refills.some(r=>r.d>at+500&&r.d<at+9000));
   await undo.click();await saved(p=>p.fuel.refills.some(r=>r.d===at));
   await A.locator('.nt-body [data-act="refill-del"]').first().click();await saved(p=>!p.fuel.refills.some(r=>r.d===at));
   await cursor(30000);await A.locator('[data-nt-add="stop"]').click();await picked('stop').waitFor();await fits('parada');
-  await A.locator('[data-ststop]').selectOption('10');assert.equal((await F()).wps.find(w=>w.type==='oficial').stop,10);
+  assert.equal(await A.locator('[data-ststop]').inputValue(),'0');
+  await A.locator('[data-stfood]').selectOption('trae');
+  assert.equal(await A.locator('[data-ststop]').inputValue(),'0','La comida no implica una pausa');
+  await A.locator('[data-stfood]').selectOption('no');
+  await type('[data-ststop]',10);assert.equal((await F()).wps.find(w=>w.type==='oficial').stop,10);
   await A.locator('[data-stfood]').selectOption('trae');await A.locator('[data-act="bring-add"]').first().waitFor();await fits('traen');
   await A.locator('.nt-detail [data-act="del-wp"]').click();await picked('stop').waitFor({state:'detached'});
   await cursor(26000);await A.locator('[data-nt-add="bottle"]').click();await saved(p=>p.fuel.bottles.some(b=>b.pick));

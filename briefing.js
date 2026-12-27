@@ -25,12 +25,15 @@ export function briefingCarbs(inv,supply){
   const refills=supply.events.filter(e=>e.kind==='refill'&&e.ml>=1);
   const picked=pickups.reduce((s,e)=>s+e.hc,0);
   const refill=sachets?0:refills.reduce((s,e)=>s+e.hc,0);
+  const left=supply.events.reduce((s,e)=>s+(e.leftHc||0),0);
   const notes=[
     sachets&&plural(sachets.n,'sobre','sobres')+' al salir ('+grams(powder)+')',
     pickups.length&&plural(pickups.length,'bidón recogido','bidones recogidos')+' ('+grams(picked)+')',
     refills.length&&plural(refills.length,'relleno','rellenos')+' · '+volume(refills.reduce((s,e)=>s+e.ml,0))+(refill?' ('+grams(refill)+')':sachets?' con sobres':' sin HC'),
     t.stopHc&&grams(t.stopHc)+' de comida en puestos',
-    t.tomaDrinkHc&&grams(t.tomaDrinkHc)+' en tomas de bebida'
+    t.tomaDrinkHc&&grams(t.tomaDrinkHc)+' en tomas de bebida',
+    left>=.5&&grams(left)+' sin beber al cambiar',
+    supply.finishHc>=.5&&grams(supply.finishHc)+' en meta'
   ].filter(Boolean);
   return {start:t.bikeLoaded+t.pocketHc+powder,collect:Math.round(picked+refill)+t.stopHc,
     total:t.hc+t.stopHc,objective:t.objective,notes};
@@ -47,7 +50,7 @@ export function carbsHtml(inv,time){
 }
 
 /** Una entrega y una recarga se distinguen incluso si coinciden en el mismo puesto. */
-export function supplyPoints(points,supply,refillName){
+export function supplyPoints(points,supply,refillName,minutes=new Map()){
   const events=new Map();
   for(const e of supply.events){
     const key=e.kind+'-'+e.ms;
@@ -60,7 +63,8 @@ export function supplyPoints(points,supply,refillName){
     const change=e?.leftMl>=1?'Quedan al llegar '+volume(e.leftMl)+(e.leftHc>=.5?' ('+grams(e.leftHc)+' HC)':''):'';
     const action=pick?'Recoge '+volume(p.ml)+' · '+bottleHc(p):
       e&&e.ml<1?'Sin relleno necesario':(e?.leftMl>=1?'Cambia a':'Rellena')+(e?' '+volume(e.ml):'')+' · '+refillName+(e?.hc>=.5?' · '+grams(e.hc)+' HC':'');
-    return {...p,kind,skip:e&&e.ml<1,action:[change,action].filter(Boolean).join(' · ')};
+    const pause=!pick&&minutes.get(p.d);
+    return {...p,kind,skip:e&&e.ml<1,action:[change,action,pause&&pause+' min'].filter(Boolean).join(' · ')};
   });
 }
 

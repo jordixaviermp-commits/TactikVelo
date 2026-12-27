@@ -83,7 +83,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v196';
+const APP_VERSION = 'v197';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -358,7 +358,7 @@ const initialRouteState=()=>({
   surf: null, sLoading: false, sErr: '', sProg: '',
   eleSrc: 'file', dem: null, demLoading: false, demErr: '', fountains: null, fLoading: false, fErr: '', services: null, svLoading: false, svErr: '', svProg: '', showServ: false,
   start: paramStart() || defaultStart(), stage: 'setup', range: null, climbView: 'medianas', profColor: 'subidas',
-  pace: { ftp: 250, rider: 72, bike: 8, profile: 'road_endurance', intent: 'z2', pFlat: 200, pClimb: 220, pDown: 100, drift: { on: false, afterH: 4, afterKm: 100, pct: 5 }, refillMin: 5, stopMin: 10, terrain: 'road', ok: { ftp: false, pFlat: false, pClimb: false, rider: false, bike: false, profile: false } },
+  pace: { ftp: 250, rider: 72, bike: 8, profile: 'road_endurance', intent: 'z2', pFlat: 200, pClimb: 220, pDown: 100, drift: { on: false, afterH: 4, afterKm: 100, pct: 5 }, refillMin: 0, stopMin: 0, terrain: 'road', ok: { ftp: false, pFlat: false, pClimb: false, rider: false, bike: false, profile: false } },
   wx: null, wxKey: '', wxErr: '', wxStale: null, wxLoading: false,
   view: 'sencilla', mode: 'viento', arrowsKm: 4, wps: [],
   feeding: false, gph: 80, gphAuto: false, every: 30, feedOnMap: true, feedMode: 'smart', custom: null,
@@ -426,6 +426,7 @@ function historyState(){
   put('ftp','FTP',at(p.ftp)+' W','vatios');put('bike','Bici',[S.bikeChoice?.name,R.BIKE_PROFILES[p.profile]?.label].filter(Boolean).join(' · '),'bici');put('mass','Pesos','Tú '+p.rider+' kg, bici '+p.bike+' kg','bici');
   put('engine','Motor',engineName(),'motor');put('drift','Fatiga',p.drift?.on?'−'+p.drift.pct+' %':'Sin bajar los vatios','fatiga');
   if(p.intent==='custom')put('watts','Vatios propios','Llano '+at(p.pFlat)+', subida '+at(p.pClimb)+', bajada '+at(p.pDown)+' W','vatios');
+  if(p.estimatedPauses===true)put('estimatedPauses','Pausas estimadas','Activadas','pausas');
   put('minutes','Minutos por parada','Relleno '+p.refillMin+', parada '+p.stopMin,'f-paradas');put('way','Sentido',S.reversed?'Invertido':'El del archivo','ruta');
   put('range','Tramo',S.range?'Del '+km(S.range[0])+' al km '+km(S.range[1]):'Toda la ruta','ruta');put('goal','Hora límite de llegada',S.arrivalGoal?hm(S.arrivalGoal):'Sin fijar','!deadlines');
   S.climbs.forEach((c,i)=>{
@@ -549,10 +550,17 @@ function build() {
   retime();
 }
 const officialOnly = () => S.fuel?.officialOnly === true;
-const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0 && (!officialOnly() || (w.type==='oficial' && !w.poi && w.d>0 && w.d<S.track.distance))).map((w) => ({ d: w.d, min: w.stop }));
+const dwellsNow = () => (S.wps || []).filter((w) => w.stop > 0 && w.d>0 && w.d<S.track.distance && (!officialOnly() || (w.type==='oficial' && !w.poi))).map((w) => ({ d: w.d, min: w.stop }));
 const watts = () => R.paceWatts(S.pace);
 /** Las paradas que añade la app: rellenar agua y las de «¿A qué vas?». */
-const autoStops = () => [...JSON.parse(S.stopsKey||'[]'),...(S.goalStops||[])];
+const timedRefills = () => JSON.parse(S.stopsKey||'[]');
+const autoStops = () => [...timedRefills(),...(S.goalStops||[])];
+// La propuesta y su aplicación parten del mismo tiempo en marcha, sin volver a contar las pausas aceptadas.
+function pauseBudget(base=dwellsNow(),fills=timedRefills()){
+  const distance=S.track.distance;
+  const plannedMin=[...base,...fills].reduce((sum,w)=>sum+(w.d>0&&w.d<distance?Math.min(180,w.min):0),0);
+  return {movingMs:S.tlBase?.moving||0,plannedMin,distance};
+}
 /** El ritmo que recibe el motor: con la potencia propia de cada subida situada en el tramo y el sentido actuales. */
 // Mismo objeto mientras no cambie nada: los motores lo usan como clave de su caché.
 let PACE_NOW = {};
@@ -612,7 +620,11 @@ const arrivalMax = () => {
   return pvClock(S.start + planTotal());
 };
 /** Paradas de rellenar de ahora ([{ d, min }]): solo con el avituallamiento activo y `refillMin` > 0. Se calculan con el tiempo base. */
-const refillStopList = () => withBase(() => (S.feeding && S.pace.refillMin > 0 ? R.refillDwells(refillsNow().map((r) => r.d), dwellsNow(), S.pace.refillMin) : []));
+const refillStopList = () => withBase(() => {
+  if(!S.feeding||!(S.pace.refillMin>0))return [];
+  const fixed=dwellsNow().concat(S.wps.filter(w=>w.stop===0&&w.d>0&&w.d<S.track.distance));
+  return R.refillDwells(refillsNow().map(r=>r.d),fixed,S.pace.refillMin);
+});
 /** Aire de cada tramo (viento de cara y densidad) según la previsión a la hora de paso; solo si la previsión es de estos puntos y este día. */
 const envFor = (start) => (S.wx && S.wxKey === wxKeyNow() ? { envAt: R.airEnv(S.samples, S.wx, start) } : {});
 /** ¿Se puede hablar de IF y «% del FTP»? No con «Personalizado» si el FTP nunca se ha puesto (valdría el de fábrica). */
@@ -720,8 +732,7 @@ function retime({engineOnly=false}={}) {
   Object.assign(S,{tlBase:S.tl,etasBase:S.etas,alongBase:S.along,
     tlBaseSlow:S.tlSlow,etasBaseSlow:S.etasSlow,alongBaseSlow:S.alongSlow});
   const stops=refillStopList();
-  // El tiempo parado de «¿A qué vas?», menos lo que ya se para en el plan.
-  S.goalStops = R.goalStops(S.pace,{movingMs:S.tlBase.moving,plannedMin:[...base,...stops].reduce((a,w)=>a+w.min,0),distance:S.track.distance});
+  S.goalStops = R.goalStops(S.pace,pauseBudget(base,stops));
   if(stops.length||S.goalStops.length)applyTimelines(calculate([...base,...stops,...S.goalStops]),validWx);
   S.stopsKey = JSON.stringify(stops);
   placeMeals();
@@ -1033,7 +1044,8 @@ function briefingDay(m,inv=null){
     const nums=k=>raw.map(w=>w[k]).filter(Number.isFinite),pop=nums('rainProb'),feels=nums('temp'),gust=nums('gust');
     const {cuts,against,share,partial}=briefingWind(rows,T,d=>R.timeAt(P,tl.t,d),kinds);
     const points=(m?.points||[]).filter(p=>p.d>0&&p.d<T);
-    const supplies=supplyPoints(points,inv?.supply||{events:[]},m?.official?'agua':inv?refillName():'');
+    const minutes=new Map(timedRefills().map(r=>[r.d,r.min]));
+    const supplies=supplyPoints(points,inv?.supply||{events:[]},m?.official?'agua':inv?refillName():'',minutes);
     const posts=[
       ...sts.filter(x=>x.d<T).map(x=>({d:x.d,kind:'stop',go:'f-paradas',title:x.name||'Avituallamiento',
         note:[x.stop?x.stop+' min':'sin parar',x.water&&(!m||points.some(p=>p.ml==null&&Math.abs(p.d-x.d)<1))?'agua':'',x.food==='no'?'':'comida'].filter(Boolean).join(' · ')})),
@@ -2275,9 +2287,11 @@ function loadRouteInputs(name,points,settings) {
   const pts = Array.isArray(points[0]) ? points : points.map(p=>[p.lat,p.lon,p.ele??null]);
   const id = settings?.id || `r${Date.now().toString(36)}`;
   HIST=null;
-  // Se puede reutilizar el ritmo al abrir otro track, pero no su dificultad ni la compañía.
-  if(!settings?.pace)S.pace=withCompany(withMtbTrail(S.pace,'auto'),'solo');
-  if(!settings?.pace&&S.pace.climbs){S.pace={...S.pace};delete S.pace.climbs;}
+  // Se puede reutilizar el ritmo, pero los minutos y la aceptación de pausas pertenecen a cada plan.
+  if(!settings?.pace){
+    const {climbs,estimatedPauses,manualStopTimes,...pace}=withCompany(withMtbTrail(S.pace,'auto'),'solo');
+    S.pace={...pace,refillMin:0,stopMin:0};
+  }
   Object.assign(S, { id, name, raw: pts, sources:Wizard.preferences(settings?.sources), view:'sencilla',
     stepSession:null, pendingSurface:null, surfaceAttempted:false, routeFormat:settings?.routeFormat==='FIT'?'FIT':'GPX', exp: exportSettings(settings?.exp), simpCache: null,
     riskOff: {}, demLoading: false, demWait: false, wxLoading: false, mudLoading: false, mudErr: null, mud: null,
@@ -2582,7 +2596,7 @@ function bookData(tomas){
     name:v.name||(kind==='water'?v.kind:R.SERVICE_KINDS[v.kind])||'Punto de agua',type:(kind==='water'?v.kind:R.SERVICE_KINDS[v.kind])||'',
     where:v.off<30?'Junto al recorrido':'A '+int(v.off)+' m · Desvío no incluido',
     state:kind==='service'?v.hours||'Horario sin confirmar':v.check?.status==='dry'?'Marcada sin agua':waterPointInfo(v.d).confirmed?'Disponibilidad registrada':'Sin comprobar',
-    refill:poiWaterAllowed(kind,v),stop:kind==='water'?0:(S.pace.stopMin||10)}));
+    refill:poiWaterAllowed(kind,v),stop:kind==='water'?0:(S.pace.stopMin??0)}));
   const pois={water:{list:poi('water',fountains()),load:!S.fountains&&!S.fLoading&&S.sources?.water!==false,
       note:S.fLoading?'Buscando fuentes…':S.sources?.water===false?'Las fuentes están desactivadas en esta ruta.':S.fErr||(S.fountains?'Sin más fuentes cerca del recorrido.':'Fuentes sin buscar.')},
     service:{list:poi('service',services()),load:!S.services&&!S.svLoading,
@@ -2992,22 +3006,22 @@ function nutriPlan(P,clock){
   // El reparto del motor con los mismos ajustes, para comparar con las tomas del ciclista.
   const engine=feed&&F.tomas?withFuel({F:{tomas:null}},()=>feeding()):tomas,same=f=>engine.some(e=>Math.abs(e.d-f.d)<150&&tomaLabel(e)===tomaLabel(f)&&Math.abs(e.grams-f.grams)<1);
   const spentKj=d=>{const kj=workAt(work,d);return Number.isFinite(kj)?int(kj)+' kJ':'';};
-  const mins=v=>[...new Set([...STOP_MIN,v])].sort((a,b)=>a-b);
+  const refillMinutes=new Map(timedRefills().map(w=>[w.d,w.min]));
   const points=[
     ...tomas.map((f,i)=>{
       const caf=f.items.reduce((n,it)=>n+(it.food?.caf||0)*it.n,0),station=f.station===undefined?'':f.station?.name||sts.find(s=>Math.abs(s.d-f.d)<300)?.name||'la parada';
       return {id:'food-'+i,kind:'food',i,d:f.d,grams:f.grams,own:!!F.tomas&&!same(f),station,move:!station,label:f.items.map(it=>(it.n>1?it.n+'× ':'')+(it.food?.name||'Toma')).join(' + ')+' · '+int(f.grams)+' g',
         note:[/kJ/.test(tomaContext(f.d,f.ms,f).text)?'':spentKj(f.d),tomaContext(f.d,f.ms,f).text,caf?int(caf)+' mg de cafeína':''].filter(Boolean).join(' · ')};
     }),
-    ...fills.map((r,i)=>{const w=waterPointInfo(r.d);return {id:'water-'+i,kind:'water',i,d:r.d,move:true,own:!r.smart,label:r.font||waterNameAt(r.d)||'Rellenar bidones',note:(w.unavailable?'Marcada sin agua':w.confirmed?'Agua registrada':'Sin confirmar')+' · con '+refillName()};}),
+    ...fills.map((r,i)=>{const w=waterPointInfo(r.d);return {id:'water-'+i,kind:'water',i,d:r.d,min:refillMinutes.get(r.d)||0,move:true,own:!r.smart,label:r.font||waterNameAt(r.d)||'Rellenar bidones',note:(w.unavailable?'Marcada sin agua':w.confirmed?'Agua registrada':'Sin confirmar')+' · con '+refillName()};}),
     ...picks.map(b=>({id:'bottle-'+b.k,kind:'bottle',i:b.k,d:b.d,ml:b.ml,move:true,label:'Coger bidón de '+b.ml+' ml',note:[b.name,bottleMix(b)].filter(Boolean).join(' · ')})),
     ...sts.map(s=>{
       const given=tomas.filter(f=>f.station!==undefined&&Math.abs(f.d-s.d)<300).reduce((n,f)=>n+f.grams,0),poi=!!S.wps[s.i].poi;
       return {id:'stop-'+s.i,kind:'stop',d:s.d,move:!poi,label:s.name||(official?'Avituallamiento oficial':'Parada'),
         note:[s.stop?s.stop+' min':'Sin parar',s.water?'agua':'',official?'':FOOD_AT.find(([v])=>v===s.food)[1].toLowerCase(),given?int(given)+' g':''].filter(Boolean).join(' · '),
-        stop:{i:s.i,d:s.d,min:s.stop,mins:mins(s.stop),water:s.water,food:s.food,foods:FOOD_AT,move:!poi,exact:official,bring:!official&&s.food==='trae'?bringEditor(s):''}};
+        stop:{i:s.i,d:s.d,min:s.stop,water:s.water,food:s.food,foods:FOOD_AT,move:!poi,exact:official,bring:!official&&s.food==='trae'?bringEditor(s):''}};
     }),
-    ...(official?[]:S.wps.map((w,i)=>({w,i})).filter(({w})=>w.stop>0&&w.type!=='oficial'&&w.d<=total).map(({w,i})=>({id:'stop-'+i,kind:'stop',d:w.d,label:w.name||'Parada',note:w.stop+' min'+(w.water?' · agua':''),stop:{plain:true,i,d:w.d,min:w.stop,mins:mins(w.stop)}}))),
+    ...(official?[]:S.wps.map((w,i)=>({w,i})).filter(({w})=>w.stop>0&&w.type!=='oficial'&&w.d<=total).map(({w,i})=>({id:'stop-'+i,kind:'stop',d:w.d,label:w.name||'Parada',note:w.stop+' min'+(w.water?' · agua':''),stop:{plain:true,i,d:w.d,min:w.stop}}))),
     ...dry.map((s,i)=>({id:'dry-'+i,kind:'dry',d:s.from,end:s.to,label:'Te quedas sin agua',note:'Hasta '+(s.to>=total-1?'la meta':'el km '+km(s.to))+(official?'':' · faltan '+int(Math.ceil(effortDemand(drinkEffort(),mlPerHour(),R.timeAt(P,S.tl.t,s.from),R.timeAt(P,S.tl.t,s.to))/10)*10)+' ml'),
       fix:official?0:Math.max(500,Math.min(s.from-300,suggestWaterKm()))}))
   ].sort((a,b)=>a.d-b.d);
@@ -3227,6 +3241,11 @@ const RITMO_OPS={
     if(!options||!Object.hasOwn(options,c.value))return false;
     const {[c.key]:old,...pace}=S.pace;S.pace=c.value?{...pace,[c.key]:c.value}:pace;
   },
+  estimatedPauses:c=>{
+    const {estimatedPauses,...pace}=S.pace;
+    if(c.on===true && !R.goalPauseMinutes(pace,pauseBudget()))return false;
+    S.pace=c.on===true?{...pace,estimatedPauses:true}:pace;
+  },
   rideGoal:c=>{if((S.pace.goal||'')===c.value)return false;S.pace=R.applyGoal(S.pace,c.value);},
   descent:c=>{const next=riderDescent({...S.pace.descent,[c.key]:c.value}),{descent,...pace}=S.pace;S.pace=next?{...pace,descent:next}:pace;},
   /** Bici del garaje para esta ruta, sin cambiar cómo bajas aquí. */
@@ -3241,6 +3260,22 @@ const RITMO_OPS={
 /** Cómo se mira el mapa y dónde se ponen sus puntos. No es parte del plan y vale en las tres ventanas que lo enseñan. */
 const MAP_OPS={
   station:c=>addStops([c.d]),
+  // Al asignar minutos a un relleno pasa a ser una parada fija. Los demás rellenos conservan su modo.
+  refillTime:c=>{
+    if(officialOnly()||!Number.isInteger(c.min)||c.min<0||c.min>180)return false;
+    const r=refillsNow().find(v=>v.d===c.d);
+    if(!r||!(r.d>0&&r.d<S.track.distance))return false;
+    holdMeals();
+    const F=fuel();
+    if(!r.smart){
+      F.drinkMode='manual';
+      F.refills.splice(r.manualIndex,1);
+    }
+    const here=S.wps.find(w=>w.type==='oficial'&&Math.abs(w.d-r.d)<1);
+    if(here){here.water=true;here.stop=c.min;}
+    else S.wps.push({d:r.d,type:'oficial',name:r.font||waterNameAt(r.d)||'Rellenar bidones',water:true,food:'no',stop:c.min});
+    S.wps.sort((a,b)=>a.d-b.d);
+  },
   /** Coger un bidón más en ruta, como el último que llevas. */
   pick:c=>{
     const F=fuel(),l=F.bottles.at(-1)||{ml:F.bottleSize||600,hc:0,na:0,auto:true};
@@ -3292,7 +3327,9 @@ function rutaView(){
   const sh=R.surfaceShare(surfSegs(),T),known=sh.carretera+sh.pista+sh.sendero,h=hardest();
   const cat=c=>catOf(c)?(catOf(c)==='HC'?'Puerto especial':'Puerto de '+catOf(c)+'ª'):c.kind==='puerto'||c.gain>=100?'Puerto':'Repecho';
   const count=v=>R.climbFilter(S.climbs,v).length;
-  return {range:S.range,full:S.full.distance,gain:t.gain,loss:t.loss,hard:R.difficulty(t),noisy:S.eleSrc==='file'&&S.full?.quality?.noise>=4,known,searching:!!S.sLoading,surfErr:S.sErr||'',share:sh,
+  const budget=pauseBudget();
+  return {pauseMinutes:R.goalPauseMinutes(S.pace,budget),plannedMinutes:Math.round(budget.plannedMin),
+    range:S.range,full:S.full.distance,gain:t.gain,loss:t.loss,hard:R.difficulty(t),noisy:S.eleSrc==='file'&&S.full?.quality?.noise>=4,known,searching:!!S.sLoading,surfErr:S.sErr||'',share:sh,
     colors:{carretera:surfColor('carretera'),pista:surfColor('pista'),sendero:surfColor('sendero'),none:surfColor('')},view:S.climbView,counts:{todas:count('todas'),medianas:count('medianas'),grandes:count('grandes')},
     hardest:h?(climbName(h)?climbName(h)+', ':'')+km(h.length)+' km al '+pct(h.avg):'',
     climbs:shown().map(c=>{const i=S.climbs.indexOf(c);return {i,no:climbNo(c),name:climbName(c)||'',title:climbName(c)?climbName(c)+' · '+cat(c):cat(c),start:c.start,end:c.end,avg:c.avg,gain:c.gain,ms:at(c.end)-at(c.start),color:catColor(c),ink:catInk(c),watts:ownPower(c)?.w??watts().climb,card:()=>climbCard(i,true)};}),
@@ -3491,10 +3528,10 @@ function ritmoData(){
     const segs=surfSegs(),sum=(...cls)=>segs.filter(s=>cls.includes(s.cls)).reduce((n,s)=>n+s.d1-s.d0,0),known=sum('carretera','pista','sendero');
     const g=riderGarage(),b=S.bikeChoice,bike=g.bikes.find(x=>x.id===b?.id),arrive=pvArrival(start+Math.round(tl.total/60000)*60000),[at,day]=arrive.at.split(' (');
     const same=bike&&JSON.stringify(snapshotBike(bike))===JSON.stringify(b)&&p.profile===b.profile&&(b.mass==null||p.bike===b.mass)&&(p.tyre||'')===(b.tyre||'')&&(p.position||'')===(b.position||'');
-    const saved=new Map(),known_=c=>saved.get(JSON.stringify(c));
+    const saved=new Map(),known_=c=>saved.get(JSON.stringify(c)),fills=timedRefills();
     return {name:S.name,points:P,hasEle:S.track.hasEle,pathKey:S.sources?.surface===false?null:surfKey(),line:stripLine(tl),clock:d=>hm(start+R.timeAt(P,tl.t,d)),at:ms=>hm(start+ms),
       day:dayShort(start),time:localInput(start).slice(11),total:tl.total,moving:tl.moving,seg:tl.seg,wind:!!tl.wind,arrive:{at,day:day?'el '+day.slice(0,-1):'',range:arrive.range},
-      pauses:(tl.t.dw||[]).map(x=>({d:x.d,ms:x.ms,water:!S.wps.some(v=>v.stop>0&&Math.abs(v.d-x.d)<1)})),load:R.rideLoad(tl.seg,p.ftp),ftpShown:ftpShown(),limits:PACE_LIMITS,
+      pauses:(tl.t.dw||[]).map(x=>({d:x.d,ms:x.ms,water:fills.some(v=>v.d===x.d),estimated:(S.goalStops||[]).some(v=>v.d===x.d)})),load:R.rideLoad(tl.seg,p.ftp),ftpShown:ftpShown(),limits:PACE_LIMITS,
       pace:planCopy({...p,ok:R.paceOk(p.ok)}),watts:w,base,planned:Object.fromEntries(['flat','climb','down'].map(z=>[z,Math.round(p.ftp*R.intentShares(p,base)[z])])),climbs:climbsView(),
       quality:paceQ(),unpaved:known>=S.track.distance*.5?100*sum('pista','sendero')/known:null,trail:['mtb','gravel'].includes(p.terrain)?{share:trail?.senderoShare,estimated:(trail?.coverage||0)<.999}:null,
       physics:{cda:bp.cda,crr:bp.crr,vmax:bp.vmax*(bp.ride?(bp.terrain==='road'?bp.ride.road:bp.ride.dirt):1)},gear:gearText(p),
@@ -3508,7 +3545,7 @@ function ritmoData(){
   });
 }
 /** Sitio de cada apartado de Ruta y de Tiempo. */
-const RUTA_AT={ruta:{},climbs:{face:'ruta',tab:'subidas'},firme:{face:'ruta',go:'firme'},altitud:{face:'ruta',go:'altitud'},analisis:{face:'ruta',tab:'analisis'},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},tramos:{face:'ritmo',tab:'tramos'},bici:{face:'ritmo',tab:'bici'},intensidad:{face:'ritmo',go:'intensidad'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{face:'ruta',go:'perfil'},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'},'!deadlines':{face:'ruta',go:'objetivos'}};
+const RUTA_AT={ruta:{},pausas:{face:'ruta',go:'pausas'},climbs:{face:'ruta',tab:'subidas'},firme:{face:'ruta',go:'firme'},altitud:{face:'ruta',go:'altitud'},analisis:{face:'ruta',tab:'analisis'},trabajo:{face:'ruta',go:'trabajo'},motor:{face:'ruta',go:'motor'},vatios:{face:'ritmo',go:'ritmo'},fatiga:{face:'ritmo',go:'fatiga'},tramos:{face:'ritmo',tab:'tramos'},bici:{face:'ritmo',tab:'bici'},intensidad:{face:'ritmo',go:'intensidad'},cambios:{face:'ritmo',changes:true},confianza:{face:'ruta',go:'confianza'},mapcard:{face:'mapa'},profbox:{face:'ruta',go:'perfil'},puntos:{tab:'datos',go:'puntos'},poner:{face:'mapa',go:'poner'},'!range':{tab:'datos',go:'recorrido'},tiempo:{face:'tiempo'},'wx-chart':{face:'tiempo',go:'graficas'},'wx-table':{face:'tiempo',go:'horas'},'wx-kit':{face:'tiempo',go:'ropa'},'f-equipo':{face:'tiempo',go:'equipo'},'!best':{face:'tiempo',tab:'salida'},'!deadlines':{face:'ruta',go:'objetivos'}};
 function openRitmo(from=null,prev=null){
   if(afterClose(()=>openRitmo(from,prev)))return;
   const back=prev||bookBack();BOOK_BACK=null;
@@ -4240,7 +4277,7 @@ const strategyVersion=()=>({id:'e'+Date.now().toString(36)+Math.random().toStrin
 /** Vuelve a lo que propone la app para esta ruta. Se quedan el recorrido, los puestos del archivo, tu bici, la intensidad, la salida y los nombres. */
 function clearStrategy(){
   const {climbs,...pace}=R.applyGoal(S.pace,'');
-  S.pace={...pace,intent:pace.intent==='custom'?'z2':pace.intent,refillMin:5,stopMin:10,drift:{on:false,afterH:4,afterKm:100,pct:5}};
+  S.pace={...pace,intent:pace.intent==='custom'?'z2':pace.intent,refillMin:0,stopMin:0,drift:{on:false,afterH:4,afterKm:100,pct:5}};
   Object.assign(S,{wps:S.wps.filter(w=>w.file).map(({d,type,name,gpxLabel})=>({d,type,name,...(gpxLabel?{gpxLabel}:{}),water:true,food:'no',file:true})),fuel:S.fuel&&(sweatChoice()!=='auto'||S.fuel.saltSweat)?{...FUEL_DEF(),sweat:sweatChoice()||'auto',saltSweat:S.fuel.saltSweat||null}:null,feedMode:'smart',every:30,gph:80,gphAuto:true,cutoffs:[],arrivalGoal:null,riskOff:{},exp:exportSettings()});
   applyWorkPreference();
 }
@@ -4379,7 +4416,7 @@ function engineWhy(key,pace){
 const enginePreviews=new WeakMap();
 function engineTimeline(key,pace=S.pace){
   const tl=referenceTimeline(key);
-  if(!tl||pace===S.pace&&(S.exp.engine===key||!(S.feeding&&S.pace.refillMin>0&&drinkMode()==='smart')))return tl;
+  if(!tl||pace===S.pace&&(S.exp.engine===key||!(S.pace.estimatedPauses===true||S.feeding&&S.pace.refillMin>0&&drinkMode()==='smart')))return tl;
   const saved=enginePreviews.get(tl),stamp=JSON.stringify([S.fuel,S.feeding,S.view]);
   if(saved?.pace===pace&&saved.plan===S.tl&&saved.stamp===stamp)return saved.value;
   const preview=strategyEvaluate(S.start,key,true,pace),value=preview.engine===key?preview.timeline:null;
@@ -4889,9 +4926,9 @@ function setupCompany(key){
 /** Lo que ha puesto «¿A qué vas?», tal como está ahora. */
 function goalNote(){
   const extra=isXcm(S.pace)?' · Táctica XCM en el Brífing':'';
-  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas'+extra;
+  const g=R.GOALS[S.pace.goal];if(!g)return 'Ajusta intensidad, bajadas y fatiga'+extra;
   const down={careful:'prudentes',fast:'rápidas'}[S.pace.descent?.dirt]||'normales';
-  const stops=g.stopsPerHour?`${String(g.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
+  const stops=g.stopsPerHour?(S.pace.estimatedPauses===true?'pausas estimadas activas':'pausas opcionales en Ruta'):'sin pausas estimadas';
   return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`+extra;
 }
 function setupIntentHtml(){
@@ -5978,16 +6015,17 @@ function plannerOverview({I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain,ready})
   const stats=pvStat('!range','Distancia',km(t.distance),'km')+pvStat('altitud','Desnivel',has?'+'+int(t.gain):'—',has?'m':'')+
     pvStat('climbs','Puertos',has?climbN:'—')+pvStat('confianza','Duración',clockDuration(ref.total),'h');
   const breakdown=esc(Wizard.stopSummary(S,ref).breakdown);
-  const aux = ['Media <b>'+(mov>0?nf1.format(t.distance*3600/mov)+' km/h':'—')+'</b>',
-    breakdown||'Paradas <b>0 min</b>',
-    Number.isFinite(work)?'<b>'+int(work)+' kJ</b>':''];
+  const pauseLink=jump('pausas','<span>'+(breakdown||'Paradas <b>0 min</b>')+'</span>'+pvArrow);
+  const aux=S.view==='sencilla'?pauseLink:
+    '<span>Media <b>'+(mov>0?nf1.format(t.distance*3600/mov)+' km/h':'—')+'</b></span>'+pauseLink+
+    (Number.isFinite(work)?jump('trabajo','<b>'+int(work)+' kJ</b>'):'');
   const df=R.difficulty(t);
   const flow=pvFlow(RL);
   const mainTitle=pvHead(flow.stages[0],'ruta','Ruta',(ref!==S.tl?REFERENCES[S.exp.reference]+' · ':'')+(S.range?'Tramo · ':'')+(has?df.label+' · '+int(df.points)+' pts':'Sin altitud'));
   const goalLabel=Number.isFinite(S.arrivalGoal)?'Meta '+pvClock(S.arrivalGoal):'Objetivos';
   const head='<div class="pv-route-title">'+mainTitle+jump('!deadlines',plannerIcon('flag')+goalLabel,'pv-goal','Editar horarios objetivo y hora límite de llegada')+'</div>';
   const statsHtml='<div class="pv-figures"><div class="pv-values pv-four">'+stats+'</div>'+
-    (S.view==='sencilla'?(breakdown&&'<div class="pv-aux">'+breakdown+'</div>'):jump('trabajo',aux.filter(Boolean).map(s=>'<span>'+s+'</span>').join(''),'pv-aux'))+'</div>';
+    '<div class="pv-aux">'+aux+'</div></div>';
   const extra = S.view==='completa' ? '<div class="pv-links pv-extra">'+jump('climbs','Subidas')+jump('firme','Firme')+jump('puntos','Puntos')+jump('analisis','Análisis')+'</div>':'';
   const goal = activeCutoffs().length ? deadlineCompact() : '';
   const route='<section class="pv-route">'+head+statsHtml+goal+extra+'</section>';
@@ -6457,7 +6495,7 @@ function poiWaterAllowed(kind,v) {
 }
 function poiPopup(kind,v) {
   const saved = savedPoi(kind,v.id), waterAllowed = poiWaterAllowed(kind,v);
-  const title = v.name || v.kind || 'Punto de agua', stop = saved?.stop ?? (kind === 'water' ? 0 : (S.pace.stopMin || 10));
+  const title = v.name || v.kind || 'Punto de agua', stop = saved ? (saved.stop??0) : (kind === 'water' ? 0 : (S.pace.stopMin??0));
   const label = kind === 'water' ? v.kind : R.SERVICE_KINDS[v.kind];
   return `<div class="poi-popup">
     <strong>${esc(title)}</strong><small>${esc(label || '')} · km <span class="num">${km(v.d)}</span> · <span class="num">${hm(at(v.d))}</span></small>
@@ -6476,8 +6514,7 @@ function savePoi(kind,id,minutes,refill) {
   const prev=savedPoi(kind,id), water=!!refill && poiWaterAllowed(kind,v);
   let stop=Number(minutes);
   if (!Number.isFinite(stop)) stop=0;
-  stop=Math.max(0,Math.min(120,Math.round(stop)));
-  if (water && !stop) stop=Math.max(1,S.pace.refillMin || 5);
+  stop=Math.max(0,Math.min(180,Math.round(stop)));
   const changed=(!prev ? stop>0 || water : prev.stop!==stop || prev.water!==water);
   if (changed) holdMeals();
   const name=v.name || v.kind || 'Punto de agua';
@@ -9585,7 +9622,7 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.stopsel) {
     const k = t.dataset.stopsel, v = Math.max(0, Math.min(60, parseInt(t.value, 10) || 0));
     if (k === 'refillMin') holdMeals();
-    S.pace[k] = v; if (k === 'refillMin') retime(); update();
+    S.pace={...S.pace,[k]:v,manualStopTimes:true}; if (k === 'refillMin') retime(); update();
   }
   else if(t.dataset.setupPosition!==undefined){
     const {position,...pace}=S.pace;S.pace=t.value?{...pace,position:t.value}:pace;BKEY=null;WMEMO=null;retime();update();
@@ -9672,12 +9709,11 @@ document.addEventListener('change', (e) => {
     holdMeals();
     w.stop = Math.max(0, Math.min(180, parseInt(t.value, 10) || 0)); retime(); update();
   }
-  else if (t.dataset.stwater !== undefined) { const w = S.wps[+t.dataset.stwater]; if (w) { if (w.poi && t.checked && !poiWaterAllowed(w.poi.category,poiData(w.poi.category,w.poi.id))) { t.checked=false; return; } holdMeals(); w.water=t.checked; if(w.poi && w.water && !w.stop) { w.stop=Math.max(1,S.pace.refillMin||5); retime(); } } update(); }
+  else if (t.dataset.stwater !== undefined) { const w = S.wps[+t.dataset.stwater]; if (w) { if (w.poi && t.checked && !poiWaterAllowed(w.poi.category,poiData(w.poi.category,w.poi.id))) { t.checked=false; return; } holdMeals(); w.water=t.checked; retime(); } update(); }
   else if (t.dataset.stfood !== undefined) {
     const w = S.wps[+t.dataset.stfood]; if (!w) return;
     holdMeals();
     w.food = t.value; if (w.food === 'trae' && !(w.bring || []).length) w.bring = [{ name: '', g: 0, hc: 0, na: 0 }];
-    if (w.food === 'trae' && !w.stop) { w.stop = 10; retime(); }   // te traen algo: lo normal es parar unos minutos
     update();
   }
   else if (t.dataset.bring) {

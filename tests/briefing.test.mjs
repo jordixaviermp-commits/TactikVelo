@@ -96,12 +96,12 @@ test('El perfil mantiene comida, bebida, puesto, recarga y recogida con kilómet
   const items=[{n:1,food:{kind:'gel',name:'Gel <prueba>',hc:30}},{n:1,food:{kind:'bebida',name:'Isotónica',hc:20}}];
   const points=supplyPoints([{d,ms:100},{d,ms:100,ml:600,hc:40}],{events:[
     {kind:'refill',ms:100,ml:500,hc:0},{kind:'pick',ms:100,ml:600,hc:40,leftMl:200,leftHc:12}
-  ]},'agua');
+  ]},'agua',new Map([[100,4]]));
   const marks=briefingMarks({total,clock,meals:[{d,items},{d:500,items:[]}],drinks:[{d:8000,portion:1}],
     points,stops:[{kind:'stop',d,title:'Puesto A'}]});
   assert.deepEqual(marks.map(m=>m.kind),['drink','stop','water','bottle','food','drink']);
   assert.match(marks[0].label,/¼ bidón/);
-  assert.match(marks[2].label,/Rellena 500 ml · agua/);
+  assert.match(marks[2].label,/Rellena 500 ml · agua · 4 min/);
   assert.match(marks[3].label,/200 ml \(12 g HC\).*600 ml · 40 g HC/);
   assert.equal(marks[4].at,'00:44 +1');
   const graph=briefingProfile({id:'trial',track:{distance:total,points:[]},marks,read:()=>'',dry:[],arrival:'01:00 +1'});

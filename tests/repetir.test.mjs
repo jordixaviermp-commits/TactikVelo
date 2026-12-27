@@ -25,3 +25,12 @@ test('la copia conserva la configuración y separa fechas, referencias, historia
   copy.wps[0].stop=15;copy.fuel.bottles[0].ml=750;copy.pace.ftp=310;
   assert.deepEqual(p,before);
 });
+
+test('repetir una salida conserva las paradas manuales y requiere volver a activar las pausas estimadas',()=>{
+  const plan={id:'a',pace:{profile:'mtb',goal:'rodar',estimatedPauses:true},
+    wps:[{d:1000,stop:0,water:true},{d:5000,stop:7,type:'oficial'}]};
+  const before=structuredClone(plan),copy=repeatPlan(plan,900,'b');
+  assert.deepEqual(copy.pace,{profile:'mtb',goal:'rodar'});
+  assert.deepEqual(copy.wps,plan.wps);
+  assert.deepEqual(plan,before);
+});
