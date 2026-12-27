@@ -5,6 +5,23 @@ import Toybox.Lang;
 import Toybox.StringUtil;
 import Toybox.System;
 
+// Con Bluetooth aún no disponible, el Edge puede responder en la propia
+// llamada sin entregar el tercer argumento. El método enlazado guarda el
+// número de esta petición, incluso si ya se inició otra al volver a la página.
+class EdgeSyncReply {
+    private var target as EdgeSync;
+    private var requestId as Number;
+
+    function initialize(sync as EdgeSync,id as Number) {
+        target=sync;
+        requestId=id;
+    }
+
+    function onResponse(code as Number,body as Communications.ContentType?) as Void {
+        target.receive(code,body,requestId);
+    }
+}
+
 // La descarga sólo se inicia al pintar el campo antes de START. El callback
 // deja el mensaje en espera. La vista vuelve a comprobar el reloj antes de
 // decodificar, guardar o confirmar, incluso si la respuesta llega tarde.
@@ -141,12 +158,12 @@ class EdgeSync {
     }
 
     function post(key as String,revision as String,id as Number) as Void {
+        var reply=new EdgeSyncReply(self,id);
         Communications.makeWebRequest(ENDPOINT,{"p_token"=>key,"p_ack"=>revision},{
             :method=>Communications.HTTP_REQUEST_METHOD_POST,
             :headers=>{"Content-Type"=>Communications.REQUEST_CONTENT_TYPE_JSON,"apikey"=>API_KEY},
-            :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON,
-            :context=>id
-        },method(:receive));
+            :responseType=>Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        },reply.method(:onResponse));
     }
 
     function tick(now as Number) as Void {
@@ -162,7 +179,7 @@ class EdgeSync {
         catch(e){pending=false;unavailable();}
     }
 
-    function receive(code as Number,body as Communications.ContentType?,id as Object) as Void {
+    function receive(code as Number,body as Communications.ContentType?,id as Number) as Void {
         if(!pending || id!=serial){return;}
         pending=false;
         if(code!=200 || !(body instanceof Dictionary)){unavailable();return;}

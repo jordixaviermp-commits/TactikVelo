@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v202 · Race Display 66 en el Edge 850
+
+- En Preparar Race Display, elige la versión del campo instalado. La opción de compatibilidad mantiene los planes anteriores. La v66 añade campos por pantalla y conserva la selección al guardar cada estrategia.
+- En el perfil, el círculo lima es el ciclista. La flecha azul sigue la estrategia. Cuando coinciden se ve un aro azul. Subida mantiene el desfase general y calcula el parcial desde el pie, con NP desde la primera ventana completa de 30 segundos.
+- Race XCM muestra potencia y trabajo acumulado de forma predeterminada. El FIT y el mapa nativo de Garmin se gestionan por separado. El campo muestra maniobras identificadas del trayecto activo.
+- En un desvío confirmado, el aviso de navegación tiene prioridad. El tiempo real sigue contando. El perfil permite abrir la lista de tomas.
+
 ## v201 · Resumen del Planner
 
 - Salida, duración, llegada y potencia normalizada se leen sobre el perfil y abren su detalle. El botón de ajustes muestra el modo actual. En «Modificar estrategia» se puede elegir Sencilla, Rápida o Completa.

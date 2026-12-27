@@ -52,6 +52,15 @@ class DisplaySettings {
     var work as WorkPlan?;
     var layout as Number = 0;
     var climbRanges as Array<Number> = [];
+    // Sin Y1 se conservan los cuatro ajustes locales de Connect IQ.
+    var race66 as Array<Number> = [];
+    var climb66 as Array<Number> = [0,16,17,18,19];
+    var xcm66 as Array<Number> = [0,9];
+    var titles as Dictionary<Number,String> = {};
+    function climbName(idx as Number) as String {
+        var title=titles.get(idx);
+        return title==null?"":title;
+    }
     // Buscar la siguiente cima en O(log n), también en recorridos muy largos.
     private function upperTop(list as Array<Number>,d as Float,stride as Number) as Number {
         var lo=0,hi=list.size()/stride;
@@ -92,7 +101,7 @@ class DisplaySettings {
     function load(code as String, route as RacePlan) as Boolean {
         var reader=new DisplayDecoder();
         if(!reader.header(code,route)){return false;}
-        if(!reader.climbs()){return false;}
+        if(!reader.climbs() || reader.lastTitle>=reader.data.climbRanges.size()){return false;}
         if(!reader.strategy()){return false;}
         if(!reader.reminders()){return false;}
         if(!reader.terrain()){return false;}
@@ -101,6 +110,7 @@ class DisplaySettings {
         relief=data.relief;fitAlerts=data.fitAlerts;alertSourceSet=data.alertSourceSet;
         feeds=data.feeds;
         layout=data.layout;climbRanges=data.climbRanges;work=data.work;
+        race66=data.race66;climb66=data.climb66;xcm66=data.xcm66;titles=data.titles;
         mapFields=data.mapFields;splitWater=data.splitWater;fields=data.fields;
         dark=data.dark;profile=data.profile;portions=data.portions;cues=data.cues;ascent=data.ascent;
         knots=data.knots;summits=data.summits;stops=data.stops;
@@ -159,6 +169,7 @@ class DisplaySettings {
 // Cada etapa vuelve al mismo marco pequeño. Ninguna guarda el texto
 // ni referencias al lector después de terminar la carga.
 class DisplayDecoder {
+    var lastTitle as Number = -1;
     var data as DisplaySettings = new DisplaySettings();
     private var chars as Array<Number> = [];
     private var start as Number = 0;
@@ -217,6 +228,53 @@ class DisplayDecoder {
                band[1]==band[2] || band[0]==band[2]){return false;}
             data.mapFields=band;
             start+=4;
+        }
+        if(start<end && chars[start]==34){
+            if(td3 || start+15>end || chars[start+1]!=1){return false;}
+            start+=2;
+            data.climb66=[];data.xcm66=[];
+            if(!slots(data.race66,4,15) || !slots(data.climb66,5,20) ||
+               !slots(data.xcm66,2,15)){return false;}
+            return titles(code);
+        }
+        return true;
+    }
+
+    private function slots(dest as Array<Number>,count as Number,limit as Number) as Boolean {
+        var mask=0;
+        for(var i=0;i<count;i++){
+            var id=chars[start];
+            start++;
+            if(id>limit || (mask & (1<<id))!=0){return false;}
+            dest.add(id);mask=mask | (1<<id);
+        }
+        return true;
+    }
+    // El índice de activeClimb apunta al primer metro del par [pie,cima].
+    private function titles(code as String) as Boolean {
+        var extra="0ZÁÉÍÓÚÀÈÒÏÜÑÇ'-·.";
+        var count=value(chars,start,2);
+        start+=2;
+        for(var i=0;i<count;i++){
+            if(start+3>end){return false;}
+            var key=value(chars,start,2)*2;
+            var len=chars[start+2];
+            start+=3;
+            if(len==0 || start+len>end || data.titles.hasKey(key)){return false;}
+            var title="";
+            var stop=start+len;
+            while(start<stop){
+                var c=chars[start];
+                if(c==35){
+                    start++;
+                    if(start>=stop || chars[start]>=extra.length()){return false;}
+                    title+=extra.substring(chars[start],chars[start]+1) as String;
+                }else if(c==0){title+=" ";}
+                else{title+=code.substring(start,start+1) as String;}
+                start++;
+            }
+            data.titles.put(key,title);
+            if(key>lastTitle){lastTitle=key;}
         }
         return true;
     }

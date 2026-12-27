@@ -101,22 +101,14 @@ class DeviceRaceView extends RaceView {
             digits(dc,x,y,m.format("%d"),"m",size,w,c);
         }else{digits(dc,x,y,decimal(gap/1000.0),"km",size,w,c);}
     }
+    private function splitTime(seconds as Number) as String {
+        return seconds>=3600?clock(seconds):(seconds/60).format("%02d")+":"+(seconds%60).format("%02d");
+    }
     function signedTime(diff as Number) as String {
-        var t=diff.abs();
-        var body=t>=3600?clock(t):(t/60).format("%d")+":"+(t%60).format("%02d");
-        return (diff<0?"-":diff>0?"+":"")+body;
+        return (diff<0?"-":diff>0?"+":"")+splitTime(diff.abs());
     }
     function topBar(dc as Graphics.Dc,r as RacePlan?) as Void {
         rect(dc,0,0,420,43,NIGHT);
-        var lost=segments.secondsAway();
-        if(started && lost>0 && delta!=null && replay==null){
-            centerText(dc,51,21,lab,"DESVIO",GOLD);
-            digits(dc,148,21,clock(lost),"",21,114,WHITE);
-            rect(dc,209,6,2,31,rule);
-            centerText(dc,255,21,lab,segments.subtract?"REAL":"AJUST.",SKY);
-            digits(dc,353,21,signedTime(delta-(segments.subtract?0:lost)),"",21,124,WHITE);
-            return;
-        }
         var w1=widthOf(dc,strong,"TACTIK");
         var w2=widthOf(dc,strong,"VELO");
         centerText(dc,12+w1/2,21,strong,"TACTIK",WHITE);
@@ -125,7 +117,7 @@ class DeviceRaceView extends RaceView {
             if(r==null){centerText(dc,316,21,strong,replayTitle(),GOLD);return;}
             rect(dc,167,4,112,35,GOLD);
             centerText(dc,223,21,lab,replayTitle(),BLACK);
-            digits(dc,350,21,clock(r.total),"",21,133,WHITE);
+            digits(dc,350,21,clock(started?elapsed.toNumber():r.total),"",21,133,WHITE);
             return;
         }
         if(r==null){centerText(dc,318,21,lab,"RACE DISPLAY",SKY);return;}
@@ -133,72 +125,101 @@ class DeviceRaceView extends RaceView {
             centerText(dc,238,21,lab,r.mode.equals("C")?"CENTRAL":"CONSERV.",WHITE);
             centerText(dc,355,21,strong,"TV"+r.id,LIME);
         }else{
-            centerText(dc,232,21,lab,"META",WHITE);
-            digits(dc,342,21,clock(r.total),"",21,141,WHITE);
+            centerText(dc,226,21,marks,"k",SKY);
+            digits(dc,331,21,clock(finishTime==null?elapsed.toNumber():finishTime),"",29,162,WHITE);
         }
     }
-    function banner(dc as Graphics.Dc,diff as Number,done as Boolean) as Void {
+    // El desfase de la cabecera sigue midiendo la etapa, incluso en subida.
+    private function banner(dc as Graphics.Dc,done as Boolean) as Void {
+        var diff=done?finishDelta:delta;
+        if(diff==null){
+            rect(dc,0,43,420,60,GRAY);
+            caption(dc,210,73,hasClock?"ENLAZANDO":"SIN RELOJ",BLACK,390);
+            return;
+        }
         var adjusted=segments.subtract && segments.secondsAway()>0;
         if(adjusted){diff-=segments.secondsAway();}
         var color=estimated || diff < -10?LIME:diff>10?GOLD:SKY;
-        rect(dc,0,43,420,102,color);
+        rect(dc,0,43,420,60,color);
         dc.setColor(estimated || diff < -10?0xA8DC11:diff>10?0xDE9020:0x32B7DE,Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon([[233,43],[243,43],[213,145],[203,145]]);
-        dc.fillPolygon([[248,43],[252,43],[222,145],[218,145]]);
-        digits(dc,110,93,signedTime(diff),"",64,204,BLACK);
-        centerText(dc,328,76,lab,adjusted?"SIN DESVIOS":done?"EN META":"VS. PLAN",BLACK);
-        caption(dc,328,108,estimated?"ESTIMADO":diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,171);
+        dc.fillPolygon([[216,43],[225,43],[207,103],[198,103]]);
+        dc.fillPolygon([[230,43],[234,43],[216,103],[212,103]]);
+        digits(dc,103,73,signedTime(diff),"",45,196,BLACK);
+        centerText(dc,325,58,lab,adjusted?"SIN DESVIOS":done?"EN META":"GENERAL",BLACK);
+        caption(dc,325,85,estimated?"ESTIMADO":diff < -10?"ADELANTADO":diff>10?"RETRASADO":"EN TIEMPO",BLACK,178);
     }
-    function meter(dc as Graphics.Dc,x as Number,y as Number,key as String,title as String,
-                   color as Number,v as String,u as String,size as Number) as Void {
-        named(dc,x,y,key,title,color);
-        digits(dc,x,y+(size==45?40:32),v,u,size,194,ink);
-    }
-    // Cuatro celdas independientes. En la columna derecha el objetivo
-    // del tramo y la NP de ese mismo tramo comparten referencia.
-    private function metric(dc as Graphics.Dc,x as Number,y as Number,id as Number,done as Boolean) as Void {
-        var size=y==163?45:35;
+    // Las tres vistas comparten los identificadores de Display Studio. En las
+    // tres columnas de la subida se omite el icono para dar espacio al valor.
+    private function metric(dc as Graphics.Dc,x as Number,y as Number,id as Number,size as Number) as Void {
+        var narrow=x%140==70;
+        var width=narrow?130:196;
+        var cy=y+(size==64?54:size==45?40:33);
+        var label="",v="--",u="",key="i",tint=blue,fg=ink;
+        var done=finishTime!=null;
+        var note="";
+        var gap=null as Numeric?;
         if(id==0){
-            meter(dc,x,y,"a","POTENCIA 3 s",purple,actual==null?"--":actual.format("%d"),"W",size);
+            label="POTENCIA 3 s";key="a";tint=purple;u="W";
+            if(actual!=null){v=actual.format("%d");}
         }else if(id==1){
             var ref=reference;
-            if(ref!=null && ref[1]>=0 && !done){meter(dc,x,y,"b","PLAN TRAMO",green,ref[1].format("%d"),"W",size);}
-            else{
-                named(dc,x,y,"b","PLAN TRAMO",green);
-                centerText(dc,x,y+36,strong,done?"META":stopIndex>=0?"PARADA":"SIN OBJ.",ink);
-            }
+            label="PLAN TRAMO";key="b";tint=green;u="W";
+            if(ref!=null && ref[1]>=0 && !done){v=ref[1].format("%d");}
+            else{note=done?"META":stopIndex>=0?"PARADA":"SIN OBJ.";}
         }else if(id==2 || id==5){
             var speed=id==2?averageSpeed:speedNow==null?null:speedNow*3.6;
-            meter(dc,x,y,"d",id==2?"VEL. MEDIA":"VELOCIDAD",blue,speed==null?"--":decimal(speed),"km/h",size);
+            label=id==2?"VEL. MEDIA":"VELOCIDAD";key="d";u="km/h";
+            if(speed!=null){v=decimal(speed);}
         }else if(id==3 || id==4){
-            var np=id==3?segments.normal():normalizedPower();
-            var label=id==3?(segments.partial?"NP TRAMO P.":"NP TRAMO"):(npIncomplete?"NP RUTA P.":"NP RUTA");
-            if(np.equals("--")){
-                named(dc,x,y,"c",label,purple);
-                centerText(dc,x,y+36,lab,paused?"PAUSA":powerTime==null && powerTimer==null?"SIN POTENCIA":id==3?"PRIMEROS 30 s":"CALCULANDO",muted);
-            }else{meter(dc,x,y,"c",label,purple,np,"W",size);}
+            v=id==3?segments.normal():normalizedPower();
+            label=id==3?(segments.partial?"NP TRAMO P.":"NP TRAMO"):(npIncomplete?"NP RUTA P.":"NP RUTA");
+            key="c";tint=purple;u="W";
+            if(v.equals("--") && !narrow){
+                note=paused?"PAUSA":powerTime==null && powerTimer==null?"SIN POTENCIA":id==3?"PRIMEROS 30 s":"CALCULANDO";
+            }
         }else if(id==10 || id==11 || id==12){
             var away=segments.secondsAway();
-            var value=id==10?clock(away):delta==null?"--":signedTime(delta-(id==12?away:0));
-            meter(dc,x,y,"k",id==10?"DESVIOS":id==11?"DESFASE REAL":"SIN DESVIOS",blue,value,"",35);
+            v=id==10?clock(away):delta==null?"--":signedTime(delta-(id==12?away:0));
+            label=id==10?"DESVIOS":id==11?(narrow?"DIF. REAL":"DESFASE REAL"):"SIN DESVIOS";key="k";
         }else if(id==13){
             var feed=segments.nextFeed(self);
-            centerText(dc,x,y,lab,"AVITUALLAMIENTO",green);
-            if(feed!=null){distanceLabel(dc,x,y+35,feed-progress,35,190,ink);}
-            else{centerText(dc,x,y+35,lab,"SIN MARCA",muted);}
+            label=narrow?"AVITUALL.":"AVITUALLAMIENTO";key="g";tint=green;
+            if(feed!=null){gap=feed-progress;}
+            else{note="SIN MARCA";}
+        }else if(id==16){
+            label=segments.hillPartial?"NP PARCIAL":"NP SUBIDA";key="c";tint=purple;fg=purple;u="W";v=segments.hillNP();
+        }else if(id==17){
+            label="OBJETIVO";key="b";tint=green;u="W";
+            if(segments.hill>=0 && segments.hillWatts>=0){v=segments.hillWatts.format("%d");}
+        }else if(id==18){
+            label="PARCIAL";key="k";fg=blue;
+            var seconds=segments.hillTime(self);
+            if(seconds!=null){v=splitTime(seconds);}
+        }else if(id==19){
+            label="PLAN TOTAL";key="b";tint=green;
+            if(segments.hill>=0 && segments.hillPlan>0){v=splitTime(segments.hillPlan);}
+        }else if(id==20){
+            label="A CIMA";key="j";tint=green;
+            if(segments.hill>=0){gap=segments.hillLeft(self);}
         }else{
             var f=id==6?1:id==7?2:id==8?4:id==9?8:id==14?5:6;
-            meter(dc,x,y,f==6?"k":"i",fieldLabel(f),blue,fieldValue(f),"",size);
+            key=f==6?"k":"i";label=fieldLabel(f);v=fieldValue(f);
+            if(f==8){tint=cueInk(15);}
         }
+        if(narrow || widthOf(dc,lab,label)+34>width){centerText(dc,x,y,lab,label,muted);}
+        else{named(dc,x,y,key,label,tint);}
+        if(note.length()>0){centerText(dc,x,cy,lab,note,muted);}
+        else if(gap!=null){distanceLabel(dc,x,cy,gap,size,width,fg);}
+        else{digits(dc,x,cy,v,u,size,width,fg);}
     }
-    function liveBlock(dc as Graphics.Dc,done as Boolean) as Void {
-        var cells=segments.cells;
-        metric(dc,105,163,cells[0],done);
-        metric(dc,315,163,cells[1],done);
-        metric(dc,105,257,cells[2],done);
-        metric(dc,315,257,cells[3],done);
-        rect(dc,209,145,3,179,rule);
-        rect(dc,0,237,420,3,rule);
+    private function liveBlock(dc as Graphics.Dc) as Void {
+        var cells=studio.race66.size()==4?studio.race66:segments.cells;
+        metric(dc,105,120,cells[0],45);
+        metric(dc,315,120,cells[1],45);
+        metric(dc,105,207,cells[2],35);
+        metric(dc,315,207,cells[3],35);
+        rect(dc,209,103,2,163,rule);
+        rect(dc,0,188,420,2,rule);
     }
     // Una sola transformación vertical para relieve, posición y tomas. Los dos
     // extremos visibles se interpolan: si el zoom cae entre muestras siguen
@@ -223,7 +244,7 @@ class DeviceRaceView extends RaceView {
         if(span<2){span=2.0;}
         if(studio.relief>0 && span*studio.relief<700){span=700.0/studio.relief;}
         chartBottom=yb;
-        chartScale=(yb-yt-18)/span;
+        chartScale=((yb-yt-18)/span).toFloat();
         chartBase=(yt+yb+(hi+lo)*chartScale)*0.5;
     }
     private function chartY(r as RacePlan,at as Float) as Number {
@@ -273,25 +294,74 @@ class DeviceRaceView extends RaceView {
         }
         dc.setPenWidth(1);
     }
-    function graph(dc as Graphics.Dc,r as RacePlan,d as Float,pre as Boolean,yt as Number,yb as Number) as Void {
+    private var partnerX as Number = -50;
+    private const PLAN_BLUE = 0x259DFF;
+
+    private function pointer(dc as Graphics.Dc,x as Number,y as Number,r as Number,color as Number) as Void {
+        strip[0][0]=x+r;strip[0][1]=y;
+        strip[1][0]=x-r;strip[1][1]=y+r;
+        strip[2][0]=x-r/2;strip[2][1]=y;
+        strip[3][0]=x-r;strip[3][1]=y-r;
+        dc.setColor(color,Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(strip);
+    }
+    // La guía se ancla al metro real. Si las dos posiciones caen en el mismo
+    // píxel se separa solo la punta hacia el lado de quien va por delante.
+    private function rider(dc as Graphics.Dc,r as RacePlan,d as Float,other as Float?,
+                           yt as Number,yb as Number) as Void {
+        var y=chartY(r,d);
+        rect(dc,chartCursor-2,yt+2,5,yb-yt-2,BLACK);
+        rect(dc,chartCursor-1,yt+2,3,yb-yt-2,WHITE);
+        var tied=other!=null && (other-d).abs()<1.0;
+        if(other!=null && !tied){
+            var at=RaceView.minValue(profileRight,RaceView.maxValue(profileLeft,other)).toFloat();
+            var ay=chartY(r,at);
+            var ax=10+profileX(at,400);
+            var px=partnerX,py=yt+12;
+            if(px!=ax){
+                dc.setPenWidth(2);dc.setColor(PLAN_BLUE,Graphics.COLOR_TRANSPARENT);
+                dc.drawLine(px,py,ax,py+8);dc.setPenWidth(1);
+            }
+            for(var line=py+8;line<ay;line+=8){
+                var len=ay-line<5?ay-line:5;
+                rect(dc,ax-2,line,5,len,NIGHT);
+                rect(dc,ax-1,line,3,len,PLAN_BLUE);
+            }
+            circle(dc,ax,ay,4,NIGHT);
+            circle(dc,ax,ay,3,PLAN_BLUE);
+            pointer(dc,px,py,12,NIGHT);
+            pointer(dc,px,py,10,WHITE);
+            pointer(dc,px,py,8,PLAN_BLUE);
+        }
+        if(tied){
+            circle(dc,chartCursor,y,14,NIGHT);
+            circle(dc,chartCursor,y,13,PLAN_BLUE);
+        }else{circle(dc,chartCursor,y,11,WHITE);}
+        circle(dc,chartCursor,y,9,NIGHT);
+        circle(dc,chartCursor,y,7,LIME);
+    }
+    private function graph(dc as Graphics.Dc,r as RacePlan,d as Float,pre as Boolean,climb as Boolean,
+                           yt as Number,yb as Number) as Void {
         if(studioInvalid || studio.profile.size()<2){
-            rect(dc,12,yt+14,396,8,rule);
-            rect(dc,12,yt+14,(396.0*d/r.distance).toNumber(),8,green);
+            centerText(dc,210,(yt+yb)/2-14,lab,studioInvalid?"REVISA LA CONFIGURACION":"PERFIL NO DISPONIBLE",muted);
+            rect(dc,10,(yt+yb)/2+10,400,8,rule);
+            rect(dc,10,(yt+yb)/2+10,profileX(d,400),8,green);
             return;
         }
-        chartRange(r,yt,yb);
+        var other=pre || d>=r.distance?null:segments.partner(self,climb);
+        chartRange(r,pre?yt:other==null?yt+6:yt+21,pre?yb:yb-6);
+        chartBottom=yb;
         chartCursor=pre?-50:10+profileX(d,400);
-        trace(dc,r,d,pre);
-        if(d<r.distance){chartPins(dc,r,d);}
-        if(!pre){
-            var markY=chartY(r,d);
-            var radius=yb-yt<50?7:9;
-            rect(dc,chartCursor-2,yt+2,5,yb-yt-2,BLACK);
-            rect(dc,chartCursor-1,yt+2,3,yb-yt-2,WHITE);
-            circle(dc,chartCursor,markY,radius,WHITE);
-            circle(dc,chartCursor,markY,radius-2,BLACK);
-            circle(dc,chartCursor,markY,radius-4,estimated?GOLD:LIME);
+        partnerX=-50;
+        if(other!=null){
+            partnerX=10+profileX(other,400);
+            if((partnerX-chartCursor).abs()<18){partnerX=chartCursor+(other>d?18:-18);}
+            if(partnerX<10){partnerX=10;}
+            if(partnerX>410){partnerX=410;}
         }
+        trace(dc,r,d,pre);
+        if(!climb && !segments.off && d<r.distance){chartPins(dc,r,d);}
+        if(!pre){rider(dc,r,d,other,yt,yb);}
     }
 
     function startLabel(dc as Graphics.Dc,x as Number,y as Number,text as String,
@@ -320,7 +390,7 @@ class DeviceRaceView extends RaceView {
         dc.fillCircle(x,y,radius);
     }
     // Cada icono se apoya en la cota interpolada de su propio kilómetro.
-    // Reutilizar las celdas, incluso al cambiar entre Race y Race kJ.
+    // Reutilizar las celdas, incluso al cambiar entre Race y XCM.
     private var pinTypes as Array<Number> = [];
     private var pinXs as Array<Number> = [];
     private var pinYs as Array<Number> = [];
@@ -335,7 +405,7 @@ class DeviceRaceView extends RaceView {
         return cueAccent(kind==26?26:15);
     }
     private function freeSpot(x as Number,y as Number) as Boolean {
-        if(x<9 || x>410 || (x-chartCursor).abs()<18){return false;}
+        if(x<9 || x>410 || (x-chartCursor).abs()<20 || (x-partnerX).abs()<21){return false;}
         for(var i=0;i<pinCount;i++){
             if((x-pinXs[i]).abs()<17 && (y-pinYs[i]).abs()<17){return false;}
         }
@@ -480,18 +550,20 @@ class DeviceRaceView extends RaceView {
             dc.fillCircle(x,y+1,4);
         }
     }
-    private function profileScale(dc as Graphics.Dc,r as RacePlan,d as Float,cy as Number) as Boolean {
-        setProfileWindow(r,d,false);
-        if(studioInvalid || studio.profile.size()<2 || d>=r.distance){return false;}
+    private function shortDistance(gap as Numeric) as String {
+        return gap<1000?RaceView.formatDistance(gap):decimal(gap/1000.0)+" km";
+    }
+    private function scaleLine(dc as Graphics.Dc,r as RacePlan,d as Float,cy as Number,climb as Boolean) as Void {
+        if(climb){
+            centerText(dc,109,cy,lab,decimal((d-profileLeft)/1000.0)+" / "+decimal((profileRight-profileLeft)/1000.0)+" km",ink);
+            centerText(dc,316,cy,lab,"A CIMA "+shortDistance(profileRight-d),green);
+            return;
+        }
         var left=r.distance<1000?"0":decimal(profileLeft/1000.0);
         var right=r.distance<1000?r.distance.format("%d")+" m":decimal(profileRight/1000.0)+" km";
-        var w1=widthOf(dc,lab,left),w2=widthOf(dc,lab,right);
-        centerText(dc,10+w1/2,cy,lab,left,ink);
-        centerText(dc,410-w2/2,cy,lab,right,ink);
-        if(cy==393 && book.tappable() && w1<131 && w2<131){
-            centerText(dc,210,cy,lab,"VER TOMAS",blue);
-        }
-        return true;
+        centerText(dc,10+widthOf(dc,lab,left)/2,cy,lab,left,muted);
+        centerText(dc,410-widthOf(dc,lab,right)/2,cy,lab,right,muted);
+        centerText(dc,210,cy,lab,"KM "+decimal(d/1000.0),ink);
     }
     // Escala 1/2/5 o 2,5. El último rótulo siempre corresponde a la meta.
     function startGraph(dc as Graphics.Dc,r as RacePlan,extra as Number) as Void {
@@ -524,7 +596,7 @@ class DeviceRaceView extends RaceView {
             last=x+width/2;
         }
         setProfileWindow(r,0.0,true);
-        graph(dc,r,0.0,true,296,388+extra);
+        graph(dc,r,0.0,true,false,296,388+extra);
         rect(dc,10,388+extra,400,2,ink);
         rect(dc,10,388+extra,2,6,ink);
         rect(dc,408,388+extra,2,6,ink);
@@ -560,7 +632,7 @@ class DeviceRaceView extends RaceView {
             caption(dc,334,278,count.format("%d")+(count==1?" SUBIDA":" SUBIDAS"),ink,162);
         }
         startGraph(dc,r,extra);
-        if(kinds.size()>0){cueRow(dc,0.0,true,kinds);}
+        if(kinds.size()>0){startCues(dc,kinds);}
         else if(extra==0){
             // Sin un perfil TD disponible el TV1 sigue dando distancia y tiempo.
             var first=r.rows[1];
@@ -598,45 +670,53 @@ class DeviceRaceView extends RaceView {
         centerText(dc,28,579,marks,ready?"m":studioInvalid?"n":"l",ready?LIME:GOLD);
         centerText(dc,51+widthOf(dc,font,hint)/2,579,font,hint,ready?LIME:WHITE);
     }
-    function option(dc as Graphics.Dc,cx as Number,id as Number,extra as Number) as Void {
+    private function option(dc as Graphics.Dc,cx as Number,id as Number,cy as Number) as Void {
         if(id<=0){return;}
         var s=fieldValue(id);
         if(id==3 && speedNow!=null){s=decimal(speedNow*3.6);}
         var text=fieldLabel(id)+" "+s;
         if(widthOf(dc,lab,text)>199){text=(id==8?(npIncomplete?"PARC. kJ ":"kJ "):id==7?"REST. ":"T. ")+s;}
-        centerText(dc,cx,452+extra,lab,text,ink);
+        centerText(dc,cx,cy,lab,text,ink);
     }
-    function terrainPanel(dc as Graphics.Dc,r as RacePlan,done as Boolean,extra as Number) as Void {
+    // A y B usan la línea de escala, sin restar altura al gráfico ni a las tomas.
+    private function profilePanel(dc as Graphics.Dc,r as RacePlan,d as Float,yt as Number,
+                                  bottom as Number,hill as Number) as Void {
+        var climb=hill>=0;
+        if(climb){
+            profileLeft=studio.climbRanges[hill].toFloat();
+            profileRight=studio.climbRanges[hill+1].toFloat();
+        }else{setProfileWindow(r,d,false);}
+        rect(dc,0,yt,420,bottom-yt,terrain);
+        graph(dc,r,d,false,climb,yt,bottom-29);
+        var a=studio.fields[0], b=studio.fields[1];
+        if(!climb && bottom>=488 && finishTime==null && !studioInvalid && (a>0 || b>0)){
+            if(a>0 && b>0){rect(dc,209,bottom-27,2,24,rule);}
+            option(dc,b>0?105:210,a,bottom-15);
+            option(dc,a>0?315:210,b,bottom-15);
+        }else{scaleLine(dc,r,d,bottom-15,climb);}
+    }
+    private function terrainPanel(dc as Graphics.Dc,r as RacePlan,done as Boolean,bottom as Number) as Void {
         var d=done?r.distance.toFloat():progress;
         var gain=studioInvalid?null:studio.ascentRemaining(done?0.0:d,r.distance);
-        rect(dc,0,325,420,151+extra,terrain);
-        var pins=profileScale(dc,r,d,393);
+        rect(dc,0,266,420,2,rule);
+        rect(dc,0,268,420,58,terrain);
         var x=gain==null?105:82;
-        centerText(dc,x,pins?339:342,lab,done?"DISTANCIA":"RESTANTE",muted);
-        distanceLabel(dc,x,pins?367:371,done?r.distance:r.distance-d,29,gain==null?193:153,ink);
+        centerText(dc,x,282,lab,done?"DISTANCIA":"RESTANTE",muted);
+        distanceLabel(dc,x,309,done?r.distance:r.distance-d,29,gain==null?193:153,ink);
         if(gain!=null){
             var tops=studio.climbsRemaining(done?0.0:d);
-            rect(dc,164,pins?331:335,2,51,rule);rect(dc,303,pins?331:335,2,51,rule);
-            centerText(dc,235,pins?339:342,lab,done?"D+ PLAN":"D+ REST.",muted);
-            digits(dc,235,pins?367:371,gain.format("%d"),"m",29,132,ink);
-            centerText(dc,360,pins?339:342,lab,"SUBIDAS",muted);
-            digits(dc,360,pins?367:371,tops==null?"--":tops.format("%d"),"",29,104,ink);
+            rect(dc,164,275,2,45,rule);rect(dc,303,275,2,45,rule);
+            centerText(dc,235,282,lab,done?"D+ PLAN":"DESNIVEL +",muted);
+            digits(dc,235,309,gain.format("%d"),"m",29,132,ink);
+            centerText(dc,360,282,lab,"SUBIDAS",muted);
+            digits(dc,360,309,tops==null?"--":tops.format("%d"),"",29,104,ink);
         }else{
-            rect(dc,209,pins?331:335,2,51,rule);
-            centerText(dc,315,pins?339:342,lab,done?"TIEMPO":"RECORRIDO",muted);
-            if(done && finishTime!=null){digits(dc,315,370,clock(finishTime),"",29,193,ink);}
-            else{distanceLabel(dc,315,pins?367:371,d,29,193,ink);}
+            rect(dc,209,275,2,45,rule);
+            centerText(dc,315,282,lab,done?"TIEMPO":"RECORRIDO",muted);
+            if(done && finishTime!=null){digits(dc,315,309,clock(finishTime),"",29,193,ink);}
+            else{distanceLabel(dc,315,309,d,29,193,ink);}
         }
-        var a=studio.fields[0], b=studio.fields[1];
-        if(a==5){a=0;}if(b==5){b=0;}
-        var extras=!done && !studioInvalid && (a>0 || b>0);
-        graph(dc,r,d,false,pins?406:393,(extras?(pins?438:430):466)+extra);
-        if(extras){
-            rect(dc,0,(pins?444:435)+extra,420,2,rule);
-            if(a>0 && b>0){rect(dc,209,(pins?445:436)+extra,2,pins?28:37,rule);}
-            option(dc,b>0?105:210,a,extra+(pins?6:0));
-            option(dc,a>0?315:210,b,extra+(pins?6:0));
-        }
+        profilePanel(dc,r,d,326,bottom,-1);
     }
     // Labels y Strong no contienen la g de gramos. Reservar 11 px para
     // dibujarla evita perder la unidad o confundir gramos con otra medida.
@@ -660,83 +740,107 @@ class DeviceRaceView extends RaceView {
         dc.fillRectangle(left+6,y-4,3,14);
         dc.fillRectangle(left,y+9,8,2);
     }
-    // En salida mostramos km absolutos. En carrera, la distancia pendiente.
-    function cueCell(dc as Graphics.Dc,kind as Number,d as Float,pre as Boolean,x as Number,w as Number) as Void {
-        var product=kind==15?foodPortion(d):-1;
-        var tintKind=product>=0 && foodPin(product)==26?26:kind;
-        if(kind==15 && studio.liveFood()){
-            var now=intake.showMs>0;
-            var tone=now?NIGHT:cueInk(tintKind);
-            rect(dc,x-w/2,pre?424:476,w,pre?100:82,now?GOLD:cuePaper(tintKind));
-            if(pre){rect(dc,x-w/2,424,w,4,cueAccent(tintKind));}
-            if(product>=0){foodCaption(dc,x,pre?446:495,product,tone,w);}
-            else if(now){caption(dc,x,495,cueTitle(kind),NIGHT,w-12);}
-            else{named(dc,x,pre?446:495,cueGlyph(kind),cueTitle(kind),tone);}
-            var value=cueDistance(kind);
-            var space=value.find(" ");
-            if(space==null || value.equals("AL SALIR")){
-                caption(dc,x,pre?485:528,value,now?NIGHT:ink,w-12);
-            }else{
-                digits(dc,x,pre?485:527,value.substring(0,space) as String,
-                    value.substring(space+1,value.length()) as String,pre?45:35,w-10,ink);
-            }
-            return;
-        }
-        var portion=kind==26 || kind==17;
-        var at=studioInvalid?null:studio.nextCue(kind,kind==15?foodFrom(d):!pre && portion?d-50:d);
-        if(!pre && replay!=null && replay.cueNow(kind)){at=d.toNumber();}
-        if(at==null){return;}
-        var color=cueInk(tintKind);
-        rect(dc,x-w/2,pre?424:476,w,pre?100:82,cuePaper(tintKind));
-        if(pre){rect(dc,x-w/2,424,w,4,cueAccent(tintKind));}
-        if(product>=0){
-            foodCaption(dc,x,pre?446:495,product,color,w);
-        }else if(portion && studio.portions.size()>0){
-            // Con tres o cuatro avisos no cabe la gota junto al rótulo completo.
-            var drinkTitle=cueTitle(kind);
-            if(widthOf(dc,lab,drinkTitle)>w-8){drinkTitle=kind==26?"BEB. 1/4":"BEB. 1/2";}
-            caption(dc,x,pre?446:495,drinkTitle,color,w-8);
-        }else if(pre){
-            startLabel(dc,x,446,cueTitle(kind),cueGlyph(kind),color,color,w-6);
-        }else{
+    // En salida se mantiene la vista de todas las clases de aviso, con km absolutos.
+    private function startCue(dc as Graphics.Dc,kind as Number,x as Number,w as Number) as Void {
+        var product=kind==15?foodPortion(0.0):-1;
+        var tone=product>=0 && foodPin(product)==26?26:kind;
+        var color=cueInk(tone);
+        rect(dc,x-w/2,424,w,100,cuePaper(tone));
+        rect(dc,x-w/2,424,w,4,cueAccent(tone));
+        if(product>=0){foodCaption(dc,x,446,product,color,w);}
+        else{
             var title=cueTitle(kind);
-            var label=at>d && w>140 && !portion?title+" EN":title;
-            if(portion){caption(dc,x,495,label,color,w-12);}
-            else{named(dc,x,495,cueGlyph(kind),label,color);}
+            if(widthOf(dc,lab,title)>w-8){
+                title=kind==26?"BEB. 1/4":kind==17?"BEB. 1/2":kind==15?"COMIDA":title;
+            }
+            if(widthOf(dc,lab,title)+34>w){centerText(dc,x,446,lab,title,color);}
+            else{startLabel(dc,x,446,title,cueGlyph(kind),color,color,w-6);}
         }
-        if(!pre && at<=d+(portion?50:0)){
-            centerText(dc,x,528,strong,estimated?"EST.":"AQUI",ink);
-        }else if(pre){
-            var unit=at<1000?"m":"km";
-            var value=at<1000?at.format("%d"):decimal(at/1000.0);
-            var space=w-12-widthOf(dc,lab,unit)-5;
-            var font=widthOf(dc,n45,value)<=space?n45:widthOf(dc,n35,value)<=space?n35:
-                widthOf(dc,n29,value)<=space?n29:n21;
-            var whole=widthOf(dc,font,value);
-            var uw=widthOf(dc,lab,unit);
-            centerText(dc,x-whole/2-3,485+(font==n45?11:6),lab,unit,ink);
-            centerText(dc,x+uw/2+3,485,font,value,ink);
+        if(kind==15 && studio.liveFood()){
+            countdownText(dc,x,485,cueDistance(kind),w-10,45,ink);
         }else{
-            distanceLabel(dc,x,527,at-d,35,w-10,ink);
+            var at=studio.nextCue(kind,0.0);
+            if(at!=null){distanceLabel(dc,x,485,at,45,w-12,ink);}
         }
     }
-    function cueRow(dc as Graphics.Dc,d as Float,pre as Boolean,kinds as Array<Number>) as Void {
-        if(kinds.size()==0){return;}
+    private function startCues(dc as Graphics.Dc,kinds as Array<Number>) as Void {
         var w=420/kinds.size();
-        var line=pre?(dark?0x40536A:0xA7B7C7):rule;
         for(var i=0;i<kinds.size();i++){
-            cueCell(dc,kinds[i],d,pre,i*w+w/2,w);
-            if(i>0){rect(dc,i*w-1,pre?428:476,2,pre?96:82,line);}
+            startCue(dc,kinds[i],i*w+w/2,w);
+            if(i>0){rect(dc,i*w-1,428,2,96,dark?0x40536A:0xA7B7C7);}
         }
     }
-    function turnPanel(dc as Graphics.Dc,kind as Number,compact as Boolean) as Void {
+    private function countdownText(dc as Graphics.Dc,x as Number,y as Number,value as String,w as Number,
+                                   size as Number,color as Number) as Void {
+        var space=value.find(" ");
+        if(space==null || value.equals("AL SALIR")){caption(dc,x,y,value,color,w);return;}
+        var amount=value.substring(0,space) as String;
+        var dot=amount.find(".");
+        if(dot!=null){
+            amount=(amount.substring(0,dot) as String)+","+(amount.substring(dot+1,amount.length()) as String);
+        }
+        digits(dc,x,y,amount,value.substring(space+1,value.length()) as String,size,w,color);
+    }
+    // El FIT puede encargarse de los avisos sonoros. La previsión visual
+    // se sigue leyendo del plan sin disparar ni confirmar ninguna toma.
+    private function nextDrink() as Number {
+        var sim=replay;
+        if(sim!=null){
+            if(sim.cueNow(26)){return 26;}
+            if(sim.cueNow(17)){return 17;}
+            if(sim.cueNow(13)){return 13;}
+        }
+        var refill=0;
+        for(var i=0;i<studio.cues.size();i++){
+            var c=studio.cues[i];
+            var kind=c[0];
+            if(kind==15 || c[1] < progress-(kind==26 || kind==17?50:0)){continue;}
+            if(kind==27){refill=27;continue;}
+            return kind;
+        }
+        return refill;
+    }
+    private function cueCell(dc as Graphics.Dc,r as RacePlan,x as Number,kind as Number) as Void {
+        var live=kind==15 && studio.liveFood();
+        var immediate=live && intake.showMs>0 && !usesFitAlerts();
+        var product=kind==15?foodPortion(progress):-1;
+        var tone=product>=0 && foodPin(product)==26?26:kind;
+        var color=immediate?NIGHT:cueInk(tone);
+        rect(dc,x-105,488,210,70,immediate?GOLD:cuePaper(tone));
+        if(product>=0){foodCaption(dc,x,505,product,color,202);}
+        else{
+            var title=kind==0?"BEBIDA":cueTitle(kind);
+            if(widthOf(dc,lab,title)>162){centerText(dc,x,505,lab,title,color);}
+            else{startLabel(dc,x,505,title,cueGlyph(kind),color,color,200);}
+        }
+        var value=kind==0?"--":cueDistance(kind);
+        if(live){
+            var estimate=profileFood(r,progress);
+            if(estimate!=null && estimate>progress && value.find(" ")!=null && !value.equals("AL SALIR")){
+                // Distancia aproximada y cuenta real por energía o reloj.
+                var w=widthOf(dc,lab,value);
+                if(w<=93){
+                    distanceLabel(dc,x-(w+9)/2,537,estimate-progress,29,186-w,ink);
+                    centerText(dc,x+99-w/2,537,lab,value,color);
+                    return;
+                }
+            }
+        }
+        countdownText(dc,x,537,value,196,35,immediate?NIGHT:ink);
+    }
+    private function nutrition(dc as Graphics.Dc,r as RacePlan) as Void {
+        cueCell(dc,r,105,15);
+        cueCell(dc,r,315,nextDrink());
+        rect(dc,209,488,2,70,rule);
+        rect(dc,0,486,420,2,rule);
+    }
+    private function turnPanel(dc as Graphics.Dc,kind as Number) as Void {
         var gap=nextDistance;
         if(kind==0 || gap==null){return;}
-        var y=compact?579:517;
-        rect(dc,0,compact?558:476,420,compact?42:82,SKY);
-        turnArrow(dc,kind,compact?48:54,y,compact?14:25,BLACK);
-        caption(dc,195,y,turnLabel(kind),BLACK,185);
-        distanceLabel(dc,344,y,gap,compact?29:45,134,BLACK);
+        rect(dc,0,558,420,42,SKY);
+        turnArrow(dc,kind,45,579,14,BLACK);
+        caption(dc,187,579,turnLabel(kind),BLACK,185);
+        distanceLabel(dc,344,579,gap,29,134,BLACK);
     }
     function infoBar(dc as Graphics.Dc,s as String,key as String,c as Number) as Void {
         centerText(dc,26,579,marks,key,c);
@@ -751,18 +855,7 @@ class DeviceRaceView extends RaceView {
         if(stopIndex>=0){infoBar(dc,"PARADA PLANIFICADA","k",SKY);return;}
         var ref=reference;
         if(ref==null){return;}
-        if(turn!=0){turnPanel(dc,turn,true);return;}
-        var station=segments.nextFeed(self);
-        var next=station==null?segments.nextStop(self):station;
-        if(next!=null){
-            var dist=next-progress;
-            centerText(dc,18,579,marks,"g",station==null?SKY:LIME);
-            centerText(dc,116,579,lab,station==null?"PARADA":"AVITUALL.",WHITE);
-            if(dist<=35){caption(dc,275,579,estimated?"ESTIMADO":"AQUI",LIME,160);}
-            else{distanceLabel(dc,269,579,dist,29,148,LIME);}
-            if(estimated){centerText(dc,381,579,lab,"EST.",GOLD);}
-            return;
-        }
+        if(turn!=0){turnPanel(dc,turn);return;}
         if(estimated){infoBar(dc,estimateLabel()+" - PLAN ESTIMADO","n",GOLD);return;}
         var point=r.reference(ref[2],-1,0);
         centerText(dc,18,579,marks,"g",LIME);
@@ -797,53 +890,194 @@ class DeviceRaceView extends RaceView {
         rect(dc,0,558,420,42,NIGHT);
         infoBar(dc,changed?"AJUSTES TRAS REINICIO":"GUARDA Y SINCRONIZA","l",LIME);
     }
-    function energyCell(dc as Graphics.Dc,x as Number,y as Number,label as String,value as String,color as Number,small as Boolean) as Void {
-        centerText(dc,x,y+14,lab,label,color);
-        digits(dc,x,y+48,value,"",small?35:45,196,color);
-    }
-    function energyView(dc as Graphics.Dc,r as RacePlan,mode as Number,kinds as Array<Number>,turn as Number) as Void {
-        var diff=delta;if(diff==null){return;}
-        var adjusted=segments.subtract && segments.secondsAway()>0;
-        if(adjusted){diff-=segments.secondsAway();}
-        var ref=reference;
-        rect(dc,0,43,210,90,estimated || diff < -10?LIME:diff>10?GOLD:SKY);rect(dc,210,43,210,90,terrain);
-        energyCell(dc,105,47,adjusted?"SIN DESVIOS":estimated?"VS. T. EST.":"VS. TIEMPO",signedTime(diff),BLACK,true);
-        energyCell(dc,315,47,"VS. PLAN kJ",workDifference(),ink,false);
-        rect(dc,0,133,420,2,rule);
-        energyCell(dc,105,137,mode==2?"CIMA kJ EST.":fieldLabel(8),mode==2?summitWorkText():workTotal(),ink,false);
-        energyCell(dc,315,137,mode==2?"km A CIMA":"PLAN kJ",mode==2?summitDistanceText():plannedWorkText(),ink,false);
-        rect(dc,0,226,420,2,rule);
-        energyCell(dc,105,230,"POT. 3 s W",actual==null?"--":actual.format("%d"),ink,false);
-        energyCell(dc,315,230,"OBJETIVO W",ref==null||ref[1]<0?"--":ref[1].format("%d"),ink,false);
-        rect(dc,0,319,420,2,rule);
-        energyCell(dc,105,323,mode==2?fieldLabel(8):"CIMA kJ EST.",mode==2?workTotal():summitWorkText(),blue,true);
-        energyCell(dc,315,323,mode==2?"NP TRAMO W":"km A CIMA",mode==2?segments.normal():summitDistanceText(),ink,true);
-        var pins=profileScale(dc,r,progress,421);
-        rect(dc,209,135,2,pins?257:274,rule);
-        rect(dc,0,pins?393:410,420,2,rule);
-        centerText(dc,210,421,lab,mode==2?(estimated?"SUBIDA EST.":"SUBIDA"):"RACE kJ",muted);
-        graph(dc,r,progress,false,pins?434:430,pins?469:472);
-        rect(dc,0,473,420,3,rule);
-        if(turn!=0 && kinds.size()>0){cueRow(dc,progress,false,kinds);}
-        else if(turn!=0){turnPanel(dc,turn,false);}
-        else if(kinds.size()>0){cueRow(dc,progress,false,kinds);}
-        else{
-            centerText(dc,210,499,lab,"TRABAJO PREVISTO HASTA META",muted);
-            var spec=studio.work;
-            var remaining=spec==null?"--":Math.floor(RaceView.maxValue(0,spec.points[spec.points.size()-1]-spec.plannedKj(progress))+0.5).toNumber().format("%d");
-            digits(dc,210,538,remaining," kJ",35,392,ink);
+    // Los dos atlas deportivos solo contienen A-Z. Los nombres con tildes
+    // usan la fuente nativa. En nombres muy largos se conserva la letra base.
+    private var lastName as String = "";
+    private var plainName as String = "";
+    private function nameForAtlas(name as String) as String {
+        if(name.equals(lastName)){return plainName;}
+        var extra="ÁÉÍÓÚÀÈÒÏÜÑÇ'·",base="AEIOUAEOIUNC-.";
+        var text="";
+        for(var i=0;i<name.length();i++){
+            var c=name.substring(i,i+1) as String;
+            var k=extra.find(c);
+            text+=k==null?c:base.substring(k,k+1) as String;
         }
-        footer(dc,r,false,kinds.size()>0?turn:0);
+        lastName=name;plainName=text;
+        return text;
+    }
+    private function titleLine(dc as Graphics.Dc,x as Number,y as Number,name as String,w as Number) as Void {
+        if(widthOf(dc,lab,name)>w){
+            var n=name.length();
+            while(n>0 && widthOf(dc,lab,(name.substring(0,n) as String)+"..")>w){n--;}
+            name=(name.substring(0,n) as String)+"..";
+        }
+        centerText(dc,x,y,lab,name,ink);
+    }
+    private function climbTitle(dc as Graphics.Dc,hill as Number) as Void {
+        var index=(hill/2+1).format("%d");
+        var total=(studio.climbRanges.size()/2).format("%d");
+        var name=studio.climbName(hill);
+        rect(dc,0,103,420,55,terrain);
+        if(name.length()==0 || name.equals("SUBIDA "+index)){
+            named(dc,210,130,"j","SUBIDA "+index+" / "+total,green);
+            return;
+        }
+        var badge=index+"/"+total;
+        var width=widthOf(dc,lab,badge)+20;
+        var x=(420+width)/2;
+        var space=400-width;
+        rect(dc,6,112,width-4,37,LIME);
+        centerText(dc,4+width/2,130,lab,badge,NIGHT);
+        var simple=nameForAtlas(name);
+        if(!simple.equals(name)){
+            var font=Graphics.FONT_XTINY;
+            var height=dc.getFontHeight(font);
+            if(height<=52 && widthOf(dc,font,name)<=space){
+                dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
+                dc.drawText(x,130-height/2,font,name,Graphics.TEXT_JUSTIFY_CENTER);
+                return;
+            }
+            name=simple;
+        }
+        if(widthOf(dc,lab,name)<=space){caption(dc,x,130,name,ink,space);return;}
+        var cut=name.length()/2;
+        for(var i=1;i<=5;i++){
+            var mid=name.length()/2;
+            if(mid-i>0 && (name.substring(mid-i,mid-i+1) as String).equals(" ")){cut=mid-i;break;}
+            if(mid+i<name.length() && (name.substring(mid+i,mid+i+1) as String).equals(" ")){cut=mid+i;break;}
+        }
+        var first=name.substring(0,cut) as String;
+        var last=name.substring(cut,name.length()) as String;
+        if(widthOf(dc,lab,first)>space || widthOf(dc,lab,last)>space){
+            first=name.substring(0,name.length()/2) as String;
+            last=name.substring(name.length()/2,name.length()) as String;
+        }
+        titleLine(dc,x,118,first,space);
+        titleLine(dc,x,142,last,space);
+    }
+    private function climbView(dc as Graphics.Dc,r as RacePlan,hill as Number,bottom as Number) as Void {
+        banner(dc,false);
+        climbTitle(dc,hill);
+        var cells=studio.climb66;
+        metric(dc,70,178,cells[0],35);
+        metric(dc,210,178,cells[1],35);
+        metric(dc,350,178,cells[2],35);
+        rect(dc,139,158,2,81,rule);rect(dc,279,158,2,81,rule);
+        rect(dc,0,239,420,2,rule);
+        rect(dc,0,241,420,73,terrain);
+        metric(dc,105,257,cells[3],35);
+        metric(dc,315,257,cells[4],35);
+        rect(dc,209,246,2,62,rule);
+        profilePanel(dc,r,progress,314,bottom,hill);
+    }
+    private function xcmMetrics(dc as Graphics.Dc,y as Number) as Void {
+        var cells=studio.xcm66;
+        metric(dc,105,y+19,cells[0],64);
+        metric(dc,315,y+19,cells[1],64);
+        rect(dc,209,y,2,115,rule);
+    }
+    // Solo se dibuja una maniobra si RaceView la ha identificado en el FIT
+    // del plan activo. El mapa y el recálculo de ruta siguen siendo de Garmin.
+    private function xcmView(dc as Graphics.Dc,r as RacePlan,turn as Number,bottom as Number) as Void {
+        var gap=nextDistance;
+        if(turn!=0 && gap!=null){
+            rect(dc,0,43,420,106,LIME);
+            turnArrow(dc,turn,65,96,31,NIGHT);
+            caption(dc,255,66,turnLabel(turn),NIGHT,286);
+            distanceLabel(dc,255,113,gap,45,286,NIGHT);
+        }else{
+            var station=segments.nextFeed(self);
+            var stop=segments.nextStop(self);
+            var feed=station!=null && (stop==null || station<=stop);
+            var at=feed?station:stop;
+            rect(dc,0,43,420,106,terrain);
+            var label=at==null?"XCM / A META":feed?"AVITUALLAMIENTO":"PARADA";
+            startLabel(dc,210,66,label,"g",green,ink,386);
+            if(at!=null && at-progress<=35){caption(dc,210,111,estimated?"ESTIMADO":"AQUI",green,390);}
+            else{distanceLabel(dc,210,113,(at==null?r.distance:at)-progress,45,390,ink);}
+        }
+        xcmMetrics(dc,149);
+        profilePanel(dc,r,progress,264,bottom,-1);
+    }
+    private function offBanner(dc as Graphics.Dc) as Void {
+        rect(dc,0,0,420,103,0xC61329);
+        centerText(dc,26,26,marks,"n",WHITE);
+        caption(dc,155,26,"FUERA DE RUTA",WHITE,211);
+        digits(dc,339,26,splitTime(segments.offSecs()),"",29,149,WHITE);
+        rect(dc,14,51,392,2,0xFD7884);
+        var gap=segments.offMeters;
+        if(gap<0){centerText(dc,113,78,lab,"SIN DISTANCIA",WHITE);}
+        else{centerText(dc,113,78,lab,shortDistance(gap)+" AL TRACK",WHITE);}
+        caption(dc,320,78,segments.nearer?"TE ACERCAS":"REVISA MAPA",WHITE,186);
+    }
+    private function recovered(dc as Graphics.Dc,y as Number) as Void {
+        rect(dc,0,y,420,70,LIME);
+        centerText(dc,121,y+18,lab,"RUTA RECUPERADA",NIGHT);
+        digits(dc,328,y+18,splitTime(segments.offSecs()),"",21,159,NIGHT);
+        rect(dc,14,y+35,392,1,0x87B41C);
+        var gap=segments.offExtra;
+        centerText(dc,111,y+52,lab,gap<0?"EXTRA --":"+"+shortDistance(gap)+" EXTRA",NIGHT);
+        centerText(dc,318,y+52,lab,"MAX. "+shortDistance(segments.offMax),NIGHT);
+    }
+    private function offView(dc as Graphics.Dc,r as RacePlan) as Void {
+        offBanner(dc);
+        var d=lastProgress==null?progress:lastProgress;
+        if(studio.layout%2==1){
+            xcmMetrics(dc,103);
+            profilePanel(dc,r,d,218,488,-1);
+        }else{
+            liveBlock(dc);
+            profilePanel(dc,r,d,266,488,-1);
+        }
+        rect(dc,209,496,2,55,rule);
+        centerText(dc,105,505,lab,lastProgress==null?"ESTIMADO":"ULTIMO PUNTO",muted);
+        distanceLabel(dc,105,537,d,29,195,ink);
+        // El cuentakilómetros mide lo rodado desde el último enlace.
+        // Solo tras recuperar la ruta se puede descontar el avance válido.
+        var odo=measuredMeters,anchor=anchorMeters;
+        if(odo!=null && anchor!=null && odo>=anchor){
+            centerText(dc,315,505,lab,"RODADO FUERA",muted);
+            distanceLabel(dc,315,537,odo-anchor,29,195,ink);
+        }else{
+            centerText(dc,315,505,lab,"DESVIO MAX.",muted);
+            distanceLabel(dc,315,537,segments.offMax,29,195,ink);
+        }
+        rect(dc,0,558,420,42,NIGHT);
+        infoBar(dc,"VUELVE AL TRAYECTO","n",GOLD);
+    }
+    // Campo de media página junto al mapa nativo. Nunca dibuja un mapa
+    // ficticio ni ocupa el área reservada a las indicaciones del Edge.
+    private function drawXcmMap(dc as Graphics.Dc,r as RacePlan) as Void {
+        prepareFonts();
+        paintTheme();
+        var h=dc.getHeight();
+        rect(dc,0,0,420,h,bg);
+        var top=115;
+        if(segments.off){offBanner(dc);top=103;}
+        else if(segments.back(self)){recovered(dc,0);top=70;}
+        else{xcmMetrics(dc,0);}
+        var d=segments.off && lastProgress!=null?lastProgress:progress;
+        profilePanel(dc,r,d,top,h,-1);
     }
     function onUpdate(dc as Graphics.Dc) as Void {
-        if(dc.getWidth()!=420 || dc.getHeight()!=600){
+        var w=dc.getWidth(),h=dc.getHeight();
+        if(w!=420 || h!=600){
             book.compact();
+            var r=plan;
+            if(w==420 && h>=260 && h<=330 && started && r!=null && !studioInvalid &&
+               studio.layout%2==1 && !paused && !changed && finishTime==null){
+                advanceReplay(System.getTimer());
+                drawXcmMap(dc,r);
+                return;
+            }
             RaceView.onUpdate(dc);
             return;
         }
         syncBeforeStart(System.getTimer());
         advanceReplay(System.getTimer());
-        if(book.draw(dc,self)){return;}
+        if(segments.off || segments.back(self)){book.compact();}
+        else if(book.draw(dc,self)){return;}
         draw850(dc);
     }
     private function draw850(dc as Graphics.Dc) as Void {
@@ -851,39 +1085,32 @@ class DeviceRaceView extends RaceView {
         paintTheme();
         var r=plan;
         rect(dc,0,0,420,600,bg);
+        if(started && r!=null && segments.off){offView(dc,r);return;}
         topBar(dc,r);
         if(r==null){emptyPanel(dc);return;}
-        var done=finishTime!=null && finishDelta!=null;
         if(!started){startPanel(dc,r);return;}
-        var kinds=pendingKinds();
-        var turn=turnKind();
-        var mode=strategyMode();
-        if(mode!=0){energyView(dc,r,mode,kinds,turn);return;}
-        var grow=!done && !studioInvalid && kinds.size()==0 && turn==0 && studio.profile.size()>=2;
-        var diff=done?finishDelta:delta;
-        if(diff!=null){banner(dc,diff,done);}
-        else{
-            rect(dc,0,43,420,102,GRAY);
-            caption(dc,210,94,hasClock?"ENLAZANDO":"SIN RELOJ",BLACK,390);
+        var done=finishTime!=null && finishDelta!=null;
+        var turn=turnKind(),mode=strategyMode();
+        var back=segments.back(self);
+        var cues=!studioInvalid && (studio.liveFood() || studio.cues.size()>0);
+        var bottom=done || back || cues?488:558;
+        var hill=segments.hill;
+        if(mode==2 && hill>=0 && hill+1<studio.climbRanges.size()){
+            climbView(dc,r,hill,bottom);
+        }else if(mode==1){
+            xcmView(dc,r,turn,bottom);
+            turn=0;
+        }else{
+            banner(dc,done);
+            liveBlock(dc);
+            terrainPanel(dc,r,done,bottom);
         }
-        terrainPanel(dc,r,done,grow?82:0);
-        liveBlock(dc,done);
-        rect(dc,0,322,420,3,rule);
-        if(!grow){
-            rect(dc,0,473,420,3,rule);
-            var arrival=finishTime;
-            if(done && arrival!=null){
-                named(dc,93,516,"k","TIEMPO FINAL",blue);
-                digits(dc,296,516,clock(arrival),"",35,229,ink);
-            }else if(kinds.size()>0){
-                cueRow(dc,progress,false,kinds);
-            }else if(turn!=0){
-                turnPanel(dc,turn,false);
-            }else{
-                named(dc,100,516,"k","T. REST. EST.",blue);
-                digits(dc,302,516,fieldValue(7),"",35,216,ink);
-            }
-        }
-        footer(dc,r,done,kinds.size()>0?turn:0);
+        var arrival=finishTime;
+        if(done && arrival!=null){
+            named(dc,93,522,"k","TIEMPO FINAL",blue);
+            digits(dc,296,522,clock(arrival),"",35,229,ink);
+        }else if(back){recovered(dc,488);}
+        else if(cues){nutrition(dc,r);}
+        footer(dc,r,done,turn);
     }
 }
