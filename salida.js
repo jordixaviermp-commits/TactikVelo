@@ -78,7 +78,7 @@ export function openStart({data,apply,onExit,best=null,tab='elegir',host,repeat=
   el.innerHTML=`<header class="rm-top"><img alt="" src="icons/mark.svg" width="32" height="32"><div><h2 class="tv-title" id="sd-title">${repeat?'Repetir otro día':'Fecha y hora de salida'}</h2></div>${backButton('Volver sin cambiar')}</header>
     ${best?`<div class="nt-bar fd-bar"><div class="nt-tabs" role="tablist" aria-label="Cómo elegir la salida">${[['elegir','Elegir'],['mejor','Mejor hora']].map(([k,t])=>`<button type="button" role="tab" data-sd-tab="${k}">${t}</button>`).join('')}</div></div>`:''}
     <div class="rm-scroll nt-body" tabindex="-1"><div class="sd-pick">
-      ${repeat?`<p class="tv-meta sd-copy"><b>${esc(D.name)}</b> · Se creará una copia. El plan original no cambia.${D.hasLimits?' Los horarios de control y la hora límite se quedan en el original.':''}</p>`:''}
+      ${repeat?`<p class="tv-meta sd-copy"><b>${esc(D.name)}</b> · ${D.xcm?'La copia conserva el trazado y las paradas. Si cambia la etapa, abre Nueva ruta y carga su GPX o FIT.':'Se creará una copia. El plan original no cambia.'}${D.hasLimits?' Los horarios de control y la hora límite se quedan en el original.':''}</p>`:''}
       <div class="sd-quick" role="group" aria-label="Días a un toque"></div>
       <div class="sd-time"><button type="button" class="tv-action" data-sd-min="-15" aria-label="15 minutos antes">−15</button>
         <label><span>Hora</span><input id="start-hour" type="text" inputmode="numeric" maxlength="2" value="${p.h}" autocomplete="off"></label><b>:</b><label><span>Minutos</span><input id="start-minute" type="text" inputmode="numeric" maxlength="2" value="${p.min}" autocomplete="off"></label>

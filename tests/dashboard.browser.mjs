@@ -95,7 +95,7 @@ try {
     assert.equal(await welcome.locator('.welcome-resume').count(),0);
     const homeActions=welcome.locator('.hub-toolbar');
     const checkHomeActions=async()=>{
-      assert.equal(await homeActions.locator('[data-act="file"]').count(),1);
+      assert.equal(await homeActions.locator('[data-act="file"].is-primary').count(),1);
       assert.equal(await homeActions.locator('[data-act="recent"]').count(),1);
       assert.match(await homeActions.locator('[data-act="file"]').innerText(),/Nueva ruta[\s\S]*GPX \/ FIT/);
       assert.ok(await homeActions.evaluate(el=>{
@@ -111,7 +111,8 @@ try {
     const freshGuide=page.locator('#dialog .race-install-help');
     const field=page.locator('#dialog .garmin-field');
     assert.ok(await field.locator('.race-guide-state').isVisible());
-    assert.match(await field.locator('.race-guide-state').textContent(),/Beta/);
+    assert.match(await field.locator('.race-guide-state').textContent(),/Race Display v64 permite el envío automático.*v63 admite la copia manual/);
+    assert.doesNotMatch(await field.textContent(),/\bbeta\b/i);
     await page.waitForFunction(()=>{const img=document.querySelector('.garmin-device-photo');return img?.complete&&img.naturalWidth===420;});
     assert.equal(await field.locator('a[href*="apps.garmin.com"]').count(),0);
     assert.ok(await page.locator('#dialog [data-act="hub-new"]').isVisible());
@@ -738,7 +739,7 @@ try {
     assert.ok(await welcome.locator('.welcome-resume').isVisible());
     assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.hm-facts').textContent(),/km/);
-    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Comparar salida']);
+    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Compartir']);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();
@@ -1261,6 +1262,10 @@ try {
       if(u.pathname==='/auth/v1/logout')return reply(204);
       if(u.pathname==='/rest/v1/tactikvelo_beta_members')return reply(200,allowed?[{owner:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}]:[]);
       if(req.headers().authorization!=='Bearer access')return reply(401,{});
+      if(u.pathname==='/rest/v1/rpc/tactikvelo_edge_web_v1'&&method==='POST'){
+        assert.equal(req.postDataJSON().p_action,'status');
+        return reply(200,{state:'unlinked',version:null,fingerprint:null});
+      }
       if(u.pathname==='/rest/v1/rpc/tactikvelo_sync_write_v2'&&method==='POST'){
         const body=req.postDataJSON();
         if(body.expected_revision===null&&body.expected_generation===null){

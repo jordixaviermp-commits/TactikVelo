@@ -44,7 +44,7 @@ function mapBox(close=false){
 }
 function home(){
  return `<div class="tv-action-pair" role="group" aria-label="Rutas"><button class="tv-action is-primary" data-go="sample">${I('file',20)}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button class="tv-action" data-go="library">${I('folder',20)}<span>Mis rutas</span></button></div>`+
- columns(panel(`<div class="pad">${heading(routeName,label(),icon('share','Compartir ejemplo','share'))}</div>${mapBox()}${routeStats}<div class="inset">${btn('Continuar estrategia','planner','map','is-navy')}</div>`),
+ columns(panel(`<div class="pad">${heading(routeName,label())}</div>${mapBox()}${routeStats}<div class="inset duo">${btn('Continuar estrategia','planner','map','is-navy')}${btn('Compartir','share','share','is-primary')}</div>`),
  `${panel(row('edge','Race Display','Preparar Garmin o simular','race'))}
  <div class="desktop">${title('Preparación')}${panel(row('water','Bidones',state.stop?'Relleno en el km 26':'Agua prevista hasta el km 32','water',state.stop?badge('Resuelto','is-ok'):badge('Revisar','is-warn'))+row('list','Rutómetro','Paradas, avisos y horarios','book'))}</div>
  ${title('Última salida')}${panel(row('chart','Serra del Vent','Domingo pasado · 54,0 km · 3 h 34 min','analytics'))}`,'front');
@@ -97,11 +97,14 @@ function race(){
  const fmt=state.format;
  const left=panel(title('Estrategia',state.stop?badge('Preparada','is-ok'):badge('En revisión','is-warn'))+(state.stop?`<div class="inline">${I('water')} Relleno en el <b>km 26</b></div>`:`<button data-go="water" class="text-btn">${I('water')} Revisar bidones ${I('more',16)}</button>`),'pad small-stack')+
  `<div class="desktop">${panel(routeStats+profile(state.stop?'analysis':'alert',88,26))}</div>`;
- const garmin=panel(`${title('Preparar para Garmin',I('edge',23))}<p>En Connect IQ, el plan va en «Código del plan TV1» y ${fmt} en «Configuración TD1 / TD2 / TD3».</p>
+ const garmin=panel(`${title('Preparar para Garmin',I('edge',23))}
+ ${btn('Enviar a Garmin','edge-send','edge','is-primary')}
+ <p class="tv-meta">Demostración sin conexión al dispositivo. El trayecto FIT se gestiona aparte.</p>
+ <details><summary>Códigos manuales</summary><p>En Connect IQ, el plan va en «Código del plan TV1» y ${fmt} en «Configuración TD1 / TD2 / TD3».</p>
  ${[['TV1','Código del plan'],[fmt,'Configuración de pantalla']].map(([key,t])=>`<div class="code"><div class="desc"><b class="tv-value">${key}</b><span class="tv-meta">${t}</span></div>${btn('Copiar '+key,'copy-'+key,'copy')}</div>`).join('')}
- <p class="tv-meta">Los códigos de la demo son ficticios y no funcionan en Garmin.</p>`,'pad small-stack')+
+ <p class="tv-meta">Los códigos de la demo son ficticios y no funcionan en Garmin.</p></details>`,'pad small-stack')+
  panel(row('list','Configurar pantalla',fmt==='TD2'?'TD2 · Con desnivel y subidas':'TD1 · Compatible','fields'))+
- btn('Simular en la web','live','play','is-primary');
+ btn('Simular en la web','live','play','is-navy');
  const other=panel(title(state.raceTab==='Móvil'?'En ruta con el móvil':'Simulador de recorrido')+profile('live',85,state.km)+`<p>${state.raceTab==='Móvil'?'Prueba la vista de marcha con una ruta de ejemplo. La demo no usa el GPS.':'Avanza por la ruta para ver cómo cambian la siguiente parada y el perfil.'}</p>`,'pad small-stack')+btn('Abrir simulación','live','play','is-primary');
  return heading('Race Display','Serra del Vent · 54,0 km',icon('share','Compartir ejemplo','share'))+
  tabs('r',raceTabs,state.raceTab)+(state.raceTab==='Garmin'?columns(garmin,panel('<details><summary>Avisos y detalles del plan</summary>'+left+'</details>','pad'),'balanced'):columns(left,other,'balanced'));
@@ -159,7 +162,7 @@ const swatches=[['navy','Tinta y selección'],['volt','Acción principal'],['bg'
 function color(key){return getComputedStyle(document.body).getPropertyValue('--'+key).trim().toUpperCase()}
 function guide(){
  let content;
- const intro=panel(title('Reglas de lectura')+`<ul><li>La ruta y el dato decisivo van primero.</li><li>Una sola acción en lima por pantalla.</li><li>Los avisos indican qué revisar y dónde.</li><li>Un estado siempre lleva texto o icono.</li></ul>`,'pad small-stack');
+ const intro=panel(title('Reglas de lectura')+`<ul><li>La ruta y el dato decisivo van primero.</li><li>Una acción en lima por pantalla. En Inicio se destacan Nueva ruta y Compartir cuando hay un plan preparado.</li><li>Los avisos indican qué revisar y dónde.</li><li>Un estado siempre lleva texto o icono.</li></ul>`,'pad small-stack');
  if(state.guide==='Identidad'){
   content=columns(panel(title('Paleta',`<span class="tv-meta">Pulsa para copiar</span>`)+`<div class="swatches">${swatches.map(([k,l])=>`<button data-go="color-${k}" aria-label="Copiar ${l} ${color(k)}"><i style="background:var(--${k})"></i><span>${l}<small>${color(k)}</small></span></button>`).join('')}</div>`,'pad small-stack'),
   intro+panel(title('Estilo de TactikVelo')+`<p>Fondo claro, paneles blancos y líneas de 1 px. El verde lima señala la acción principal. En marcha destaca la distancia a la siguiente parada.</p><p>El cian se usa sobre marino. En fondos claros se utiliza su variante oscura para conservar el contraste.</p>`,'pad small-stack'));
@@ -171,6 +174,8 @@ function guide(){
   content=columns(panel(title('Medidas y controles')+
   `<div class="rulers">${[[4,'Base de espaciado'],[12,'Entre bloques'],[16,'Margen interior'],[44,'Área táctil mínima']].map(([n,l])=>`<div><span>${l}</span><b>${n} px</b><i style="width:${n}px"></i></div>`).join('')}</div><p class="tv-meta">Bordes de 1 px · Radio de 2 px · Iconos de línea</p>`,'pad small-stack')+
   panel(row('route','Ruta','54,0 km · 3 subidas','route')+row('water','Bidones','Abrir el mapa de puntos de agua','water')),
+  panel(title('Táctica XCM',badge('GPX'))+`<div class="tv-value">Km 18,2–24,0</div><p class="tv-meta">Subida clave · +464 m · 33 min en marcha</p>
+   <details><summary class="tv-row">1 punto · Corte · 21 min de margen</summary><p class="tv-meta">Km 16,0 · Avituallamiento del Mirador</p></details>`,'pad stack'),
   panel(title('Consultas activas')+`<fieldset class="tv-check-group" aria-label="Consultas activas"><label><input type="checkbox" checked> Firme · OpenStreetMap</label><label><input type="checkbox" checked> Previsión · Open-Meteo</label><label><input type="checkbox"> Servicios · OpenStreetMap</label></fieldset>`,'pad')+
   panel(title('Estados y avisos')+`<div class="wrap">${badge('Confirmado','is-ok')}${badge('Revisar','is-warn')}${badge('Error','is-error')}${badge('Sin verificar')}</div>`+notice('Agua hasta el km 32','Abrir el ejemplo de Bidones.','is-warn','water')+
   btn('Continuar estrategia','planner','map','is-primary')+btn('Ver análisis','analytics','chart','is-navy')+btn('Reiniciar la demo','reset','reset'),'pad stack')+
@@ -226,6 +231,8 @@ function showDetail(key){
   'strategy-info':()=>modal('Crear estrategia',`<p>Calcula y guarda el pacing en un toque. La campana muestra los avisos pendientes; guardar no resuelve los riesgos.</p>${btn('Detalles de estrategia','strategy-details','list')}`),
   alerts:()=>modal('Avisos',state.stop?notice('Sin avisos pendientes','El plan incluye la parada del km 26.','is-ok'):waterNotice()),
   share:()=>modal('Compartir ejemplo',`<p>${shareText()}</p>${btn('Copiar resumen','copy-summary','copy','is-navy')}`),
+  'edge-send':()=>modal('Simulación de envío',badge('Pendiente de descarga','is-warn')+'<p>Abre Race Display antes de iniciar la actividad, con el móvil conectado.</p>'+btn('Simular confirmación','edge-saved','edge','is-navy')),
+  'edge-saved':()=>modal('Simulación de envío',badge('Guardado en el Edge','is-ok')+'<p>En una salida real, este aviso aparece cuando el Edge confirma que ha guardado el plan y la pantalla.</p>'),
   library:()=>modal('Mis rutas',panel(row('map','Serra del Vent',label(),'planner')+row('chart','Serra del Vent','Actividad del domingo pasado','analytics'))),
   sample:()=>modal('Nueva ruta',`<p>La demo usa un recorrido de ejemplo. Prueba el inicio de una estrategia sin subir archivos personales.</p>${terrain()}${routeStats}${btn('Usar la ruta de ejemplo','use-sample','file','is-primary')}`),
   zoom:()=>modal('Serra del Vent',terrain()+routeStats+`<div class="tv-meta">Mapa ilustrativo · 54 km</div>`),

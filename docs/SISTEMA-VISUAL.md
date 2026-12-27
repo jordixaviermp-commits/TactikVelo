@@ -1,6 +1,6 @@
 # TactikVelo · Guía de interfaz web
 
-**Referencia de diseño 1.10** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
+**Referencia de diseño 1.11** · [Abrir la demo local](estilo/index.html) · [Paleta y familias](../css/tokens.css) · [Componentes compartidos](../css/identidad.css)
 
 El Planner marca la línea visual. Al cambiar de pestaña, la ruta sigue identificada, los datos se leen en el mismo orden y la acción más útil destaca. La [demo](estilo/index.html) ilustra seis vistas con datos ficticios. El prototipo se mantiene separado de la aplicación publicada y de Connect IQ.
 
@@ -51,7 +51,7 @@ Las tres familias se sirven desde el proyecto. Las medidas de la tabla son refer
 | Fondo y superficie | `--bg` #F4F6F8, `--surface` #FFFFFF | El fondo separa grupos. Dentro de un grupo bastan divisores. |
 | Tinta y selección | `--navy` #0B111E | Títulos, pestaña activa y acciones de alto contraste. |
 | Texto secundario y filete | `--muted` #4B5870, `--line` #CBD5E1 | La ayuda sigue siendo legible. Usa un borde más fuerte para controles que lo necesiten. |
-| Acción principal | `--volt` #D2FF00 | Como máximo un botón lima visible por vista, con tinta y borde marino. En marcha se puede destacar la distancia sobre marino. |
+| Acción principal | `--volt` #D2FF00 | Un botón lima por vista, con tinta y borde marino. Inicio permite dos cuando hay un plan preparado, uno para importar y otro para compartir. En marcha se puede destacar la distancia sobre marino. |
 | Meteorología y referencias | `--cyan` #00E5FF, `--meteo` #006B82 | Cian sobre oscuro o como relleno. Sobre blanco, usa la variante oscura para textos y trazos. |
 | Confirmación | `--tv-ok` #115C42 sobre `--tv-ok-bg` #DEF6E9 | Indica qué está confirmado. «Guardado» solo significa que se ha guardado. |
 | Revisión | `--tv-warn` #774100, `--warn-bg` #FFF6DB | Explica la causa y ofrece la acción. |
@@ -112,10 +112,10 @@ Para comprobar este paso, carga `ejemplo.gpx` con «Nueva ruta», continúa desd
 
 | Vista | Qué debe entenderse de un vistazo |
 |---|---|
-| Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha; ambas visibles sin desplazarse, con o sin plan guardado. Después se muestra la salida que se puede retomar. |
+| Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha; ambas visibles sin desplazarse, con o sin plan guardado. En la última salida preparada, «Compartir» también va en lima y abre directamente las opciones de la ruta visible. La fecha solo modifica el texto de la tarjeta. |
 | Planner | Qué queda por resolver. «Agua hasta el km 32» conduce al detalle de Bidones. |
 | Bidones y fuentes | Dónde está cada opción respecto al tramo afectado. Usa la misma referencia en mapa y lista, distingue la distancia en línea recta del desvío por camino e indica si el punto está verificado. |
-| Race Display | En Compartir, primero los botones de copia; los avisos y la precisión del plan se consultan en un único desplegable posterior, identificado si hay riesgo crítico. Los errores que impiden copiar y los códigos desactualizados siguen visibles. Qué copiar en cada campo. TV1 corresponde al plan. Muestra una única configuración de pantalla compatible con la ruta y el dispositivo. La demo ejemplifica TD2. |
+| Race Display | En Compartir, prioriza el envío del plan y la pantalla. «Pendiente de descarga» y «Guardado en el Edge» se distinguen en texto y color. Solo usa el segundo si el campo confirma la revisión de ambos códigos. El FIT es independiente. Conserva TV1 y TD1 o TD2 en «Códigos manuales», plegado con el campo vinculado. Mantén visibles los errores y los cambios de versión. Agrupa avisos y precisión en su desplegable, identificado si hay riesgo crítico. |
 | En ruta | Qué viene a continuación y cuánto falta. La acción y la distancia ganan tamaño. Se retira la navegación general y se mantienen accesibles los controles de marcha. |
 | Analytics | Dónde cambió el tiempo frente al plan. Alinea perfil y desfase por kilómetro y explica el tramo seleccionado. |
 
@@ -154,6 +154,12 @@ Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar deb
 - **Franjas:** datos con unidades distintas van en franjas con su propia escala, nunca superpuestos.
 - **Chuleta:** lo que hay que saber de un vistazo son cuatro cuadros con icono, nombre, una cifra grande y una nota. Caben sin deslizar a 320 × 568; el desglose va debajo.
 - **Lo que se toca no se mueve:** el control usado sigue bajo el dedo aunque cambie lo que tiene encima.
+
+### Brífing XCM por etapa · v190
+
+En MTB con objetivo «A competir» o intensidad «Competición», el Brífing conserva sus cuatro cuadros iniciales. La tarjeta de Táctica XCM va entre esos cuadros y el perfil. Reutiliza `.tv-panel`, `.tv-section`, `.tv-value`, `.tv-state` y `.tv-row`. No añade una pestaña ni repite las acciones del Planner.
+
+El km y la hora sitúan el esfuerzo. Los tres valores de trabajo corresponden a la aproximación, la subida y el resto. El tramo central y su línea sobre el perfil usan `--meteo` con texto y leyenda. El desplegable resume los puntos y el margen más ajustado. Se conserva abierto al actualizar la página con nuevos cálculos. Las acciones llevan a la pantalla de origen del dato. Sin perfil, la tarjeta explica la limitación sin asignar una dificultad.
 
 ## Comprobación antes de entregar
 

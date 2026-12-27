@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { mountEdgeSync, removeEdgeLink } from './edge-sync.js';
 import { astraStudy } from './astra-engine.js';
 import { mtb2Study } from './mtb2-engine.js';
 import { energyFactor } from './motion-learning.js';
@@ -56,6 +57,7 @@ import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
+import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
 import { heroHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
@@ -80,7 +82,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v186';
+const APP_VERSION = 'v191';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -999,6 +1001,8 @@ function briefingRouteHtml(inv,m,st) {
 }
 /** Lo primero del Brífing (`top`): el día, lo crítico, la chuleta y la ruta con su viento. Lo que pasa a cada hora (`hours`) va después de lo que se lleva. */
 function briefingDay(m,inv=null){
+  // Los cortes conservan el mismo reloj de Objetivos, también en Automático.
+  const xcm=isXcm(S.pace),controls=xcm?cutoffResults():[];
   return withPlanner(()=>{
     const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
     const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=sunTimes(),sts=stations(),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
@@ -1023,9 +1027,21 @@ function briefingDay(m,inv=null){
         :{kind:'food',go:'f-lista',name:'Comer',value:int(inv.totals.pocketHc)+' g',unit:pieces===1?'1 ud.':pieces+' uds.',note:packText(food)||'Nada en el maillot',sub:meals.length?'Primera toma, '+passClock(meals[0].d):''},
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
-    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label:'Perfil de la ruta con el viento y las paradas',ends:'Prevista '+arrival.at});
+    const stage=xcm?{
+      total:T,points:P,hasEle:S.track.hasEle,climbs:S.climbs,walls:S.walls,work:routeWork(tl),
+      waypoints:S.wps,official:officialOnly(),controls,quality:surfQuality(),prudent:!S.exp.engine&&!!S.tlSlow,
+      format:S.routeFormat,range:S.range,reversed:S.reversed,clock,hm,climbName,ride:rideTime,duration:dur,
+      watts:c=>R.climbWatts(P,tl.seg,c),open:!S.raceView&&document.querySelector('#top .xcm-points')?.open
+    }:null;
+    const plan=stage&&stagePlan(stage),key=plan?.key?.segment;
+    const highlight=key?{from:key.start,to:key.end}:null;
+    const label='Perfil de la ruta con el viento y las paradas'+(key?', tramo clave del km '+km(key.start)+' al '+km(key.end):'');
+    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,highlight,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label,ends:'Prevista '+arrival.at});
+    const legend=rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
+    if(dry.length)legend.push(['var(--bad)','Sin agua']);
+    if(key)legend.push(['var(--meteo)',plan.key.wall?'Muro clave':'Subida clave']);
     return {top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+skyHtml(facts,plot,[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])]),hours:momentsHtml(list)};
+      sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
   });
 }
 function briefingWear(){
@@ -1711,11 +1727,10 @@ function renderHome() {
   const pinned=pin&&pin!==lastRoute?.id&&recentPlan(pin)?.stage==='plan'?rec.find(r=>r.id===pin):null;
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
-    <nav class="hub-toolbar tv-ui tv-action-pair" aria-label="Rutas"><button type="button" class="tv-action${ready?'':' is-primary'}" data-act="file">${ic('up')}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button type="button" class="tv-action" data-act="recent">${ic('hist')}<span>Mis rutas</span></button></nav>
-    ${lastRoute ? heroHtml({name:lastRoute.name,ready,start:last.start,summary:last.summary,when:last.start?dayShort(last.start)+' · '+hm(last.start):'Sin fecha guardada',until:last.start?untilText(last.start):'',trace:libraryTrace(lastRoute),track,close:ic('close'),
+    <nav class="hub-toolbar tv-ui tv-action-pair" aria-label="Rutas"><button type="button" class="tv-action is-primary" data-act="file">${ic('up')}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button type="button" class="tv-action" data-act="recent">${ic('hist')}<span>Mis rutas</span></button></nav>
+    ${lastRoute ? heroHtml({id:lastRoute.id,name:lastRoute.name,ready,start:last.start,summary:last.summary,when:last.start?dayShort(last.start)+' · '+hm(last.start):'Sin fecha guardada',trace:libraryTrace(lastRoute),track,close:ic('close'),
       facts:[[track?km(track.distance)+' km':'—','welcome-distance'],[track?.hasEle?'+'+int(track.gain)+' m':''],[Number.isFinite(last.summary?.total)?clockDuration(last.summary.total)+' h':''],[Number.isFinite(last.workKj)?int(last.workKj)+' kJ':'']].filter(([t])=>t),
-      arrival:R.arrivalClocks(last.start,last.summary?.total,last.summary?.marginTotal),
-      go:[['edit','Editar'],['briefing','Brífing'],['enruta','En ruta'],['sec-compare','Comparar salida']]}) : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div></section>`}
+      arrival:R.arrivalClocks(last.start,last.summary?.total,last.summary?.marginTotal)}) : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div></section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
       ${hubModule('Durante','Race Display',pinned?'Fijada · '+pinned.name:'Garmin · Simulador · Mapa','hub-race','watch',false,!!pinned)}
@@ -1981,7 +1996,7 @@ function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
       ${route.work?`<p class="hint num">${int(route.work.total)} kJ previstos${route.foodCount?' · '+cadenceText(route.strategy):''}</p>`:''}
     </section>
     <section class="rd-launch" aria-label="Acciones de carrera">
-      <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Copia los códigos del plan y la pantalla.</small></span>
+      <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Envía el plan y la pantalla a tu Edge.</small></span>
         <span aria-hidden="true" id="rd-start-image"></span><span id="rd-start-caption" hidden></span></button>
       ${action('race-sim','play','Simular en la web','Prueba el plan en la pantalla y el mapa.')}
       ${action('hub-enruta','phone','En ruta con el móvil','Consulta la chuleta o navega con el GPS del móvil.')}
@@ -2064,7 +2079,7 @@ function eventBook(){
     ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='meal'?'fork':row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
       <span>${esc(row.name)}<small>${km(row.d)} km${workLabel(route.work,row.d)}</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
 }
-function compareEvent(mode=plannerRaceMode()){
+function compareEvent(mode=plannerRaceMode(),sendSaved=null){
   const {plan,route}=raceSnapshot;
   try {
     const tl=requireTimeline(mode);
@@ -2083,14 +2098,14 @@ function compareEvent(mode=plannerRaceMode()){
       ${route.reversed!==S.reversed?'<p class="warn">Ha cambiado el sentido del recorrido.</p>':''}
       ${turnsChanged?'<p class="warn">Han cambiado los giros del trayecto. Si aceptas los cambios, vuelve a enviar el FIT y actívalo en el Edge.</p>':''}
       <p>${next.code===plan.code?'El código del plan coincide. Revisa la hora de salida, el trayecto y la pantalla.':'El horario o los controles han cambiado.'} Si actualizas, vuelve a preparar el Garmin y comprueba el trayecto vinculado.</p>
-      <button class="btn block" data-keep>Conservar la versión guardada</button>
+      <button class="btn block" data-keep>${sendSaved?'Enviar la versión guardada al Garmin':'Conservar la versión guardada'}</button>
       <button class="btn block primary" data-accept>Usar la versión de Planner</button><p class="warn" role="status" hidden></p></div>`;
     document.body.append(box);
     box.onclose=()=>box.remove();
-    box.querySelector('[data-keep]').onclick=()=>box.close();
+    box.querySelector('[data-keep]').onclick=()=>{box.close();sendSaved?.();};
     box.querySelector('[data-accept]').onclick=()=>{
       if(!referenceTimeline(mode)||stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))||!sameStrategyReview(review,currentRaceReview())){
-        box.close();return compareEvent(mode);
+        box.close();return compareEvent(mode,sendSaved);
       }
       box.close();
       if(dialog.querySelector('.race-dlg'))openRace(mode,true);
@@ -2180,15 +2195,8 @@ async function readFile(file) {
     const isFit = /\.fit$/i.test(file.name);
     const parsed = isFit ? R.parseFIT(await file.arrayBuffer()) : R.parseGPX(await file.text());
     if (parsed.points.length < 2) throw new Error('no tiene puntos con posición');
-    openRoute(parsed.name || file.name.replace(/\.(gpx|fit)$/i, ''), parsed.points);
-    S.routeFormat=isFit?'FIT':'GPX';
-    // avituallamientos que trae el archivo como waypoints: se añaden (rellenar agua sí, parar a comer no)
-    const st = R.stationsFromWpts(parsed.wpts, S.track.points);
-    if (st.length) {
-      S.wps.push(...st.map((x) => ({ d: x.d, type: 'oficial', name: x.name, water: true, food: 'no', file: true })));
-      S.wps.sort((a, b) => a.d - b.d); update();
-      toast(`El archivo trae ${st.length} avituallamiento${st.length > 1 ? 's' : ''}: añadido${st.length > 1 ? 's' : ''}. Elige en cuáles paras en el paso 4.`);
-    }
+    openRoute(parsed.name || file.name.replace(/\.(gpx|fit)$/i, ''), parsed.points, null,
+      {imported:{format:isFit?'FIT':'GPX',wpts:parsed.wpts}});
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
 function loadRouteInputs(name,points,settings) {
@@ -2247,7 +2255,7 @@ function loadRouteInputs(name,points,settings) {
     // Los habituales se eligen expresamente en Personalizada, no al importar.
   }
 }
-function openRoute(name, points, settings = null, {raceView=false}={}) {
+function openRoute(name, points, settings = null, {raceView=false,imported=null}={}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
   if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
   if (S.id && S.track) saveLast();
@@ -2257,11 +2265,26 @@ function openRoute(name, points, settings = null, {raceView=false}={}) {
   ROUTE_CTL.abort(); ROUTE_CTL = new AbortController(); // las consultas de la ruta anterior se cancelan
   WEEK.loading = false; WEEK.err = '';
   loadRouteInputs(name,points,settings);
+  S.importComparison='';
+  if(imported){
+    S.routeFormat=imported.format;
+    const previous=libraryRoutes().find(r=>r.name===name&&r.id!==S.id);
+    S.importComparison=compareImport(S.raw,previous?.pts);
+  }
   saveRecent(S.id,name,S.raw,S.dem);
   build();
   // sin altitud en el archivo: se usa la del terreno
   if (!S.track.hasEle) S.eleSrc = 'dem';
   if (S.eleSrc === 'dem' && S.dem) build();
+  if(imported){
+    const st=R.stationsFromWpts(imported.wpts,S.track.points);
+    S.wps=st.map(x=>({d:x.d,type:'oficial',name:x.name,water:true,food:'no',file:true}));
+    if(st.length){
+      retime();
+      toast(st.length===1?'Se ha añadido un avituallamiento del archivo.':`Se han añadido ${st.length} avituallamientos del archivo.`);
+    }
+    saveLast();
+  }
   render();
   // Después de pintar: fetchDem refresca la vista y necesita que ya exista.
   if (!S.track.hasEle && !S.dem) fetchDem();
@@ -3523,7 +3546,7 @@ function repeatLibraryRoute(id){
   // la búsqueda y el foco sin abrir el original ni crear una ruta.
   openStart({repeat:true,data:()=>({name:route.name,start:repeatStart(plan.start,now),now,
     total:plan.summary?.total,weather:plan.sources?.weather!==false,dark:()=>null,
-    hasLimits:!!(plan.arrivalGoal||plan.cutoffs?.length)}),
+    xcm:isXcm(plan.pace),hasLimits:!!(plan.arrivalGoal||plan.cutoffs?.length)}),
     apply(start){
       if(SYNC.applying||LIB_REMOVED.has(id))return toast('La biblioteca ha cambiado. Vuelve a elegir la ruta.',true);
       const newId='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -3542,15 +3565,22 @@ function libraryTrace(r){
   const scale=42/Math.max(dx,dy,1e-8),x=v=>5+(42-dx*scale)/2+(v-x0)*scale,y=v=>5+(42-dy*scale)/2+(y0+dy-v)*scale;
   return `<svg class="library-trace" viewBox="0 0 52 52" aria-hidden="true"><polyline points="${xs.map((v,i)=>x(v).toFixed(1)+','+y(ys[i]).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(xs[0])}" cy="${y(ys[0])}" r="2.5" fill="#d2ff00" stroke="currentColor"/></svg>`;
 }
-function showLibraryShare(id){
+function showLibraryShare(id,fromHome=false){
   const r=libraryRoutes().find(r=>r.id===id);
-  if(!r||LIB_REMOVED.has(id)){libraryShare=null;return showRecent();}
+  if(!r||LIB_REMOVED.has(id)){
+    libraryShare=null;
+    if(!fromHome)return showRecent();
+    dialog.close();
+    renderHome();
+    return toast('Esta ruta ya no está disponible.',true);
+  }
   const p=recentPlan(id),ready=p?.stage==='plan';
-  libraryShare={id,previous:null};
+  libraryShare={id,fromHome,previous:null};
+  const back=fromHome?'close':'lib-share-back';
   libraryObserver?.disconnect();
   const disable=ready?'':'disabled';
   const action=(what,label,icon,cls='')=>`<button class="btn ${cls}" data-act="lib-run" data-do="${what}" ${disable}>${ic(icon)}<span>${label}</span></button>`;
-  dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="lib-share-back" aria-label="Volver a Mis rutas">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="lib-share-back" aria-label="Cerrar">${ic('close')}</button></h3>
+  dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="${back}" aria-label="Volver a ${fromHome?'Inicio':'Mis rutas'}">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="${back}" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
     ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
     <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('briefing','Brífing','eyemenu')}</div>
@@ -3558,9 +3588,10 @@ function showLibraryShare(id){
     <h4>Archivos</h4>${action('fit','Trayecto FIT','downloadmenu','block')}<div class="library-launch">${action('tubo','Chuleta de tubo','clip')}${action('chuleta','Chuleta de ruta','clip')}</div>
     <h4>Compartir con la grupeta</h4><div class="library-group">${action('card','Ficha','image')}${action('link','Enlace','link')}${action('brief','Resumen','clip')}</div>
     </div>`;
-  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   if(!dialog.open)dialog.showModal();
+  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   dialog.scrollTop=0;
+  dialog.querySelector('.rd-back').focus({preventScroll:true});
 }
 function restoreLibraryShare(){
   const ctx=libraryShare;
@@ -3571,7 +3602,7 @@ function restoreLibraryShare(){
     if(ctx.previousDisplay){({state:displayState,slot:displaySlot,prefs:displayPrefs}=ctx.previousDisplay);}
     if(S.track){render();fetchWeather();}else renderHome();
   }
-  showLibraryShare(ctx.id);
+  showLibraryShare(ctx.id,ctx.fromHome);
 }
 async function libraryRun(what,button){
   const ctx=libraryShare;
@@ -3798,7 +3829,7 @@ function showCloud(){
       ${user?`<button class="linkbtn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button>`:''}</div>
     ${user?`<details class="cloud-manage"><summary>Mis datos y privacidad</summary>
       <button class="btn block small" data-act="backup-export" ${disabled}>Descargar copia local</button>
-      <p class="hint">Si eliminas la copia en la nube, conservarás las rutas de este dispositivo.</p>
+      <p class="hint">Al eliminar la copia se revocará también el vínculo del Edge. Conservarás las rutas de este dispositivo.</p>
       <button class="btn danger small block" data-act="cloud-erase" ${disabled}>Eliminar copia de la nube</button>
       <a href="privacy.html#es" target="_blank" rel="noopener">Privacidad y solicitud de eliminación de cuenta</a>
     </details>`:''}
@@ -3989,7 +4020,7 @@ async function cloudAction(act){
     if(confirm('¿Conservar esa versión en los registros en conflicto? Las demás versiones incompatibles no se conservarán en la sincronización. Descarga las copias antes si las necesitas.'))return cloudCycle({manual:true,prefer,restore:SYNC.recovery});
     return;
   }
-  if(act==='cloud-erase'&&!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
+  if(act==='cloud-erase'&&!confirm('¿Eliminar la copia privada de la nube y desvincular el Garmin? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
   const email=document.getElementById('cloud-mail')?.value?.trim(),otp=document.getElementById('cloud-otp')?.value;
   SYNC.pending=act==='cloud-code'?'Enviando código…':act==='cloud-verify'?'Verificando código…':'Procesando…';
   SYNC.busy=true;SYNC.error=false;cloudRefresh();
@@ -3999,8 +4030,14 @@ async function cloudAction(act){
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
+      let edgeWarning='';
+      if(CLOUD_CONFIG?.pilot!==true){
+        try{await removeEdgeLink(c,c.who()?.id);}
+        catch{edgeWarning=' No se pudo comprobar la eliminación del vínculo de Garmin. Vuelve a intentarlo en Gestionar vínculo.';}
+      }
       cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));store.del(settingsConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
       SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca, perfil y garaje locales conservados.';
+      if(edgeWarning){SYNC.message+=edgeWarning;SYNC.error=true;}
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
   finally{
@@ -4008,6 +4045,14 @@ async function cloudAction(act){
     if(act==='cloud-verify'&&c.who()&&dialog.open)void cloudMeasure();
     if(dialog.open&&dialog.querySelector('.cloud-dlg')&&(act==='cloud-code'||act==='cloud-verify')){
       const successfulLogin=act==='cloud-verify'&&!SYNC.error;
+      if(successfulLogin&&edgeLogin&&raceSnapshot===edgeLogin.snap){
+        const {origin,snap}=edgeLogin;
+        edgeLogin=null;
+        dialog.setAttribute('aria-label','Preparar el Garmin');
+        openRace(raceMode(snap.plan),false,false,origin,3);
+        dialog.querySelector('.rd-step[aria-current="step"]')?.focus({preventScroll:true});
+        return;
+      }
       dialog.querySelector(SYNC.sent?'#cloud-otp':successfulLogin?'button.primary':'#cloud-mail')?.focus();
     }
   }
@@ -4765,10 +4810,11 @@ function setupCompany(key){
 
 /** Lo que ha puesto «¿A qué vas?», tal como está ahora. */
 function goalNote(){
-  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas';
+  const extra=isXcm(S.pace)?' · Táctica XCM en el Brífing':'';
+  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas'+extra;
   const down={careful:'prudentes',fast:'rápidas'}[S.pace.descent?.dirt]||'normales';
   const stops=g.stopsPerHour?`${String(g.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
-  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`;
+  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`+extra;
 }
 function setupIntentHtml(){
   // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
@@ -4845,7 +4891,8 @@ function renderSetup(){
     <div class="setup-title"><h2>Nueva ruta</h2><button class="btn small" data-act="home">Cambiar GPX / FIT</button></div>
     <section class="nr-top" aria-label="Resumen de la ruta"><p class="nr-name">${esc(S.name)}</p>
       <div class="nr-tiles">${tile('Distancia',km(t.distance),'km',nf1.format(t.distance/S.tl.moving*3600)+' km/h de media')}${tile('Desnivel',t.hasEle?'+'+int(t.gain):'—','m',S.climbs?.length?S.climbs.length===1?'1 subida':S.climbs.length+' subidas':'sin subidas')}${tile('Llegada',`<mark>${hm(S.start+S.tl.total)}</mark>`,'',dur(S.tl.total)+(open?' · provisional':''))}</div>
-      <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div></section>
+      <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div>
+      ${isXcm(S.pace)&&S.importComparison?`<p class="nr-note" data-xcm-import>${esc(importHint(S.importComparison))}</p>`:''}</section>
     <div class="nr-cols">
       <section>${setupTypeHtml()}${salidaHtml()}${setupIntentHtml()}</section>
       <section>${setupRiderHtml()}${nrGroup('Más opciones')}
@@ -5934,7 +5981,7 @@ function pvSecondary(key,title,html){
 }
 function pvHeading(id) {
   const jump=plannerButton;
-  const title={briefing:'Brífing','sec-compare':'Después de la salida'}[id];
+  const title={briefing:isXcm(S.pace)?'Brífing XCM':'Brífing','sec-compare':'Después de la salida'}[id];
   return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>';
 }
 /** Al volver de una ventana, el resumen se completa con la mejor hora si aún no se había buscado. */
@@ -5971,7 +6018,9 @@ function renderTop() {
   }
   // Hay botones que abren lo mismo (título y llegada): el foco vuelve al que lo tenía, no al primero.
   const nth = keep ? [...topEl.querySelectorAll(keep)].indexOf(ae) : 0;
+  const focusXcm=ae?.matches?.('#top .xcm-points summary');
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
+  if(focusXcm&&!dialog.open)topEl.querySelector('.xcm-points summary')?.focus({preventScroll:true});
   if (keep && !dialog.open) topEl.querySelectorAll(keep)[Math.max(0, nth)]?.focus({preventScroll:true});
 }
 
@@ -7422,7 +7471,7 @@ function changeEdgeMode(t){
     dialog.scrollTop=y;select.focus({preventScroll:true});
     const note=dialog.querySelector('[data-edge-status]');
     note.textContent=!raceSnapshot.transfer.code?raceSnapshot.transfer.error:!saved?'El cambio solo dura esta sesión.':
-      'Preparación actualizada. Vuelve a copiar la pantalla y descarga el nuevo FIT.';
+      'Preparación actualizada. Envía la pantalla y descarga el nuevo FIT.';
     note.hidden=false;
   }catch(e){restore();toast(e.message,true);}
 }
@@ -7565,6 +7614,33 @@ dialog.addEventListener('focusin',event=>{
   const row=event.target.closest('.studio-field-row');
   if(row)studioHighlight(+row.dataset.slotRow);
 });
+let stopEdgeSync=null,edgeLogin=null;
+function closeEdgeSync(){
+  stopEdgeSync?.();stopEdgeSync=null;
+}
+dialog.addEventListener('close',()=>{if(!dialog.open){closeEdgeSync();edgeLogin=null;}});
+function openEdgeSync(dlg){
+  const root=dlg.querySelector('[data-edge-sync]'),snap=raceSnapshot;
+  if(!root||!snap||!cloudConfigured()||CLOUD_CONFIG.pilot===true)return;
+  const td=snap.transfer?.code,tv=snap.plan.code;
+  const active=()=>snap===raceSnapshot&&snap.transfer?.code===td&&dlg.dataset.studioStepCurrent==='3';
+  stopEdgeSync=mountEdgeSync(root,{client:cloudClient(),tv,td,active,chevron:ic('chevronright'),
+    login(){
+      edgeLogin={snap,origin:dlg.dataset.origin};
+      closeEdgeSync();
+      void cloudAction('cloud-open');
+    },
+    canSend(sendSaved){
+      refreshRaceStatus();
+      if(!active()||!dialog.open)return false;
+      if(dlg.querySelector('.race-update')?.dataset.stale){compareEvent(plannerRaceMode(),sendSaved);return false;}
+      return true;
+    },
+    onSent(){
+      if(snap.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
+    }
+  });
+}
 function studioSetStep(step,{scroll=true,focus=true}={}){
   const dlg=dialog.querySelector('.race-dlg');if(!dlg||![1,2,3].includes(step))return;
   dlg.dataset.studioStepCurrent=String(step);
@@ -7577,6 +7653,8 @@ function studioSetStep(step,{scroll=true,focus=true}={}){
   });
   if(step>=2){dlg.dataset.studioVisited='true';dlg.querySelector('.rd-step[data-step="3"]').disabled=false;}
   if(step===2)studioShowView(studioView);
+  closeEdgeSync();
+  if(step===3)openEdgeSync(dlg);
   if(scroll)dialog.scrollTop=0;
   if(focus)dlg.querySelector('.rd-step[aria-current="step"]')?.focus({preventScroll:true});
 }
@@ -7721,7 +7799,7 @@ function studioRefresh(save=true){
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
   prepareStudioTransfer();
-  if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Guardado. Vuelve a copiar la pantalla si ha cambiado.':'No se pudo guardar. Los cambios duran esta sesión.';
+  if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Guardado. Vuelve a enviar si has cambiado la pantalla.':'No se pudo guardar. Los cambios duran esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
   dialog.querySelector('#edge-transfer').innerHTML=edgeReady(raceSnapshot);
   dialog.querySelector('[data-edge-status]').hidden=true;
@@ -7748,7 +7826,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <div class="garmin-heading">
       <img class="garmin-device-photo" data-guide-plan="${plan?esc(plan.id):'demo'}" alt="Vista previa del simulador web" width="420" height="600" hidden>
       <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small data-guide-caption role="status">${plan?'Vista previa del plan guardado':'Ejemplo simulado'}</small>
-        <p class="race-guide-state">${storeUrl ? 'Para esta preparación necesitas Race Display v63. Comprueba el campo instalado en Connect IQ.' : '<b>Beta · Race Display v63.</b> Abre los ajustes del campo en Connect IQ.'}</p>
+        <p class="race-guide-state">Race Display v64 permite el envío automático. La v63 admite la copia manual.</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
@@ -7761,11 +7839,12 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <details class="race-install race-install-help">
       <summary><b>${'Configurar la pantalla en tu Garmin'}</b>${ic('chevronright')}</summary>
       <div class="race-guide-body">
-        ${storeUrl ? '' : '<p>Si tienes la beta instalada, entra directamente en sus ajustes de Connect IQ. La web todavía no enlaza la ficha pública.</p>'}
+        ${storeUrl ? '' : '<p>Busca TactikVelo Race Display en Connect IQ. Si ya lo tienes instalado, abre sus ajustes.</p>'}
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b>. El Planner prepara un único código de pantalla para tu ruta. Guarda y sincroniza.</li>
+          <li>Con v64, pulsa <b>Vincular mi Garmin</b> y guarda la clave una vez en los ajustes de Race Display. Para cada ruta pulsa <b>Enviar a Garmin</b> y abre el campo en modo Real con el móvil conectado antes de iniciar la actividad. Comprueba el plan <b>${id}</b> en el Edge.</li>
+          <li>Para usar los códigos manuales, deja vacía la clave, pega TV1 y TD en sus casillas y sincroniza.</li>
         </ol>
         <p>Usa el FIT de la misma preparación. Su nombre empieza por TV y el identificador de tu plan.</p>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
@@ -8009,7 +8088,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     ${fitVpHtml()}${fitAlertsHtml()}
     ${raceSnapshot?.displayData?.edge63?`<p class="hint race-info">${edgeOwnerText(raceSnapshot)}</p>`:''}
     <p data-rd-storage class="warn" role="status" hidden></p>
-    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los dos códigos después de descargar.</p>
+    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Vuelve a enviarlo a Race Display o vuelve a copiar los dos códigos después de descargar.</p>
     <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
     ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
     <details class="race-install tv-ui" data-gpx ${isOpen('fit-gpx')?'open':''} data-sec="fit-gpx"><summary><b>Archivo GPX y puntos del track</b>${ic('chevronright')}</summary><div class="race-guide-body">
@@ -8066,10 +8145,10 @@ function raceReplayGuide(plan, expanded) {
   return `<details class="race-install race-replay" ${expanded?'open':''}>
     <summary><b>Probar en el Garmin</b>${ic('chevronright')}</summary>
     <div class="race-guide-body">
-      <p><b>Garmin · Race Display v63</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
+      <p><b>Garmin · Race Display v63 y v64</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
       <ol class="race-guide-steps">
+        <li>Si usas el vínculo de v64, descarga primero el plan en modo Real y comprueba su identificador. En modo manual, copia el TV1 y el TD de la misma preparación.</li>
         <li>En el móvil abre <b>Connect IQ → TactikVelo Race Display → Configuración</b>. En <b>Modo de uso</b> elige <b>Simulación · Mi plan</b>.</li>
-        <li>Si ya tienes este plan, conserva los códigos. Si cambias de ruta, copia abajo el <b>TV1</b> en «Código del plan TV1» y el <b>TD</b> del mismo plan en «Configuración TD1 / TD2 / TD3» para ver el perfil y los avisos disponibles.</li>
         <li>En <b>Escenario de prueba</b> elige En tiempo, Adelantado o Retrasado. Para empezar, selecciona <b>En tiempo</b> y <b>60×</b> en Velocidad de simulación. Guarda y sincroniza.</li>
         <li>Abre el campo en el Garmin con el cronómetro a cero. <b>No pulses START.</b> Busca <b>SIM 60X</b>. Los vatios son simulados y la NP de tramo empieza con 30 segundos simulados de potencia.</li>
       </ol>
@@ -8169,10 +8248,13 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
       ${studioStepperHtml()}
       ${studioCompareHtml()}
       ${displayStudioHtml()}
-      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Copiar códigos</h4><div class="rd-prep-grid">
+      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Plan y pantalla</h4><div class="rd-prep-grid">
         <div class="rd-prep-codes">
           ${edgeSelector()}
           <p class="hint race-info" role="status" data-edge-status hidden></p>
+          <div class="tv-ui" data-edge-sync></div>
+          <div id="edge-transfer">${edgeReady(raceSnapshot)}</div>
+          <details data-edge-manual open class="race-install"><summary><b>Códigos manuales</b>${ic('chevronright')}</summary>
           <p class="rd-destination">Connect IQ → TactikVelo Race Display → Configuración</p>
           <div class="race-code-tools">
             <div class="rd-code-head"><span class="rd-section">Casilla 1 · Plan</span><b>TV1</b></div>
@@ -8186,12 +8268,12 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
           </div>
           <div class="rd-sync-row"><p class="hint race-info">Guarda y sincroniza en Connect IQ.</p><button class="linkbtn" data-act="rd-check">${ic('check')} Comprobar el Edge</button></div>
           <button class="btn block" data-act="rd-share-codes" ${raceSnapshot.transfer?.code?'':'disabled'}>${ic('share')} Compartir códigos</button>
-          <p class="hint race-info">El plan incluye la ubicación aproximada de salida.</p>
-          <div id="edge-transfer">${edgeReady(raceSnapshot)}</div>
-          ${raceShareDetailsHtml(raceSnapshot)}
+          <p class="hint race-info">El plan incluye la ubicación aproximada de salida. Para usar estos códigos deja vacía la clave de vínculo.</p>
           <div id="rd-share-manual" hidden>
             <label>Selecciona y copia el mensaje para compartirlo.<textarea rows="5" readonly></textarea></label>
           </div>
+          </details>
+          ${raceShareDetailsHtml(raceSnapshot)}
         </div>
         <div class="rd-prep-screen">
           <div class="rd-start-view"><div id="rd-start-image"></div>
@@ -8898,7 +8980,18 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (menuOpen() && innerWidth !== menuWidth) closeMenu(); });
 document.getElementById('menu').addEventListener('input', e => { if (e.target.id === 'pv-search') { menuSearch(e.currentTarget, e.target.value); e.currentTarget.scrollTop = 0; } });
 document.getElementById('menu').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'pv-search') return; e.preventDefault(); /* si no, la misma tecla pulsa el botón de lo que se abre */ if (e.target.value.trim()) e.currentTarget.querySelector('.mn-item:not([hidden]) button')?.click(); });
-dialog.addEventListener('close', () => { if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
+dialog.addEventListener('close', () => {
+  if(dialog.open)return;
+  libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;
+  if(libraryShare){
+    if(libraryShare.overlay)return;
+    if(libraryShare.previous)return restoreLibraryShare();
+    if(libraryShare.fromHome)main.querySelector('.hm-go [data-act="lib-share"]')?.focus({preventScroll:true});
+    libraryShare=null;
+    return;
+  }
+  if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}
+});
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if(d?.matches?.('.pv-reasons')&&d.open&&d.isConnected&&!d.lastElementChild.childElementCount){
@@ -8951,7 +9044,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
   else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
-  else if(act==='lib-share')showLibraryShare(b.dataset.id);
+  else if(act==='lib-share')showLibraryShare(b.dataset.id,b.dataset.origin==='home');
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
   else if(act==='lib-options')libraryMenu(b.parentElement);
   else if(act==='lib-delete'){if(confirm('¿Eliminar esta ruta y su preparación local?'))await libraryDelete(b.dataset.id);}

@@ -38,7 +38,10 @@ async function checkLayout(page, width, screen) {
       }
     }
     if (!app) return ['Falta la pantalla'];
-    if (Array.from(app.querySelectorAll('.tv-action.is-primary')).filter(el => el.checkVisibility()).length > 1) {
+    const primary=[...app.querySelectorAll('.tv-action.is-primary')].filter(el=>el.checkVisibility());
+    if(document.body.dataset.page==='home'){
+      if(primary.map(el=>el.dataset.go).join(',')!=='sample,share')problems.push('Inicio debe destacar Nueva ruta y Compartir');
+    }else if(primary.length>1){
       problems.push('Hay más de una acción principal visible');
     }
     for (const value of app.querySelectorAll('.stats .tv-value')) {
@@ -116,6 +119,11 @@ try {
     await goto('add-stop', 'water');
     await warning.first().waitFor({ state: 'detached' });
     await goto('race');
+    await page.locator('[data-go="edge-send"]').click();
+    assert.match(await page.locator('#sheet').innerText(),/Pendiente de descarga/);
+    await page.locator('[data-go="edge-saved"]').click();
+    assert.match(await page.locator('#sheet').innerText(),/Guardado en el Edge/);
+    await page.locator('#sheet [data-go="close"]').click();
     await goto('live');
     assert.match(await page.locator('.next .tv-value').textContent(), /2,4/);
     await page.locator('#scrub').press('End');

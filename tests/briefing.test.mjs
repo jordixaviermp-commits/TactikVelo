@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {headwinds,firstRain,moments,packText,headMs} from '../briefing.js';
-import {homeAction,untilText} from '../home.js';
+import {heroHtml,untilText} from '../home.js';
 
 const row=(d,kind,wind=20,x={})=>({d,kind,wind,gust:wind+10,...x});
 test('El viento de cara se junta por tramos y se queda con los más largos',()=>{
@@ -31,14 +31,17 @@ test('La chuleta junta lo que va en el maillot y suma el rato de cara',()=>{
   assert.equal(packText('ABCDEFG'.split('').map(name=>({name,n:1})),4),'A, b, c y 4 más');assert.equal(packText([]),'');
   assert.equal(headMs([row(0,'cara'),row(5000,'poco'),row(9000,'cara')],10000,d=>d*2),12000);
 });
-test('Inicio sugiere el siguiente acceso sin dar por terminada una salida nocturna',()=>{
+test('Inicio destaca Compartir solo con plan, sea cual sea el día de la salida',t=>{
   const at=(d,h)=>new Date(2026,11,d,h).getTime();
-  const summary={total:3*3600000,marginTotal:4*3600000},start=at(25,22);
-  assert.equal(homeAction(null,summary,at(23,9)),'edit');
-  assert.equal(homeAction(start,summary,at(23,9)),'edit');
-  assert.equal(homeAction(start,summary,at(24,22)),'briefing');
-  assert.equal(homeAction(start,summary,at(25,6)),'enruta');
-  assert.equal(homeAction(start,summary,at(26,1)),'enruta');
-  assert.equal(homeAction(start,summary,at(26,3)),'sec-compare');
-  assert.equal(homeAction(start,null,at(25,23)),'enruta');
+  const summary={total:3*3600000,marginTotal:4*3600000};
+  const card=(start,ready=true)=>heroHtml({id:'ruta-1',name:'Serra del Vent',ready,when:'',facts:[],trace:'',close:'',start,summary});
+  t.mock.method(Date,'now',()=>at(26,1));
+  assert.match(card(at(25,22)),/Horario en curso/);
+  for(const start of [null,at(23,9),at(25,22),at(26,9),at(27,8),at(29,8)]){
+    const html=card(start);
+    assert.match(html,/data-act="lib-share"[^>]+data-id="ruta-1"[^>]+data-next[^>]*>Compartir<\/button>/);
+    assert.equal(html.match(/data-next/g)?.length,1);
+    assert.doesNotMatch(html,/Compara|sec-compare/);
+    assert.doesNotMatch(card(start,false),/lib-share|data-next/);
+  }
 });

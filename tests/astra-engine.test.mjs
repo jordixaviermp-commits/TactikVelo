@@ -266,3 +266,46 @@ test('Una entrada nula se descarta y las paradas del Planner también admiten mi
   const result=study(input,{},{stops:[{d:250,min:1.5}]}).timeline;
   close(result.total-result.moving,90000);
 });
+
+// En terreno desconocido la selección explícita de sendero desactiva la
+// inferencia sin atribuir un tipo de firme a la pista. Sirve de control.
+test('Astra MTB solo suaviza el límite de marcha libre en descensos abiertos sin mapa',()=>{
+  const input=route({step:10,cls:'',grade:()=>-.08,dwells:[{d:1100,min:2}]});
+  const old=study(input,{mtbTrail:'technical'}).timeline;
+  const t=study(input).timeline;
+  assert.ok(t.moving<old.moving*.98 && t.moving>=old.moving*.90);
+  assert.ok(t.seg.dt.every((dt,i)=>dt>0&&Number.isFinite(t.seg.w[i])&&
+    (input.points[i+1].d-input.points[i].d)*3600/dt<=34.001));
+  assert.equal(t.t.dw.length,1);
+  close(t.total-t.moving,120000);
+  close(t.seg.dt.reduce((a,b)=>a+b,0),t.moving);
+  assert.ok(t.t.every((v,i)=>!i||v>t.t[i-1]));
+  close(study(input,{mtbTrail:'auto'}).timeline.moving,t.moving);
+});
+
+test('El ajuste de bajadas no se deduce de cotas ruidosas, huecos, tramos breves ni curvas en ese',()=>{
+  for(const params of [
+    {step:40},{length:160},{grade:()=>-.02},{grade:()=>.08},
+    {heading:d=>35*Math.sin(2*Math.PI*d/110)}
+  ]){
+    const input=route({step:5,cls:'',grade:()=>-.08,...params});
+    close(study(input).timeline.moving,study(input,{mtbTrail:'technical'}).timeline.moving);
+  }
+  const input=route({step:10,cls:'',grade:()=>-.08});
+  for(const opts of [{noise:4},{hasEle:false},{surfaces:[{d0:0,d1:80,cls:'pista'}]},
+      {ground:[{d0:0,d1:80,k:'2'}]},{quality:[{d0:0,d1:80,q:'rough'}]}]){
+    close(study(input,{},opts).timeline.moving,study(input,{mtbTrail:'technical'},opts).timeline.moving);
+  }
+});
+
+test('Astra MTB conserva los ritmos explícitos y no acumula el ajuste sobre el estilo elegido',()=>{
+  const input=route({step:10,cls:'',grade:()=>-.08});
+  for(const pace of [{intent:'race'},{intent:'tempo'},{intent:'sweet'},{goal:'competir'},
+      {intent:'custom',pFlat:160,pClimb:210,pDown:30},{descent:{dirt:'fast'}},
+      {descent:{dirt:'careful'}},{efforts:[{d0:0,d1:100,w:160}]}]){
+    const a=study(input,pace).timeline;
+    const b=study(input,{...pace,mtbTrail:'technical'}).timeline;
+    close(a.moving,b.moving);
+    assert.ok(a.seg.w.every((w,i)=>w===b.seg.w[i]));
+  }
+});

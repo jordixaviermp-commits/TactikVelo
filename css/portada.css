@@ -7,7 +7,7 @@
 .pv-glance-end .pv-arrival strong{font-size:1.25rem}
 /* Con la estrategia al día, sus ajustes van en la línea de los modos. */
 #top .pv-new .pv-actions:has(.dash-tactic.is-ready){display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
-.pv-actions:has(.is-ready) .vsel{flex:1 1 194px;min-width:0}
+.pv-actions:has(.is-ready) .vsel{flex:1 1 12.125rem;min-width:0}
 .pv-actions .dash-tactic.is-ready{display:contents}
 .pv-actions .dash-tactic.is-ready .tv-ui.tv-strategy-bar{grid-template-columns:repeat(2,var(--tv-hit));flex:none}
 .pv-actions .is-ready [data-act="tactica"]{border-inline-start:0}
@@ -33,6 +33,9 @@
 /* La barra no tapa el final de la página ni los avisos. */
 body:has(.pv-end){padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
+@media(max-width:440px){
+  .pv-tools .pv-btn{flex:1 1 auto;min-width:var(--tv-hit);padding-inline:0}
+}
 @media(max-width:399px){
   #top .pv-new .pv-actions:has(.is-ready) #view{grid-template-columns:1fr .94fr 1.22fr}
   #top .pv-new .pv-actions:has(.is-ready) #view button{padding-inline:0;font-size:.8125rem}
