@@ -24,6 +24,8 @@ try {
     });
     await page.addInitScript(()=>{
       window.writes=[];
+      // La prueba exige la ruta de portapapeles. Chrome en Windows también ofrece el selector nativo.
+      Object.defineProperty(navigator,'share',{configurable:true,value:undefined});
       Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){
         if(window.denyCopy)throw new DOMException('Permiso denegado','NotAllowedError');
         window.writes.push(text);

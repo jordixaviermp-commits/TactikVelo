@@ -1,4 +1,10 @@
-# TactikVelo Race Display v55 · Garmin
+# TactikVelo Race Display v64 · Garmin
+
+**[Vinculación, envío y prueba con el Edge 850](../../docs/GARMIN-SYNC.md)**
+
+En v64, la clave de vínculo activa la descarga del plan y la pantalla en modo Real antes de iniciar la actividad. Déjala vacía si quieres seguir usando TV1 y TD manualmente. El trayecto FIT se importa aparte. Para distribuir el campo se mantienen las identidades de [Beta y Pública](CANALES.md).
+
+## Referencias de versiones anteriores
 
 **[Compatibilidad ultra y subidas compactas](CAMBIOS-v55.md)**
 

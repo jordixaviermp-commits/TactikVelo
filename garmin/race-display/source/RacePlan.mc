@@ -65,6 +65,22 @@ class RacePlan {
         return i;
     }
 
+    // Distancia tras un intervalo pedaleando. El reloj de las tomas excluye
+    // las pausas, igual que los tramos entre salida y llegada de cada control.
+    function afterMoving(d as Float,seconds as Float) as Float {
+        if(seconds<=0){return d;}
+        for(var i=index(d);i+1<rows.size();i++){
+            var a=rows[i];var b=rows[i+1];
+            var duration=b[1]-a[1]-a[2];
+            var left=duration*(b[0]-d)/(b[0]-a[0]);
+            if(left>=seconds && duration>0){
+                return d+seconds*(b[0]-a[0])/duration;
+            }
+            seconds-=left;d=b[0].toFloat();
+        }
+        return distance.toFloat();
+    }
+
     function reference(d as Float or Number, stopIndex as Number, consumed as Float or Number) as Array<Number or Float> {
         if (stopIndex>=0) {
             var p=rows[stopIndex];

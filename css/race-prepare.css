@@ -41,6 +41,13 @@
 .race-dlg .race-update { margin:0 0 .75rem; }
 .rd-prep-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .rd-prep-grid > * { min-width:0; }
+.rd-prep-grid [data-edge-sync]:not(:empty) { display:grid; gap:calc(2 * var(--tv-step)); margin-block:var(--tv-gap); overflow-wrap:anywhere; }
+.rd-prep-grid [data-edge-sync] > * { min-width:0; margin:0; }
+.rd-prep-grid [data-edge-sync] .tv-action { width:100%; }
+.rd-prep-grid [data-edge-sync] summary { padding-block:var(--tv-step); }
+.rd-prep-grid [data-edge-key] { width:100%; box-sizing:border-box; }
+.rd-prep-grid [data-edge-copy]:empty { display:none; }
+.rd-prep-grid [data-edge-manual] > :not(summary) { margin-inline:var(--tv-gap); }
 .race-dlg .rd-destination { font-size:.85rem; line-height:1.45; color:var(--muted); }
 .rd-destination b { color:var(--navy); }
 .rd-prep-grid .race-code-tools,.rd-prep-screen {

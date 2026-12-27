@@ -1,11 +1,18 @@
 <strings>
-  <string id="AppName">TactikVelo Race Display</string>
+  <string id="AppName">TactikVelo v64 Race Display</string>
+  <string id="EdgeLinkTitle">Clave de vínculo</string>
+  <string id="FitAlerts">Silenciar tomas del campo si ya avisa el FIT</string>
+  <string id="BookTitle">Historial de tomas · Edge 850</string>
+  <string id="BookTap">Tocar el perfil</string>
+  <string id="BookAuto">Toque y vista automática cada minuto</string>
+  <string id="BookOff">Desactivado</string>
   <string id="PlanTitle">Código del plan TV1</string>
   <string id="DisplayTitle">Configuración TD1 / TD2 / TD3</string>
   <string id="ModeTitle">Modo de uso</string>
   <string id="ModeReal">Real · GPS</string>
   <string id="ModeSim">Simulación · Mi plan</string>
   <string id="ModeDemo">Demostración · Ruta ficticia</string>
+  <string id="ModeDemo63">Demo v63 · Subidas y pitidos</string>
   <string id="ScenarioTitle">Escenario de prueba</string>
   <string id="OnPlan">En tiempo</string>
   <string id="Ahead">Adelantado</string>
@@ -15,4 +22,25 @@
   <string id="Speed30">30x</string>
   <string id="Speed60">60x</string>
   <string id="Speed120">120x</string>
+  <string id="SubtractDetours">Descontar desvíos en el desfase principal</string>
+  <string id="Meter0">Race · Arriba izquierda</string>
+  <string id="Meter1">Race · Arriba derecha</string>
+  <string id="Meter2">Race · Abajo izquierda</string>
+  <string id="Meter3">Race · Abajo derecha</string>
+  <string id="Cell0">Potencia 3 s</string>
+  <string id="Cell1">Plan tramo</string>
+  <string id="Cell2">Velocidad media</string>
+  <string id="Cell3">NP tramo</string>
+  <string id="Cell4">NP ruta</string>
+  <string id="Cell5">Velocidad actual</string>
+  <string id="Cell6">Pulso</string>
+  <string id="Cell7">Cadencia</string>
+  <string id="Cell8">Altitud</string>
+  <string id="Cell9">Trabajo acumulado</string>
+  <string id="Cell10">Tiempo en desvíos</string>
+  <string id="Cell11">Desfase real</string>
+  <string id="Cell12">Desfase sin desvíos</string>
+  <string id="Cell13">Próximo avituallamiento</string>
+  <string id="Cell14">Distancia restante</string>
+  <string id="Cell15">Tiempo transcurrido</string>
 </strings>

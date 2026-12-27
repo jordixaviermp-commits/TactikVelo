@@ -97,11 +97,14 @@ function race(){
  const fmt=state.format;
  const left=panel(title('Estrategia',state.stop?badge('Preparada','is-ok'):badge('En revisión','is-warn'))+(state.stop?`<div class="inline">${I('water')} Relleno en el <b>km 26</b></div>`:`<button data-go="water" class="text-btn">${I('water')} Revisar bidones ${I('more',16)}</button>`),'pad small-stack')+
  `<div class="desktop">${panel(routeStats+profile(state.stop?'analysis':'alert',88,26))}</div>`;
- const garmin=panel(`${title('Preparar para Garmin',I('edge',23))}<p>En Connect IQ, el plan va en «Código del plan TV1» y ${fmt} en «Configuración TD1 / TD2 / TD3».</p>
+ const garmin=panel(`${title('Preparar para Garmin',I('edge',23))}
+ ${btn('Enviar a Garmin','edge-send','edge','is-primary')}
+ <p class="tv-meta">Demostración sin conexión al dispositivo. El trayecto FIT se gestiona aparte.</p>
+ <details><summary>Códigos manuales</summary><p>En Connect IQ, el plan va en «Código del plan TV1» y ${fmt} en «Configuración TD1 / TD2 / TD3».</p>
  ${[['TV1','Código del plan'],[fmt,'Configuración de pantalla']].map(([key,t])=>`<div class="code"><div class="desc"><b class="tv-value">${key}</b><span class="tv-meta">${t}</span></div>${btn('Copiar '+key,'copy-'+key,'copy')}</div>`).join('')}
- <p class="tv-meta">Los códigos de la demo son ficticios y no funcionan en Garmin.</p>`,'pad small-stack')+
+ <p class="tv-meta">Los códigos de la demo son ficticios y no funcionan en Garmin.</p></details>`,'pad small-stack')+
  panel(row('list','Configurar pantalla',fmt==='TD2'?'TD2 · Con desnivel y subidas':'TD1 · Compatible','fields'))+
- btn('Simular en la web','live','play','is-primary');
+ btn('Simular en la web','live','play','is-navy');
  const other=panel(title(state.raceTab==='Móvil'?'En ruta con el móvil':'Simulador de recorrido')+profile('live',85,state.km)+`<p>${state.raceTab==='Móvil'?'Prueba la vista de marcha con una ruta de ejemplo. La demo no usa el GPS.':'Avanza por la ruta para ver cómo cambian la siguiente parada y el perfil.'}</p>`,'pad small-stack')+btn('Abrir simulación','live','play','is-primary');
  return heading('Race Display','Serra del Vent · 54,0 km',icon('share','Compartir ejemplo','share'))+
  tabs('r',raceTabs,state.raceTab)+(state.raceTab==='Garmin'?columns(garmin,panel('<details><summary>Avisos y detalles del plan</summary>'+left+'</details>','pad'),'balanced'):columns(left,other,'balanced'));
@@ -226,6 +229,8 @@ function showDetail(key){
   'strategy-info':()=>modal('Crear estrategia',`<p>Calcula y guarda el pacing en un toque. La campana muestra los avisos pendientes; guardar no resuelve los riesgos.</p>${btn('Detalles de estrategia','strategy-details','list')}`),
   alerts:()=>modal('Avisos',state.stop?notice('Sin avisos pendientes','El plan incluye la parada del km 26.','is-ok'):waterNotice()),
   share:()=>modal('Compartir ejemplo',`<p>${shareText()}</p>${btn('Copiar resumen','copy-summary','copy','is-navy')}`),
+  'edge-send':()=>modal('Simulación de envío',badge('Pendiente de descarga','is-warn')+'<p>Abre Race Display antes de iniciar la actividad, con el móvil conectado.</p>'+btn('Simular confirmación','edge-saved','edge','is-navy')),
+  'edge-saved':()=>modal('Simulación de envío',badge('Guardado en el Edge','is-ok')+'<p>En una salida real, este aviso aparece cuando el Edge confirma que ha guardado el plan y la pantalla.</p>'),
   library:()=>modal('Mis rutas',panel(row('map','Serra del Vent',label(),'planner')+row('chart','Serra del Vent','Actividad del domingo pasado','analytics'))),
   sample:()=>modal('Nueva ruta',`<p>La demo usa un recorrido de ejemplo. Prueba el inicio de una estrategia sin subir archivos personales.</p>${terrain()}${routeStats}${btn('Usar la ruta de ejemplo','use-sample','file','is-primary')}`),
   zoom:()=>modal('Serra del Vent',terrain()+routeStats+`<div class="tv-meta">Mapa ilustrativo · 54 km</div>`),

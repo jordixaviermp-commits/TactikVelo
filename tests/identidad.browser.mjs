@@ -116,6 +116,11 @@ try {
     await goto('add-stop', 'water');
     await warning.first().waitFor({ state: 'detached' });
     await goto('race');
+    await page.locator('[data-go="edge-send"]').click();
+    assert.match(await page.locator('#sheet').innerText(),/Pendiente de descarga/);
+    await page.locator('[data-go="edge-saved"]').click();
+    assert.match(await page.locator('#sheet').innerText(),/Guardado en el Edge/);
+    await page.locator('#sheet [data-go="close"]').click();
     await goto('live');
     assert.match(await page.locator('.next .tv-value').textContent(), /2,4/);
     await page.locator('#scrub').press('End');

@@ -222,6 +222,16 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
   const condition=v=>'&revision=eq.'+v.revision+'&generation=eq.'+encodeURIComponent(v.generation);
   return {
     who,
+    // El envío del plan al Edge no activa la copia de la biblioteca.
+    async edge(owner,body){
+      if(!owner||who()?.id!==owner||config.pilot===true)throw new CloudAuth();
+      const bearer=await token();
+      await checkBeta(bearer);
+      if(who()?.id!==owner)throw new CloudAuth();
+      const {data}=await request('/rest/v1/rpc/tactikvelo_edge_web_v1',{method:'POST',bearer,body});
+      if(who()?.id!==owner)throw new CloudAuth();
+      return data;
+    },
     async sendCode(email){
       email=String(email).trim();
       if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Introduce un correo válido.');

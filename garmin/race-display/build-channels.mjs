@@ -59,6 +59,11 @@ for(const channel of channels){
   }
   const manifest=join(staging,'manifest.xml');
   writeFileSync(manifest,base.replace('id="'+config.publica.id+'"','id="'+spec.id+'"'));
+  // El Edge muestra ambos campos por nombre si están instalados a la vez.
+  // Sólo la copia de compilación cambia de nombre, igual que el identificador.
+  const strings=join(staging,'resources','strings','strings.xml');
+  const title='TactikVelo v'+opt.version+(channel==='beta'?' BETA':' Race Display');
+  writeFileSync(strings,readFileSync(strings,'utf8').replace(/(<string id="AppName">)[^<]+/, '$1'+title));
   if(appId(readFileSync(manifest,'utf8'))!==spec.id) throw Error('El manifest temporal no corresponde al canal.');
   if(opt['prepare-only']){
     console.log(JSON.stringify({channel,appId:spec.id,manifest,package:final}));
