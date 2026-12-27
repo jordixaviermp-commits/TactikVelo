@@ -73,7 +73,7 @@ import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
 import { showRaceSimulator } from './race-simulator.js';
 import { buildCourseFit, fitPlanSchedule, CAT_ICON, CP_RANK, MAX_COURSE_POINTS, plannerCoursePoints, confirmedTurn } from './fit.js';
 import { buildRacePlan, raceReference, raceDeltaLabel } from './race-plan.js';
-import { MAP_FIELDS, mapSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, FIELD66, DEFAULT66, normalizeDisplay, displayTerrain, displayTerrainAt, nextDisplayCue } from './display-studio.js';
+import { MAP_FIELDS, mapSlots, SPLIT71_FIELDS, splitSlots, DISPLAY_FIELDS, DISPLAY_PRESETS, FIELD66, DEFAULT66, normalizeDisplay, displayTerrain, displayTerrainAt, nextDisplayCue } from './display-studio.js';
 import {edgeMode, isEdgePreparation, edgeData, edgeTransfer, intakePoint, linkedPoints} from './edge63.js';
 import { freezePlan, analyzeRide, calibrationReview, fingerprint, clock as analyticsClock, delta as analyticsDelta } from './analytics.js';
 import { approvedContests, approvedMtb, approvedMotion, learningHistory } from './analytics-learning.js';
@@ -90,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v206';
+const APP_VERSION = 'v207';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2452,7 +2452,7 @@ function showLibraryCodes(box,snap){
   const settings=box.hasAttribute('data-live-plan')
     ?{...S,summary:{total:stepTimeline().total}}:recentPlan(snap.routeId);
   const changed=savedRaceChanged(settings,snap);
-  box.innerHTML=`<small class="library-code-meta">Garmin v66 · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
+  box.innerHTML=`<small class="library-code-meta">Garmin v${transfer.decoded?.split71?71:66} · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
     ${changed?'<small class="library-code-diff">Planner ha cambiado. Se copian los códigos guardados.</small>':''}
     <div class="library-code-buttons">
       <div><span>Casilla 1</span><b>Código del plan</b></div><button class="btn small primary" data-act="lib-copy-plan" aria-label="Copiar código del plan" title="Casilla 1 · Código del plan">${ic('clip')} Copiar</button>
@@ -7794,7 +7794,8 @@ const studioViews=[
   ['original','Race Original','Principal','Cuatro datos principales, perfil, próxima toma y bebida.'],
   ['kj','Race XCM','Principal','Dos datos grandes, perfil y puntos del recorrido.'],
   ['climb','Subida','Temporal','Potencia y tiempos de la subida. El desfase superior es el de la ruta.'],
-  ['map','Mapa','Banda','Tres datos bajo el mapa nativo Garmin.']
+  ['map','Mapa','Banda','Tres datos en una franja estrecha bajo el mapa.'],
+  ['split','Mapa + XCM','½ pantalla','Navega con el mapa arriba y el perfil, dos datos y las tomas debajo.']
 ];
 let studioView='original';
 const primaryStudioView=()=>displayPrefs.layout==='kj'?'kj':'original';
@@ -7873,7 +7874,7 @@ function studioCompareHtml(){
       <div class="studio-choice-head"><strong>${name}</strong><span class="studio-kind" data-kind="${id}">${kind}</span></div>
       <div class="studio-card-image" data-studio-canvas="${id}"><small>Preparando vista…</small></div>
       <p>${desc}</p>
-      ${id==='climb'?'<button type="button" class="btn small" data-act="studio-toggle-climb"></button>':id==='map'?'<button type="button" class="btn small" data-act="studio-edit-map">Configurar banda</button>':`<button type="button" class="btn small" data-act="studio-choose-layout" data-layout="${id}">Elegir ${name}</button>`}
+      ${id==='climb'?'<button type="button" class="btn small" data-act="studio-toggle-climb"></button>':id==='map'||id==='split'?`<button type="button" class="btn small" data-act="studio-edit-map" data-map-mode="${id}">${id==='split'?'Configurar mitad':'Configurar banda'}</button>`:`<button type="button" class="btn small" data-act="studio-choose-layout" data-layout="${id}">Elegir ${name}</button>`}
     </article>`).join('')}</div>
     <p class="hint race-info" id="studio-design-summary"></p>
     <button type="button" class="btn primary block" data-act="studio-step" data-step="2">Personalizar pantalla</button>
@@ -7884,11 +7885,11 @@ function studioFieldsHtml(ids,list,map=false){
     <select ${map?'data-map-field':'data-studio-field'}="${i}">${list.map((f,k)=>!map&&k===5?'':`<option value="${k}" ${k===id?'selected':''}>${f}</option>`).join('')}</select></span></label>`).join('');
 }
 function studioMeterFields(group,positions){
-  const list=group==='climb66'?FIELD66:FIELD66.slice(0,16);
+  const ids=group==='split71'?SPLIT71_FIELDS:FIELD66.map((_,i)=>i).slice(0,group==='climb66'?21:16);
   return positions.map((position,i)=>`<label class="studio-field-row" data-slot-row="${i}">
     <span class="studio-letter">${'ABCDE'[i]}</span>
     <span>${position}<select data-meter="${group}" data-meter-index="${i}">
-      ${list.map((name,id)=>`<option value="${id}">${esc(name)}</option>`).join('')}
+      ${ids.map(id=>`<option value="${id}">${esc(FIELD66[id])}</option>`).join('')}
     </select></span>
   </label>`).join('');
 }
@@ -7918,7 +7919,7 @@ function displayStudioHtml(){
           <div class="studio-meters"><strong>Campos de competición</strong>
             ${studioMeterFields('xcm66',['Izquierda','Derecha'])}
             <p class="hint race-info">Los dos campos opcionales se comparten con Race Original. Puedes cambiarlos en esa pestaña.</p>
-            <p class="hint race-info">Para navegar, descarga y activa el trayecto FIT en el Garmin. En Mapa puedes elegir tres datos para la banda inferior.</p>
+            <p class="hint race-info">Para navegar, descarga y activa el trayecto FIT en el Garmin. En Mapa + XCM puedes ver el perfil y dos datos bajo el mapa.</p>
           </div>
         </section>
         <section data-studio-controls="climb" hidden><strong>Cambio durante las subidas</strong><p class="hint race-info">Al entrar en una subida detectada aparece esta vista hasta llegar a la cima. Después vuelve a tu pantalla principal.</p>
@@ -7929,6 +7930,16 @@ function displayStudioHtml(){
             <p class="hint race-info">El tiempo parcial y la potencia normalizada (NP) empiezan al pie de la subida. El adelanto o retraso superior sigue siendo el de la ruta.</p>
           </div>
           <p class="hint race-info">Para la ventana flotante activa TactikVelo en Alertas → Connect IQ del perfil de actividad. Solo se solicita en ruta.</p>
+        </section>
+        <section data-studio-controls="split" hidden>
+          <div class="studio-meters">
+            <strong>Media pantalla bajo el mapa</strong>
+            <p class="hint race-info">En el Edge, coloca TactikVelo en la mitad inferior del mapa, a todo el ancho. La pantalla principal se conserva.</p>
+            <label class="studio-toggle"><input type="checkbox" id="studio-split-sync" aria-describedby="studio-split-note"> Enviar los dos campos con el plan · v71 o posterior</label>
+            <p id="studio-split-note" class="hint race-info"></p>
+            ${studioMeterFields('split71',['Izquierda','Derecha'])}
+            <p id="studio-split-profile" class="hint race-info"></p>
+          </div>
         </section>
         <section data-studio-controls="map" hidden><strong>Banda inferior del mapa</strong><p class="hint race-info">Elige los tres datos bajo el mapa si tu Garmin admite un campo de ancho completo.</p>
           ${studioFieldsHtml(mapSlots(displayPrefs),MAP_FIELDS,true)}
@@ -7954,7 +7965,22 @@ function displayStudioHtml(){
 function studioUpdateSelections(){
   const dlg=dialog.querySelector('.race-dlg');if(!dlg)return;
   const layout=primaryStudioView(), selected=studioViews.find(([id])=>id===layout)[1];
-  dlg.querySelectorAll('[data-meter]').forEach(x=>x.value=displayPrefs[x.dataset.meter][+x.dataset.meterIndex]);
+  const split=splitSlots(displayPrefs),sendSplit=!!displayPrefs.split71;
+  dlg.querySelectorAll('[data-meter]').forEach(x=>x.value=(x.dataset.meter==='split71'?split:displayPrefs[x.dataset.meter])[+x.dataset.meterIndex]);
+  dlg.querySelector('#studio-split-sync').checked=sendSplit;
+  dlg.querySelector('#studio-split-note').textContent=sendSplit?
+    'Estos campos sustituyen los de Connect IQ solo para este plan. Desmarca la opción para volver a usar los del Edge.':
+    'Vista previa con los valores de fábrica de la v70. Al editar un campo se activa el envío con la v71. Para la v70, ajusta los campos en Connect IQ.';
+  dlg.querySelector('#studio-split-profile').textContent=!raceSnapshot.transfer.code?
+    'No se ha podido generar la configuración. Revisa el aviso antes de enviarla.':!displayPrefs.profile?
+    'Perfil oculto. Actívalo en Más ajustes para ver el relieve.':!raceSnapshot.transfer.decoded?.profile?.length?
+    'Sin altimetría disponible. El Edge mostrará el avance sin relieve.':
+    'El perfil avanza solo. GEL y BEBIDA cuentan las tomas previstas hasta tu posición.';
+  const summary=dlg.querySelector('#studio-split-summary');
+  summary.parentElement.hidden=!sendSplit;
+  summary.textContent=split.map(x=>FIELD66[x]).join(' / ');
+  dlg.querySelector('[data-kind="split"]').textContent=sendSplit?'En el plan':'½ pantalla';
+  dlg.querySelector('.race-guide-state').textContent=sendSplit?'Mapa + XCM requiere Race Display v71 o posterior para recibir los dos campos.':'Race Display v66 o posterior recibe tu estrategia. Para media pantalla necesitas la v70 o posterior.';
   dlg.querySelectorAll('[data-act="studio-choose-layout"]').forEach(button=>{
     const checked=button.dataset.layout===layout;
     button.setAttribute('aria-pressed',String(checked));
@@ -7968,7 +7994,7 @@ function studioUpdateSelections(){
   const desc=selected+' · Subida '+(displayPrefs.autoClimb?'automática':'desactivada')+' · '+(displayPrefs.theme==='dark'?'Oscuro':'Claro');
   dlg.querySelector('#studio-design-summary').textContent=desc;
   dlg.querySelector('#studio-final-summary').textContent=desc;
-  dlg.querySelector('#studio-send-summary').textContent='Race Display v66 · '+selected+' · Perfil '+displayNames[displaySlot];
+  dlg.querySelector('#studio-send-summary').textContent='Race Display '+(sendSplit?'v71':'v66')+' · '+selected+' · Perfil '+displayNames[displaySlot];
   dlg.querySelector('#studio-climb-summary').textContent=displayPrefs.autoClimb?(raceSnapshot.displayData.climbRanges?.length?'Activada · '+raceSnapshot.displayData.climbRanges.length+' subidas detectadas.':'Activada · Sin subidas detectadas. Se mantiene la principal.'):'Desactivada · Se mantiene la principal.';
   const main=layout==='kj'?displayPrefs.xcm66:displayPrefs.race66;
   const extra=displayPrefs.fields.filter(Boolean).map(x=>DISPLAY_FIELDS[x]);
@@ -8009,6 +8035,10 @@ function studioEditorPreview(){
   }
   const selected=document.activeElement?.closest('[data-slot-row]');
   if(selected)studioHighlight(+selected.dataset.slotRow);
+  if(studioView==='split'){
+    note.textContent='Pulsa A o B para editar. El punto verde indica tu posición y la estrella azul marca el ritmo previsto.';
+    return;
+  }
   note.textContent=source.editableSlots?.length?
     (studioView!=='map'&&raceSnapshot.transfer.decoded?.profile?.length?'El círculo eres tú. La flecha indica la posición prevista. Si coinciden, verás un aro azul.':'Pulsa una letra para editar.'):
     studioView==='original'?'Los campos ocultos dejan espacio al perfil.':studioView==='map'?'La banda muestra información temporal en esta posición.':
@@ -8042,7 +8072,7 @@ function openEdgeSync(dlg){
   if(!root||!snap||!cloudConfigured()||CLOUD_CONFIG.pilot===true)return;
   const td=snap.transfer?.code,tv=snap.plan.code;
   const active=()=>snap===raceSnapshot&&snap.transfer?.code===td&&dlg.dataset.studioStepCurrent==='3';
-  stopEdgeSync=mountEdgeSync(root,{client:cloudClient(),tv,td,active,chevron:ic('chevronright'),
+  stopEdgeSync=mountEdgeSync(root,{client:cloudClient(),tv,td,active,requiredVersion:snap.transfer?.decoded?.split71?71:66,chevron:ic('chevronright'),
     login(){
       edgeLogin={snap,origin:dlg.dataset.origin};
       closeEdgeSync();
@@ -8214,8 +8244,10 @@ function studioChangeProfile(slot,reset=false){
   studioRefresh();
 }
 function studioChangeMeter(group,index,value){
-  if(!Object.hasOwn(DEFAULT66,group))return;
-  const fields=[...displayPrefs[group]],other=fields.indexOf(value);
+  if(group==='split71'){
+    if(!SPLIT71_FIELDS.includes(value)||![0,1].includes(index))return;
+  }else if(!Object.hasOwn(DEFAULT66,group))return;
+  const fields=group==='split71'?splitSlots(displayPrefs):[...displayPrefs[group]],other=fields.indexOf(value);
   if(other!==-1)fields[other]=fields[index];
   fields[index]=value;
   displayPrefs=normalizeDisplay({...displayPrefs,[group]:fields});
@@ -8259,7 +8291,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <div class="garmin-heading">
       <img class="garmin-device-photo" data-guide-plan="${plan?esc(plan.id):'demo'}" alt="Vista previa del simulador web" width="420" height="600" hidden>
       <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small data-guide-caption role="status">${plan?'Vista previa del plan guardado':'Ejemplo simulado'}</small>
-        <p class="race-guide-state">Race Display v66 recibe tu estrategia y los campos que elijas en TactikVelo.</p>
+        <p class="race-guide-state">Race Display v66 o posterior recibe tu estrategia. Para enviar los campos de Mapa + XCM necesitas la v71 o posterior.</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
@@ -8633,7 +8665,7 @@ async function renderRaceStart() {
       const candidates=[first,mid,Math.max(1,Math.floor(sim.duration/8)),Math.max(1,Math.floor(sim.duration/2)),1];
       let state;
       for(const second of candidates){
-        state=sim.render(second,{layout,map:layout==='map'});
+        state=sim.render(second,{layout,map:layout==='map'||layout==='split'});
         if(!state.stopped&&!state.finished&&(layout!=='map'||state.editableSlots?.length===3))break;
       }
       preview.editableSlots=state.editableSlots||[];
@@ -8717,7 +8749,7 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
             </div>
           </div>
           <button class="btn block" data-act="rd-pin">Fijar para la carrera</button>
-          <div class="studio-review"><b id="studio-final-summary"></b><p><small id="studio-main-label"></small><span id="studio-main-summary"></span></p><p hidden><small>Subida</small><span id="studio-partial-summary"></span></p><p><small>Banda del mapa</small><span id="studio-map-summary"></span></p></div>
+          <div class="studio-review"><b id="studio-final-summary"></b><p><small id="studio-main-label"></small><span id="studio-main-summary"></span></p><p hidden><small>Subida</small><span id="studio-partial-summary"></span></p><p><small>Banda del mapa</small><span id="studio-map-summary"></span></p><p hidden><small>Mapa + XCM · ½ pantalla</small><span id="studio-split-summary"></span></p></div>
         </div>
       </div><button type="button" class="btn block" data-act="studio-step" data-step="2">Editar pantalla</button></section>
       ${navigationGuide(raceSnapshot.fit)}
@@ -8780,7 +8812,7 @@ async function shareRaceCodes(){
   const {plan,transfer}=snap;
   const active=()=>dialog.open&&box.isConnected&&raceSnapshot===snap&&snap.transfer===transfer&&request===raceShareRequest;
   const title='TactikVelo · '+(snap.route?.name||S.name)+' · TV'+plan.id;
-  const text=[title,'Race Display v66 · '+edgeOwnerText(snap),'Connect IQ → TactikVelo Race Display → Configuración',
+  const text=[title,'Race Display v'+(transfer.decoded?.split71?71:66)+' · '+edgeOwnerText(snap),'Connect IQ → TactikVelo Race Display → Configuración',
     '1. Código del plan TV1',plan.code,
     '2. Configuración TD1 / TD2 / TD3',transfer.code,
     'Pega cada código en su casilla, guarda y sincroniza.'].join('\n\n');
@@ -9611,7 +9643,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='studio-step'&&raceSnapshot){const step=+b.dataset.step;if(step===2&&dialog.querySelector('.race-dlg')?.dataset.studioStepCurrent==='1')studioView=primaryStudioView();studioSetStep(step);}
   else if(act==='studio-choose-layout'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,layout:b.dataset.layout});studioView=primaryStudioView();studioRefresh();}
   else if(act==='studio-toggle-climb'&&raceSnapshot){displayPrefs=normalizeDisplay({...displayPrefs,autoClimb:!displayPrefs.autoClimb});studioRefresh();}
-  else if(act==='studio-edit-map'&&raceSnapshot){studioView='map';studioSetStep(2);}
+  else if(act==='studio-edit-map'&&raceSnapshot){studioView=b.dataset.mapMode==='split'?'split':'map';studioSetStep(2);}
   else if(act==='studio-view'&&raceSnapshot)studioShowView(b.dataset.studioView);
   else if(act==='studio-focus-slot'&&raceSnapshot)studioFocusSlot(+b.dataset.slot);
   else if(act==='studio-kj' && raceSnapshot)changeMapSlot(2,3);
@@ -10062,6 +10094,10 @@ document.addEventListener('change', (e) => {
   else if (t.dataset.gear) { const { st } = gearItems(); if (t.checked) st.done[t.dataset.gear] = true; else delete st.done[t.dataset.gear]; saveGear(st); update(); }
   else if(t.id==='studio-owner'&&raceSnapshot)changeEdgeMode(t);
   else if(t.id==='studio-slot'&&Object.hasOwn(displayNames,t.value))studioChangeProfile(t.value);
+  else if(t.id==='studio-split-sync'&&raceSnapshot){
+    displayPrefs=normalizeDisplay({...displayPrefs,split71:t.checked?splitSlots(displayPrefs):undefined});
+    studioRefresh();
+  }
   else if(t.hasAttribute('data-meter')&&raceSnapshot)studioChangeMeter(t.dataset.meter,+t.dataset.meterIndex,+t.value);
   else if(t.hasAttribute('data-rd-tick')&&raceSnapshot){
     const checks=raceSnapshot.checks;

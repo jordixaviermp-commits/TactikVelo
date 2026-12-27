@@ -75,7 +75,7 @@ function shell(hasRoute, route) {
         <div class="sim-meta"><b class="sim-name"></b><span class="sim-info"></span></div>
         ${hasRoute?`<div class="sim-map" role="region" aria-label="Mapa del recorrido simulado"></div>
         <p class="sim-map-note" hidden>Mapa base incompleto. Puedes seguir viendo el trazado.</p>`:''}
-        <div class="sim-tabs sim-layouts" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','Mi pantalla'],['original','Race Original'],['kj','Race XCM'],['climb','Subida'],['map','Mapa Edge']])}</div>
+        <div class="sim-tabs sim-layouts" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','Mi pantalla'],['original','Race Original'],['kj','Race XCM'],['climb','Subida'],['map','Mapa Edge'],['split','Mapa + XCM']])}</div>
         <p class="sim-compare-note" role="status" hidden></p>
         <div class="sim-progress">
           <div class="sim-times"><span class="sim-now"></span><b class="sim-km"></b><span class="sim-end"></span></div>
@@ -214,14 +214,15 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     get('.sim-play-icon').classList.toggle('playing',timer!==null);
   }
   function controls() {
-    mark('data-sim-view',map?'map':start?'start':layout==='configured'?'race':layout);
+    mark('data-sim-view',map?(layout==='split'?'split':'map'):start?'start':layout==='configured'?'race':layout);
     const comparison=!start&&!map&&layout!=='configured',note=get('.sim-compare-note');
     note.hidden=!comparison;
     if(comparison)note.textContent=layout==='climb'?'Vista de subida. Los parciales aparecen dentro de una subida del plan.':'Vista de comparación. No cambia tu configuración.';
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
-    get('[data-sim-hint]').textContent=map ?
+    get('[data-sim-hint]').textContent=map && layout==='split'?
+      'La estrella marca la posición prevista. GEL y BEBIDA cuentan los avisos alcanzados. El Edge usa su propia cartografía.':map ?
       (demo?'Esquema de demostración. ':navigation?.turns?.length ?
         'Esquema del track con los giros confirmados del FIT. ' :
         'Esquema del track sin giros confirmados en el FIT. ')+
@@ -272,6 +273,8 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
       get('[data-sim-fit]').hidden=!field.fitAlerts;
       energy?.reset();
       get('[data-sim-view="map"]').hidden=!field.hasMap;
+      get('[data-sim-view="split"]').hidden=!field.hasMap;
+      if(!field.hasMap && layout==='split')layout='configured';
       if (!field.hasMap) map=false;
       scenario=scene;
       dark=next.dark;
@@ -307,7 +310,9 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     if ('simView' in d) {
       setPane('edge');
       start=d.simView==='start';
-      map=d.simView==='map' && field.hasMap;
+      map=(d.simView==='map'||d.simView==='split') && field.hasMap;
+      if(d.simView==='split' && map)layout='split';
+      else if(layout==='split')layout='configured';
       if(start) pause();
       // Cambiar la vista no reconstruye el estado ni modifica el código.
       if(['original','kj','climb'].includes(d.simView)) layout=d.simView;
@@ -339,7 +344,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     controls();
   });
   get('[data-sim-status]').addEventListener('change',()=>{
-    pause(); setPane('edge'); start=true; map=false; controls(); modal.scrollTop=0;
+    pause(); setPane('edge'); start=true; map=false; if(layout==='split')layout='configured'; controls(); modal.scrollTop=0;
   });
   get('[data-sim-signal]').addEventListener('change',()=>{
     pause(); setPane('edge'); start=false; controls(); modal.scrollTop=0;

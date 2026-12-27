@@ -59,8 +59,8 @@ try{
     assert.equal(await panel.locator('.rd-step[aria-current="step"]').getAttribute('data-step'),'1');
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);
     assert.equal(await panel.locator('.rd-step[data-step="3"]').isEnabled(),false);
-    for(const id of ['original','kj','climb','map'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
-    for(const id of ['original','kj','climb','map'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
+    for(const id of ['original','kj','climb','map','split'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
+    for(const id of ['original','kj','climb','map','split'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     if(process.env.STUDIO_SCREENSHOTS)await page.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/prepare-'+width+'.png'});
     await panel.locator('[data-act="studio-choose-layout"][data-layout="kj"]').click();
@@ -101,8 +101,8 @@ try{
     await viewTab('original');
     assert.deepEqual(decodeDisplay(await field.inputValue(),plan).mapFields,[0,1,3]);
     await panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]').waitFor({state:'attached',timeout:5000});
-    for(const id of ['original','kj','climb','map'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
-    assert.deepEqual(await panel.locator('#studio-screens [data-preview-view]').evaluateAll(nodes=>nodes.map(n=>n.dataset.previewView)),['original','kj','climb','map']);
+    for(const id of ['original','kj','climb','map','split'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
+    assert.deepEqual(await panel.locator('#studio-screens [data-preview-view]').evaluateAll(nodes=>nodes.map(n=>n.dataset.previewView)),['original','kj','climb','map','split']);
     const slots=panel.locator('[data-studio-field]');
     const initial=decodeDisplay(first,plan).fields;
     for(const i of [0,1]){

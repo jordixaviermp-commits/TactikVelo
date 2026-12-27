@@ -185,6 +185,8 @@ try {
     assert.notEqual(await image(),original);
     await select('climb',/NP SUBIDA.*PARCIAL.*PLAN TOTAL/);
     await select('map',/ESQUEMA.*TRABAJO kJ/);
+    await select('split',/ESQUEMA.*POTENCIA 3 s.*TOTAL kJ.*A META/);
+    await select('map',/ESQUEMA.*TRABAJO kJ/);
     await select('race',/TOTAL kJ/);
     assert.equal(await image(),original);
     assert.ok(await sim.locator('.sim-layouts').evaluate(el=>el.scrollWidth<=el.clientWidth+1));

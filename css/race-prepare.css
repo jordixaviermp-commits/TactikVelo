@@ -216,3 +216,21 @@
 .rd-prep-codes .rd-code-head { margin-bottom:8px; }
 .rd-prep-codes .rd-destination { margin:4px 0 8px; }
 .rd-prep-codes .rd-share-details { margin:8px 0 0; }
+
+/* Cinco vistas, dos de ellas bajo el mapa nativo. */
+.race-dlg .studio-view-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+@media (min-width:780px){
+  .race-dlg .studio-screens { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .race-dlg .studio-choice { padding:8px; }
+}
+@media (max-width:779px){
+  .race-dlg [data-preview-view="split"] { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; }
+  .race-dlg [data-preview-view="split"] .studio-card-image { grid-area:1/1/4/2; max-width:155px; justify-self:center; }
+  .race-dlg [data-preview-view="split"] .studio-choice-head { min-height:0; }
+  .race-dlg [data-preview-view="split"] .btn { margin:0; }
+}
+@media (max-width:580px){
+  .race-dlg .studio-view-tabs { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .race-dlg .studio-view-tabs .btn { grid-column:span 2; font-size:var(--tv-meta); }
+  .race-dlg .studio-view-tabs .btn:nth-child(n+4) { grid-column:span 3; }
+}

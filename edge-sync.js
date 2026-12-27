@@ -43,7 +43,7 @@ const note=text=>`<p class="tv-meta">${text}</p>`;
 const state=(text,style='')=>`<div role="status"><span class="tv-state ${style}">${text}</span></div>`;
 
 // Cada visita al paso de envío tiene su propio estado. No se guarda la clave en el navegador.
-export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,onSendError,chevron}){
+export function mountEdgeSync(root,{client,tv,td,active,requiredVersion=66,login,canSend,onSent,onSendError,chevron}){
   let busy=false,stopped=false,poll=null,remaining=0,current=null,key='',fingerprint;
   const owner=client.who()?.id;
   const alive=()=>!stopped&&root.isConnected&&active();
@@ -64,7 +64,7 @@ export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,onS
     const {state:status,fingerprint:remote}=current;
     if(status==='unlinked'){
       key='';
-      draw(button('link','Vincular mi Garmin','is-navy')+note('Solo la primera vez. Necesitas Race Display v66 y Garmin Connect en el móvil.'));
+      draw(button('link','Vincular mi Garmin','is-navy')+note('Solo la primera vez. Necesitas Race Display v'+requiredVersion+' o posterior y Garmin Connect en el móvil.'));
       return;
     }
     const match=!!remote&&remote===fingerprint;
