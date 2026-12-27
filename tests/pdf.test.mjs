@@ -30,7 +30,25 @@ test('makePdf: xref exacto, número de páginas e imágenes, tamaño de las tira
 });
 
 import { packTubeRows, tubeSize } from '../tubo-tiras.js';
-import { tubeItems, tubeLabel } from '../tubo.js';
+import { tubeItems, tubeLabel, tubeNutrition } from '../tubo.js';
+
+test('La imagen de tubo muestra solo acciones de comida o bebida sin cambiar las tiras del PDF',()=>{
+  const rows=[
+    {kind:'parada',title:'Mirador',d:1000,water:false},
+    {kind:'parada',title:'Sin servicio',d:1400,water:true},
+    {kind:'parada',title:'Fuente',d:2300,water:true,eat:'Gel'},
+    {kind:'toma',d:4500,eat:'Barrita'},
+    {kind:'bidon',d:6700,ml:500},
+    {kind:'agua',d:8900,title:'Plaza'},
+    {kind:'puerto',d:9800},{kind:'meta',d:12000}
+  ];
+  const copy=structuredClone(rows);
+  const image=tubeNutrition({rows,water:[{src:'parada',d:2300}],sips:[{d:3900,ms:540000,label:'Beber 1/2 bidón'}]});
+  assert.deepEqual(image.map(r=>r.d),[2300,3900,4500,6700,8900]);
+  assert.deepEqual(image.map(tubeLabel),['Fuente · Rellenar agua · Gel','Beber 1/2 bidón','Barrita','Bidón (500 ml)','Relleno: Plaza']);
+  assert.deepEqual(rows,copy);
+  assert.deepEqual(tubeNutrition({rows:rows.slice(0,2)}),[]);
+});
 
 test('chuleta de tubo: conserva registros y excluye puertos en ambos tamaños', () => {
   const rows = Array.from({length: 80}, (_,i)=>({d:i*1000,kind:['toma','agua','bidon','parada','puerto'][i%5],eat:'Registro',title:'Punto '+i}));

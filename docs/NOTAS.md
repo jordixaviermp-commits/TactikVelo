@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v209 · Perfil en color en la chuleta de tubo
+
+Las imágenes de tubo y de ruta comparten perfil, horas de paso, kilómetros, altitud y puertos en color. Los tramos rojos indican muros. Los puntos de comida y agua van a distinta altura para distinguirlos cuando coinciden.
+
+Debajo del perfil, la imagen de tubo muestra solo comida y bebida por kilómetro y hora. Incluye los recordatorios de bebida activados, las recargas y los bidones que se recogen. Las tiras para imprimir a 35 mm conservan su formato.
+
 ## v208 · Race Display en Compartir
 
 En Inicio, Planner y Mis rutas, «Race Display» ocupa la primera fila de «Llevar y compartir». Abre directamente «Plan y pantalla». Puedes cambiar el diseño y los campos antes de pulsar «Enviar a Garmin». El acceso a Race Display de la portada conserva el editor.

@@ -1,7 +1,7 @@
-// Vista móvil compartible, en blanco y negro. Solo representa los registros del plan existente.
-import { wrap, kmf, FONT } from './chuleta.js';
+// El PNG comparte cabecera y perfil con la chuleta de ruta. Las tiras impresas siguen siendo monocromas.
+import { wrap, kmf, hm, FONT, drawSheetOverview, SHEET_WIDTH as W, SHEET_MARGIN as M } from './chuleta.js';
 
-const W=650, M=20, MONO='"JetBrains Mono", monospace';
+const MONO='"JetBrains Mono", monospace';
 export const tubeItems = rows => (rows||[]).filter(r=>['toma','agua','bidon','parada'].includes(r.kind));
 export function tubeLabel(r) {
   if(r.kind==='agua') return r.title && r.title!=='Rellenar bidones' ? 'Relleno: '+r.title : 'Rellenar agua';
@@ -24,30 +24,57 @@ export function tubeIcon(ctx,kind,x,y,size) {
 export async function tubeFonts() {
   try {await Promise.race([Promise.all([document.fonts.load('700 36px Inter'),document.fonts.load('700 36px "JetBrains Mono"')]),new Promise(r=>setTimeout(r,1500))]);}catch{}
 }
-function profile(ctx,d,rows,y) {
-  const x=M,w=W-2*M,h=96,pts=d.track?.points||[],end=d.km||1;
-  ctx.strokeStyle='#cbd5e1';ctx.strokeRect(x,y,w,h+48);
-  ctx.fillStyle='#111';ctx.font=`700 18px ${FONT}`;ctx.fillText('AVITUALLAMIENTOS EN RUTA',x+10,y+23);
-  const p=d.track?.hasEle===false?[]:pts.filter(q=>Number.isFinite(q.ele)), lo=p.reduce((a,q)=>Math.min(a,q.ele),Infinity),hi=p.reduce((a,q)=>Math.max(a,q.ele),-Infinity);
-  const yy=e=>y+h-10-(hi>lo?(e-lo)/(hi-lo):.5)*43;
-  const xx=dist=>x+8+Math.max(0,Math.min(1,dist/end))*(w-16);
-  ctx.beginPath();if(p.length>1){p.forEach((q,i)=>i?ctx.lineTo(xx(q.d),yy(q.ele)):ctx.moveTo(xx(q.d),yy(q.ele)));}else{ctx.moveTo(xx(0),y+h-10);ctx.lineTo(xx(end),y+h-10);ctx.font=`500 17px ${FONT}`;ctx.fillText('Sin perfil de altitud disponible',x+10,y+51);}ctx.lineWidth=2;ctx.strokeStyle='#111';ctx.stroke();
-  const marks=rows.filter(r=>r.kind!=='toma');
-  let last=-Infinity;ctx.font=`600 16px ${MONO}`;
-  for(const r of marks){const px=xx(r.d);let py=y+h-10;if(p.length>1){let i=p.findIndex(q=>q.d>=r.d);if(i<0)i=p.length-1;const a=p[Math.max(0,i-1)],b=p[i],f=b.d>a.d?(r.d-a.d)/(b.d-a.d):0;py=yy(a.ele+(b.ele-a.ele)*Math.max(0,Math.min(1,f)));}ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,y+h+5);ctx.strokeStyle='#64748b';ctx.stroke();ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();if(px-last>70&&px<x+w-55){ctx.fillText(kmf(r.d),px,y+h+24);last=px;}}
-  ctx.fillText('0 km',x+8,y+h+43);ctx.textAlign='right';ctx.fillText(kmf(end)+' km',x+w-8,y+h+43);ctx.textAlign='left';return y+h+48;
+
+// Las paradas sin toma ni recarga no aportan ninguna acción a la lista.
+// Conserva las filas originales para el PDF, incluso si hay avisos de bebida.
+export function tubeNutrition({rows,water=[],sips=[]}) {
+  const result=[];
+  for(const row of tubeItems(rows)){
+    if(row.kind!=='parada'){result.push(row);continue;}
+    const refill=water.some(w=>w.src==='parada'&&Math.abs(w.d-row.d)<1);
+    if(row.eat||refill)result.push({...row,water:refill});
+  }
+  for(const q of sips)result.push({kind:'sorbo',d:q.d,ms:q.ms,eat:q.label});
+  return result.sort((a,b)=>a.d-b.d);
 }
+
 export async function buildTubeSheet(d) {
   await tubeFonts();
-  const rows=[...tubeItems(d.rows),{kind:'meta',d:d.km}],cv=document.createElement('canvas'),probe=cv.getContext('2d');
-  probe.font=`800 30px ${FONT}`;const title=wrap(probe,d.name,W-2*M,Infinity);
-  probe.font=`600 24px ${FONT}`;
-  const layout=rows.map(r=>({r,lines:wrap(probe,tubeLabel(r),W-2*M-177,Infinity)}));
-  const top=title.length*36+M+51, graph=144, heights=layout.map(({lines})=>Math.max(45,lines.length*29+12));
-  cv.width=W;cv.height=top+graph+12+heights.reduce((a,b)=>a+b,0)+M;
-  const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,cv.height);ctx.fillStyle='#111';ctx.font=`800 30px ${FONT}`;
-  title.forEach((line,i)=>ctx.fillText(line,M,M+30+i*36));ctx.font=`700 22px ${MONO}`;ctx.fillText(kmf(d.km)+' km',M,top-20);
-  let y=profile(ctx,d,rows,top)+12;
-  layout.forEach(({r,lines},i)=>{const h=heights[i];ctx.strokeStyle='#cbd5e1';ctx.beginPath();ctx.moveTo(M,y+h);ctx.lineTo(W-M,y+h);ctx.stroke();ctx.fillStyle='#111';ctx.font=`700 23px ${MONO}`;ctx.fillText(kmf(r.d)+' km',M,y+30,120);tubeIcon(ctx,r.kind,M+125,y+9,26);ctx.font=`600 24px ${FONT}`;lines.forEach((l,j)=>ctx.fillText(l,M+177,y+30+j*29));y+=h;});
-  const blob=await new Promise(res=>cv.toBlob(res,'image/png'));return {blob,canvas:cv};
+  const header=document.createElement('canvas');
+  header.width=W;header.height=760;
+  const probe=header.getContext('2d');
+  probe.fillStyle='#fff';probe.fillRect(0,0,W,header.height);
+  const top=drawSheetOverview(probe,d,'Chuleta de tubo');
+  const textX=M+235;
+  probe.font=`700 32px ${FONT}`;
+  const layout=tubeNutrition(d).map(r=>{
+    const lines=wrap(probe,tubeLabel(r),W-M-textX,Infinity);
+    return {r,lines,height:Math.max(84,lines.length*40+24)};
+  });
+  const cv=document.createElement('canvas');
+  cv.width=W;cv.height=top+76+(layout.length?layout.reduce((sum,row)=>sum+row.height,0):70)+M;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,cv.height);ctx.drawImage(header,0,0);
+  ctx.fillStyle='#0B111E';ctx.fillRect(M,top+8,W-2*M,3);
+  ctx.font=`800 32px ${FONT}`;ctx.fillText('Comida y bebida',M,top+54);
+  let y=top+76;
+  if(!layout.length){
+    ctx.font=`600 26px ${FONT}`;ctx.fillText('Sin tomas ni recargas planificadas.',M,y+38);
+  }
+  layout.forEach(({r,lines,height},i)=>{
+    if(i%2===0){ctx.fillStyle='#f3f2ee';ctx.fillRect(M-8,y,W-2*M+16,height-3);}
+    ctx.fillStyle='#0B111E';ctx.font=`700 32px ${MONO}`;
+    ctx.fillText(kmf(r.d)+' km',M,y+34,164);
+    ctx.fillStyle='#5c6068';ctx.font=`600 25px ${MONO}`;
+    ctx.fillText(hm(d.start+r.ms),M,y+66);
+    const drink=r.kind==='toma'&&d.marks.aguas.includes(r.d)&&!d.marks.tomas.includes(r.d);
+    const kind=drink||r.kind==='sorbo'?'agua':r.kind;
+    tubeIcon(ctx,kind,M+178,y+height/2-19,38);
+    ctx.fillStyle='#0B111E';ctx.font=`700 32px ${FONT}`;
+    lines.forEach((line,j)=>ctx.fillText(line,textX,y+height/2+10+(j-(lines.length-1)/2)*40));
+    y+=height;
+  });
+  const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
+  if(!blob)throw Error('La imagen supera el tamaño admitido por el dispositivo.');
+  return {blob,canvas:cv};
 }
