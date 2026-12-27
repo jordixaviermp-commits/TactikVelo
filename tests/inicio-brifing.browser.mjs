@@ -19,12 +19,12 @@ async function run(width,height){
   });
 
   const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
-  assert.match(margin,/^Con margen /);
+  assert.match(margin,/^Margen /);
   // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
   await page.locator('#top .pv-end [data-pv="briefing"]').first().tap();
   const cheat=page.locator('.bf-sheet'),tile=k=>cheat.locator('.is-'+k);await cheat.waitFor();await page.locator('.briefing [data-glance]').waitFor({state:'attached'});
   assert.equal(await page.evaluate(()=>scrollY),0);
-  assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,margin.replace('Con margen ','')]);
+  assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,margin.replace('Margen ','')]);
   assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);
   assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
   assert.equal(await tile('food').locator('b').evaluate(el=>el.firstChild.textContent.trim()),await page.evaluate(()=>TV.S.gph+' g/h'));

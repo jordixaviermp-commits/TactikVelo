@@ -3,18 +3,6 @@
 .pv-glance .gl-read{min-height:38px;align-content:start}
 #top .gl-read .pv-out{color:var(--bad)}
 .pv-glance-end{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:5px}
-.pv-glance-end .pv-arrival{flex:none;flex-direction:column;align-items:flex-end;gap:2px;padding-left:10px;font-size:var(--tv-meta)}
-.pv-glance-end .pv-arrival strong{font-size:1.25rem}
-/* Con la estrategia al día, sus ajustes van en la línea de los modos. */
-#top .pv-new .pv-actions:has(.dash-tactic.is-ready){display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
-.pv-actions:has(.is-ready) .vsel{flex:1 1 12.125rem;min-width:0}
-.pv-actions .dash-tactic.is-ready{display:contents}
-.pv-actions .dash-tactic.is-ready .tv-ui.tv-strategy-bar{grid-template-columns:repeat(2,var(--tv-hit));flex:none}
-.pv-actions .is-ready [data-act="tactica"]{border-inline-start:0}
-.pv-actions .is-ready>:is(.tv-strategy-status,.btn){flex:1 0 100%;margin:0}
-/* El mismo conflicto ya sale debajo, con lo que falta. */
-.pv-rail:has(.pv-next.is-bad) .tv-strategy-status.is-error{display:none}
-
 /* Barra fija: el Rutómetro y lo que se usa con el plan hecho. */
 .pv-end{position:fixed;z-index:15;left:0;right:0;bottom:0;display:flex;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--navy);box-shadow:0 -2px 10px color-mix(in srgb,var(--navy) 20%,transparent)}
 .pv-end .pv-btn{flex-direction:column;gap:3px;min-height:58px;padding:5px 2px;color:var(--surface);font:640 var(--tv-meta)/1.1 var(--font)}
@@ -36,20 +24,13 @@ body:has(.pv-end)>.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
 @media(max-width:440px){
   .pv-tools .pv-btn{flex:1 1 auto;min-width:var(--tv-hit);padding-inline:0}
 }
-@media(max-width:399px){
-  #top .pv-new .pv-actions:has(.is-ready) #view{grid-template-columns:1fr .94fr 1.22fr}
-  #top .pv-new .pv-actions:has(.is-ready) #view button{padding-inline:0;font-size:.8125rem}
-}
 @media(max-width:370px){
   .pv-end .pv-btn{font-size:.75rem}
-  #top .pv-new .pv-actions:has(.is-ready) #view button{padding-inline:0;font-size:.75rem;letter-spacing:-.2px}
-  #top .pv-new .pv-actions:has(.is-ready),#top .pv-actions:has(.is-ready) .vsel{gap:3px}
 }
 @media(min-width:700px){
   .pv-glance .gl-plot{height:calc(92px + var(--more))}.pv-glance .gl-plot.has-pins{--h:92px;height:calc(var(--h) + var(--more) - 6px + var(--up))}
   .pv-glance .gl-plot>svg:first-of-type{height:72px}
   .pv-glance .gl-read{min-height:24px}
-  .pv-glance-end .pv-arrival{flex-direction:row;align-items:center;gap:12px}
   .pv-end{left:50%;right:auto;bottom:12px;width:min(1024px,calc(100% - 32px));transform:translateX(-50%);padding:0;border:1px solid var(--navy);border-radius:var(--tv-radius);overflow:hidden}
   .pv-end .pv-btn{flex-direction:row;gap:8px;min-height:54px;font-size:var(--tv-label)}
   .pv-book-launch b{font-size:1.0625rem}
@@ -109,3 +90,206 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
   .pv-result-line{grid-column:2}
   .pv-result-times+.pv-result-line{border-top:0}
 }
+
+/* Resumen del Planner. El encabezado, el menú y la barra fija conservan los controles de la aplicación. */
+#top .pv-overview .dp-icon{width:20px;height:20px;flex-shrink:0}
+/* Cabecera y lectura del perfil */
+#top .pv-overview .pv-rail{gap:10px}
+#top .pv-overview .pv-board{gap:12px}
+#top .pv-overview .pv-intro{align-items:center;gap:6px;padding:2px 0}
+#top .pv-overview .pv-intro h2{display:block;overflow:visible;margin:1px 0;text-wrap:pretty;overflow-wrap:anywhere}
+#top .pv-overview .pv-plans .pv-eyebrow{font-family:var(--font);font-stretch:normal;font-weight:680;letter-spacing:.055em;font-size:.75rem}
+#top .pv-overview .pv-plans .ic{color:var(--muted)}
+#top .pv-overview .pv-intro .dp-edit{flex:0 0 auto;max-width:56%;grid-template-columns:var(--tv-hit) minmax(0,auto);min-height:var(--tv-hit);gap:1px;border:none;margin:0;background:var(--line);border-radius:var(--tv-radius);overflow:hidden}
+#top .pv-overview .pv-rail .tv-strategy-bar [data-act="step-configure"]{width:auto;min-width:0;display:flex;gap:7px;align-items:center;justify-content:center;padding-inline:12px;color:var(--surface);font:670 var(--tv-label)/1.1 var(--font);letter-spacing:-.02em}
+#top .pv-overview .pv-rail .tv-strategy-bar [data-act="step-configure"] svg{color:var(--volt);width:18px;height:18px}
+#top .pv-overview .pv-intro .dp-edit .tv-action{min-height:var(--tv-hit);height:auto;margin:0;border:0;border-radius:0}
+#top .pv-overview .pv-intro .dp-edit .tv-action:focus-visible,#top .pv-overview .dp-time .pv-btn:focus-visible{outline:3px solid var(--volt);outline-offset:-3px}
+#top .pv-overview .pv-actions:not(:has(.is-ready)){display:block}
+#top .pv-overview .pv-actions .tv-strategy-bar{grid-template-columns:minmax(0,1fr) auto}
+#top .pv-overview .pv-board>.pv-glance{padding:0;border-color:var(--line)}
+#top .pv-overview .dp-time{background:var(--navy);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:-1px -1px 0}
+#top .pv-overview .dp-time .pv-btn{color:var(--surface);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-height:var(--tv-hit);overflow-wrap:anywhere;padding:13px 10px 12px 18px;font:550 var(--tv-label)/1.3 var(--font);text-align:left;border-radius:0}
+#top .pv-overview .dp-time .pv-btn+.pv-btn{border-left:1px solid var(--slate)}
+#top .pv-overview .dp-time .pv-btn>span{display:flex;align-items:center;gap:4px;color:var(--line)}
+#top .pv-overview .dp-time .dp-icon{width:15px;height:15px}
+#top .pv-overview .dp-time .pv-btn:hover{background:var(--slate)}
+#top .pv-overview .dp-time strong{font:710 clamp(1.4rem,4.3cqw,2rem)/1.13 var(--mono);letter-spacing:-.065em;white-space:normal;max-width:100%}
+#top .pv-overview .dp-time strong i{font:550 .61em/1 var(--font);letter-spacing:0}
+#top .pv-overview .dp-time .dp-arr strong{color:var(--volt)}
+#top .pv-overview .dp-time .pv-btn small{font:500 var(--tv-meta)/1.2 var(--font);color:var(--line);text-transform:none;letter-spacing:-.03em}
+#top .pv-overview .pv-glance .gl-plot{margin:8px 18px 0}
+#top .pv-overview .gl-plot>svg:first-of-type{background:linear-gradient(to bottom,transparent 97%,var(--card-2) 97%);background-size:100% 25%;border-bottom:1px solid var(--line)}
+#top .pv-overview .gl-plot polygon{fill:var(--accent-2)}
+#top .pv-overview .gl-plot .dp-hill-fill{fill:var(--volt)}
+#top .pv-overview .gl-plot polyline:not(.gl-wall){stroke-width:1.8}
+#top .pv-overview .gl-read{min-height:30px;display:flex;align-items:center;justify-content:center;padding:2px 12px 6px;font-size:var(--tv-meta)}
+#top .pv-overview .gl-read output{min-width:0;overflow-wrap:anywhere}
+#top .pv-overview .gl-read .dp-icon{width:17px;height:17px;margin-right:6px;vertical-align:-3px}
+#top .pv-overview .pv-glance .pv-result{margin:0}
+#top .pv-overview .pv-reasons{border:0;border-top:1px solid var(--line)}
+#top .pv-overview .pv-reasons summary{padding:5px 16px;justify-content:flex-end;flex-wrap:nowrap;font-size:var(--tv-label);gap:5px;margin:0}
+#top .pv-overview .pv-reasons summary:hover{background:var(--bg)}
+#top .pv-overview .pv-reasons>div{padding-inline:14px}
+#top .pv-overview .gl-key{gap:10px;margin:0 auto 0 0;padding:0;display:flex;align-items:center}
+#top .pv-overview .gl-key .dp-summit{background:var(--volt);color:var(--navy);border:1px solid var(--navy)}
+#top .pv-overview .dp-summit svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2}
+#top .pv-overview .pv-glance-end{padding:8px 12px}
+
+/* Una única bandeja. Los cambios conservan su propio destino. */
+#top .pv-overview .dp-review{grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:var(--tv-radius);display:grid;grid-template-columns:100%;overflow:clip}
+#top .pv-overview .dp-check{display:grid;grid-column:auto;min-width:0;overflow-wrap:anywhere;grid-template-columns:20px 125px minmax(0,1fr) 15px;align-items:center;gap:10px;font:530 var(--tv-label)/1.33 var(--font);text-align:left;padding:8px 13px;border:0;border-radius:0;min-height:46px;color:var(--navy);background:transparent;cursor:pointer}
+#top .pv-overview .dp-check+.dp-check{border-top:1px solid var(--line)}
+#top .pv-overview .dp-check :is(strong,b){display:flex;flex-wrap:wrap;align-items:center;gap:7px;font:700 var(--tv-label)/1.24 var(--font);letter-spacing:-.015em;text-transform:none}
+#top .pv-overview .dp-check strong b{display:inline-grid;place-items:center;min-width:20px;padding:0 4px;height:20px;background:var(--card-2);border-radius:var(--tv-radius);font:720 var(--tv-meta)/1 var(--mono)}
+#top .pv-overview .dp-check span{min-width:0;padding:0;border:none;overflow-wrap:anywhere;color:var(--muted)}
+#top .pv-overview .dp-check svg:first-child{width:19px;height:19px;color:var(--slate);margin:0}
+#top .pv-overview .dp-check svg:last-child{color:var(--muted);margin:0}
+#top .pv-overview .dp-check.urgent{background:var(--tv-error-bg)}
+#top .pv-overview .dp-check.attention{background:var(--warn-bg)}
+#top .pv-overview .dp-check.urgent :is(svg,span,strong){color:var(--bad)}
+#top .pv-overview .dp-check.attention :is(svg,span,strong){color:var(--tv-warn)}
+#top .pv-overview .dp-check.urgent b{color:var(--surface);background:var(--bad)}
+#top .pv-overview .dp-check.attention b{color:var(--surface);background:var(--tv-warn)}
+#top .pv-overview .dp-check:focus-visible{outline:3px solid var(--meteo);outline-offset:-3px}
+#top .pv-overview .dp-check:hover{box-shadow:inset 0 0 0 1px var(--line-strong)}
+@media(min-width:950px){
+ #top .pv-overview .dp-review{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #top .pv-overview .dp-check+.dp-check:nth-child(2){border-top:0;border-left:1px solid var(--line)}
+ #top .pv-overview .dp-check:nth-child(3){grid-column:1/-1}
+}
+
+/* Las cinco secciones comparten cabecera, filas de cifras y franja de accesos. */
+#top .pv-overview .pv-board>.dp-part{border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--surface)}
+#top .pv-overview .dp-part .pv-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;padding:10px 14px;min-height:59px}
+#top .pv-overview .dp-part .pv-head>b{grid-column:2;grid-row:1;font-size:var(--tv-section);min-width:0;overflow-wrap:anywhere;align-self:end;color:var(--navy);letter-spacing:.012em}
+#top .pv-overview .dp-part .pv-head small{grid-column:2;grid-row:2;align-self:start;font-size:var(--tv-meta);color:var(--muted);font-weight:500;line-height:1.24;min-width:0;margin:0;text-align:left;overflow-wrap:anywhere}
+#top .pv-overview .dp-part .pv-no{display:flex;grid-row:1/3;min-width:22px;width:22px;background:transparent;color:var(--navy)}
+#top .pv-overview .dp-part .pv-no svg{width:22px;height:22px}
+#top .pv-overview .dp-part .pv-head .pv-state{grid-row:1/3;grid-column:3;gap:4px;font-size:var(--tv-meta);font-weight:620;letter-spacing:-.025em;margin:0}
+#top .pv-overview .dp-part .pv-state.is-ok{color:var(--tv-ok);background:transparent;border:0;padding:0}
+#top .pv-overview .dp-part .pv-head>svg{display:block;grid-row:1/3;grid-column:4;color:var(--muted);width:14px}
+#top .pv-overview .dp-part .pv-goal{padding:8px 12px;gap:6px;font-size:var(--tv-label);color:var(--slate)}
+#top .pv-overview .dp-part .pv-links{border-top:1px solid var(--line);background:var(--bg)}
+#top .pv-overview .dp-part .pv-links .pv-btn{font-size:var(--tv-label);min-height:var(--tv-hit);padding:5px 2px;color:var(--slate);font-weight:620;overflow-wrap:anywhere}
+#top .pv-overview .dp-part .pv-values,#top .pv-overview .dp-part .pv-power{flex:1;background:var(--surface);align-items:stretch}
+#top .pv-overview .dp-part .pv-power>span,#top .pv-overview .pv-board .dp-part .pv-values .pv-stat{flex-direction:column;text-align:left;align-items:flex-start;justify-content:center;gap:4px;min-height:64px;padding:8px 3px 8px 15px;flex-wrap:nowrap}
+#top .pv-overview .dp-part .pv-power>span:last-child{background:var(--bg)}
+#top .pv-overview .dp-part :is(.pv-power,.pv-stat) small{font-size:var(--tv-label);overflow-wrap:anywhere;font-weight:550;letter-spacing:-.025em}
+#top .pv-overview .dp-part .pv-stat strong,#top .pv-overview .dp-part .pv-power strong{font:710 var(--tv-value)/1.12 var(--mono);letter-spacing:-.05em;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#top .pv-overview .dp-part :is(.pv-power,.pv-stat) em{font-size:var(--tv-meta);font-weight:530;letter-spacing:-.01em;white-space:nowrap}
+#top .pv-overview .dp-part .pv-power i{display:block;position:static;color:var(--muted);font-size:var(--tv-meta);line-height:1.1}
+#top .pv-overview .dp-part .pv-caption{font-size:var(--tv-meta);min-height:var(--tv-hit);width:100%;text-align:left;line-height:1.35;padding:6px 12px;color:var(--muted)}
+#top .pv-overview .dp-part .pv-aux,#top .pv-overview .dp-part .pv-passes,#top .pv-overview .dp-part .pv-engine,#top .pv-overview .dp-part .dp-light,#top .pv-overview .dp-part .dp-bottles{min-height:var(--tv-hit);padding:5px 14px;gap:6px;color:var(--muted);font:530 var(--tv-label)/1.25 var(--font);justify-content:space-between}
+#top .pv-overview .dp-part .pv-aux{padding-block:3px}
+#top .pv-overview .dp-part .pv-aux .pv-btn{min-height:var(--tv-hit);gap:4px;color:var(--navy)}
+#top .pv-overview .dp-part .pv-engine,#top .pv-overview .dp-part .dp-light,#top .pv-overview .dp-part .dp-bottles{border-top:1px solid var(--line)}
+#top .pv-overview .dp-light :is(b,svg),#top .pv-overview .dp-bottles b{color:var(--navy)}
+#top .pv-overview .dp-light span:last-child{margin-left:auto;text-align:right}
+#top .pv-overview .dp-light span:first-of-type{flex-shrink:0}
+#top .pv-overview .dp-part .pv-split{padding:12px 14px;font-size:var(--tv-label);min-height:54px}
+#top .pv-overview .dp-part .pv-split .pv-bar{height:6px;border-radius:1px}
+#top .pv-overview .dp-part .pv-weather .pv-stat:is(:first-child,:nth-child(4)) strong,#top .pv-overview .dp-part .dp-none{font:680 1rem/1.15 var(--font);letter-spacing:-.03em}
+#top .pv-overview .dp-part .pv-passes{justify-content:flex-start;gap:8px 20px;flex-wrap:wrap}
+#top .pv-overview .dp-part .pv-passes b{color:var(--navy)}
+#top .pv-overview .pv-end{box-shadow:none}
+#top .pv-overview:has(.dp-review) .pv-dock-n{display:none}
+
+@media(min-width:820px){
+ #top .pv-overview .dp-part .pv-weather{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #top .pv-overview .dp-part .pv-weather .pv-stat:nth-child(n+4){border-top:0;border-left:1px solid var(--line)}
+ #top .pv-overview .dp-part>.pv-links{margin-top:auto}
+ #top .pv-overview .dp-part[data-part="0"] .pv-stat strong{font-size:1.27rem}
+}
+
+@container(max-width:650px){
+ #top .pv-overview .dp-time .pv-btn{padding:11px 2px 11px 9px;gap:4px}
+ #top .pv-overview .dp-time strong{font-size:clamp(1.18rem,5.8cqw,1.6rem)}
+ #top .pv-overview .dp-time .pv-btn>span,#top .pv-overview .dp-time .pv-btn small{font-size:.75rem;letter-spacing:-.035em}
+ #top .pv-overview .dp-time .dp-icon{width:13px;height:13px}
+ #top .pv-overview .pv-glance .gl-plot{margin:7px 11px 0}
+ #top .pv-overview .pv-reasons summary{padding:5px 10px;gap:5px;font-size:var(--tv-meta)}
+ #top .pv-overview .gl-key{gap:7px;font-size:var(--tv-meta)}
+ #top .pv-overview .dp-check{grid-template-columns:18px 111px minmax(0,1fr) 14px;gap:7px;padding:8px 10px}
+ #top .pv-overview .dp-check,#top .pv-overview .dp-check :is(strong,b){font-size:var(--tv-meta);gap:5px}
+ #top .pv-overview .dp-check strong b{font-size:.75rem}
+ #top .pv-overview .dp-part .pv-head{gap:2px 7px;padding:8px 10px;min-height:53px}
+ #top .pv-overview .dp-part .pv-head>b{font-size:1.125rem}
+ #top .pv-overview .dp-part .pv-head small,#top .pv-overview .dp-part .pv-head .pv-state{font-size:.78rem}
+ #top .pv-overview .dp-part .pv-goal{font-size:var(--tv-meta);padding:5px 8px;gap:4px}
+ #top .pv-overview .dp-part .pv-goal svg{width:16px}
+ #top .pv-overview .dp-part .pv-power>span,#top .pv-overview .pv-board .dp-part .pv-values .pv-stat{min-height:58px;padding:7px 2px 7px 9px}
+ #top .pv-overview .dp-part :is(.pv-power,.pv-stat) small,#top .pv-overview .dp-part .pv-links .pv-btn{font-size:var(--tv-meta)}
+ #top .pv-overview .dp-part .pv-stat strong,#top .pv-overview .dp-part .pv-power strong{font-size:clamp(1.08rem,4.95cqw,1.32rem)}
+ #top .pv-overview .dp-part :is(.pv-power,.pv-stat) em{font-size:.75rem}
+ #top .pv-overview .dp-part .pv-aux,#top .pv-overview .dp-part .pv-passes,#top .pv-overview .dp-part .pv-engine,#top .pv-overview .dp-part .dp-light,#top .pv-overview .dp-part .dp-bottles,#top .pv-overview .dp-part .pv-split{padding-inline:10px;font-size:var(--tv-meta)}
+ #top .pv-overview .dp-part .pv-passes{column-gap:13px}
+ #top .pv-overview .dp-part .pv-weather .pv-stat:is(:first-child,:nth-child(4)) strong,#top .pv-overview .dp-part .dp-none{font-size:.9rem}
+}
+
+@container(max-width:355px){
+ #top .pv-overview .dp-time .pv-btn{padding-inline:5px 1px}
+ #top .pv-overview .dp-time .dp-icon{display:none}
+ #top .pv-overview .dp-time .pv-btn>span,#top .pv-overview .dp-time .pv-btn small{font-size:.75rem;line-height:1.2;letter-spacing:-.04em}
+ #top .pv-overview .dp-time .pv-btn small{letter-spacing:-.055em}
+ #top .pv-overview .dp-time strong{font-size:1.08rem}
+ #top .pv-overview .dp-part .pv-head{padding-inline:6px;gap:2px 4px}
+ #top .pv-overview .dp-part .pv-goal{flex-direction:column;gap:2px;padding:4px 5px}
+ #top .pv-overview .dp-part .pv-power>span,#top .pv-overview .pv-board .dp-part .pv-values .pv-stat{padding-left:5px}
+ #top .pv-overview .dp-part .pv-values.pv-four .pv-stat strong{font-size:.97rem}
+ #top .pv-overview .dp-part .pv-aux{padding-inline:5px;gap:1px;font-size:.75rem}
+ #top .pv-overview .dp-part .pv-aux .pv-btn svg{display:none}
+ #top .pv-overview .dp-part .pv-links .pv-btn{font-size:.75rem;letter-spacing:-.03em}
+ #top .pv-overview .dp-check{grid-template-columns:17px 104px minmax(0,1fr) 12px;gap:4px;padding-inline:6px}
+ #top .pv-overview .gl-key span{gap:2px}
+ #top .pv-overview .dp-part .pv-head .pv-state{font-size:.75rem}
+ #top .pv-overview .gl-key{gap:4px}
+ #top .pv-overview .pv-reasons summary{font-size:.8rem;gap:3px;padding-inline:6px}
+}
+
+@media(max-width:360px){
+ #top .pv-overview .pv-rail .tv-strategy-bar [data-act="step-configure"]{padding-inline:6px;gap:4px;font-size:.8rem}
+}
+#top .pv-overview .pv-reasons summary>span{text-align:right}
+#top .pv-overview .pv-reasons summary .gl-key{flex:1;min-width:0}
+
+#top .pv-overview .dp-night rect{fill:var(--navy);opacity:.11}
+#top .pv-overview .dp-night line{stroke:var(--k-luz-txt);stroke-width:1.75;stroke-dasharray:3 2}
+#top .pv-overview .dp-dusk-point{position:absolute;width:max-content;white-space:nowrap;top:1px;transform:translateX(-50%);display:flex;align-items:center;font:700 .77rem/1 var(--mono);letter-spacing:-.04em;color:var(--navy);background:var(--warn-bg);border:1px solid var(--k-luz);padding:2px 4px;gap:4px;pointer-events:none}
+#top .pv-overview .dp-dusk-point svg{width:15px;height:15px}
+
+/* Las guías terminan en la altitud de cada punto. El viento no añade filas. */
+#top .pv-overview .pv-glance .gl-plot{--dp-height:53px}
+@media(min-width:700px){
+  #top .pv-overview .pv-glance .gl-plot{--dp-height:71px}
+}
+#top .pv-overview .pv-glance .gl-stem{
+  height:calc(var(--up) - 25px*var(--at) - 14px + var(--dp-height)*var(--ridge,0));
+  border-color:var(--slate);pointer-events:none;
+}
+
+/* El trazo rojo identifica únicamente el viento de cara en el perfil. */
+#top .pv-overview .pv-glance .gl-plot .dp-wind-line{
+  stroke:var(--w-cara);stroke-width:3.8;stroke-linejoin:round;fill:none;
+}
+#top .pv-overview .pv-glance .gl-plot .gl-wall{
+  stroke:var(--navy);stroke-width:13;stroke-dasharray:1.75 2.5;stroke-linecap:butt;
+}
+#top .pv-overview .pv-glance :is(.gl-pin,.gl-key i).rm-wall{
+  --pin:var(--surface);--glyph:var(--navy);border-color:var(--navy);color:var(--navy);
+}
+#top .pv-overview .dp-wind-marks{height:0;position:relative;pointer-events:none}
+#top .pv-overview .dp-wind-marks::before{content:"";position:absolute;top:11px;left:var(--leader,0);width:var(--reach,0);height:1px;background:var(--k-luz-txt)}
+#top .pv-overview .dp-wind-marks i{
+  position:absolute;display:grid;place-items:center;transform:translateX(-50%);
+  width:19px;height:19px;color:var(--w-cara);
+}
+#top .pv-overview .dp-wind-marks .is-high{top:2px}
+#top .pv-overview .dp-wind-marks .is-low{top:calc(var(--dp-height) - 21px)}
+#top .pv-overview .dp-wind-marks i svg{width:19px;height:19px;stroke-width:2.6}
+#top .pv-overview .dp-wind-marks~.gl-line{z-index:1}
+
+#top .pv-overview .pv-intro .dp-edit{margin:0}
+#top .pv-overview .dp-time .pv-arrival{max-width:none}
+#top .pv-overview .pv-actions .btn{width:100%}
+#top .pv-overview .dp-check .notice-count{position:static}

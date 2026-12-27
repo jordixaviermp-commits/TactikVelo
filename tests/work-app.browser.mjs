@@ -67,7 +67,7 @@ try {
     // Sin cambios no hay nada que actualizar. Al cambiar la hora vuelve Actualizar estrategia.
     const main=page.locator('#top .dash-tac-btn');
     assert.equal(await main.count(),0);
-    await page.locator('.pv-intro [data-pv="!start-calendar"]').click();
+    await page.locator('.dp-time [data-pv="!start-calendar"]').click();
     const leave=page.locator('#race-mobile[data-salida]'),hour=leave.locator('#start-hour');
     await hour.fill(String((Number(await hour.inputValue())+1)%24).padStart(2,'0'));
     await leave.locator('[data-sd-apply]').click();await leave.waitFor({state:'detached'});

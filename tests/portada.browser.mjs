@@ -1,5 +1,6 @@
 // Portada del Planner: la barra de abajo siempre a mano, la gráfica se lee con el dedo y no falta ningún acceso.
 import assert from 'node:assert/strict';
+import {assertPlannerMode,editPlannerMode} from './strategy-flow.mjs';
 import {launch,openPlan} from './detalle.mjs';
 import {closeSheet} from './ventanas.mjs';
 const browser=await launch();
@@ -11,10 +12,11 @@ async function run(size){
   assert.ok(await inside(),'la barra se ve al abrir');
   assert.equal(await dock.locator('button').count(),5);
   for(const b of await dock.locator('button').all()){const x=await b.boundingBox();assert.ok(x.width>=44&&x.height>=44,'botón cómodo');assert.ok(await b.evaluate(e=>[...e.querySelectorAll('span,b')].every(t=>t.scrollWidth<=e.clientWidth+1)),'texto entero')}
-  assert.ok(await top.locator('#view button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth+1)),'modos sin cortar');
+  await assertPlannerMode(page,'completa');
+  assert.ok(await top.locator('[data-act="step-configure"]').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'modo sin cortar');
   // Todos los accesos que tenía la portada.
   const has=await top.evaluate(n=>new Set([...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act)).size&&[...n.querySelectorAll('[data-pv],[data-act]')].map(e=>e.dataset.pv||e.dataset.act));
-  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','strategies','view-info','!start-calendar','tiempo','pace','vatios','step-engine','altitud','confianza','trabajo','f-paradas','sec-avit','f-hidratos'])assert.ok(has.includes(k),'falta '+k);
+  for(const k of ['roadbook','mapcard','briefing','llevar','er-open','step-configure','strategies','notice-open','cambios','!start-calendar','tiempo','pace','vatios','step-engine','altitud','confianza','trabajo','f-paradas','sec-avit','f-hidratos'])assert.ok(has.includes(k),'falta '+k);
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'sin desbordar');
   // En móvil el perfil queda debajo del resultado. Desplazarlo hasta
   // el centro antes de pulsar evita que el toque caiga sobre la barra fija.
@@ -37,16 +39,24 @@ async function run(size){
   assert.equal(await top.locator('.gl-key .rm-food').evaluate(e=>getComputedStyle(e).backgroundColor),pin);
   const meals=+/(\d+) tomas?/.exec(await top.locator('.gl-key [title*="toma"]').getAttribute('title'))[1];
   assert.equal(await top.locator('.gl-plot .rm-food').count(),meals,'todas las tomas se ven en la gráfica')
-  // Un recordatorio visual, sin leyenda, igual en las tres vistas: marcas, muros y viento de cara con su texto dentro.
+  // El viento de cara sigue el contorno. Las marcas de las paradas conservan su espacio.
   {const G=top.locator('.pv-glance'),all=await G.locator('.gl-pin').count();assert.ok(await G.locator('.gl-lane.is-drink').count()===1);
-  assert.equal(await G.locator('.pv-lanes,.gl-band').count(),0);
-  {const km=await G.locator('.gl-axis span').evaluateAll(n=>n.map(e=>[e.textContent,e.getBoundingClientRect().left,e.getBoundingClientRect().right]));assert.equal(km[0][0],'0');assert.equal(km.at(-1)[0],'km 69,6');assert.ok(km.length>=4&&km.every((k,i)=>!i||k[1]>km[i-1][2]),'kilómetros sin pisarse');}assert.ok((await G.locator('.pv-glance-end').boundingBox()).height<=64,'debajo, una sola línea');
-  const was=await top.locator('#view .on').getAttribute('data-view');await top.locator('[data-view="sencilla"]').click();await page.waitForTimeout(250);
+  assert.equal(await G.locator('.pv-lanes,.gl-band,.gl-lane.is-wind').count(),0);
+  assert.doesNotMatch(await G.innerText(),/Viento de cara del km/);
+  assert.ok(await G.locator('.gl-plot > svg').first().evaluate(graph=>{
+    const zones=graph.querySelectorAll('#dp-front-wind rect'),line=graph.querySelector('.dp-wind-line');
+    return zones.length>0&&line?.getAttribute('clip-path')==='url(#dp-front-wind)'&&
+      line.getAttribute('points')===graph.querySelector('polyline:not([class])').getAttribute('points')&&
+      getComputedStyle(line).stroke!==getComputedStyle(graph.querySelector('polyline:not([class])')).stroke;
+  }),'El viento simulado resalta solo sus tramos en el mismo perfil');
+  {const km=await G.locator('.gl-axis span').evaluateAll(n=>n.map(e=>[e.textContent,e.getBoundingClientRect().left,e.getBoundingClientRect().right]));assert.equal(km[0][0],'0');assert.equal(km.at(-1)[0],'km 69,6');assert.ok(km.length>=4&&km.every((k,i)=>!i||k[1]>km[i-1][2]),'kilómetros sin pisarse');}assert.ok((await G.locator('.pv-reasons summary').boundingBox()).height<=64,'debajo, una sola línea');
+  await editPlannerMode(page,'sencilla');
   assert.equal(await G.locator('.gl-pin').count(),all,'Sencilla enseña lo mismo');
-  assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await top.locator(`[data-view="${was}"]`).click();await page.waitForTimeout(250);}
+  assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await editPlannerMode(page,'completa');}
   // Una ruta de montaña con muchos muros no llena la gráfica de carteles.
   {await page.evaluate(()=>{const {S,update}=TV,T=S.track.distance;S.walls=Array.from({length:14},(_,i)=>({start:T*(.05+i*.066),end:T*(.05+i*.066)+250,avg:.12+(i*7%9)/100}));update()});
     const G=top.locator('.pv-glance');assert.equal(await G.locator('.gl-pin.rm-wall').count(),3);assert.equal(await G.locator('.gl-wall').count(),14);
+    assert.equal(await G.locator('.gl-wall[clip-path="url(#dp-terrain)"]').count(),14,'Los muros quedan bajo el perfil');
     const xs=await G.locator('.gl-pin.rm-wall').evaluateAll(n=>n.map(e=>e.getBoundingClientRect()).map(r=>[r.left,r.right]).sort((a,b)=>a[0]-b[0]));assert.ok(xs.every((r,i)=>!i||r[0]>=xs[i-1][1]),'carteles sin pisarse');
   }
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.

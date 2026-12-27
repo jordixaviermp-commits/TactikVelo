@@ -117,7 +117,7 @@ function settings(m, mode) {
       ${choices('Qué quieres hacer', [['keep','Actualizar esta','Conserva tus cambios'], ['fresh','Crear otra de cero','La de ahora se guarda']], m.fresh ? 'fresh' : 'keep')}
       ${m.fresh?`<p class="tv-meta" role="status">Se quitan tus paradas, tomas, bidones, vatios y horarios. Siguen la ruta, la bici, la intensidad y la salida. «${escapeText(m.currentName)}» queda en Mis estrategias.</p>`:''}
     </div>`:''}
-    <h3 class="tv-label">${modeQuestion}</h3>
+    <h3 class="tv-label">${modeQuestion} <button type="button" class="info-trigger" data-act="view-info" aria-haspopup="dialog" aria-label="Explicación de los tres modos">i</button></h3>
     ${choices(modeQuestion, modes, mode[0])}
     <div class="ss-method"><h3 class="tv-label">Planificación</h3>
       ${choices('Planificación', [['auto','Automática'], ['manual','Personalizada']], m.manual ? 'manual' : 'auto', true)}

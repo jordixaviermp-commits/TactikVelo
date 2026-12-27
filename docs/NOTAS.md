@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v201 · Resumen del Planner
+
+- Salida, duración, llegada y potencia normalizada se leen sobre el perfil y abren su detalle. El botón de ajustes muestra el modo actual. En «Modificar estrategia» se puede elegir Sencilla, Rápida o Completa.
+- El trazo rojo indica viento de cara. Las marcas negras bajo la curva y los porcentajes identifican los muros. Los tramos sin previsión quedan sin resaltar. Desliza sobre la curva para consultar el kilómetro, la pendiente, el viento y la hora de paso.
+- «Avisos» y «Tus cambios» comparten espacio debajo del perfil. El historial conserva las modificaciones y el acceso a su detalle. El resumen de Tiempo incluye el ocaso y Avituallamientos muestra los hidratos de los bidones de salida.
+- Los datos de la ruta, las etapas, los cálculos del Brífing y la conexión con Garmin conservan su funcionamiento.
+
 ## v200 · Consumo de los bidones en el Brífing
 
 - El perfil marca cada cuarto o medio bidón previsto según la fracción elegida. La numeración sigue el orden de uso y vuelve a contar las fracciones con cada carga. Los avisos en marcha conservan el filtro de terreno, paradas y comida.

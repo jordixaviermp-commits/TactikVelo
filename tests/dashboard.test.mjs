@@ -1,3 +1,4 @@
+import * as plannerProfile from '../planner-profile.js';
 import * as edge from '../edge63.js';
 import * as xcm from '../xcm-stage.js';
 import * as groups from '../varios-dias.js';
@@ -68,7 +69,7 @@ function dashboard(view='completa') {
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,fetchDem,terrainRequest(f){ignElevation=f},rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},coverMap(f){forestCover=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,buildRacePair,studioTransfer,fitAlertsHtml,exportClimbs,catOf})', {
     getComputedStyle:()=>({getPropertyValue:()=>''}), ...edge, ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds, bottleText, carbsHtml, briefingMarks, briefingProfile, supplyPoints, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, mtb2Study, astraStudy, energyFactor, ...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsClock, analyticsDelta, hydrationReminders, hydrationProgress, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, packAstraGrid, astraElevations, ignElevation:async()=>null, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, forestCover:async()=>[], freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
-    ...xcm, ...distance, ...groups, ...daysView, MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
+    ...xcm, ...plannerProfile, ...distance, ...groups, ...daysView, MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
   const {S} = api;
   S.id='test';
@@ -129,9 +130,13 @@ test('Portada adaptada al modo, potencia visible y edición en una sola vista',(
   for (const mode of ['sencilla','rapida','completa']) {
     S.view=mode;
     const html=render('');
-    assert.match(html,new RegExp('data-view="'+mode+'" class="on" aria-pressed="true"'));
+    const modeTitle=({sencilla:'Sencilla',rapida:'Rápida',completa:'Completa'})[mode];
+    assert.match(html,new RegExp('data-act="step-configure"[^>]*>[\\s\\S]*?<span>'+modeTitle+'</span>'));
+    assert.doesNotMatch(html,/data-view=|class="vsel"/);
     assert.doesNotMatch(html,/data-sec="ritmo3"|toptabs|data-toptab|pv-classic|data-pv="classic"|Ver disposición anterior/);
-    assert.ok(html.indexOf('id="view"') >= 0 && html.indexOf('id="view"') < html.indexOf('pv-pace'));
+    assert.ok(html.indexOf('class="dp-time"') >= 0 && html.indexOf('class="dp-time"') < html.indexOf('pv-pace'));
+    assert.equal((html.match(/data-pv="!start-calendar"/g)||[]).length,1);
+    assert.match(html,/class="dp-time"[\s\S]*?Duración[\s\S]*?Llegada[\s\S]*?Potencia NP/);
     assertPower(html,S.pace,mode);
     // Las páginas anteriores al rediseño ya no existen: pedirlas deja la portada.
     for(const old of ['pace','ruta','tiempo','roadbook','sec-avit','sec-export'])assert.doesNotMatch(render(old),new RegExp('id="tp-'+old));
@@ -142,7 +147,8 @@ test('Portada adaptada al modo, potencia visible y edición en una sola vista',(
     assert.match(confidence,/Ninguna actividad comparable incluida/);
     assert.match(confidence,/data-act="step-trust"/);
     assert.doesNotMatch(html,/vsel-d/);
-    assert.match(html,/data-act="view-info"/);
+    assert.doesNotMatch(html,/data-act="view-info"/);
+    assert.match(fs.readFileSync(new URL('../strategy-step.js',import.meta.url),'utf8'),/data-act="view-info"/);
     assert.doesNotMatch(html,/Tiempo y avisos/);
   }
 });
@@ -213,7 +219,7 @@ test('El resumen deja la edición junto al rayo y el Brífing en la barra inferi
   for(const mode of ['completa','rapida','sencilla']){
     S.view=mode;
     const html=render();
-    assert.match(html,/class="dash-tactic is-ready">\s*<div class="tv-ui tv-strategy-bar"><button [^>]+data-act="tactica"[^>]*>[\s\S]*?<\/button>\s*<button [^>]+data-act="step-configure" aria-label="Modificar estrategia"/);
+    assert.match(html,/class="tv-ui tv-strategy-bar dp-edit dash-tactic is-ready"><button [^>]+data-act="tactica"[^>]*>[\s\S]*?<\/button>\s*<button [^>]+data-act="step-configure" aria-label="Modificar estrategia"/);
     assert.equal((html.match(/data-act="step-configure"/g)||[]).length,1);
     assert.match(html,/class="pv-end"[\s\S]*?data-pv="briefing"/);
     assert.match(html,/Resultado de la estrategia[\s\S]*?¿Por qué este plan\?/);
@@ -361,7 +367,7 @@ test('Un déficit de agua no bloquea el toque ni cambia la salida, potencia o pa
   assert.equal(api.fuel().bottles.length,0);
   assert.ok(api.noticeEntries().some(r=>r.level==='bad'&&r.category==='agua'));
   assert.match(render(),/data-act="llevar"/);
-  assert.match(render(),/Avisos críticos · consulta la campana/);
+  assert.match(render(),/dp-check dp-alert urgent[^>]+incluye avisos críticos/);
 });
 test('Cambiar de ruta antes del cálculo no guarda en otra ruta',async()=>{
   const {S,api,dialog}=dashboard();
@@ -1023,10 +1029,11 @@ test('El contador general muestra lo destacado y cada aviso abre su apartado',()
     S.view=view;
     const home=render('');
     assert.equal((home.match(/data-act="notice-open"/g)||[]).length,1);
-    assert.ok(home.indexOf('class="pv-intro"')<home.indexOf('data-act="notice-open"')&&home.indexOf('data-act="notice-open"')<home.indexOf('class="pv-actions"'));
+    assert.ok(home.indexOf('class="pv-glance"')<home.indexOf('class="dp-review"')&&home.indexOf('class="dp-review"')<home.indexOf('data-act="notice-open"'));
     assert.doesNotMatch(home,/data-pv="guide"|pv-search/);
-    assert.doesNotMatch(home.slice(home.indexOf('class="pv-board"')),/data-act="notice-open"/);
-    assert.doesNotMatch(home.match(/<section class="pv-sky">[\s\S]*?<\/section>/)[0],/notice-|Avisos del plan/);
+    assert.match(home,/class="dp-review"[^>]*>[\s\S]*?data-act="notice-open"[\s\S]*?data-pv="cambios"/);
+    assert.equal((home.match(/data-pv="cambios"/g)||[]).length,1);
+    assert.doesNotMatch(home.match(/<section class="pv-sky dp-part" data-part="2">[\s\S]*?<\/section>/)[0],/notice-|Avisos del plan/);
   }
   assert.ok(api.avisosView().rows.some(r=>r.level==='bad'&&r.link[0]==='!deadlines'));
 });
@@ -1042,13 +1049,13 @@ test('v100: el botón de estrategia no contiene estados de carga ni textos de pr
  S.fLoading=true; S.sLoading=true; S.wxLoading=true;
  const html=render();
  assert.equal(get(html),before);
- assert.match(html,/class="tv-strategy-status [^"]*" role="status"/);
- assert.match(html,/Actualizando datos de la ruta…/);
+ assert.match(html,/class="dp-check dp-alert [^"]*"[\s\S]*?role="status"/);
+ assert.ok(api.noticeEntries().some(r=>r.loading));
  assert.ok(api.noticeEntries().some(r=>r.id==='data-osm-water'));
  S.fLoading=false;S.sLoading=false;S.wxLoading=false;S.fErr='Error de proveedor muy largo '+ 'x'.repeat(100);
  const failed=render();
  assert.equal(get(failed),before);
- assert.match(failed,/Datos pendientes · consulta la campana/);
+ assert.match(failed,/data-act="notice-open"[^>]*>[\s\S]+?notice-count/);
  assert.doesNotMatch(get(failed),/Error de proveedor/);
 });
 
