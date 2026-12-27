@@ -174,6 +174,10 @@ function guide(){
   content=columns(panel(title('Medidas y controles')+
   `<div class="rulers">${[[4,'Base de espaciado'],[12,'Entre bloques'],[16,'Margen interior'],[44,'Área táctil mínima']].map(([n,l])=>`<div><span>${l}</span><b>${n} px</b><i style="width:${n}px"></i></div>`).join('')}</div><p class="tv-meta">Bordes de 1 px · Radio de 2 px · Iconos de línea</p>`,'pad small-stack')+
   panel(row('route','Ruta','54,0 km · 3 subidas','route')+row('water','Bidones','Abrir el mapa de puntos de agua','water')),
+  panel(title('Gravel',badge('1 h 34 min'))+`<div class="tv-value">Km 28,5–62,3</div><p class="tv-meta">32,2 km de pista · 1,6 km de sendero</p>
+    <details><summary class="tv-row">3 tramos · Todo el recorrido de día</summary><p class="tv-meta">Km 34,0 · Avit. Pinar · Por confirmar</p></details>`,'pad stack'),
+  panel(title('Ultradistancia',badge('4 h sin luz solar'))+`<div class="tv-value">Km 78,0–125,0</div><p class="tv-meta">47,0 km · 22:37–00:54 +1</p>
+    <details><summary class="tv-row">5 tramos · Llegada 02:24 +1</summary><p class="tv-meta">Última recarga prevista antes del ocaso en el km 78,0</p></details>`,'pad stack'),
   panel(title('Táctica XCM',badge('GPX'))+`<div class="tv-value">Km 18,2–24,0</div><p class="tv-meta">Subida clave · +464 m · 33 min en marcha</p>
    <details><summary class="tv-row">1 punto · Corte · 21 min de margen</summary><p class="tv-meta">Km 16,0 · Avituallamiento del Mirador</p></details>`,'pad stack'),
   panel(title('Consultas activas')+`<fieldset class="tv-check-group" aria-label="Consultas activas"><label><input type="checkbox" checked> Firme · OpenStreetMap</label><label><input type="checkbox" checked> Previsión · Open-Meteo</label><label><input type="checkbox"> Servicios · OpenStreetMap</label></fieldset>`,'pad')+

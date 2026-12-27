@@ -2363,7 +2363,7 @@ export function hojaRutaHours(rows, hours) {
 export function rideAlerts({ start, end, sun = null, along = [] } = {}) {
   const out = [], a = (along || []).filter(covered);
   if (sun && start < sun.rise) out.push('sales de noche');
-  if (sun && end > sun.set) out.push('llegas de noche');
+  if (sun && end > sun.set) out.push(sun.endsDark===false?'tramo nocturno':'llegas de noche');
   if (a.length) {
     const rain = Math.max(...a.map((w) => w.rainProb ?? 0)); if (rain > VERDICT_LIMITS.rainWarn) out.push(`lluvia ${weatherNumber(rain)} %`);
     const wind = Math.max(...a.map((w) => w.wind ?? 0)); if (wind >= 25) out.push('viento fuerte');
@@ -2884,7 +2884,11 @@ export function gearList({ along = [], climbs = [], points = [], t = null, sun =
   }
   if (sun && end > start) {
     const margen = sun.set - end;
-    if (margen < 45 * 60000) { const why = `OCASO ${hmm(sun.set)} · ${margen >= 0 ? `MARGEN ${Math.round(margen / 60000)} MIN` : 'LLEGAS DE NOCHE'}`; add('luz-trasera', 'Luz trasera', why); add('foco', 'Foco delantero', why); }
+    if (margen < 45 * 60000) {
+      const why = margen<0&&sun.endsDark===false?'TRAMO NOCTURNO · LLEGADA DE DÍA':
+        `OCASO ${hmm(sun.set)} · ${margen >= 0 ? `MARGEN ${Math.round(margen / 60000)} MIN` : 'LLEGAS DE NOCHE'}`;
+      add('luz-trasera', 'Luz trasera', why); add('foco', 'Foco delantero', why);
+    }
     else if (start < sun.rise) { const why = `AMANECER ${hmm(sun.rise)}`; add('luz-trasera', 'Luz trasera', why); add('foco', 'Foco delantero', why); }
   }
   return items;
@@ -3035,7 +3039,7 @@ export function rideVerdict({ start = 0, end = 0, sun = null, along = [], climbs
   let margin = null;
   if (sun && Number.isFinite(sun.set) && Number.isFinite(end)) {
     margin = (sun.set - end) / 60000;
-    if (margin < 0) reasons.push({ level: 'bad', d: Infinity, text: `Llegas de noche: ocaso a las ${fmt(sun.set)}` });
+    if (margin < 0) reasons.push({ level: 'bad', d: Infinity, text: sun.endsDark===false?'Tramo de noche · Llegas de día':`Llegas de noche: ocaso a las ${fmt(sun.set)}` });
     else if (margin < L.sunMarginMin) reasons.push({ level: 'warn', d: Infinity, text: `Ocaso con ${hmMargin(margin)} de margen` });
   }
   if (sun && Number.isFinite(sun.rise) && start < sun.rise) reasons.push({ level: 'warn', d: -1, text: `Sales antes del amanecer (${fmt(sun.rise)})` });
@@ -3132,7 +3136,7 @@ export function planVerdict({ central = [], slow = [], precision = null, mtb = n
     const { sun, start, end } = opts;
     if (Number.isFinite(sun?.set)) {
       const margin = (sun.set-end)/60000;
-      if (margin < 0) reasons.push({ level:'bad', text:active?'Llegada de noche · '+active:'Llegada conservadora de noche' });
+      if (margin < 0) reasons.push({ level:'bad', text:sun.endsDark===false?'Tramo de noche · Llegas de día':active?'Llegada de noche · '+active:'Llegada conservadora de noche' });
       else if (margin < VERDICT_LIMITS.sunMarginMin) reasons.push({ level:'warn', text:'Margen de ocaso: '+Math.floor(margin)+' min' });
     }
     if (Number.isFinite(sun?.rise) && start < sun.rise) reasons.push({level:'warn',text:'Sales antes del amanecer'});

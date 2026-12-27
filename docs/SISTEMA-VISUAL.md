@@ -163,6 +163,12 @@ En MTB con objetivo «A competir» o intensidad «Competición», el Brífing co
 
 El km y la hora sitúan el esfuerzo. Los tres valores de trabajo corresponden a la aproximación, la subida y el resto. El tramo central y su línea sobre el perfil usan `--meteo` con texto y leyenda. El desplegable resume los puntos y el margen más ajustado. Se conserva abierto al actualizar la página con nuevos cálculos. Las acciones llevan a la pantalla de origen del dato. Sin perfil, la tarjeta explica la limitación sin asignar una dificultad.
 
+### Gravel y ultradistancia en el Brífing
+
+La tarjeta comparte la posición y los roles de Táctica XCM. La cifra principal marca los kilómetros del tramo resaltado en el perfil. A su lado aparece el tiempo del Planner con las pausas incluidas. El detalle está plegado de entrada y conserva el foco al recalcular. En gravel se distingue el firme del tramo del total de la ruta. Si también es una ultra, hay una sola tarjeta. En una XCM larga se mantiene la subida destacada y se pliega la lectura de ultradistancia.
+
+El resumen del desplegable muestra los tramos y la llegada o las horas sin luz solar. El sufijo «+1» identifica el día siguiente. Las filas enlazan con las ventanas de firme, fecha, horarios, paradas y bidones. La lista muestra el destino a la izquierda y la hora y el consumo previsto para llegar a él a la derecha. Un tramo pendiente de revisión lleva texto además de fondo ámbar.
+
 ## Comprobación antes de entregar
 
 Un rediseño puede sumar configuración, nunca quitarla. Compara los controles, topes y opciones de la versión publicada con los de la nueva: no puede faltar ninguno.

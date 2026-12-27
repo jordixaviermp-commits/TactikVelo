@@ -55,7 +55,8 @@ export function wxCharts({D,keys,width,total,cells,ele,active}){
   const every=[1,2,3,6,12].find(h=>(W-LEFT-RIGHT)*h*HOUR/L.T>=52)||24,hours=[],first=new Date(L.start);
   first.setMinutes(0,0,0);first.setHours(first.getHours()+1);
   for(let ms=first.getTime();ms<L.start+L.T;ms+=HOUR)if(!(new Date(ms).getHours()%every))hours.push(ms);
-  const night=w.sun?[[0,w.sun.rise-L.start],[w.sun.set-L.start,L.T]].filter(([a,b])=>b>0&&a<L.T&&b>a):[];
+  const night=w.sun?.nights?w.sun.nights.map(n=>[Math.max(0,n.from-L.start),Math.min(L.T,n.to-L.start)]).filter(([a,b])=>b>a):
+    w.sun?[[0,w.sun.rise-L.start],[w.sun.set-L.start,L.T]].filter(([a,b])=>b>0&&a<L.T&&b>a):[];
   const back=h=>night.map(([a,b])=>`<rect class="wx-night" x="${f1(tx(a))}" width="${f1(tx(b)-tx(a))}" height="${h}"/>`).join('')
     +L.climbs.map(c=>`<rect x="${f1(x(c.d0))}" width="${f1(Math.max(1,x(c.d1)-x(c.d0)))}" height="${h}" style="fill:${c.color};opacity:.1"/>`).join('')
     +hours.map(ms=>`<path class="nt-tick" d="M${f1(tx(ms-L.start))} 0V${h}"/>`).join('');

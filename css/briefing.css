@@ -80,6 +80,31 @@
 .bf-top,.bf-col{display:grid;gap:var(--tv-gap);align-content:start}
 
 /* La lectura de carrera comparte la tarjeta y las filas del Planner. */
+.bf-distance{min-width:0;overflow-wrap:anywhere}
+.distance-lead{display:grid;gap:var(--tv-step);padding:var(--tv-gap) var(--tv-pad)}
+.distance-lead>div,.distance-legs li{display:flex;justify-content:space-between;align-items:baseline;gap:var(--tv-step) var(--tv-gap);flex-wrap:wrap}
+.distance-lead p,.distance-details,.distance-legs{margin:0}
+.distance-lead>div:first-child{margin-bottom:var(--tv-step)}
+.distance-time,.distance-legs li>span+span b{font:700 var(--tv-label)/1.35 var(--mono);color:var(--meteo)}
+.distance-lead+.distance-details,.distance-legs li{border-top:1px solid var(--line)}
+.bf-distance .tv-row{justify-content:space-between;white-space:normal}
+.distance-details .tv-row>span:first-child,.distance-legs li>span{display:grid;gap:var(--tv-step);min-width:0}
+.distance-details summary{list-style:none}
+.distance-details summary::-webkit-details-marker{display:none}
+.distance-details summary::after{content:'+';font:700 var(--tv-section)/1 var(--mono)}
+.distance-details[open] summary::after{content:'−'}
+.bf-distance .distance-warn{color:var(--bad)}
+.distance-legs{list-style:none;padding:0}
+.distance-legs li{padding:var(--tv-gap) var(--tv-pad);display:grid;grid-template-columns:minmax(0,1fr) auto}
+.distance-legs li>span+span{text-align:right}
+.distance-legs .is-critical{background:var(--warn-bg)}
+@media(min-width:760px){
+  .distance-lead{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--tv-pad);align-items:center}
+  .distance-lead>div,.distance-lead>p:first-of-type{grid-column:1}
+  .distance-lead>p:not(:first-of-type){grid-column:2}
+  .distance-lead>p:nth-of-type(2){grid-row:1}
+  .distance-lead>p:nth-of-type(3){grid-row:2}
+}
 .bf-xcm{overflow:hidden}
 .bf-xcm .xcm-overview{display:grid;gap:calc(2 * var(--tv-step));padding:var(--tv-gap) var(--tv-pad)}
 .bf-xcm :is(.xcm-title,.xcm-key){display:flex;align-items:center;justify-content:space-between;gap:var(--tv-step) var(--tv-gap);flex-wrap:wrap}

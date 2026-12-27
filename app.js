@@ -58,6 +58,7 @@ import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
 import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
+import {distancePlan,distanceHtml,isUltra,routeLight,segmentDemand} from './gravel-ultra.js';
 import { heroHtml, homeGarminHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
@@ -82,7 +83,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v193';
+const APP_VERSION = 'v194';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -874,10 +875,11 @@ function briefingWater(inv) {
     const load=official?officialCapacity():inv.bike.bottles.reduce((v,b)=>v+b.n*b.ml,0);
     const points=assessment.points.filter(p=>!p.unavailable);
     const first=points[0], until=first?.ms??total;
-    const demand=ms=>Math.max(effortDemand(drinkEffort(),rate,0,ms),profileIntervalDemand(profile,0,ms)??0);
+    const effort=drinkEffort(),needAt=ms=>Math.max(effortDemand(effort,rate,0,ms),profileIntervalDemand(profile,0,ms)??0);
     return {official,assessment,points,load,first,rate,total,
-      need:demand(total), firstNeed:official?Math.ceil(demand(until)):demand(until), firstD:first?.d,
-      autonomy:assessment.over?null:initialAutonomyMs(load,rate,profile,drinkEffort())};
+      demand:(from,to)=>segmentDemand(needAt,from,to,total,official),
+      need:needAt(total), firstNeed:official?Math.ceil(needAt(until)):needAt(until), firstD:first?.d,
+      autonomy:assessment.over?null:initialAutonomyMs(load,rate,profile,effort)};
   });
 }
 function briefingVolume(ml) {
@@ -1002,7 +1004,9 @@ function briefingRouteHtml(inv,m,st) {
 /** Lo primero del Brífing (`top`): el día, lo crítico, la chuleta y la ruta con su viento. Lo que pasa a cada hora (`hours`) va después de lo que se lleva. */
 function briefingDay(m,inv=null){
   // Los cortes conservan el mismo reloj de Objetivos, también en Automático.
-  const xcm=isXcm(S.pace),controls=xcm?cutoffResults():[];
+  const xcm=isXcm(S.pace),gravel=S.pace.profile==='gravel';
+  const distance=gravel||isUltra(plannerTimeline().total),controls=xcm||distance?cutoffResults():[];
+  const waterTime=distance&&m?planTime():null;
   return withPlanner(()=>{
     const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
     const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=sunTimes(),sts=stations(),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
@@ -1041,14 +1045,19 @@ function briefingDay(m,inv=null){
       watts:c=>R.climbWatts(P,tl.seg,c),open:!S.raceView&&document.querySelector('#top .xcm-points')?.open
     }:null;
     const plan=stage&&stagePlan(stage),key=plan?.key?.segment;
-    const highlight=key?{from:key.start,to:key.end}:null;
-    const label='Perfil de la ruta con el viento y las paradas'+(key?', tramo clave del km '+km(key.start)+' al '+km(key.end):'');
+    const long=distance?distancePlan({pace:S.pace,points:P,tl,start:S.start,water:m,segments:gravel?rawSurfaceSegments():[],
+      controls,sunAt:sunTimes,waterEnd:ms=>R.distAtTime(P,waterTime,ms)}):null;
+    const blocks=long?distanceHtml(long,{open:!S.raceView&&document.querySelector('#top .distance-details')?.open,
+      volume:briefingVolume,prudent:!S.exp.engine&&!!S.tlSlow,compact:xcm}):'';
+    const highlight=key?{from:key.start,to:key.end}:long?.highlight;
+    const focusLabel=key?(plan.key.wall?'Muro clave':'Subida clave'):long?.track?'Pista y sendero':long?.problem?'Tramo a revisar':'Tramo más largo';
+    const label='Perfil de la ruta con el viento y las paradas'+(highlight&&S.track.hasEle?', '+focusLabel+' del km '+km(highlight.from)+' al '+km(highlight.to):'');
     const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,highlight,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label,ends:'Prevista '+arrival.at});
     const legend=rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
     if(dry.length)legend.push(['var(--bad)','Sin agua']);
-    if(key)legend.push(['var(--meteo)',plan.key.wall?'Muro clave':'Subida clave']);
+    if(highlight&&S.track.hasEle)legend.push(['var(--meteo)',focusLabel]);
     return {top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
+      sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
   });
 }
 function briefingWear(){
@@ -1082,7 +1091,8 @@ const K_GEARB = 'tv-equipo-base', K_GEAR = (id) => `tv-equipo-${id}`;
 const gearDay = () => new Date(S.start).toLocaleDateString('sv-SE');
 function gearItems() {
   if (!S.track) return { items: [], st: { done: {}, manual: [] }, hidden: [], meteo: [] };
-  const meteo = R.gearList({ along: S.along || [], climbs: S.climbs || [], points: S.track.points, t: S.tl?.t || null, sun: sunTimes(), start: S.start, end: S.start + (planTimeline()?.total || 0) });
+  const end=S.start+(planTimeline()?.total||0);
+  const meteo = R.gearList({ along: S.along || [], climbs: S.climbs || [], points: S.track.points, t: S.tl?.t || null, sun: lightForRoute(S.start,end), start: S.start, end });
   const hidden = store.get(K_GEARB, {}).hidden || [];
   const base = R.gearBase().filter((x) => !hidden.includes(x.id));
   const st = R.mergeGear(store.get(K_GEAR(S.id), null), [...meteo, ...base], gearDay());
@@ -1499,7 +1509,8 @@ function sunTimes(startMs = S.start) {
   const wx = S.wx && S.wxKey === wxKeyNow() ? S.wx : null;
   return R.routeSun(S.track?.points, wx, startMs);
 }
-const darkMinutes = (start, end) => { const s = sunTimes(start); return s ? Math.max(0, s.rise - start) / 60000 + Math.max(0, end - s.set) / 60000 : 0; };
+const lightForRoute=(start,end)=>routeLight(start,end,S.track?.points?.[0]?.lon,sunTimes);
+const darkMinutes = (start,end) => lightForRoute(start,end)?.minutes??0;
 
 // ---------- Mejor hora de salida ----------
 /** «Mejor hora» antes de crear el plan, en el calendario de salida: a quién avisar cuando llega algo. */
@@ -1515,7 +1526,7 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
   const P=S.track.points;
   const pair=R.predictScenarios(P,paceNow(),{dwells:[...dwellsNow(),...autoStops()],
     surfaces:surfSegs(),timeFactor:timeFactor(),terrainFactors:timeCal().terrain,samples,response,start:st});
-  const engine=S.exp?.engine, sun=R.routeSun(P,response,st);
+  const engine=S.exp?.engine;
   let tl,wx,slow,slowWx,auto,autoWx;
   // Evaluar el mismo motor con el viento a otra hora, sin guardar cambios
   // en la ruta ni sustituir la comparación que el ciclista está viendo.
@@ -1527,11 +1538,12 @@ function departureCandidate(st,samples=S.samples,response=S.wx) {
     tl=S.tl;wx=S.along;slow=S.tlSlow;slowWx=S.alongSlow;auto=S.autoKey;autoWx=S.alongAuto;
   }finally{S=original;precisionMemo=memo;}
   const schedule=engine?tl:slow, end=st+schedule.total;
+  const sun=routeLight(st,end,P[0]?.lon,ms=>R.routeSun(P,response,ms));
   const base=autoWx?auto:'central', extra=derivedMode(engine)&&engine!==base?{[engine]:wx}:{};
   let verdict=R.planVerdict({start:st,end,sun,base,central:autoWx||pair.a,slow:slowWx,...extra,engine,climbs:S.climbs||[],off:S.range?.[0]||0,fmt:hm});
   if(R.cutoffRows(P,schedule.t,st,activeCutoffs()).some(r=>r.margin<0))verdict={...verdict,level:'bad',label:'NO-GO // RIESGO'};
   const valid=S.sources?.weather!==false&&!(response===S.wx&&S.wxStale)&&[pair.a,slowWx,wx].every(rows=>rows?.length&&rows.every(w=>!w.outsideForecast && [w.temp,w.feels,w.wind,w.windFrom,w.gust,w.rainProb,w.code].every(Number.isFinite)));
-  const dark=sun?Math.max(0,sun.rise-st)/60000+Math.max(0,end-sun.set)/60000:0;
+  const dark=sun?.minutes??0;
   return {st,total:tl.total,slow:schedule.total,schedule,wx,w:wx?.[0],verdict,valid,score:R.departureScore(wx||[],dark),dark};
 }
 const bestOfDay=day=>R.drain(bestOfDaySteps(day));
@@ -3305,7 +3317,7 @@ const bestView=()=>({off:S.sources?.weather===false,start:S.start,now:Date.now()
 const WX_BLANK={wind:undefined,gust:undefined,feels:undefined,air:'—',pop:undefined};
 /** Lo que enseña la cara Tiempo, con el horario del Planner. */
 function tiempoView(verdict){
-  const off=S.sources?.weather===false,f=plannerWeather(),raw=f.rows,good=raw.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,end=S.start+planTotal(),sun=sunTimes(),kinds=pal();
+  const off=S.sources?.weather===false,f=plannerWeather(),raw=f.rows,good=raw.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,end=S.start+planTotal(),sun=lightForRoute(S.start,end),kinds=pal();
   const max=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.max(...v):undefined;},min=k=>{const v=good.map(w=>w[k]).filter(Number.isFinite);return v.length?Math.min(...v):undefined;};
   const {skyMain,skySub,rainK}=skyRain(raw),wet=good.reduce((b,w)=>Number.isFinite(w.rainProb)&&(!b||w.rainProb>b.rainProb)?w:b,null),fw=R.finalWind(S.track.points,f.tl?.t,S.samples,S.wx,S.start);
   const modes=['slow',...availableModes()].filter(k=>referenceTimeline(k)).map(k=>[k,REFERENCES[k]]);
@@ -3314,7 +3326,7 @@ function tiempoView(verdict){
     stale:S.wxStale?{text:'Guardada el '+wxWhen(S.wxStale),old:Date.now()-S.wxStale>6*3600000}:null,start:S.start,end,today:startOfDay(Date.now()),now:Date.now(),dayOf:startOfDay,dayName:dayShort,hm,
     rows,verdict,kinds,color:(k,w)=>(WX_COLOR[k]||WX_COLOR.viento)(w),stats:good.length?{wind:max('wind'),gust:max('gust'),feels:min('feels'),air:R.weatherStats(good).air,pop:max('rainProb')}:WX_BLANK,
     rain:{main:rainK?.main==='Sin lluvia'?'Sin lluvia prevista':rainK?rainK.main+' como mucho':'Sin datos',sub:wet&&wet.rainProb>=10&&Number.isFinite(wet.eta)?'hacia las '+hm(wet.eta):'',when:!wet?'sin datos':wet.rainProb<10?'sin lluvia':Number.isFinite(wet.eta)?'a las '+hm(wet.eta):'máxima'},
-    sky:{main:skyMain,sub:skySub},head:good.length?headShare(good):0,km:good.length?R.windKm(raw.map(w=>w.d),raw,T):{head:0,favor:0},dark:darkMinutes(S.start,end),sun:Number.isFinite(sun?.rise)&&Number.isFinite(sun?.set)?sun:null,lightNote:'con la llegada '+(S.exp?.engine?'de '+engineName():'conservadora'),
+    sky:{main:skyMain,sub:skySub},head:good.length?headShare(good):0,km:good.length?R.windKm(raw.map(w=>w.d),raw,T):{head:0,favor:0},dark:sun?.minutes??0,sun,lightNote:'con la llegada '+(S.exp?.engine?'de '+engineName():'conservadora'),
     final:{text:Number.isFinite(fw?.head)?Math.round(Math.abs(fw.head))?int(Math.abs(fw.head))+' km/h '+(fw.head>0?'de cara':'a favor'):'Sin viento neto':'Sin datos'},mud:mudChip(),
     gear:gearView(),clothes:clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text,level:c.level})),charts:S.charts,
     legend:wxLegend,
@@ -5130,7 +5142,7 @@ function forecastVerdict(dry=false){
   const base=S.alongAuto&&S.sources?.weather!==false?S.autoKey:'central';
   const extra=k=>plannerMode()===k&&base!==k?plannerWeather(k).rows:null;
   return R.planVerdict({
-    start:S.start,end:S.start+planTotal(),sun:sunTimes(),dry,stale:!!S.wxStale,
+    start:S.start,end:S.start+planTotal(),sun:lightForRoute(S.start,S.start+planTotal()),dry,stale:!!S.wxStale,
     base,central:base==='central'?plannerWeather('central').rows:S.alongAuto,slow:plannerWeather('slow').rows,
     precision:extra('precision'),mtb:extra('mtb'),mtb2:extra('mtb2'),astra:extra('astra'),road:extra('road'),motion:extra('motion'),engine:S.exp?.engine,
     climbs:S.climbs||[],off:S.range?.[0]||0,fmt:pvClock
@@ -5353,9 +5365,11 @@ function noticeCells(){
     if(w.feels<L.feelsWarn)add(from,to,'warn','Sensación de '+int(w.feels)+' °C');
     if(w.rainProb>L.rainWarn)add(from,to,'warn','Lluvia al '+int(w.rainProb)+' %');
   });
-  const sun=sunTimes(),end=S.start+(f.tl?.total||planTotal()),at=ms=>R.distAtTime(S.track.points,f.tl?.t||planTime(),ms-S.start);
-  if(sun?.set<end)add(at(sun.set),T,'bad','De noche');
-  if(sun?.rise>S.start)add(0,sun.rise<end?at(sun.rise):T,'warn','Antes del amanecer');
+  const end=S.start+(f.tl?.total||planTotal()),sun=lightForRoute(S.start,end),at=ms=>R.distAtTime(S.track.points,f.tl?.t||planTime(),ms-S.start);
+  for(const n of sun?.nights||[]){
+    const early=n.from<sun.rise;
+    add(at(n.from),at(n.to),early?'warn':'bad',early?'Antes del amanecer':'De noche');
+  }
   const cuts=[...new Set([0,T,...spans.flatMap(x=>[x.from,x.to])])].sort((a,b)=>a-b),out=[];
   for(let i=1;i<cuts.length;i++){
     const a=cuts[i-1],b=cuts[i],on=spans.filter(x=>x.from<=a&&x.to>=b).sort((x,y)=>(x.level==='bad'?0:1)-(y.level==='bad'?0:1));if(!on.length)continue;
@@ -6047,8 +6061,9 @@ function renderTop() {
   }
   // Hay botones que abren lo mismo (título y llegada): el foco vuelve al que lo tenía, no al primero.
   const nth = keep ? [...topEl.querySelectorAll(keep)].indexOf(ae) : 0;
-  const focusXcm=ae?.matches?.('#top .xcm-points summary');
+  const focusXcm=ae?.matches?.('#top .xcm-points summary'),focusDistance=ae?.matches?.('#top .distance-details summary');
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
+  if(focusDistance&&!dialog.open)topEl.querySelector('.distance-details summary')?.focus({preventScroll:true});
   if(focusXcm&&!dialog.open)topEl.querySelector('.xcm-points summary')?.focus({preventScroll:true});
   if (keep && !dialog.open) topEl.querySelectorAll(keep)[Math.max(0, nth)]?.focus({preventScroll:true});
 }
