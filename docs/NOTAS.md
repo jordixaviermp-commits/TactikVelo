@@ -2,6 +2,19 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v190 · Táctica XCM por etapa
+
+En Nueva ruta, carga el GPX o FIT de la etapa, elige MTB y «A competir» o intensidad «Competición». Crea la estrategia y abre Brífing en la barra inferior. La lectura XCM funciona también con vatios personalizados si has elegido «A competir».
+
+- Cada archivo se importa como ruta independiente. Si hay otro con el mismo nombre, se comparan las coordenadas ordenadas y las cotas del último track guardado. El aviso distingue un cambio de muestras de uno de altitud. Un cambio de muestreo no demuestra un desvío ni identifica la versión oficial.
+- El GPX aporta los puntos que reconoce el lector de avituallamientos. El FIT aporta el trazado. Revisa los puestos y los cortes publicados para ese día. «Repetir otro día» mantiene el recorrido y las paradas de origen, por lo que conviene usar «Nueva ruta» para una etapa distinta.
+- La subida clave es la de mayor trabajo mecánico estimado entre las detectadas, con independencia del filtro de la lista de puertos. Si no hay subidas se comparan los muros disponibles. Sin curva de trabajo se usa el desnivel. Sin altitud se indica la carencia. La selección no predice dónde se decidirá la carrera.
+- Los kJ se leen del motor activo y los tres parciales suman el total redondeado del Brífing. Los horarios de paso incluyen las pausas anteriores. La duración de la subida y la potencia media se calculan en marcha. Los cortes usan el horario de Objetivos, conservador en automático.
+- La fila plegable prioriza el último puesto hasta el pie del tramo clave y el límite con menor margen. Si consta en el mapa, añade el primer paso del mayor grado técnico registrado en el sentido de marcha. Las fuentes y otros servicios del mapa se consultan en su apartado habitual.
+- Se recalcula al abrir el Brífing con los datos activos, sin guardar una segunda táctica. Se conservan la navegación, los motores y los códigos Garmin.
+
+Pruebas específicas con `node --test tests/xcm-stage.test.mjs`, `node tests/xcm-stage.browser.mjs` y `node tests/xcm-import.browser.mjs`.
+
 ## v187 · Enviar a Garmin con Race Display v64
 
 - En Llevar al Garmin se puede vincular el campo y enviar el plan con su pantalla. Es independiente de la sincronización de la biblioteca. Solo se envían TV1 y TD1 o TD2 al pulsar el botón.

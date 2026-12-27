@@ -153,6 +153,12 @@ Es el patrón de las pantallas con resumen visual arriba y mucho que ajustar deb
 - **Chuleta:** lo que hay que saber de un vistazo son cuatro cuadros con icono, nombre, una cifra grande y una nota. Caben sin deslizar a 320 × 568; el desglose va debajo.
 - **Lo que se toca no se mueve:** el control usado sigue bajo el dedo aunque cambie lo que tiene encima.
 
+### Brífing XCM por etapa · v190
+
+En MTB con objetivo «A competir» o intensidad «Competición», el Brífing conserva sus cuatro cuadros iniciales. La tarjeta de Táctica XCM va entre esos cuadros y el perfil. Reutiliza `.tv-panel`, `.tv-section`, `.tv-value`, `.tv-state` y `.tv-row`. No añade una pestaña ni repite las acciones del Planner.
+
+El km y la hora sitúan el esfuerzo. Los tres valores de trabajo corresponden a la aproximación, la subida y el resto. El tramo central y su línea sobre el perfil usan `--meteo` con texto y leyenda. El desplegable resume los puntos y el margen más ajustado. Se conserva abierto al actualizar la página con nuevos cálculos. Las acciones llevan a la pantalla de origen del dato. Sin perfil, la tarjeta explica la limitación sin asignar una dificultad.
+
 ## Comprobación antes de entregar
 
 Un rediseño puede sumar configuración, nunca quitarla. Compara los controles, topes y opciones de la versión publicada con los de la nueva: no puede faltar ninguno.
