@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fluidRange,waterCoverage,drinkPlan,smartRefills} from '../logic.js';
-import {WATER_SWEAT,sweatAdvice,waterProfiles,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage} from '../water-comparison.js';
+import {WATER_SWEAT,sweatAdvice,waterProfiles,waterScenarios,waterPanel,weatherWaterScenario,weatherWaterNotice,weatherDemandProfile,delayWeatherProfile,climateStockRunOut,mergeClimateCoverage,briefingDrySpans} from '../water-comparison.js';
 
 const h=3600000, bottle=(ml0,pickMs=null)=>({ml0,hc:0,na:0,pickMs});
 const options={mlh:500,bottles:[bottle(500),bottle(500)],holders:2};
@@ -112,9 +112,29 @@ test('el calor al principio adelanta el corte antes de una recarga confirmada',(
   const before=structuredClone(input),r=weatherWaterScenario(input);
   assert.equal(waterCoverage(input.total,input.options,input.refills).state,'covered');
   assert.equal(r.state,'deficit');assert.ok(r.confirmed.ms<1.75*h);assert.equal(r.worse,true);
+  assert.deepEqual(briefingDrySpans(input),[],'El escenario manual conserva su autonomía');
+  assert.deepEqual(briefingDrySpans(input,weatherDemandProfile(input)),[{from:r.planned.d,to:8750}]);
   assert.match(weatherWaterNotice(r).text,/por tramos/);
   assert.match(waterPanel(waterScenarios({...input,climate:r})),/Agua por tramos/);
   assert.deepEqual(input,before);
+});
+test('El Brífing une déficits solapados y conserva la recarga entre dos tramos secos',()=>{
+  const input={...climateBase,options:{...options,bottles:[bottle(500)]},
+    along:forecast([[0,35],[1,35],[2,15],[3,15]]),refills:[{ms:1.75*h,d:8750,confirmed:true}]};
+  const before=structuredClone(input),hot=weatherDemandProfile(input);
+  const spans=briefingDrySpans(input,hot);
+  assert.deepEqual(spans,[{from:weatherWaterScenario(input).planned.d,to:8750},{from:23000,to:30000}]);
+  const cold=weatherDemandProfile({...input,along:forecast([[0,5],[3,5]])});
+  assert.deepEqual(briefingDrySpans(input,cold),briefingDrySpans(input));
+  assert.deepEqual(input,before);
+});
+test('El Brífing diferencia agua pendiente de agua no disponible y contempla la salida sin bidones',()=>{
+  const pending={...climateBase,refills:[{ms:1.5*h,d:7500,confirmed:false}]};
+  assert.deepEqual(briefingDrySpans(pending,weatherDemandProfile(pending)),[]);
+  const missing={...pending,refills:[{...pending.refills[0],unavailable:true}]};
+  assert.deepEqual(briefingDrySpans(missing,weatherDemandProfile(missing)),[{from:10000,to:30000}]);
+  const none={...climateBase,options:{...options,bottles:[]}};
+  assert.deepEqual(briefingDrySpans(none),[{from:0,to:30000}]);
 });
 test('el orden térmico importa aunque las temperaturas sean las mismas',()=>{
   const hot=weatherWaterScenario({...climateBase,along:forecast([[0,35],[1,35],[2,15],[3,15]])});

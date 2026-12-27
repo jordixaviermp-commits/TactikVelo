@@ -113,12 +113,29 @@ export function climateStockRunOut(profile,options){
 export function climateStockGaps(profile,options){
   if(!profile)return [];
   const {warp,unwarp}=weatherAxis(profile),total=warp(profile.total);
-  const drink=drinkPlan(total,warpOptions(options,warp));
+  return stockGaps(drinkPlan(total,warpOptions(options,warp)),total,unwarp);
+}
+function stockGaps(drink,total,unwarp=ms=>ms){
   const gaps=[];let end=0;
   const add=stop=>{if(stop-end>1e-3)gaps.push([unwarp(end),unwarp(stop)]);};
   for(const leg of drink.legs){add(leg.ms0);end=Math.max(end,leg.ms1);}
   add(total);
   return gaps;
+}
+
+// El perfil y la lista del Brífing muestran cada déficit previsto una sola vez.
+// Las recargas pendientes cuentan en el plan. Solo se excluyen las no disponibles.
+export function briefingDrySpans({total,options,refills=[],picks=[],points,times},profile=null){
+  const opts={...options,refills:refills.filter(r=>!r.unavailable).map(r=>r.ms),
+    bottles:options.bottles.filter(b=>!(b.pickMs>0)||!picks.some(p=>p.unavailable&&p.ms===b.pickMs))};
+  const gaps=stockGaps(drinkPlan(total,opts),total).concat(climateStockGaps(profile,opts));
+  const spans=[];
+  for(const [a,b] of gaps.sort((x,y)=>x[0]-y[0])){
+    const from=distAtTime(points,times,a),to=distAtTime(points,times,b),last=spans.at(-1);
+    if(last&&from<=last.to)last.to=Math.max(last.to,to);
+    else spans.push({from,to});
+  }
+  return spans;
 }
 
 export function weatherWaterScenario({total,options,refills=[],picks=[],points,times,along=[],start,sweat='normal',stale=false}){

@@ -7,8 +7,10 @@ import {confirmStrategy} from './strategy-flow.mjs';
 const pos=i=>'lat="'+(40+i*.00135)+'" lon="1"';
 const line=Array.from({length:2201},(_,i)=>
   '<trkpt '+pos(i)+'><ele>'+Math.round(325+160*Math.sin(i/60))+'</ele></trkpt>').join('');
+const prefix='Avit. de la carretera del puerto de montaña junto al desvío de las pistas del valle ';
 const ultra={name:'Larga.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(
-  '<gpx version="1.1"><wpt '+pos(950)+'><name>Avit. de la carretera del puerto de montaña</name></wpt>'+
+  '<gpx version="1.1"><wpt '+pos(950)+'><name>'+prefix+'norte</name></wpt>'+
+  '<wpt '+pos(1500)+'><name>'+prefix+'sur</name></wpt>'+
   '<trk><name>Travesía del valle</name><trkseg>'+line+'</trkseg></trk></gpx>')};
 
 async function check(browser,width,height){
@@ -70,7 +72,8 @@ async function check(browser,width,height){
   await page.locator('#file').setInputFiles(ultra);
   await page.locator('.nr-type [data-profile="road_endurance"]').click();
   await page.locator('[data-act="go"]').click();
-  await confirmStrategy(page,{mode:'completa'});
+  const saved=await confirmStrategy(page,{mode:'completa'});
+  assert.deepEqual(saved.wps.map(w=>w.name),['Avit. de la car','Avit. de la car']);
   await page.evaluate(()=>TV.night());
   assert.ok(await page.evaluate(()=>TV.plannerTimeline().total>=8*3600000));
   await briefing.press('Enter');
@@ -82,6 +85,12 @@ async function check(browser,width,height){
   await page.evaluate(()=>TV.update());
   assert.ok(await summary.evaluate(el=>el===document.activeElement&&el.parentElement.open));
   assert.match(await card.innerText(),/\+1/,'Se identifica el día siguiente');
+  const labels=await card.locator('.distance-legs li .tv-label').allTextContents();
+  assert.deepEqual(labels,[prefix+'norte',prefix+'sur','Meta']);
+  const rows=page.locator('.bf-list .bf-row').filter({hasText:prefix});
+  assert.equal(await rows.count(),2);
+  assert.match(await rows.last().locator('time').innerText(),/\+1/);
+  assert.match(await page.locator('.br-refill').innerText(),/norte/);
   await fits();
   await shot('brifing-ultra');
   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
@@ -95,5 +104,5 @@ async function check(browser,width,height){
 }
 const browser=await launch();
 try{
-  for(const [w,h] of [[320,568],[390,844],[1280,800]])await check(browser,w,h);
+  for(const [w,h] of [[320,568],[390,844],[768,1024],[1280,800]])await check(browser,w,h);
 }finally{await browser.close()}

@@ -1,13 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gravelGround,distancePlan,distanceHtml,nightWindows,dayClock,isUltra,supplyLegs,routeLight,segmentDemand} from '../gravel-ultra.js';
-import {gearList,planVerdict} from '../logic.js';
+import {gravelGround,distancePlan,distanceHtml,nightWindows,dayClock,isUltra,supplyLegs,routeLight,segmentDemand,lightLabels} from '../gravel-ultra.js';
+import {gearList,planVerdict,briefingStationName,parseGPX,stationsFromWpts} from '../logic.js';
 import {peaks} from '../tiempo.js';
 const H=3600000,DAY=24*H;
 const sunAt=ms=>{const d=Math.floor(ms/DAY)*DAY;return {rise:d+7*H,set:d+19*H}};
 const points=[0,20000,40000,60000,80000].map(d=>({d,lon:0}));
 const plan={pace:{profile:'road_endurance'},start:18*H,tl:{total:8*H,t:[0,2*H,4*H,6*H,8*H]},points,sunAt};
 const elapsed=d=>d*H/10000;
+test('El nombre largo del archivo no pisa una edición manual ni inventa texto en planes anteriores',()=>{
+  const point={name:'Avit. de la car',gpxLabel:'Avit. de la carretera del puerto',file:true};
+  assert.equal(briefingStationName(point),point.gpxLabel);
+  assert.equal(briefingStationName({...point,name:'Mi parada'}),'Mi parada');
+  assert.equal(briefingStationName({file:true,name:'Avit. de la car'}),'Avit. de la car');
+  assert.equal(point.name,'Avit. de la car');
+});
+test('Dos puestos con más de 80 caracteres conservan el final al importar el GPX',()=>{
+  const base='Avituallamiento '+('Valle '.repeat(11));
+  const gpx='<gpx>'+['norte','sur'].map((side,i)=>'<wpt lat="'+(41+i*.01)+'" lon="1"><name>'+base+side+' &amp; agua</name></wpt>').join('')+'</gpx>';
+  const pts=[{lat:41,lon:1,d:0},{lat:41.01,lon:1,d:1112}];
+  const st=stationsFromWpts(parseGPX(gpx).wpts,pts);
+  assert.deepEqual(st.map(w=>briefingStationName({...w,file:true})),[base+'norte & agua',base+'sur & agua']);
+  assert.ok(st.every(w=>w.name.length<=15));
+  assert.equal(st[0].name,st[1].name);
+});
 test('La madrugada acaba al amanecer. Tiempo, luces y avisos distinguen una llegada de día',()=>{
   const start=21*H,end=33*H,sun=routeLight(start,end,0,sunAt);
   assert.equal(sun.minutes,600);
@@ -68,6 +84,13 @@ test('El reloj cuenta cambios de día locales y redondea una sola vez',()=>{
   assert.match(dayClock(d,d+4*H-5000),/00:00 \+1$/);
   assert.match(dayClock(d,d+2*DAY),/20:00 \+2$/);
 });
+test('Dos noches mantienen el orden de los avisos solares y el día de cada paso',()=>{
+  const start=new Date(2026,0,8,17).getTime(),end=start+40*H;
+  const sun={nights:[{from:start+2*H,to:start+14*H},{from:start+26*H,to:start+38*H}]};
+  assert.deepEqual(lightLabels(start,end,sun),[['Se pone el sol','19:00'],['Amanece','07:00 +1'],
+    ['Se pone el sol','19:00 +1'],['Amanece','07:00 +2']]);
+  assert.deepEqual(lightLabels(start,end,{nights:[{from:start,to:end}]}),[]);
+});
 test('Las recargas no disponibles se excluyen y dos en la misma ubicación forman un solo tramo',()=>{
   const water={total:10*H,demand:(a,b)=>(b-a)/H*500,points:[
     {d:40000,ms:5*H,name:'Estación',confirmed:false},{d:40000,ms:5*H,ml:500,confirmed:true},
@@ -92,7 +115,9 @@ test('El primer déficit precede al tramo más largo. Relojes de agua y paso ind
 });
 test('Modo sencillo con paradas sin atribuirles agua e integración con XCM',()=>{
   const t=[...plan.tl.t];t.dw=[{d:30000,ms:15*60000},{d:30000,ms:4*60000}];
-  const r=distancePlan({...plan,tl:{...plan.tl,t},pace:{profile:'mtb'}});
+  const stops=[{d:10000,name:'No se para',stop:0},{d:30000,name:'Avituallamiento de la umbría',stop:15}];
+  const r=distancePlan({...plan,tl:{...plan.tl,t},pace:{profile:'mtb'},stops});
+  assert.equal(r.legs[0].name,stops[1].name);
   assert.equal(r.paused,19*60000);assert.equal(r.legs.length,2);
   const html=distanceHtml(r,{compact:true});assert.match(html,/19 min de paradas/);
   assert.doesNotMatch(html,/registrada|Por confirmar|\bml\b/);

@@ -24,7 +24,7 @@ import { strategyStepHtml } from './strategy-step.js';
 import { editorHtml, bindEditor, applyEditor } from './strategy-editors.js';
 import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} from './strategy-engine.js';
 import { setupAppUpdates } from './app-update.js';
-import { WATER_SWEAT, sweatAdvice, waterProfiles, initialAutonomyMs, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand } from './water-comparison.js';
+import { WATER_SWEAT, sweatAdvice, waterProfiles, initialAutonomyMs, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand, briefingDrySpans } from './water-comparison.js';
 import { setRouteHabits, routeFoods, habitsSummary } from './nutrition-habits.js';
 import { openMyFood } from './comida.js';
 import { openGarage } from './garaje.js';
@@ -56,9 +56,9 @@ import { PANTRY_ON, readSettings, writeSettings, mergeSettings, sameSettings, se
 import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
-import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
+import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds } from './briefing.js';
 import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
-import {distancePlan,distanceHtml,isUltra,routeLight,segmentDemand} from './gravel-ultra.js';
+import {distancePlan,distanceHtml,isUltra,routeLight,segmentDemand,dayClock,lightLabels} from './gravel-ultra.js';
 import { heroHtml, homeGarminHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
@@ -83,7 +83,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v194';
+const APP_VERSION = 'v195';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -867,13 +867,18 @@ function briefingTotalsHtml(inv) {
 }
 // El plan conservador alimenta tanto Bidones como el Brífing. Nunca sumar el
 // líquido que se recoge en ruta a los bidones que se preparan en casa.
+function briefingPoint(p){
+  const w=S.wps[p.i];
+  if(!w?.gpxLabel||w.d!==p.d||p.name!==w.name)return p;
+  return {...p,name:R.briefingStationName(w)};
+}
 function briefingWater(inv) {
   return withPlan(()=>{
     const official=officialOnly(), assessment=waterAssessment();
     const profile=assessment.integrated?waterProfileNow():null;
     const rate=mlPerHour(), total=S.tl.total;
     const load=official?officialCapacity():inv.bike.bottles.reduce((v,b)=>v+b.n*b.ml,0);
-    const points=assessment.points.filter(p=>!p.unavailable);
+    const points=assessment.points.filter(p=>!p.unavailable).map(briefingPoint);
     const first=points[0], until=first?.ms??total;
     const effort=drinkEffort(),needAt=ms=>Math.max(effortDemand(effort,rate,0,ms),profileIntervalDemand(profile,0,ms)??0);
     return {official,assessment,points,load,first,rate,total,
@@ -892,7 +897,7 @@ function briefingEstimate(ml) {
   return briefingVolume(Math.ceil(ml/10)*10);
 }
 /** Hora de paso por un km, la misma que en Rutómetro y en las ventanas. */
-const passClock=d=>hm(S.start+R.timeAt(S.track.points,plannerTimeline().t,d));
+const passClock=d=>dayClock(S.start,S.start+R.timeAt(S.track.points,plannerTimeline().t,d));
 function briefingWaterHtml(m,inv) {
   const {official,assessment:w,load,need,first,firstNeed,firstD}=m;
   const bottles=inv?.bike.bottles||[], count=bottles.reduce((s,b)=>s+b.n,0);
@@ -1007,22 +1012,30 @@ function briefingDay(m,inv=null){
   const xcm=isXcm(S.pace),gravel=S.pace.profile==='gravel';
   const distance=gravel||isUltra(plannerTimeline().total),controls=xcm||distance?cutoffResults():[];
   const waterTime=distance&&m?planTime():null;
+  // Proyecta los déficits con el reloj de Bidones antes de pasar al del Planner.
+  const dry=m?.assessment.runOut!=null?withPlan(()=>briefingDrySpans(
+    {...waterInputs(),points:S.track.points,times:S.tl.t},m.assessment.integrated?waterProfileNow():null)):[];
   return withPlanner(()=>{
-    const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
-    const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=sunTimes(),sts=stations(),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
+    const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast),rows=f.rows.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,at=ms=>dayClock(S.start,ms),clock=d=>at(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
+    const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=lightForRoute(S.start,end),sts=stations().map(briefingPoint),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
     const nums=k=>raw.map(w=>w[k]).filter(Number.isFinite),pop=nums('rainProb'),feels=nums('temp'),gust=nums('gust');
-    const cuts=rows.map((w,i)=>({from:w.d,to:rows[i+1]?.d??T,color:kinds[w.kind]||kinds.poco})).filter(c=>c.to>c.from);
+    const {cuts,against,share,partial}=briefingWind(rows,T,d=>R.timeAt(P,tl.t,d),kinds);
     const points=(m?.points||[]).filter(p=>p.d>0&&p.d<T),stops=[
       ...points.filter(p=>!sts.some(s=>s.water&&Math.abs(s.d-p.d)<300)).map(p=>({d:p.d,kind:p.ml!=null?'bottle':'water',go:'f-paradas',title:p.ml!=null?'Coge un bidón de '+p.ml+' ml':'Rellena bidones',note:[p.name||p.font,p.confirmed?'agua registrada':p.ml!=null?'':'sin confirmar'].filter(Boolean).join(' · ')||'Punto previsto',level:p.ml==null&&!p.confirmed?'warn':''})),
       ...sts.filter(x=>x.d<T).map(x=>({d:x.d,kind:'stop',go:'f-paradas',title:x.name||'Avituallamiento',note:[x.stop?x.stop+' min':'sin parar',x.water?'agua':'',x.food==='no'?'':'comida'].filter(Boolean).join(' · ')})),
       ...S.wps.filter(w=>w.stop>0&&w.type!=='oficial'&&w.d<T&&!points.some(p=>Math.abs(p.d-w.d)<300)).map(w=>({d:w.d,kind:'stop',go:'f-paradas',title:w.name||'Parada',note:w.stop+' min'}))];
-    const dry=m?withPlan(()=>R.bottleSpans(drinkObj(),S.tl.total).filter(x=>x.dry).map(x=>({from:R.distAtTime(P,S.tl.t,x.ms0),to:x.ms1>=S.tl.total?T:R.distAtTime(P,S.tl.t,x.ms1)}))):[];
-    const night=Number.isFinite(sun?.set)&&end>sun.set&&S.start<sun.set?R.distAtTime(P,tl.t,sun.set-S.start):null;
-    const list=moments({rows,total:T,clock,stops,climbs:shown().map(c=>({name:climbName(c)||'Subida '+climbNo(c),d0:c.start,d1:c.end,gain:c.gain,avg:c.avg})),dry,night});
-    glanceRead('briefing',d=>{const w=rows.filter(w=>w.d<=d).at(-1);return clock(d)+' · '+heightText(S.track,d,R.gradeAt(P,d,150))+(w?' · '+int(w.wind)+' km/h '+(KIND_TXT[w.kind]||'')+(Number.isFinite(w.temp)?' · '+int(w.temp)+' °C':''):'');});
-    const wait=S.sources?.weather===false?'Previsión apagada':S.wxLoading?'Cargando la previsión':'Sin previsión todavía',air=[...new Set([int(Math.min(...feels)),int(Math.max(...feels))])].join('–');
-    const facts=rows.length?[['Aire',air+'°'],['Rachas',int(Math.max(0,...gust))+' km/h'],['Lluvia',int(Math.max(0,...pop))+' %']]:[['Tiempo',wait]];
-    const against=headMs(rows,T,d=>R.timeAt(P,tl.t,d)),worst=headwinds(rows,T).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
+    const sunsets=(sun?.nights||[]).filter(n=>n.from>S.start).map(n=>({d:R.distAtTime(P,tl.t,n.from-S.start),at:at(n.from)}));
+    const list=moments({rows,total:T,clock,stops,climbs:shown().map(c=>({name:climbName(c)||'Subida '+climbNo(c),d0:c.start,d1:c.end,gain:c.gain,avg:c.avg})),dry,sunsets});
+    glanceRead('briefing',d=>{
+      const w=rows.findLast(w=>w.d<=d),base=clock(d)+' · '+heightText(S.track,d,R.gradeAt(P,d,150));
+      if(!w||w.out)return base+(rows.length?' · Sin previsión':'');
+      return base+(w.kind&&Number.isFinite(w.wind)?' · '+int(w.wind)+' km/h '+KIND_TXT[w.kind]:' · Sin datos de viento')+(Number.isFinite(w.temp)?' · '+int(w.temp)+' °C':'');
+    });
+    const wait=S.sources?.weather===false?'Previsión apagada':S.wxLoading?'Cargando la previsión':'Sin previsión todavía';
+    const air=feels.length?[...new Set([int(Math.min(...feels)),int(Math.max(...feels))])].join('–')+'°':'—';
+    const facts=raw.length?[['Aire',air],['Rachas',gust.length?int(Math.max(...gust))+' km/h':'—'],['Lluvia',pop.length?int(Math.max(...pop))+' %':'—']]:[['Tiempo',wait]];
+    if(partial)facts.push(['Previsión','parcial']);
+    const spans=headwinds(rows,T),worst=spans.sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
     const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0),sizes=[...cans.reduce((M,b)=>M.set(b.ml,(M.get(b.ml)||0)+b.n),new Map())].map(([ml,n])=>n+' × '+ml+' ml').join(' + ');
     const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0),meals=inv&&S.feeding?foodSchedule().tomas.filter(t=>t.items.some(x=>x.food?.kind!=='bebida')):[];
     // El objetivo incluye la bebida. Los gramos del maillot solo describen lo que se lleva al salir.
@@ -1036,43 +1049,44 @@ function briefingDay(m,inv=null){
         detail:m.official?'':pieces?int(inv.totals.pocketHc)+' g en '+pieces+(pieces===1?' ud.':' uds.'):'',
         note:m.official?int(hourly*m.total/3600000)+' g de hidratos en los avituallamientos':packText(food)||'Nada en el maillot',
         sub:!m.official&&meals.length?'Primera toma, '+passClock(meals[0].d):''},
-      {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
+      {kind:'wind',go:'wx-chart',name:'Viento de cara',value:!cuts.length?'—':against>=60000?dur(against):against>0?'<1 min':'Nada',
+        note:!cuts.length?(raw.length?'Sin datos de viento':wait):partial?'Previsión parcial':worst?`${spans.length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',
+        sub:partial?`${int(share*100)} % de los km con datos`:worst?`${int(share*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
     const stage=xcm?{
       total:T,points:P,hasEle:S.track.hasEle,climbs:S.climbs,walls:S.walls,work:routeWork(tl),
-      waypoints:S.wps,official:officialOnly(),controls,quality:surfQuality(),prudent:!S.exp.engine&&!!S.tlSlow,
-      format:S.routeFormat,range:S.range,reversed:S.reversed,clock,hm,climbName,ride:rideTime,duration:dur,
+      waypoints:S.wps.map(w=>w.gpxLabel?{...w,name:R.briefingStationName(w)}:w),official:officialOnly(),controls,quality:surfQuality(),prudent:!S.exp.engine&&!!S.tlSlow,
+      format:S.routeFormat,range:S.range,reversed:S.reversed,clock,hm:at,climbName,ride:rideTime,duration:dur,
       watts:c=>R.climbWatts(P,tl.seg,c),open:!S.raceView&&document.querySelector('#top .xcm-points')?.open
     }:null;
     const plan=stage&&stagePlan(stage),key=plan?.key?.segment;
     const long=distance?distancePlan({pace:S.pace,points:P,tl,start:S.start,water:m,segments:gravel?rawSurfaceSegments():[],
-      controls,sunAt:sunTimes,waterEnd:ms=>R.distAtTime(P,waterTime,ms)}):null;
+      stops:sts,controls,sunAt:sunTimes,waterEnd:ms=>R.distAtTime(P,waterTime,ms)}):null;
     const blocks=long?distanceHtml(long,{open:!S.raceView&&document.querySelector('#top .distance-details')?.open,
       volume:briefingVolume,prudent:!S.exp.engine&&!!S.tlSlow,compact:xcm}):'';
     const highlight=key?{from:key.start,to:key.end}:long?.highlight;
     const focusLabel=key?(plan.key.wall?'Muro clave':'Subida clave'):long?.track?'Pista y sendero':long?.problem?'Tramo a revisar':'Tramo más largo';
     const label='Perfil de la ruta con el viento y las paradas'+(highlight&&S.track.hasEle?', '+focusLabel+' del km '+km(highlight.from)+' al '+km(highlight.to):'');
     const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,highlight,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label,ends:'Prevista '+arrival.at});
-    const legend=rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
+    const legend=cuts.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
     if(dry.length)legend.push(['var(--bad)','Sin agua']);
     if(highlight&&S.track.hasEle)legend.push(['var(--meteo)',focusLabel]);
-    return {top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
+    return {light:lightLabels(S.start,end,sun),top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
       sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
   });
 }
-function briefingWear(){
-  const {items,st,meteo}=gearItems(),ids=new Set(meteo.map(x=>x.id)),sun=sunTimes();
-  return wearHtml(clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:hm(c.ms),text:c.text})),items.filter(x=>ids.has(x.id)).map(x=>({...x,done:!!st.done[x.id]})),
-    sun?[['Amanece',hm(sun.rise)],['Se pone el sol',hm(sun.set)]]:[]);
+function briefingWear(light){
+  const {items,st,meteo}=gearItems(),ids=new Set(meteo.map(x=>x.id));
+  return wearHtml(clothTips().map(c=>({title:c.title,d:Math.max(0,c.d||0),t:dayClock(S.start,c.ms),text:c.text})),items.filter(x=>ids.has(x.id)).map(x=>({...x,done:!!st.done[x.id]})),light);
 }
 function briefingHtml() {
   if(!S.feeding&&!officialOnly()){const day=briefingDay(null);return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col"><div class="briefing-empty pv-priority"><b>Inventario de salida</b>
     <p class="hint">Crea tu TactikVelo en modo Rápida o Completa para ver los bidones y la comida de esta ruta.</p>
-    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear()}${day.hours}</div></section>`;}
+    <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear(day.light)}${day.hours}</div></section>`;}
   const inv=officialOnly()?null:invData(), m=briefingWater(inv);
   const day=briefingDay(m,inv),top=briefingWaterHtml(m,inv);
   if(m.official)return `<section class="briefing br-official" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col">${top}<div class="tv-panel br-official-plan">
-    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear()}${day.hours}</div></section>`;
+    <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear(day.light)}${day.hours}</div></section>`;
   const rows=invRows(inv), st=inventoryState(rows), p=briefingProgress(rows,st.done);
   const t=inv.totals, sodium=inv.bike.bottles.reduce((n,b)=>n+b.n*b.na,0)+inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n*i.na,0),0);
   const units=inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n,0),0);
@@ -1083,7 +1097,7 @@ function briefingHtml() {
   </div>`;
   return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div>
     <div class="bf-col"><div class="br-start">${top}${summary}${inv.warn?`<p class="br-notice">${esc(inv.warn)}</p>`:''}</div>
-    ${briefingPackHtml(inv,st,p)}</div><div class="bf-col">${briefingWear()}${day.hours}${briefingRouteHtml(inv,m,st)}</div></section>`;
+    ${briefingPackHtml(inv,st,p)}</div><div class="bf-col">${briefingWear(day.light)}${day.hours}${briefingRouteHtml(inv,m,st)}</div></section>`;
 }
 
 /** Equipo: ítems por la previsión + los de siempre (se pueden ocultar) + los tuyos. Las marcas valen solo para esa salida. */
@@ -2309,7 +2323,7 @@ function openRoute(name, points, settings = null, {raceView=false,imported=null}
   if (S.eleSrc === 'dem' && S.dem) build();
   if(imported){
     const st=R.stationsFromWpts(imported.wpts,S.track.points);
-    S.wps=st.map(x=>({d:x.d,type:'oficial',name:x.name,water:true,food:'no',file:true}));
+    S.wps=st.map(x=>({...x,type:'oficial',water:true,food:'no',file:true}));
     if(st.length){
       retime();
       toast(st.length===1?'Se ha añadido un avituallamiento del archivo.':`Se han añadido ${st.length} avituallamientos del archivo.`);
@@ -4200,7 +4214,7 @@ const strategyVersion=()=>({id:'e'+Date.now().toString(36)+Math.random().toStrin
 function clearStrategy(){
   const {climbs,...pace}=R.applyGoal(S.pace,'');
   S.pace={...pace,intent:pace.intent==='custom'?'z2':pace.intent,refillMin:5,stopMin:10,drift:{on:false,afterH:4,afterKm:100,pct:5}};
-  Object.assign(S,{wps:S.wps.filter(w=>w.file).map(({d,type,name})=>({d,type,name,water:true,food:'no',file:true})),fuel:S.fuel&&(sweatChoice()!=='auto'||S.fuel.saltSweat)?{...FUEL_DEF(),sweat:sweatChoice()||'auto',saltSweat:S.fuel.saltSweat||null}:null,feedMode:'smart',every:30,gph:80,gphAuto:true,cutoffs:[],arrivalGoal:null,riskOff:{},exp:exportSettings()});
+  Object.assign(S,{wps:S.wps.filter(w=>w.file).map(({d,type,name,gpxLabel})=>({d,type,name,...(gpxLabel?{gpxLabel}:{}),water:true,food:'no',file:true})),fuel:S.fuel&&(sweatChoice()!=='auto'||S.fuel.saltSweat)?{...FUEL_DEF(),sweat:sweatChoice()||'auto',saltSweat:S.fuel.saltSweat||null}:null,feedMode:'smart',every:30,gph:80,gphAuto:true,cutoffs:[],arrivalGoal:null,riskOff:{},exp:exportSettings()});
   applyWorkPreference();
 }
 /** En la pantalla de estrategia: seguir con la de ahora o empezar otra. */
@@ -7269,7 +7283,7 @@ const officialCapacity = () => fuel().officialCapacity ?? fuel().bottles.filter(
 const officialGph = () => fuel().officialGph ?? S.gph;
 function officialLegsHtml() { return withPlan(officialLegsHtmlPlan); }
 function officialLegsHtmlPlan() {
-  const legs=R.officialLegs(S.track.points,planTime(),planTotal(),stations(),mlPerHour(),officialGph()), cap=officialCapacity();
+  const legs=R.officialLegs(S.track.points,planTime(),planTotal(),stations().map(briefingPoint),mlPerHour(),officialGph()), cap=officialCapacity();
   const exact=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:3});
   return `<div class="official-legs"><div class="off-leg-head"><span>TRAMO</span><span>LÍQUIDO</span><span>HC</span></div>${legs.map((l,i)=>`<div class="off-leg ${l.ml>cap?'off-deficit':''}"><div><b class="num">${exact(l.fromD)}–${exact(l.toD)} km</b><small>${i===0?'Salida':esc(l.fromName)} → ${esc(l.toName)}</small>${l.waterUntilD!==l.toD?`<small>Agua hasta km <span class="num">${exact(l.waterUntilD)}</span></small>`:''}</div><b class="num">${int(l.ml)} ml</b><b class="num">${int(l.hc)} g</b></div>`).join('')}</div>
     ${legs.some(l=>l.ml>cap)?`<p class="bad">Hay tramos que superan la capacidad indicada de <span class="num">${int(cap)} ml</span>. Comprueba los suministros antes de salir.</p>`:''}
