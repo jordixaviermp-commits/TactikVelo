@@ -59,7 +59,7 @@ import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
 import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
 import {distancePlan,distanceHtml,isUltra,routeLight,segmentDemand} from './gravel-ultra.js';
-import { heroHtml, othersHtml, untilText } from './home.js';
+import { heroHtml, homeGarminHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
 import { pathSketch, savePaths, clearPaths } from './en-ruta-paths.js';
@@ -83,7 +83,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v192';
+const APP_VERSION = 'v193';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1761,7 +1761,19 @@ function renderHome() {
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>`:''}
     ${installRow()}${foot()}
   </div>`;
+  if(ready&&LIB_READY)void refreshHomeGarmin();
   refreshAnalyticsHome();
+}
+// Leer solo la preparación guardada para la tarjeta, aunque Race Display tenga otra ruta fijada.
+async function refreshHomeGarmin(saved){
+  const box=main.querySelector('[data-home-garmin]');
+  if(!box||saved&&saved.routeId!==box.dataset.homeGarmin)return;
+  const id=box.dataset.homeGarmin;
+  const snap=saved||await savedRace(id).catch(()=>null);
+  if(!box.isConnected||LIB_REMOVED.has(id))return;
+  const settings=recentPlan(id);
+  box.innerHTML=settings?.stage==='plan'&&snap?.routeId===id&&isEdgePreparation(snap)
+    ?homeGarminHtml(snap.plan.id,savedRaceChanged(settings,snap)):'';
 }
 async function refreshAnalyticsHome() {
   const box=document.getElementById('analytics-home-history');
@@ -2337,15 +2349,20 @@ function refreshLibraryList(){
 function currentLibraryRow(box){
   return dialog.open && box?.isConnected && !SYNC.applying && !LIB_REMOVED.has(box.dataset.libRoute);
 }
+function savedRaceChanged(settings,{plan,route,strategyReview}){
+  const mode=settings?.exp?.engine||settings?.exp?.reference;
+  return settings&&((settings.start&&settings.start!==route.start)||
+    (mode&&mode!==raceMode(plan))||!!settings.reversed!==!!route.reversed||
+    (settings.strategyRevision&&strategyReview&&!sameStrategyReview(settings.strategyRevision,strategyReview))||
+    (Number.isFinite(settings.summary?.total)&&Number.isFinite(route.timeline.total)&&Math.abs(settings.summary.total-route.timeline.total)>=1000));
+}
 function showLibraryCodes(box,snap){
   const {plan,route,transfer}=snap;
   if(snap.routeId!==box.dataset.libRoute)throw Error('Ruta distinta');
   libraryCodes.set(box,{plan:plan.code,display:transfer.code});
   box.hidden=false;
   const time=Number.isFinite(route.start)?' · '+hm(route.start):'';
-  const settings=recentPlan(snap.routeId);
-  const changed=settings&&((settings.start&&settings.start!==route.start)||
-    (settings.exp?.reference&&settings.exp.reference!==raceMode(plan))||!!settings.reversed!==!!route.reversed);
+  const changed=savedRaceChanged(recentPlan(snap.routeId),snap);
   box.innerHTML=`<small class="library-code-meta">Garmin v63 · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
     ${changed?'<small class="library-code-diff">Planner ha cambiado. Se copian los códigos guardados.</small>':''}
     <div class="library-code-buttons">
@@ -3499,6 +3516,7 @@ async function prepareLibraryCodes(button){
     const snap=firstLibraryRace(route,settings,previous?.screen);
     if(previous)await storeRace(snap);
     else await createRace(snap);
+    void refreshHomeGarmin(snap);
     if(currentLibraryRow(box)){
       showLibraryCodes(box,snap);
       box.querySelector('button')?.focus({preventScroll:true});

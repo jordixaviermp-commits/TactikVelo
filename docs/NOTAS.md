@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v192 · Gravel y ultradistancia
+## v193 · Gravel y ultradistancia
 
 El Brífing se adapta al recorrido que se acaba de planificar. El perfil Gravel destaca la mayor distancia continua de pista o sendero clasificada en el mapa. Los huecos en la cobertura separan tramos. La estimación que el motor utiliza para los kilómetros desconocidos queda fuera del recuento.
 
@@ -13,6 +13,12 @@ Cada hora de paso incluye las pausas anteriores y suma un día al cruzar la medi
 Los intervalos de noche se recortan en cada amanecer y ocaso de la ruta. Los totales de bebida se reparten por diferencias de consumo acumulado para que no se sumen máximos de dos escenarios distintos.
 
 Pruebas con `node --test tests/gravel-ultra.test.mjs` y `node tests/gravel-ultra.browser.mjs`.
+
+## v192 · Referencia de Garmin en Inicio
+
+- La última ruta muestra la referencia corta de su preparación de Garmin junto al estado de la salida. Se actualiza al preparar los códigos desde Compartir, incluso antes de volver al Planner.
+- Si el horario, la revisión de la estrategia, el sentido o la referencia ya difieren, se conserva el código guardado y se indica «El plan ha cambiado». La tarjeta no confirma la recepción en el Edge.
+- Abrir Inicio solo consulta la preparación local de esa ruta. Sin una pareja de plan y pantalla válida, la referencia se omite.
 
 ## v191 · Planner, Compartir desde Inicio e hidratos por hora en el Brífing
 

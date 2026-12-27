@@ -42,6 +42,7 @@ test('Inicio destaca Compartir solo con plan, sea cual sea el día de la salida'
     assert.match(html,/data-act="lib-share"[^>]+data-id="ruta-1"[^>]+data-next[^>]*>Compartir<\/button>/);
     assert.equal(html.match(/data-next/g)?.length,1);
     assert.doesNotMatch(html,/Compara|sec-compare/);
-    assert.doesNotMatch(card(start,false),/lib-share|data-next/);
+    assert.match(html,/data-home-garmin="ruta-1"/);
+    assert.doesNotMatch(card(start,false),/lib-share|data-next|data-home-garmin/);
   }
 });

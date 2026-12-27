@@ -114,7 +114,7 @@ Para comprobar este paso, carga `ejemplo.gpx` con «Nueva ruta», continúa desd
 
 | Vista | Qué debe entenderse de un vistazo |
 |---|---|
-| Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha; ambas visibles sin desplazarse, con o sin plan guardado. En la última salida preparada, «Compartir» también va en lima y abre directamente las opciones de la ruta visible. La fecha solo modifica el texto de la tarjeta. |
+| Inicio | La primera fila ofrece «Nueva ruta · GPX / FIT» como acción principal ancha y «Mis rutas» como secundaria estrecha, ambas visibles sin desplazarse. En la última salida preparada, «Compartir» también va en lima y abre las opciones de la ruta visible. Junto al estado de la salida se lee «Garmin» y la referencia corta en monoespaciada si hay una preparación guardada para esa ruta. Cuando el plan difiere, indícalo en texto. |
 | Planner | Qué queda por resolver. «Agua hasta el km 32» conduce al detalle de Bidones. |
 | Bidones y fuentes | Dónde está cada opción respecto al tramo afectado. Usa la misma referencia en mapa y lista, distingue la distancia en línea recta del desvío por camino e indica si el punto está verificado. |
 | Race Display | En Compartir, prioriza el envío del plan y la pantalla. «Pendiente de descarga» y «Guardado en el Edge» se distinguen en texto y color. Solo usa el segundo si el campo confirma la revisión de ambos códigos. El FIT es independiente. Conserva TV1 y TD1 o TD2 en «Códigos manuales», plegado con el campo vinculado. Mantén visibles los errores y los cambios de versión. Agrupa avisos y precisión en su desplegable, identificado si hay riesgo crítico. |
