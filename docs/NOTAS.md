@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v189 · Táctica XCM por etapa
+## v190 · Táctica XCM por etapa
 
 En Nueva ruta, carga el GPX o FIT de la etapa, elige MTB y «A competir» o intensidad «Competición». Crea la estrategia y abre Brífing en la barra inferior. La lectura XCM funciona también con vatios personalizados si has elegido «A competir».
 

@@ -1,0 +1,4 @@
+# Cloudflare Pages. Sin Functions, credenciales ni datos de usuarios.
+name = "tactikvelo"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
