@@ -13,7 +13,7 @@ const ways=[way(1,0,.15,{highway:'secondary',surface:'asphalt'}),way(2,.15,.35,{
   way(3,.35,.5,{highway:'path',surface:'ground'})];
 const node=(id,f,tags)=>({type:'node',id,...pts[Math.round(f*(pts.length-1))],tags});
 const nodes=[node(11,.2,{amenity:'drinking_water',name:'Fuente Vieja'}),node(12,.5,{amenity:'drinking_water'}),node(13,.05,{amenity:'drinking_water',name:'Fuente Nueva'}),node(21,.4,{amenity:'bar',name:'Bar del Puente'})];
-// Con este viento ninguna toma tapa el icono de la subida (los iconos que se pisan no se pintan).
+// Viento fijo para comprobar los tramos de cara.
 function forecast(q){
   const a=Date.parse(q.get('start_date'))/1000,b=Date.parse(q.get('end_date'))/1000;
   const time=Array.from({length:24*(1+(b-a)/86400)},(_,i)=>a+3600*i),fill=v=>time.map(()=>v);
@@ -26,12 +26,17 @@ async function run(width){
   const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',deviceScaleFactor:shots?2:1});
   page.setDefaultTimeout(12000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',r=>{
+  // La prueba abre «Comparar» con un firme que llega después de guardar el plan.
+  let releaseSurface;
+  const planReady=new Promise(resolve=>{releaseSurface=resolve});
+  await page.route('**/*',async r=>{
     const url=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};
     if(url.hostname==='api.open-meteo.com'&&url.pathname==='/v1/forecast')return r.fulfill({headers,json:forecast(url.searchParams)});
     if(/overpass|interpreter/.test(url.href)){
       const q=decodeURIComponent(r.request().postData()||url.search);
-      return r.fulfill({headers,json:{elements:/way\["highway"\]/.test(q)?ways:nodes}});
+      const surface=/way\["highway"\]/.test(q);
+      if(surface)await planReady;
+      return r.fulfill({headers,json:{elements:surface?ways:nodes}});
     }
     if(!url.href.startsWith(base))return r.abort();
     const file=resolve(root,url.pathname.slice('/TactikVelo/'.length)||'index.html');
@@ -42,7 +47,7 @@ async function run(width){
   await page.locator('[data-act="go"]').click();
   await page.locator('[data-act="step-completa"]').click();
   await page.locator('[data-act="step-create"]').click();
-  await page.locator('#top .pv-board').waitFor();await page.waitForTimeout(1500);
+  await page.locator('#top .pv-board').waitFor();releaseSurface();await page.waitForTimeout(1500);
   await page.locator('.pv-book-launch').click();
   const book=page.locator('#race-mobile[open]');await book.waitFor();
   const shot=async n=>{if(shots){await page.waitForTimeout(300);await page.screenshot({path:shots+'/mapa-'+width+'-'+n+'.png'})}};
@@ -97,12 +102,20 @@ async function run(width){
   await book.locator('[data-rm-edit="stop"]').selectOption('0');
   await book.locator('[data-rm-edit="stop"]').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('Parada\\\\\\"')||false),false);
-  // La subida se cambia sin salir del mapa.
+  // Sin pausas predeterminadas, una toma puede tapar el pin de la subida. Aislar su capa antes de editarla.
+  const filterMap=async kind=>{
+    const fit=book.locator('[data-rm-fit]');
+    await fit.click();
+    await book.locator('.rm-sheet select').first().selectOption(kind);
+    await fit.click();
+  };
+  await filterMap('climb');
   await book.locator('.rm-pin.rm-climb').first().click({force:true});
   await book.locator('[data-rm-edit="climb-zone"]').selectOption('sweet');
   await book.locator('.rm-point.rm-climb[aria-expanded=true]').filter({hasText:'Sweet Spot'}).waitFor();
   assert.ok(await book.evaluate(el=>el.classList.contains('rm-bigmap')));await shot('6-subida');
   await peek.click();
+  await filterMap('all');
   // Fuentes y servicios: se ven y se añaden a la ruta.
   await tools.click();
   await book.locator('[data-rm-poi="water"]').click();await book.locator('[data-rm-poi="service"]').click();await tools.click();

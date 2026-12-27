@@ -5,7 +5,13 @@ const browser=await launch();
 async function run(width,height,touch){
   const o=await openPlan(browser,{width,height,touch}),{page,errors,plan,saved}=o,N=page.locator('#race-mobile[data-ruta][open]'),B=N.locator('.rm-bottom');
   const local=ms=>page.evaluate(ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)},ms),who=()=>N.locator('.nt-who b').innerText();
-  const whole=async()=>{assert.deepEqual(await o.over(),[]);assert.ok(await N.locator('.nt-tabs').evaluate(e=>e.scrollWidth<=e.clientWidth&&[...e.children].every(x=>x.scrollWidth<=x.clientWidth)),width+': pestañas sin cortar');assert.ok(await B.locator('button').evaluateAll(n=>n.every(e=>e.scrollWidth<=e.clientWidth&&e.offsetHeight>=44)),width+': botones de la barra')};
+  const whole=async()=>{
+    assert.deepEqual(await o.over(),[]);
+    assert.ok(await N.locator('.nt-tabs').evaluate(e=>e.scrollWidth<=e.clientWidth&&[...e.children].every(x=>x.scrollWidth<=x.clientWidth)),width+': pestañas sin cortar');
+    // Al mover el control se regeneran los botones. Leer y medir los actuales en la misma operación.
+    const sizes=await B.evaluate(bar=>[...bar.querySelectorAll('button')].map(e=>[e.scrollWidth,e.clientWidth,e.offsetHeight]));
+    assert.ok(sizes.length&&sizes.every(([content,available,height])=>content<=available&&height>=44),width+': botones de la barra '+JSON.stringify(sizes));
+  };
   await page.locator('.pv-goal').click();await N.waitFor();assert.equal(await N.locator('[data-nt-tab="horarios"]').getAttribute('aria-selected'),'true');assert.match(await who(),/Sin horas/);
   // Se pone donde está la línea y la barra pasa a mover ese control.
   await N.locator('[data-nt-cursor]').evaluate(e=>{e.value=30000;e.dispatchEvent(new Event('input',{bubbles:true}))});await whole();
