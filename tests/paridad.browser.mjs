@@ -47,7 +47,7 @@ const reader=()=>{
     if(d.pf)k='pf:'+d.k;
     if(!k&&el.id)k='#'+el.id;
     if(k==='act:planner-link'||k==='act:goto')k+='>'+(d.to||d.id||d.pv||'');
-    return k&&{k,min:el.min||'',max:el.max||'',options:el.tagName==='SELECT'?[...el.options].map(o=>o.value):[],text:(el.closest('label')?.innerText||el.innerText||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,60)};
+    return k&&{k,type:el.type,step:el.step,min:el.min||'',max:el.max||'',options:el.tagName==='SELECT'?[...el.options].map(o=>o.value):[],text:(el.closest('label')?.innerText||el.innerText||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,60)};
   };
   /** Apunta los controles a la vista. `where` dice en qué cara y pestaña están. */
   globalThis.take=(root,out,where='')=>{
@@ -135,6 +135,12 @@ function differences(a,b,kind){
   for(const k of labels){
     if(b[k]){
       const x=a[k],y=b[k],miss=x.options.filter(o=>!y.options.includes(o));
+      // El campo de minutos admite los valores del antiguo selector y todos los intermedios.
+      if(k==='ststop'&&x.options.length&&y.type==='number'){
+        if(y.min!=='0'||y.max!=='180'||y.step!=='1'||!x.options.every(v=>Number.isInteger(+v)&&+v>=+y.min&&+v<=+y.max))
+          bad.push('Tiempo parado debe admitir de 0 a 180 min de uno en uno, incluidas todas las opciones antiguas');
+        continue;
+      }
       if(x.min!==y.min||x.max!==y.max)bad.push(`«${x.text}» (${k}): topes ${x.min||'—'}…${x.max||'—'} y ahora ${y.min||'—'}…${y.max||'—'}`);
       if(miss.length)bad.push(`«${x.text}» (${k}): faltan las opciones ${miss.join(', ')}`);
       continue;

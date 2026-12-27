@@ -116,7 +116,8 @@ export function briefingProfile({id,track,marks,read,bands,dry,highlight,label,a
     const near=nearest&&Math.abs(nearest.d-d)<=total*.015;
     const here=near?marks.filter(x=>Math.abs(x.d-nearest.d)<1):[];
     const where=near&&numberKm(d)!==numberKm(nearest.d)?'km '+numberKm(nearest.d)+' · '+esc(nearest.at)+' · ':'';
-    const grouped=near?pins.filter(p=>p.group.length>1&&Math.abs(p.d-nearest.d)<1).flatMap(p=>p.group.slice(1)):[];
+    const grouped=near?pins.filter(p=>p.group.length>1&&Math.abs(p.d-nearest.d)<1)
+      .flatMap(p=>p.group.filter(m=>!here.includes(m))):[];
     const action=here.length?'<b>'+where+esc(here.map(x=>x.label).join(' · '))+'</b>':'';
     const out=dry.some(x=>d>=x.from&&d<=x.to);
     const extra=grouped.map(m=>'km '+numberKm(m.d)+' · '+esc(m.at)+' · '+esc(m.label));

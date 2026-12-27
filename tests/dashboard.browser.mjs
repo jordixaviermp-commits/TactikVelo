@@ -1010,11 +1010,20 @@ try {
   await tab('paradas');
   assert.ok(await body.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   assert.equal((await readPlan()).fuel.officialOnly,true);
-  const oldTotal=(await readPlan()).summary.total;
+  const nonstop=(await readPlan()).summary.total;
   await body.locator('[data-nt-pick^="stop"]').first().click();
-  const stopFor=body.locator('[data-ststop]').first(),oldStop=Number(await stopFor.inputValue());
-  await stopFor.fill(String(oldStop+3));await stopFor.press('Tab');
+  const stopFor=body.locator('[data-ststop]').first();
+  assert.equal(await stopFor.inputValue(),'0','Un puesto nuevo se puede pasar sin parar');
+  // La primera parada introduce frenada y arranque. Alargarla no cambia la marcha en esta ruta sin viento.
+  await stopFor.fill('3');await stopFor.press('Tab');
+  const paused=await readPlan(),oldTotal=paused.summary.total;
+  assert.equal(paused.wps.find(w=>w.d===1000).stop,3);
+  assert.match(await board.locator('[data-pv="pausas"]').innerText(),/3\s+min en paradas oficiales/);
+  assert.ok(oldTotal>=nonstop+180000);
+  await stopFor.fill('6');await stopFor.press('Tab');
   await page.waitForFunction(was=>Math.abs(JSON.parse(localStorage.getItem('tv-ultima')).summary.total-was-180000)<1000,oldTotal);
+  await stopFor.fill('0');await stopFor.press('Tab');
+  assert.equal((await readPlan()).summary.total,nonstop,'Quitar la pausa recupera todo el tiempo');
   for(let n=2;n;n--){
     if(!await body.locator('.nt-detail [data-act="del-wp"]').count())await body.locator('[data-nt-pick^="stop"]').first().click();
     await body.locator('.nt-detail [data-act="del-wp"]').click();
