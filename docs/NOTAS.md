@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v206 · Un solo menú para compartir
+
+Inicio, los dos botones de Compartir del Planner y Mis rutas abren «Llevar y compartir» con los mismos grupos y acciones. Comprueba el nombre y la salida junto al trazado. El Planner usa la estrategia en curso. Inicio y Mis rutas usan el plan de la tarjeta elegida.
+
+Los códigos Garmin solo se preparan bajo petición. Si el plan ha cambiado, la ventana avisa antes de copiar la preparación guardada. «Trayecto FIT o GPX» abre las dos opciones. Los botones de WhatsApp distinguen la imagen del texto y el enlace tiene acciones separadas para compartirlo y copiarlo.
+
 ## v205 · Reparto del esfuerzo en carreras por etapas
 
 En Mis rutas → Varios días → Carrera por etapas, abre «Reparto del esfuerzo» para comparar dos o más etapas. Pulsa una fila para entrar en Ritmo. Al volver al grupo, se vuelve a leer la estrategia de cada recorrido. Consultar el reparto conserva todos los planes y los códigos Garmin.

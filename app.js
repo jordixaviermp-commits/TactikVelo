@@ -90,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v205';
+const APP_VERSION = 'v206';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -2449,12 +2449,14 @@ function showLibraryCodes(box,snap){
   libraryCodes.set(box,{plan:plan.code,display:transfer.code});
   box.hidden=false;
   const time=Number.isFinite(route.start)?' · '+hm(route.start):'';
-  const changed=savedRaceChanged(recentPlan(snap.routeId),snap);
+  const settings=box.hasAttribute('data-live-plan')
+    ?{...S,summary:{total:stepTimeline().total}}:recentPlan(snap.routeId);
+  const changed=savedRaceChanged(settings,snap);
   box.innerHTML=`<small class="library-code-meta">Garmin v66 · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
     ${changed?'<small class="library-code-diff">Planner ha cambiado. Se copian los códigos guardados.</small>':''}
     <div class="library-code-buttons">
-      <div><span>Casilla 1</span><b>Código del plan</b></div><button class="btn small primary" data-act="lib-copy-plan" title="Casilla 1 · Código del plan">${ic('clip')} Copiar</button>
-      <div><span>Casilla 2</span><b>Código de pantalla</b></div><button class="btn small primary" data-act="lib-copy-display" title="Casilla 2 · Configuración de pantalla">${ic('clip')} Copiar</button>
+      <div><span>Casilla 1</span><b>Código del plan</b></div><button class="btn small primary" data-act="lib-copy-plan" aria-label="Copiar código del plan" title="Casilla 1 · Código del plan">${ic('clip')} Copiar</button>
+      <div><span>Casilla 2</span><b>Código de pantalla</b></div><button class="btn small primary" data-act="lib-copy-display" aria-label="Copiar código de pantalla" title="Casilla 2 · Configuración de pantalla">${ic('clip')} Copiar</button>
     </div>
     <small data-lib-copy-status role="status" hidden></small>`;
 }
@@ -2467,7 +2469,7 @@ async function loadLibraryCodes(box){
     const ready=isEdgePreparation(saved);
     if(box.classList.contains('library-route-state')){box.textContent=ready?'Códigos Garmin listos':recentPlan(id)?.stage==='plan'?'Plan guardado':'Solo ruta';return;}
     if(ready)return showLibraryCodes(box,saved);
-    if(recentPlan(id)?.stage!=='plan')return;
+    if(!box.hasAttribute('data-live-plan')&&recentPlan(id)?.stage!=='plan')return;
     box.hidden=false;
     box.innerHTML='<button class="btn small" data-act="lib-prepare">'+(saved?'Preparar Garmin con el plan actual':'Preparar códigos Garmin')+'</button>';
   }catch{
@@ -2498,16 +2500,14 @@ function withLibraryStrategy(route,settings,read){
     S=active;precisionMemo=memo;BKEY=key;BWHY=why;
   }
 }
-function firstLibraryRace(route,settings,screen){
-  return withLibraryStrategy(route,settings,()=>{
-    const {state,slot,prefs}=readRaceScreen(screen);
-    const snap=buildRacePair(plannerRaceMode(),state.edgeMode);
-    snap.transfer=studioTransfer(snap,prefs);
-    snap.route=eventRoute(snap);
-    snap.screen={slot,prefs,edgeMode:state.edgeMode};
-    snap.checks=[false,false,false];
-    return snap;
-  });
+function firstShareRace(screen){
+  const {state,slot,prefs}=readRaceScreen(screen);
+  const snap=buildRacePair(plannerRaceMode(),state.edgeMode);
+  snap.transfer=studioTransfer(snap,prefs);
+  snap.route=eventRoute(snap);
+  snap.screen={slot,prefs,edgeMode:state.edgeMode};
+  snap.checks=[false,false,false];
+  return snap;
 }
 
 // El teléfono necesita el plan vigente, incluso si nunca se preparó un Garmin.
@@ -3621,9 +3621,15 @@ async function prepareLibraryCodes(button){
     const previous=await savedRace(id);
     if(!currentLibraryRow(box))return;
     if(isEdgePreparation(previous))return showLibraryCodes(box,previous);
-    const route=libraryRoutes().find(r=>r.id===id), settings=recentPlan(id);
-    if(!route||settings?.stage!=='plan')throw Error('Falta el plan');
-    const snap=firstLibraryRace(route,settings,previous?.screen);
+    let snap;
+    if(box.hasAttribute('data-live-plan')){
+      if(S.id!==id||S.stage!=='plan')throw Error('Falta el plan');
+      snap=firstShareRace(previous?.screen);
+    }else{
+      const route=libraryRoutes().find(r=>r.id===id), settings=recentPlan(id);
+      if(!route||settings?.stage!=='plan')throw Error('Falta el plan');
+      snap=withLibraryStrategy(route,settings,()=>firstShareRace(previous?.screen));
+    }
     if(previous)await storeRace(snap);
     else await createRace(snap);
     void refreshHomeGarmin(snap);
@@ -3822,31 +3828,43 @@ function libraryTrace(r){
   const scale=42/Math.max(dx,dy,1e-8),x=v=>5+(42-dx*scale)/2+(v-x0)*scale,y=v=>5+(42-dy*scale)/2+(y0+dy-v)*scale;
   return `<svg class="library-trace" viewBox="0 0 52 52" aria-hidden="true"><polyline points="${xs.map((v,i)=>x(v).toFixed(1)+','+y(ys[i]).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(xs[0])}" cy="${y(ys[0])}" r="2.5" fill="#d2ff00" stroke="currentColor"/></svg>`;
 }
-function showLibraryShare(id,fromHome=false){
-  const r=libraryRoutes().find(r=>r.id===id);
-  if(!r||LIB_REMOVED.has(id)){
+// Una sola ventana. El Planner usa la estrategia en curso, Inicio y Mis rutas
+// mantienen el identificador de la tarjeta, aunque haya otra ruta abierta.
+function showShareMenu(id,origin){
+  const live=origin==='planner',fromHome=origin==='home';
+  const r=live?{id:S.id,name:S.name,pts:S.raw}:libraryRoutes().find(r=>r.id===id);
+  if(!live&&(!r||LIB_REMOVED.has(id))){
     libraryShare=null;
     if(!fromHome)return showRecent();
     dialog.close();
     renderHome();
     return toast('Esta ruta ya no está disponible.',true);
   }
-  const p=recentPlan(id),ready=p?.stage==='plan';
-  libraryShare={id,fromHome,previous:null};
-  const back=fromHome?'close':'lib-share-back';
+  const p=live?S:recentPlan(id),ready=p?.stage==='plan';
+  libraryShare=live?null:{id,origin,previous:null};
   libraryObserver?.disconnect();
-  const disable=ready?'':'disabled';
-  const action=(what,label,icon,cls='')=>`<button class="btn ${cls}" data-act="lib-run" data-do="${what}" ${disable}>${ic(icon)}<span>${label}</span></button>`;
-  dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="${back}" aria-label="Volver a ${fromHome?'Inicio':'Mis rutas'}">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="${back}" aria-label="Cerrar">${ic('close')}</button></h3>
+  const back=origin==='library'?'lib-share-back':'share-back';
+  const destination=live?'Planner':fromHome?'Inicio':'Mis rutas';
+  const action=(what,label,icon,act='llevar-go')=>
+    `<button type="button" class="btn" data-act="${live?act:'lib-run'}" data-do="${what}" ${ready?'':'disabled'}>${ic(icon)}<b>${label}</b></button>`;
+  const pair=(a,b)=>`<div class="library-launch">${a}${b}</div>`;
+  const group=(title,body)=>`<h4 class="share-group">${title}</h4><div class="share-list">${body}<div class="tv-ui" data-share-status role="status"></div></div>`;
+  const codes=ready&&id?`<section class="library-garmin"><div class="library-codes" data-lib-route="${esc(id)}" ${live?'data-live-plan':''}><p class="hint" role="status">Leyendo códigos…</p></div></section>`:'';
+  dialog.innerHTML=`<div class="dlg library-share-dlg">
+    <h3><button class="linkbtn rd-back" data-act="${back}" aria-label="Volver a ${destination}">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="${origin==='library'?back:'close'}" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
     ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
-    <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('briefing','Brífing','eyemenu')}</div>
-    <h4>Garmin · Race Display</h4><div class="library-garmin"><section class="library-codes" data-lib-route="${esc(id)}" ${ready?'':'hidden'}><p class="hint">Leyendo códigos…</p></section>${action('race','Configurar pantalla','watch','block')}</div>
-    <h4>Archivos</h4>${action('fit','Trayecto FIT','downloadmenu','block')}<div class="library-launch">${action('tubo','Chuleta de tubo','clip')}${action('chuleta','Chuleta de ruta','clip')}</div>
-    <h4>Compartir con la grupeta</h4><div class="library-group">${action('card','Ficha','image')}${action('link','Enlace','link')}${action('brief','Resumen','clip')}</div>
+    ${pair(action('enruta','En ruta','navmenu'),action('briefing','Brífing','clip'))}
+    <h4 class="share-group">Al ciclocomputador</h4>
+    ${codes}
+    <div class="share-list">${pair(action('fit','Trayecto FIT o GPX','downloadmenu','fit-menu'),action('race','Preparar Race Display','watch','race-open'))}</div>
+    ${group('Para llevar encima',pair(action('tubo','Chuleta de tubo','clip'),action('chuleta','Chuleta de ruta','route')))}
+    ${group('A la grupeta',pair(action('card','Ficha de ruta','image'),action('brief','Copiar resumen','clip'))+
+      pair(action('wa-summary','Imagen por WhatsApp','image'),action('whatsapp','Texto por WhatsApp','share')))}
+    ${group('Enlace del plan',pair(action('link','Compartir enlace','sharemenu'),action('link-copy','Copiar enlace','link')))}
     </div>`;
   if(!dialog.open)dialog.showModal();
-  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
+  if(codes)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   dialog.scrollTop=0;
   dialog.querySelector('.rd-back').focus({preventScroll:true});
 }
@@ -3859,36 +3877,51 @@ function restoreLibraryShare(){
     if(ctx.previousDisplay){({state:displayState,slot:displaySlot,prefs:displayPrefs}=ctx.previousDisplay);}
     if(S.track){render();fetchWeather();}else renderHome();
   }
-  showLibraryShare(ctx.id,ctx.fromHome);
+  showShareMenu(ctx.id,ctx.origin);
 }
-async function libraryRun(what,button){
+async function runShareAction(what,button){
   const ctx=libraryShare;
-  if(!ctx||ctx.previous||button.disabled)return;
-  if(what==='enruta')return openLibraryMobile(ctx.id);
-  const route=libraryRoutes().find(r=>r.id===ctx.id),settings=recentPlan(ctx.id);
-  if(!route||settings?.stage!=='plan')return;
+  if(ctx?.previous||button.disabled||!button.isConnected)return;
   try{
-    ctx.previous=S;ctx.previousDisplay={state:displayState,slot:displaySlot,prefs:displayPrefs};ctx.previousRace={paired:pairedSnapshot,snapshot:raceSnapshot,error:raceWriteError};S=initialRouteState();
-    openRoute(route.name,route.pts,{...structuredClone(settings),id:route.id,dem:route.dem},{raceView:true});
-    const wx=savedWx(wxKeyNow());if(wx){S.wx=wx.json;S.wxKey=wxKeyNow();S.wxStale=wx.at;retime();}
+    if(what==='enruta')return ctx?openLibraryMobile(ctx.id):openRaceMobile({route:mobileRoute(),preparePaths:prepareMobilePaths});
+    const direct=['whatsapp','link','link-copy','brief'].includes(what);
+    if(ctx){
+      const route=libraryRoutes().find(r=>r.id===ctx.id),settings=recentPlan(ctx.id);
+      if(!route||settings?.stage!=='plan')return showShareMenu(ctx.id,ctx.origin);
+      // Estos envíos capturan todos los datos antes de salir del gesto de pulsación.
+      if(direct)return withLibraryStrategy(route,settings,()=>shareDirect(what,button));
+      ctx.previous=S;ctx.previousDisplay={state:displayState,slot:displaySlot,prefs:displayPrefs};ctx.previousRace={paired:pairedSnapshot,snapshot:raceSnapshot,error:raceWriteError};S=initialRouteState();
+      openRoute(route.name,route.pts,{...structuredClone(settings),id:route.id,dem:route.dem},{raceView:true});
+      const wx=savedWx(wxKeyNow());if(wx){S.wx=wx.json;S.wxKey=wxKeyNow();S.wxStale=wx.at;retime();}
+    }else if(direct)return shareDirect(what,button);
     if(what==='briefing'){
       // Solo lectura: la ruta que está en el Planner no cambia.
-      dialog.innerHTML='<div class="dlg library-brief"><h3><button type="button" class="linkbtn rd-back" data-act="close" aria-label="Volver a Llevar y compartir">←</button><span>Brífing</span></h3>'+briefingHtml()+'</div>';
+      dialog.innerHTML=`<div class="dlg library-brief"><h3><button type="button" class="linkbtn rd-back" data-act="${ctx?'close':'llevar'}" aria-label="Volver a Llevar y compartir">←</button><span>Brífing</span></h3>${briefingHtml()}</div>`;
       dialog.querySelectorAll('.briefing :is(button,input[type=checkbox])').forEach(el=>{el.disabled=true;});
       if(!dialog.open)dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.rd-back').focus({preventScroll:true});
       return;
     }
     if(what==='race'||what==='fit'){
       await openSharedRace(()=>what==='race'?openRace(defaultRaceMode(),false,false,'share',1):openFitMenu());
-      if(libraryShare===ctx&&dialog.querySelector('.library-share-dlg'))restoreLibraryShare();
+      if(ctx&&libraryShare===ctx&&dialog.querySelector('.library-share-dlg'))restoreLibraryShare();
     }else if(what==='tubo')await openTubo();
     else if(what==='chuleta')await openChuleta();
     else if(what==='card')await openCard();
-    else if(what==='link'||what==='brief'){
-      await (what==='link'?linkAction(true):copyBrief());
-      if(libraryShare===ctx)restoreLibraryShare();
-    }
-  }catch(e){if(libraryShare===ctx)restoreLibraryShare();toast('No se pudo abrir la acción: '+e.message,true);}
+    else if(what==='wa-summary')await openWhatsappSummary();
+  }catch(e){if(ctx&&libraryShare===ctx)restoreLibraryShare();toast('No se pudo abrir la acción: '+e.message,true);}
+}
+function shareDirect(what,button){
+  // El aviso general de la aplicación queda detrás del diálogo modal.
+  const status=button.closest('.share-list').querySelector('[data-share-status]');
+  dialog.querySelectorAll('[data-share-status]').forEach(box=>box.replaceChildren());
+  const report=(message,error=false)=>{
+    if(!dialog.open||!status.isConnected)return;
+    status.innerHTML=`<span class="tv-state ${error?'is-error':'is-ok'}">${esc(message)}</span>`;
+    status.scrollIntoView({block:'nearest'});
+  };
+  if(what==='whatsapp')window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');
+  else if(what==='brief')void copyBrief(report);
+  else void linkAction(what==='link',report);
 }
 
 async function exportBackup(){
@@ -8828,11 +8861,11 @@ function briefForTimeline(rk) {
     ports: ports.length ? { n: ports.length, best: best ? { name: climbName(best) || '', km: (best.start + off) / 1000, len: best.length / 1000, avg: best.avg } : null } : null,
     water: water.map((d) => (d + off) / 1000), stops, risk: rk ? rk.text : null });
 }
-async function copyBrief() {
+async function copyBrief(report) {
   let text;
-  try { text = briefText(); } catch (e) { toast(e.message, true); return; }
-  try { await navigator.clipboard.writeText(text); toast('Resumen copiado: pégalo en el grupo'); return; } catch { /* sigue con el respaldo */ }
-  try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { toast('Resumen copiado: pégalo en el grupo'); return; } } catch { /* nada */ }
+  try { text = briefText(); } catch (e) { report(e.message, true); return; }
+  try { await navigator.clipboard.writeText(text); report('Resumen copiado'); return; } catch { /* sigue con el respaldo */ }
+  try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; dialog.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { report('Resumen copiado'); return; } } catch { /* nada */ }
   window.prompt('Copia el resumen', text);
 }
 function weatherShareLine(rows){
@@ -9018,20 +9051,21 @@ async function openSheet(kind) {
   const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>`;
   dialog.innerHTML = `<div class="dlg">${head}<p class="hint">Preparando la imagen…</p></div>`;
   if (!dialog.open) dialog.showModal();
+  const pending=dialog.firstElementChild;
   try {
     const data = kind === 'tubo' ? tuboData() : null;
     const { blob } = await sh.build(data);
+    if (!dialog.open||!pending.isConnected) return;
     const c = CHU[kind]; c.data = data;
     if (c.url) URL.revokeObjectURL(c.url);
     c.blob = blob; c.url = URL.createObjectURL(blob);
-    if (!dialog.open) return;
     dialog.innerHTML = `<div class="dlg cardlg">${head}
       <p class="hint">${sh.hint}</p>
       <div class="cardprev"><img src="${c.url}" alt="${sh.alt}"></div>
       <button class="btn primary block" data-act="chu-share" data-k="${kind}">Compartir</button>
       ${kind === 'tubo' ? `<label class="tube-size">Formato de impresión<select id="tubeheight"><option value="150">35 × 150 mm</option><option value="200" selected>35 × 200 mm</option></select></label><button class="btn block" data-act="tubo-pdf" ${data.rows.length ? '' : 'disabled'}>Descargar PDF a tamaño real</button><button class="btn block whatsapp-summary-btn" data-act="wa-summary">RESUMEN PARA WHATSAPP</button><p class="hint">Imprime al 100 %. Si no cabe, se divide en tiras numeradas. Comprueba la regla de 5 cm.</p>` : ''}
       <button class="btn block" data-act="chu-save" data-k="${kind}">Descargar la imagen</button></div>`;
-  } catch (e) { dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
+  } catch (e) { if(dialog.open&&pending.isConnected)dialog.innerHTML = `<div class="dlg">${head}<p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`; }
 }
 const openChuleta = () => openSheet('chuleta'), openTubo = () => openSheet('tubo');
 const chuName = (kind = 'chuleta') => `${SHEETS[kind].file}-${S.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-') || 'ruta'}.png`;
@@ -9059,19 +9093,21 @@ async function planLink() {
   // Intenta conservar el máximo detalle dentro del límite del lector.
   // Si el trazado se acorta demasiado o desplaza un punto táctico, no crea
   // un enlace que parezca válido pero lleve a otro lugar.
-  for(const max of [...new Set([5000,2000,1000,500,250].map(n=>Math.min(n,S.full.points.length)))]){
+  // La ventana puede volver al Planner mientras se comprime la ruta elegida.
+  const {full:source,surfOffset,range,wps}=S;
+  for(const max of [...new Set([5000,2000,1000,500,250].map(n=>Math.min(n,source.points.length)))]){
     try{
-      const code=await R.encodePlan(plan,S.full.points,{max});
+      const code=await R.encodePlan(plan,source.points,{max});
       const decoded=await R.decodePlan(code);
-      const full=R.buildTrack(decoded.points.map(([lat,lon,ele])=>({lat,lon,ele}))),dist=S.full.distance;
+      const full=R.buildTrack(decoded.points.map(([lat,lon,ele])=>({lat,lon,ele}))),dist=source.distance;
       if(Math.abs(full.distance/dist-1)>.01)continue;
-      const offset=S.surfOffset||0,to=decoded.range?.[0]||0;
-      const anchors=[...(S.range||[]).map(d=>({original:d,shared:d*full.distance/dist})),
-        ...S.wps.map((w,i)=>({original:w.d+offset,shared:decoded.wps[i]?.d+to})),
+      const offset=surfOffset||0,to=decoded.range?.[0]||0;
+      const anchors=[...(range||[]).map(d=>({original:d,shared:d*full.distance/dist})),
+        ...wps.map((w,i)=>({original:w.d+offset,shared:decoded.wps[i]?.d+to})),
         ...refills.map((w,i)=>({original:w.d+offset,shared:decoded.fuel.refills[i]?.d+to}))];
       if(anchors.some(({original,shared})=>{
         if(!Number.isFinite(shared))return true;
-        const a=R.pointAt(S.full.points,original),b=R.pointAt(full.points,shared);
+        const a=R.pointAt(source.points,original),b=R.pointAt(full.points,shared);
         return R.haversine(a.lat,a.lon,b.lat,b.lon)>50;
       }))continue;
       return `${location.href.split('#')[0]}#p=${code}`;
@@ -9079,20 +9115,21 @@ async function planLink() {
   }
   throw Error('El trazado no cabe con precisión suficiente en el enlace; exporta el archivo en su lugar');
 }
-async function linkAction(share) {
+async function linkAction(share,report=toast) {
   try {
+    const name=S.name;
     // Los enlaces v1 solo incluyen los ajustes. El horario del remitente es orientativo.
     const ref = S.exp.reference ? withSharePlan(() => `${referenceLabel(S.exp.reference)} · ${dur(S.tl.total)} · llegada ${hm(S.start + S.tl.total)}`) : '';
     const url = await planLink(), kb = (url.length / 1000).toFixed(1).replace('.', ',');
     const note = url.length > 2600 ? ` Es largo (${kb} KB): si WhatsApp lo corta, comparte mejor el .gpx.` : ` (${kb} KB)`;
     if (share && navigator.share) {
-      const text = ref ? `${S.name}\n${ref}\nAl abrir el enlace se recalcula el horario.` : `Plan de ruta: ${S.name}`;
-      try { await navigator.share({ title: S.name, text, url }); } catch (e) { if (e.name !== 'AbortError') throw e; }
+      const text = ref ? `${name}\n${ref}\nAl abrir el enlace se recalcula el horario.` : `Plan de ruta: ${name}`;
+      try { await navigator.share({ title:name, text, url }); } catch (e) { if (e.name !== 'AbortError') throw e; }
     } else {
       await navigator.clipboard.writeText(ref?`${ref}\nAl abrir el enlace se recalcula el horario.\n${url}`:url);
-      toast(ref ? `Enlace copiado. El horario se recalcula al abrirlo.${note}` : `Enlace copiado.${note}`);
+      report(ref ? `Enlace copiado. El horario se recalcula al abrirlo.${note}` : `Enlace copiado.${note}`);
     }
-  } catch (e) { toast(`No se ha podido crear el enlace (${e.message})`, true); }
+  } catch (e) { report(`No se ha podido crear el enlace (${e.message})`, true); }
 }
 /** Al abrir la página con un enlace de plan (#p=…): se lee, se enseña lo que es y se pregunta antes de abrirlo. */
 let SHARED = null;
@@ -9138,11 +9175,12 @@ function cardForTimeline() {
 async function openCard() {
   dialog.innerHTML = '<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="hint">Preparando la imagen…</p></div>';
   if (!dialog.open) dialog.showModal();
+  const pending=dialog.firstElementChild;
   try {
     const { blob, tiles } = await buildCard(withSharePlan(cardForTimeline));
+    if (!dialog.open||!pending.isConnected) return;
     if (CARD.url) URL.revokeObjectURL(CARD.url);
     CARD.blob = blob; CARD.url = URL.createObjectURL(blob);
-    if (!dialog.open) return;
     dialog.innerHTML = `<div class="dlg cardlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>
       ${tiles ? '' : '<p class="hint">No se ha podido cargar el fondo del mapa (sin conexión con OpenStreetMap): la ruta sale sobre fondo liso.</p>'}
       <div class="cardprev"><img src="${CARD.url}" alt="Ficha de la ruta: mapa con el viento, perfil y tiempo"></div>
@@ -9153,6 +9191,7 @@ async function openCard() {
       <button class="btn block" data-act="tubo">${ic('clip')} Chuleta de tubo: qué tomar y dónde</button>
       <button class="btn block" data-act="link-share">${ic('link')} Compartir el enlace del plan</button></div>`;
   } catch (e) {
+    if (!dialog.open||!pending.isConnected) return;
     dialog.innerHTML = `<div class="dlg"><h3>Ficha para compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3><p class="warn">No se ha podido crear la imagen (${esc(e.message)}).</p></div>`;
   }
 }
@@ -9387,7 +9426,7 @@ dialog.addEventListener('close', () => {
   if(libraryShare){
     if(libraryShare.overlay)return;
     if(libraryShare.previous)return restoreLibraryShare();
-    if(libraryShare.fromHome)main.querySelector('.hm-go [data-act="lib-share"]')?.focus({preventScroll:true});
+    if(libraryShare.origin==='home')main.querySelector('.hm-go [data-act="lib-share"]')?.focus({preventScroll:true});
     libraryShare=null;
     return;
   }
@@ -9455,7 +9494,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'recent') showRecent();
   else if(act==='multi-open'||act==='multi-current')showMulti(b.dataset.id);
   else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
-  else if(act==='lib-share')showLibraryShare(b.dataset.id,b.dataset.origin==='home');
+  else if(act==='lib-share')showShareMenu(b.dataset.id,b.dataset.origin==='home'?'home':'library');
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
   else if(act==='lib-options')libraryMenu(b.parentElement);
   else if(act==='lib-delete'){if(confirm('¿Eliminar esta ruta y su preparación local?'))await libraryDelete(b.dataset.id);}
@@ -9463,7 +9502,7 @@ document.addEventListener('click', async (e) => {
   else if(act==='lib-repeat')repeatLibraryRoute(b.dataset.id);
   else if(act==='lib-compare')await hubOpen(b.dataset.id,'analytics');
   else if(act==='lib-book')openLibraryBook(b.dataset.id);
-  else if(act==='lib-run')await libraryRun(b.dataset.do,b);
+  else if(act==='lib-run'||act==='llevar-go')await runShareAction(b.dataset.do,b);
   else if (act === 'lib-copy-plan' || act === 'lib-copy-display') await copyLibraryCode(b,act==='lib-copy-plan');
   else if (act === 'lib-prepare') await prepareLibraryCodes(b);
   else if (act === 'hub-race' || act === 'hub-analytics') hubChoose(act === 'hub-race' ? 'race' : 'analytics');
@@ -9492,7 +9531,7 @@ document.addEventListener('click', async (e) => {
   else if ((act==='hub-enruta'||act==='rd-point')&&raceSnapshot) {
     openRaceMobile({route:raceSnapshot.route,preparePaths:prepareMobilePaths,turns:raceSnapshot.fit?.navigation?.turns,focusD:act==='rd-point'?Number(b.dataset.d):undefined});
   }
-  else if (act === 'close') {if(libraryShare?.previous)restoreLibraryShare();else dialog.close();}
+  else if (act === 'close'||act==='share-back') {if(libraryShare?.previous)restoreLibraryShare();else dialog.close();}
   else if (act === 'example') {
     try { const res = await fetch('ejemplo.gpx'); const g = R.parseGPX(await res.text()); openRoute(g.name, g.points,CLOUD_CONFIG?.pilot===true?{id:'tv-pilot-v48-example'}:null); }
     catch { toast('No se ha podido cargar la ruta de ejemplo', true); }
@@ -9599,31 +9638,7 @@ document.addEventListener('click', async (e) => {
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;
     if (act === 'race-back' && dialog.querySelector('.race-dlg[data-origin="hub"]')) return showRaceActions();
-    dialog.innerHTML = `<div class="dlg sheet"><h3>Llevar y compartir <button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3>
-      <h4 class="share-group">Al ciclocomputador</h4><div class="sheetgrid share-list">
-        <button class="sheetbtn go" data-act="fit-menu">${ic('downloadmenu')}<span class="share-text"><b>Trayecto FIT o GPX</b><small>Descargar o enviar, con sus avisos</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="race-open">${ic('watch')}<span class="share-text"><b>Preparar Race Display</b><small>Elegir pantalla · Personalizar · Compartir</small></span>${ic('chevronright')}</button>
-      </div><h4 class="share-group">Para llevar encima</h4><div class="sheetgrid share-list">
-        <button class="sheetbtn" data-act="llevar-go" data-do="tubo">${ic('clip')}<span class="share-text"><b>Chuleta de tubo</b><small>Comida, bebida y recargas</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="llevar-go" data-do="chuleta">${ic('clip')}<span class="share-text"><b>Chuleta de ruta</b><small>Puertos y avituallamientos</small></span>${ic('chevronright')}</button>
-      </div><h4 class="share-group">A la grupeta</h4><div class="sheetgrid share-list">
-        <button class="sheetbtn" data-act="llevar-go" data-do="card">${ic('image')}<span class="share-text"><b>Ficha</b><small>Imagen con mapa, perfil y tiempo; puede llevar el .gpx</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="wa-summary">${ic('image')}<span class="share-text"><b>Resumen para WhatsApp</b><small>Imagen del plan</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="whatsapp">${ic('share')}<span class="share-text"><b>Texto por WhatsApp</b><small>Abre WhatsApp con el resumen escrito</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="brief">${ic('clip')}<span class="share-text"><b>Resumen para la grupeta</b><small>Copiar el texto</small></span>${ic('chevronright')}</button>
-      </div><h4 class="share-group">Enlace del plan</h4><div class="sheetgrid share-list">
-        <button class="sheetbtn" data-act="llevar-go" data-do="link">${ic('share')}<span class="share-text"><b>Compartir enlace</b><small>Tu ruta, hora y ritmo, sin archivo</small></span>${ic('chevronright')}</button>
-        <button class="sheetbtn" data-act="link-copy">${ic('link')}<span class="share-text"><b>Copiar enlace</b><small>No se guarda en ningún servidor: va todo dentro</small></span>${ic('chevronright')}</button>
-      </div></div>`;
-    if(!dialog.open)dialog.showModal();
-    dialog.scrollTop=0;
-  }
-  else if (act === 'llevar-go') {
-    const what = b.dataset.do; dialog.close();
-    if (what === 'card') openCard();
-    else if (what === 'chuleta') openChuleta();
-    else if (what === 'tubo') openTubo();
-    else if (what === 'link') linkAction(true);
+    showShareMenu(S.id,'planner');
   }
   else if (act === 'sec-close') goTo('top');
   else if (act === 'prof-full') openPfull();
@@ -9644,7 +9659,6 @@ document.addEventListener('click', async (e) => {
     catch (e) { toast(`No se ha podido crear el PDF (${e.message})`, true); }
     b.disabled = false;
   }
-  else if (act === 'brief') copyBrief();
   else if (act === 'gear-add') {
     const inp = document.getElementById('gearnew'), label = (inp?.value || '').trim().slice(0, 40); if (!label) { inp?.focus(); return; }
     const { st } = gearItems(); st.manual.push({ id: `m${Date.now().toString(36)}`, label }); saveGear(st); update(); document.getElementById('gearnew')?.focus();
@@ -9654,7 +9668,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'gear-show') { store.set(K_GEARB, { hidden: [] }); update(); }
   else if (act === 'gear-clear') { const { st } = gearItems(); st.done = {}; saveGear(st); update(); }
   else if (act === 'gear-go') { document.getElementById('qv')?.close(); plannerLink('f-equipo'); }
-  else if (act === 'link-copy') linkAction(false);
   else if (act === 'link-share') linkAction(true);
   else if (act === 'shared-open') openShared();
   else if (act === 'climb-rename') {
@@ -9836,10 +9849,6 @@ document.addEventListener('click', async (e) => {
       toast(cut ? `Curso .fit con ${n} avisos (el FIT incluye hasta ${MAX_COURSE_POINTS}; quedan fuera ${cut}, los menos importantes)` : `Curso .fit con ${n} aviso${n === 1 ? '' : 's'}`);
       if (mode !== 'off') await keepAnalyticsPlan(mode,'fit');
     } catch (e) { toast(`No se ha podido crear el .fit: ${e.message}`, true); }
-  }
-  else if (act === 'whatsapp') {
-    try {window.open(`https://wa.me/?text=${encodeURIComponent(shareText())}`, '_blank', 'noopener');}
-    catch(e){toast(e.message,true);}
   }
   else if (act === 'card') openCard();
   else if (act === 'card-share') shareCard();
