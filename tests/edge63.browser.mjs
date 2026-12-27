@@ -30,6 +30,9 @@ try{
     const button=act=>dlg.locator('[data-act="'+act+'"]:visible').first();
     await page.locator('#top [data-act="llevar"]').first().click();
     await button('race-open').click();
+    const currentStep=dlg.locator('.rd-step[aria-current="step"]');
+    assert.equal(await currentStep.getAttribute('data-step'),'3');
+    assert.ok(await dlg.locator('[data-studio-step="3"]').isVisible());
     const owner=dlg.locator('#studio-owner');
     const check=async()=>{
       const plan=decodeRacePlan(await dlg.locator('#race-code-text').inputValue());
@@ -46,6 +49,8 @@ try{
     assert.equal(on.decoded.edge63.fitAlerts,true);
     assert.equal(on.decoded.view.autoClimb,true);
     assert.ok(on.decoded.profile.length>24);
+    await dlg.locator('.rd-step[data-step="1"]').click();
+    assert.ok(await dlg.locator('[data-studio-step="1"]').isVisible());
     await button('studio-choose-layout').first().click();
     await dlg.locator('[data-act="studio-step"][data-step="2"].rd-step').click();
     await dlg.locator('[data-studio-view="climb"]').click();
@@ -67,6 +72,7 @@ try{
     await button('edge-fit').waitFor();
     await button('race-back').click();
     await button('race-open').click();
+    assert.equal(await currentStep.getAttribute('data-step'),'3');
     assert.equal(await owner.inputValue(),'display');
     assert.equal((await check()).td,custom.td);
     await dlg.locator('[data-act="studio-step"][data-step="2"].rd-step').click();

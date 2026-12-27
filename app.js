@@ -90,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v208';
+const APP_VERSION = 'v209';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -322,6 +322,7 @@ const SVG = { up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   flag: 'M5 21V4M5 5h12l-2 4 2 4H5',
   play: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M10 8l6 4-6 4z',
   watch: 'M9 3h6l1 3H8zM8 18h8l-1 3H9zM7 6h10v12H7zM12 9v3l2 1',
+  edge: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM5 16h14M11 19h2M8 12l3-4 2 3 1-1 2 2',
   refresh: 'M20 12a8 8 0 1 0-3 6.2M20 5v5h-5',
   pin: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
@@ -2338,6 +2339,11 @@ function loadRouteInputs(name,points,settings) {
     migrateFuel();
     // ajustes guardados por versiones anteriores (velocidad media o vatios sueltos) pasan a FTP y perfil de bici
     S.pace = R.migratePace(settings.flat && !settings.pace ? { mode: 'speed', kmh: settings.flat, terrain: S.pace.terrain, rider: S.pace.rider, bike: S.pace.bike } : S.pace);
+    // La revisión de Garmin incluye el orden de las claves. Conserva el orden
+    // guardado, siempre con los valores validados y sin rescatar campos antiguos.
+    if(S.strategyRevision&&settings.pace&&Object.keys(settings.pace).every(k=>Object.hasOwn(S.pace,k))){
+      S.pace={...settings.pace,...S.pace};
+    }
   }
   // Consultar una salida conserva su fecha. Una importación nueva tampoco
   // hereda la fecha de la última ruta que estuvo abierta.
@@ -2452,8 +2458,10 @@ function showLibraryCodes(box,snap){
   const settings=box.hasAttribute('data-live-plan')
     ?{...S,summary:{total:stepTimeline().total}}:recentPlan(snap.routeId);
   const changed=savedRaceChanged(settings,snap);
+  const manual=box.closest('.library-garmin');
+  manual.querySelector('[data-share-ref]').textContent='TV'+plan.id;
+  manual.querySelector('.library-code-diff').hidden=!changed;
   box.innerHTML=`<small class="library-code-meta">Garmin v${transfer.decoded?.split71?71:66} · TV${esc(plan.id)} · ${esc(referenceLabel(raceMode(plan)))}${time}</small>
-    ${changed?'<small class="library-code-diff">Planner ha cambiado. Se copian los códigos guardados.</small>':''}
     <div class="library-code-buttons">
       <div><span>Casilla 1</span><b>Código del plan</b></div><button class="btn small primary" data-act="lib-copy-plan" aria-label="Copiar código del plan" title="Casilla 1 · Código del plan">${ic('clip')} Copiar</button>
       <div><span>Casilla 2</span><b>Código de pantalla</b></div><button class="btn small primary" data-act="lib-copy-display" aria-label="Copiar código de pantalla" title="Casilla 2 · Configuración de pantalla">${ic('clip')} Copiar</button>
@@ -2475,6 +2483,8 @@ async function loadLibraryCodes(box){
   }catch{
     if(currentLibraryRow(box)){
       box.hidden=false;
+      const manual=box.closest('.library-garmin');
+      if(manual)manual.open=true;
       box.textContent=box.classList.contains('library-route-state')?'Revisar códigos Garmin':'No se han podido leer los códigos guardados. Revisa Race Display.';
     }
   }
@@ -3845,19 +3855,32 @@ function showShareMenu(id,origin){
   libraryObserver?.disconnect();
   const back=origin==='library'?'lib-share-back':'share-back';
   const destination=live?'Planner':fromHome?'Inicio':'Mis rutas';
-  const action=(what,label,icon,act='llevar-go')=>
-    `<button type="button" class="btn" data-act="${live?act:'lib-run'}" data-do="${what}" ${ready?'':'disabled'}>${ic(icon)}<b>${label}</b></button>`;
+  const target=(what,act='llevar-go')=>`data-act="${live?act:'lib-run'}" data-do="${what}" ${ready?'':'disabled'}`;
+  const action=(what,label,icon)=>
+    `<button type="button" class="btn" ${target(what)}>${ic(icon)}<b>${label}</b></button>`;
   const pair=(a,b)=>`<div class="library-launch">${a}${b}</div>`;
   const group=(title,body)=>`<h4 class="share-group">${title}</h4><div class="share-list">${body}<div class="tv-ui" data-share-status role="status"></div></div>`;
-  const codes=ready&&id?`<section class="library-garmin"><div class="library-codes" data-lib-route="${esc(id)}" ${live?'data-live-plan':''}><p class="hint" role="status">Leyendo códigos…</p></div></section>`:'';
+  const codes=ready&&id?`<details class="library-garmin">
+    <summary><span>Códigos manuales</span><b class="num" data-share-ref></b>${ic('chevronright')}
+      <small class="library-code-diff" hidden>Planner ha cambiado. Se copian los códigos guardados.</small>
+    </summary>
+    <div class="library-codes" data-lib-route="${esc(id)}" ${live?'data-live-plan':''}><p class="hint" role="status">Leyendo códigos…</p></div>
+  </details>`:'';
   dialog.innerHTML=`<div class="dlg library-share-dlg">
     <h3><button class="linkbtn rd-back" data-act="${back}" aria-label="Volver a ${destination}">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="${origin==='library'?back:'close'}" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
     ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
-    ${pair(action('enruta','En ruta','navmenu'),action('briefing','Brífing','clip'))}
     <h4 class="share-group">Al ciclocomputador</h4>
+    <div class="share-list tv-ui share-device">
+      <button type="button" class="tv-action${ready?' is-navy':''}" ${target('race','race-open')}>
+        ${ic('edge')}<span class="tv-action-copy"><b>Race Display</b><small>Enviar plan y pantalla al Garmin</small></span>${ic('chevronright')}
+      </button>
+      <button type="button" class="tv-action" ${target('fit','fit-menu')}>
+        ${ic('downloadmenu')}<b>Trayecto FIT o GPX</b>${ic('chevronright')}
+      </button>
+    </div>
     ${codes}
-    <div class="share-list">${pair(action('fit','Trayecto FIT o GPX','downloadmenu','fit-menu'),action('race','Preparar Race Display','watch','race-open'))}</div>
+    ${pair(action('enruta','En ruta','navmenu'),action('briefing','Brífing','clip'))}
     ${group('Para llevar encima',pair(action('tubo','Chuleta de tubo','clip'),action('chuleta','Chuleta de ruta','route')))}
     ${group('A la grupeta',pair(action('card','Ficha de ruta','image'),action('brief','Copiar resumen','clip'))+
       pair(action('wa-summary','Imagen por WhatsApp','image'),action('whatsapp','Texto por WhatsApp','share')))}
@@ -3902,7 +3925,7 @@ async function runShareAction(what,button){
       return;
     }
     if(what==='race'||what==='fit'){
-      await openSharedRace(()=>what==='race'?openRace(defaultRaceMode(),false,false,'share',1):openFitMenu());
+      await openSharedRace(what==='race'?openShareDisplay:openFitMenu);
       if(ctx&&libraryShare===ctx&&dialog.querySelector('.library-share-dlg'))restoreLibraryShare();
     }else if(what==='tubo')await openTubo();
     else if(what==='chuleta')await openChuleta();
@@ -8422,6 +8445,10 @@ function defaultRaceMode() {
 function plannerRaceMode(){
   return plannerMode();
 }
+function openShareDisplay(){
+  openRace(defaultRaceMode(),false,false,'share',3);
+  dialog.querySelector('.rd-step[aria-current="step"]')?.focus({preventScroll:true});
+}
 function openSharedRace(open) {
   return withSavedRace(()=>{
     open();
@@ -9624,10 +9651,10 @@ document.addEventListener('click', async (e) => {
     dialog.innerHTML=`<div class="dlg"><h3>Códigos Garmin<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p role="status">Abriendo la preparación…</p></div>`;
     const loading=dialog.firstElementChild;
     if(!dialog.open)dialog.showModal();
-    await openSharedRace(()=>openRace(defaultRaceMode(),false,false,'share',3));
+    await openSharedRace(openShareDisplay);
     if(dialog.open&&dialog.firstElementChild===loading)dialog.close();
   }
-  else if (act === 'race-open') await openSharedRace(()=>openRace());
+  else if (act === 'race-open') await openSharedRace(b.dataset.do==='race'?openShareDisplay:()=>openRace());
   else if (act === 'race-sim' || act === 'race-demo') simulateRace(act === 'race-demo');
   else if (act === 'race-replay') showRaceGuide(false);
   else if (act === 'race-demo-guide') { const fromMenu=!!dialog.querySelector('.race-actions'); if(!fromMenu)raceSnapshot=null; showRaceGuide(true,30,fromMenu?'menu':'picker'); }
@@ -9666,6 +9693,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'race-copy') { const snap=raceSnapshot; if(snap?.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics); await copyRacePlan(); }
   else if (act === 'race-back' || act === 'llevar') {
     if(libraryShare?.previous)return restoreLibraryShare();
+    // Preparar el Edge puede volver a dibujar la barra que abrió el diálogo.
+    if(b.closest('.pv-end'))dialog.addEventListener('close',()=>{
+      if(!dialog.open&&!b.isConnected)main.querySelector('.pv-end [data-act="llevar"]')?.focus({preventScroll:true});
+    },{once:true});
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="hub-list"]')){returnHome();if(!S.track){raceSnapshot=null;hubChoose('race',true);}return;}
     if(act==='race-back' && dialog.querySelector('.race-dlg[data-origin="guide"]')) return showRaceGuide(rdGuideDemo,rdGuideRate,rdGuideReturn);
     raceSnapshot=null;

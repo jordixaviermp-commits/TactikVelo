@@ -56,10 +56,13 @@ try{
     const step=n=>panel.locator(`.rd-step[data-step="${n}"]`).click();
     const viewTab=name=>panel.locator(`[data-act="studio-view"][data-studio-view="${name}"]`).click();
     const theme=panel.locator('#studio-theme');
+    assert.equal(await panel.locator('.rd-step[aria-current="step"]').getAttribute('data-step'),'3');
+    assert.ok(await panel.locator('[data-studio-step="3"]').isVisible());
+    await step(1);
     assert.equal(await panel.locator('.rd-step[aria-current="step"]').getAttribute('data-step'),'1');
+    assert.ok(await panel.locator('[data-studio-step="1"]').isVisible());
     assert.equal(await panel.locator('[data-act="studio-copy"]').isVisible(),false);
-    assert.equal(await panel.locator('.rd-step[data-step="3"]').isEnabled(),false);
-    for(const id of ['original','kj','climb','map','split'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
+    assert.ok(await panel.locator('.rd-step[data-step="3"]').isEnabled());
     for(const id of ['original','kj','climb','map','split'])await panel.locator(`[data-studio-canvas="${id}"] canvas`).waitFor({state:'attached'});
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     if(process.env.STUDIO_SCREENSHOTS)await page.screenshot({path:process.env.STUDIO_SCREENSHOTS+'/prepare-'+width+'.png'});
