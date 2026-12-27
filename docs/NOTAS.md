@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v199 · Consumo de los bidones en el Brífing
+
+- El perfil marca cada cuarto o medio bidón previsto según la fracción elegida. La numeración sigue el orden de uso y vuelve a contar las fracciones con cada carga. Los avisos en marcha conservan el filtro de terreno, paradas y comida.
+- Al tocar una fracción se ve el bidón y el volumen acumulado en la ruta. Al deslizar se puede consultar el consumo previsto entre marcas. En meta se indican el último tramo parcial y los sobrantes. Sin recordatorios se conserva el balance sin añadir marcas.
+- La demanda y el saldo se muestran al mililitro. Si la necesidad estimada supera lo que se puede beber con el plan, se distingue del consumo previsto. Las alertas de falta de agua siguen usando la simulación original.
+
 ## v198 · Carreras por etapas y salidas de varios días
 
 - En Mis rutas → Varios días se puede crear una carrera por etapas o una salida de varios días. Cada grupo reúne los recorridos de una edición concreta. Se pueden elegir rutas guardadas o importar varios GPX y FIT juntos, ordenar las etapas y marcar una como objetivo.

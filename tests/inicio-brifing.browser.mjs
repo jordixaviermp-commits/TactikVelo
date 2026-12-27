@@ -7,12 +7,16 @@ import {launch,openPlan,springs} from './detalle.mjs';
 const browser=await launch(),water=await springs();
 const sky=h=>({temperature_2m:12+h/2,apparent_temperature:10+h/2,wind_speed_10m:6+h,wind_gusts_10m:12+h*1.5,wind_direction_10m:(200+h*9)%360,precipitation_probability:h>12?40:5,precipitation:0,cloud_cover:20});
 async function run(width,height){
-  const o=await openPlan(browser,{width,height,touch:true,water,sky,inject:'globalThis.TV={get S(){return S},retime,update,renderHome};'}),{page,errors}=o;
+  const o=await openPlan(browser,{width,height,touch:true,water,sky,inject:'globalThis.TV={get S(){return S},retime,update,renderHome,workConfig,fuel};'}),{page,errors}=o;
   const cdp=await page.context().newCDPSession(page),send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
   const drag=async(b,from,to,y)=>{await send('touchStart',b.x+b.width*from,b.y+y);for(let i=1;i<=10;i++){await send('touchMove',b.x+b.width*(from+(to-from)*i/10),b.y+y);await page.waitForTimeout(16)}await send('touchEnd');await page.waitForTimeout(250)};
   const box=sel=>page.locator(sel).first().boundingBox();
   const wide=async name=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width} · ${name}: se sale`);
-  await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
+  await page.evaluate(()=>{
+    TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});
+    TV.fuel().strategy={...TV.workConfig(),drinkPortion:1};
+    TV.retime();TV.update();
+  });
 
   const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
   assert.match(margin,/^Con margen /);
@@ -36,6 +40,12 @@ async function run(width,height){
   assert.equal(await graph.locator('.gl-band').count(),1);
   assert.ok(await graph.locator('.bf-steps li').count()>=5);
   await graph.locator('.gl-plot').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  const quarter=graph.locator('.gl-pin.rm-drink').first(),drop=await quarter.boundingBox();
+  assert.equal(await quarter.textContent(),'¼');
+  await page.touchscreen.tap(drop.x+drop.width/2,drop.y+drop.height/2);
+  assert.match(await graph.locator('output').innerText(),/Bidón 1 · ¼ · \d+ ml acumulados/);
+  await graph.locator('[data-glance]').press('Home');
+  assert.match(await graph.locator('output').innerText(),/Bebida acumulada · 0 ml/);
   const pin=graph.locator('.gl-pin.rm-food').first(),pos=await pin.boundingBox();
   await page.touchscreen.tap(pos.x+pos.width/2,pos.y+pos.height/2);
   assert.ok((await graph.locator('output').innerText()).includes((await pin.getAttribute('title')).split(' · ')[2]));

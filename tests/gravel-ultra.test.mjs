@@ -40,15 +40,14 @@ test('La madrugada acaba al amanecer. Tiempo, luces y avisos distinguen una lleg
 });
 test('Las cantidades entre recargas suman el consumo total pese a los cambios de temperatura',()=>{
   const amount=ms=>Math.max(600*ms/H,402.5*Math.min(ms/H,4)+900*Math.max(0,ms/H-4));
-  const parts=[0,4].map(t=>segmentDemand(amount,t*H,(t+4)*H,8*H,false));
+  const parts=[0,4].map(t=>segmentDemand(amount,t*H,(t+4)*H));
   assert.deepEqual(parts,[2400,2810]);
   assert.equal(parts[0]+parts[1],5210);
   const rate=t=>t*501.3;
-  for(const official of [true,false]){
-    const legs=[0,1,2].map(n=>segmentDemand(rate,n,n+1,3,official));
-    assert.equal(legs[0],official?502:510);
-    assert.equal(legs.reduce((s,n)=>s+n),1510);
-  }
+  const legs=[0,1,2].map(n=>segmentDemand(rate,n,n+1));
+  assert.deepEqual(legs,[502,501,501]);
+  assert.equal(legs.reduce((s,n)=>s+n),1504);
+  assert.equal(segmentDemand(t=>t*(500+1e-10),0,1),500);
 });
 test('Gravel no suma asfalto, huecos ni partes sin clasificar al tramo continuo',()=>{
   const parts=[[5000,9000,'sendero'],[0,5000,'pista'],[9000,12000,''],[12000,19000,'pista'],[20000,24000,'pista'],[24000,30000,'carretera']];

@@ -1,13 +1,14 @@
 // Brífing: lo que hay que saber antes de salir, por orden. Primero el día, después qué pasa y a qué hora, y por último qué llevar.
 // Aquí solo se elige y se pinta; las cifras llegan de app.js ya calculadas.
 import {numberKm} from './en-ruta-view.js';
+import {demandMl} from './drink-effort.js';
 import {esc,badge,n0,plural} from './sheet-rows.js';
 import {mobilePlan} from './en-ruta-plan.js';
 import {glanceHtml,glanceRead,glanceKey} from './glance.js';
 import {icon} from './book-view.js';
 
 const grams=g=>n0(g)+' g';
-const volume=ml=>ml>=1000?(ml/1000).toLocaleString('es-ES',{maximumFractionDigits:2})+' L':n0(ml)+' ml';
+const volume=ml=>ml>=1000?(ml/1000).toLocaleString('es-ES',{maximumFractionDigits:3})+' L':n0(ml)+' ml';
 const bottleHc=b=>b.hc>0?grams(b.hc)+' HC':b.na>0?'Sales · 0 g HC':'Solo agua';
 /** Conserva la mezcla de cada grupo aunque dos bidones tengan el mismo tamaño. */
 export function bottleText(bottles){
@@ -68,17 +69,29 @@ export function supplyPoints(points,supply,refillName,minutes=new Map()){
   });
 }
 
-/** Las mismas etiquetas de comida y bebida de En ruta, con la hora de paso del Planner. */
-export function briefingMarks({total,clock,meals,drinks,points,stops}){
+// Cada fracción muestra lo consumido de ese bidón, nunca una orden de ingerir
+// ese volumen de golpe. Una recarga es otra carga del bidón que ya llevabas.
+const fractions=['','¼','½','¾','Fin'];
+function bottleMark(m,afterSupply){
+  const name=(afterSupply?'Carga ':'Bidón ')+m.bottle;
+  const state=m.quarter===4?(afterSupply?'terminada':'vacío'):fractions[m.quarter];
+  return {d:m.d,kind:'drink',fraction:fractions[m.quarter],
+    label:name+' · '+state+' · '+volume(demandMl(m.totalMl))+' acumulados'};
+}
+
+/** Las comidas mantienen las etiquetas de En ruta y la hora es la de paso del Planner. */
+export function briefingMarks({total,clock,meals,progress,points,stops}){
   const mobileMeals=meals.filter(t=>t.items.length).map(t=>({d:t.d,
     items:t.items.map(i=>({n:i.n,kind:i.food?.kind,name:i.food?.name||i.name,hc:i.food?.hc??i.hc,ml:i.food?.ml}))}));
-  const takes=mobilePlan({distance:total,mobileMeals,drinkReminders:drinks})
+  const takes=mobilePlan({distance:total,mobileMeals})
     .filter(x=>x.kind==='food'||x.kind==='drink');
+  const firstSupply=Math.min(Infinity,...points.filter(p=>!p.skip).map(p=>p.d));
+  const drinks=(progress?.marks||[]).map(m=>bottleMark(m,m.d>firstSupply));
   const supplies=points.filter(p=>!p.skip).map(p=>({d:p.d,kind:p.kind,label:[p.action,
     !stops.some(s=>s.kind==='stop'&&Math.abs(s.d-p.d)<1)&&(p.name||p.font),
     !p.confirmed&&p.kind==='water'&&'Sin confirmar'].filter(Boolean).join(' · ')}));
   const posts=stops.filter(s=>s.kind==='stop').map(s=>({d:s.d,kind:s.kind,label:[s.title,s.note].filter(Boolean).join(' · ')}));
-  return [...posts,...supplies,...takes].sort((a,b)=>a.d-b.d).map(x=>({...x,at:clock(x.d)}));
+  return [...posts,...supplies,...takes,...drinks].sort((a,b)=>a.d-b.d).map(x=>({...x,at:clock(x.d)}));
 }
 
 // En una ultra se agrupan únicamente los símbolos cercanos de la misma clase.
@@ -95,7 +108,7 @@ function profilePins(marks,total){
     }
     for(const group of groups){
       const label=group.map(x=>'km '+numberKm(x.d)+' · '+x.at+' · '+x.label).join('\n');
-      pins.push({kind,d:group[0].d,label,group,text:group.length>1?'×'+group.length:''});
+      pins.push({kind,d:group[0].d,label,group,text:group.length>1?'×'+group.length:group[0].fraction||''});
     }
   }
   return pins;
@@ -104,16 +117,16 @@ function profilePins(marks,total){
 function stepsHtml(marks,open,finish){
   if(!marks.length&&!finish)return '';
   const rows=list=>`<ol>${list.map(m=>`<li><b>km ${numberKm(m.d)}</b><time>${esc(m.at)}</time><i class="rm-${m.kind}">${icon(m.kind)}</i><span>${esc(m.label)}</span></li>`).join('')}</ol>`;
-  const limit=marks.length>6?4:marks.length;
+  const limit=marks.length>8?4:marks.length;
   const more=marks.length>limit?`<details data-sec="briefing-steps" ${open?'open':''}><summary>Ver ${marks.length-limit} más</summary>${rows(marks.slice(limit))}</details>`:'';
   return `<div class="bf-steps" aria-label="Qué toca en cada kilómetro">${rows(marks.slice(0,limit))}${more}${finish?'<p>'+esc(finish)+'</p>':''}</div>`;
 }
 
-export function briefingProfile({id,track,marks,read,bands,dry,highlight,label,arrival,open,supply}){
+export function briefingProfile({id,track,marks,read,bands,dry,highlight,label,arrival,open,supply,progress,consumedAt}){
   const total=track.distance,pins=profilePins(marks,total);
   glanceRead(id,d=>{
     const nearest=marks.reduce((best,m)=>!best||Math.abs(m.d-d)<Math.abs(best.d-d)?m:best,null);
-    const near=nearest&&Math.abs(nearest.d-d)<=total*.015;
+    const near=nearest&&Math.abs(nearest.d-d)<=(nearest.fraction?1:total*.015);
     const here=near?marks.filter(x=>Math.abs(x.d-nearest.d)<1):[];
     const where=near&&numberKm(d)!==numberKm(nearest.d)?'km '+numberKm(nearest.d)+' · '+esc(nearest.at)+' · ':'';
     const grouped=near?pins.filter(p=>p.group.length>1&&Math.abs(p.d-nearest.d)<1)
@@ -121,13 +134,23 @@ export function briefingProfile({id,track,marks,read,bands,dry,highlight,label,a
     const action=here.length?'<b>'+where+esc(here.map(x=>x.label).join(' · '))+'</b>':'';
     const out=dry.some(x=>d>=x.from&&d<=x.to);
     const extra=grouped.map(m=>'km '+numberKm(m.d)+' · '+esc(m.at)+' · '+esc(m.label));
-    return [read(d),out&&'<b class="pv-out">Sin agua</b>',action,...extra].filter(Boolean).join(' · ');
+    const balance=consumedAt&&progress?.consumedMl>0&&!here.some(x=>x.fraction)?
+      'Bebida acumulada · '+volume(demandMl(consumedAt(d))):'';
+    return [read(d),out&&'<b class="pv-out">Sin agua</b>',balance,action,...extra].filter(Boolean).join(' · ');
   });
   const plot=glanceHtml(id,track,{axis:true,tapPins:true,bands,dry,highlight,label,pins,
     order:[['stop','water','bottle'],['food'],['drink']],ends:'Prevista '+arrival,
     rest:marks.length?'Toca una marca o desliza':'Pasa el dedo por el perfil'});
-  const finish=supply?.finishMl>=1?'En meta · quedan '+volume(supply.finishMl)+(supply.finishHc>=.5?' con '+grams(supply.finishHc)+' HC':''):'';
-  return {plot:glanceKey(marks)+plot,steps:stepsHtml(marks,open,finish)};
+  const hasProgress=progress?.marks.length>0;
+  const names=hasProgress?{drink:['marca de bebida','marcas de bebida']}:{};
+  const amount=demandMl(progress?.consumedMl||0);
+  const last=hasProgress?demandMl(progress.marks.at(-1).totalMl):0;
+  const tail=last&&amount>last?volume(amount-last)+' desde la última marca':'';
+  const consumed=amount?'Bebida prevista · '+volume(amount)+(tail?' ('+tail+')':''):'';
+  const rest=supply?.finishMl>=1?'En meta quedan '+volume(Math.floor(supply.finishMl+1e-8))+
+    (supply.finishHc>=.5?' con '+grams(supply.finishHc)+' HC':''):'';
+  const hint=hasProgress?'<p class="bf-progress-note">Las fracciones indican el consumo acumulado de cada bidón. Los avisos se adaptan al terreno.</p>':'';
+  return {plot:glanceKey(marks,false,names)+plot+hint,steps:stepsHtml(marks,open,[consumed,rest].filter(Boolean).join(' · '))};
 }
 
 const hasWind=w=>!w.out&&w.kind&&Number.isFinite(w.wind);
