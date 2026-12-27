@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v208 · Muros y grandes puertos en el perfil del Planner
+
+- Las etiquetas de muro mantienen la selección de los tres más relevantes y llevan una guía discontinua hasta su kilómetro sobre el relieve, también en los extremos del perfil.
+- El área en lima comprende todos los puertos completos de 1.ª categoría y especial (HC), calculados con el criterio de Ruta. Se distinguen las categorías en la leyenda. El resto del relieve permanece neutro.
+- El viento de cara conserva su contorno rojo por encima de los muros y los puertos. No se modifican los cálculos del motor, Garmin ni el resto de perfiles.
+
 ## v207 · Mapa + XCM a media pantalla
 
 En Race Display, abre Mapa + XCM para elegir dos datos bajo el mapa. De inicio se muestran potencia de 3 segundos y trabajo acumulado en kJ. Puedes ver el resultado en el simulador. La pantalla principal y la banda de tres datos mantienen sus propios ajustes.
