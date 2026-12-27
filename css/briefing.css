@@ -47,7 +47,35 @@
 .bf-alert b{display:block;font:680 1rem/1.3 var(--font)}.bf-alert small{color:var(--navy);font:540 var(--tv-meta)/1.35 var(--font)}
 .bf-card{border:1px solid var(--line);border-radius:var(--tv-radius);background:var(--surface);overflow:hidden}
 .bf-card>h3.tv-section{margin:0;padding:12px 14px 10px;border-bottom:1px solid var(--line)}
-.bf-sky{padding:12px 14px}
+.bf-tile.is-bottle .bf-note{white-space:pre-line}
+.bf-carbs .bf-target,.bf-carbs p,.bf-steps{font:560 var(--tv-meta)/1.35 var(--font);overflow-wrap:anywhere}
+.bf-carbs .bf-target{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;padding:6px 10px 0}
+.bf-carbs .bf-target b{font:700 var(--tv-label)/1.3 var(--font)}
+.bf-carbs :is(.bf-target span,p),.bf-steps :is(time,p){color:var(--muted)}
+.bf-carbs .br-loaded{padding:6px 0;border:0}
+.bf-carbs .br-loaded>div{padding-block:0}
+.bf-carbs .br-loaded strong{white-space:nowrap}
+.bf-carbs p,.bf-steps p{border-top:1px solid var(--line);margin:0;padding:5px 10px}
+.bf-sky{padding:10px 14px;min-width:0;container-type:inline-size}
+.bf-sky .gl-read output{min-width:0;overflow-wrap:anywhere}
+.bf-sky .gl-plot .gl-pin{font:700 var(--tv-meta)/1 var(--mono);letter-spacing:-.06em}
+.bf-sky .gl-plot .gl-pin{pointer-events:none;z-index:1}
+.bf-sky .gl-key{gap:4px 10px}
+.bf-sky .gl-key i svg,.bf-steps i svg{width:13px;height:13px}
+.bf-sky .bf-air{margin:4px 0 0}
+.bf-steps{margin-top:8px}
+.bf-steps ol{list-style:none;padding:0;margin:0}
+.bf-steps li{display:grid;grid-template-columns:5.25em 3.4em 19px minmax(0,1fr);align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)}
+.bf-steps :is(time,b){font:640 var(--tv-meta)/1.3 var(--mono);letter-spacing:-.05em}
+.bf-steps i{display:grid;place-items:center;width:19px;height:19px;background:var(--pin);color:var(--glyph);border-radius:50%;border:1px solid var(--navy)}
+.bf-steps i.rm-bottle{background:var(--meteo);color:var(--surface)}
+.bf-steps i svg{stroke:currentColor;fill:none;stroke-width:2}
+.bf-steps p{padding:6px 0 0}
+.bf-steps summary{cursor:pointer;min-height:var(--tv-hit);padding:12px 0;border-top:1px solid var(--line);color:var(--meteo)}
+@container (max-width:680px){
+  .bf-sky .gl-plot.has-pins{--up:calc(5px + 25px*var(--rows))}
+  .bf-sky :is(.gl-pin,.gl-stem){--at:var(--row)}
+}
 .bf-air{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0 0 4px;color:var(--muted);font:560 var(--tv-meta)/1.4 var(--font)}
 .bf-sun{margin:0;padding:11px 14px}
 .bf-air b{color:var(--navy);font:700 var(--tv-label)/1.3 var(--mono);letter-spacing:-.04em}

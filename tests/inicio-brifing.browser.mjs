@@ -27,6 +27,19 @@ async function run(width,height){
   assert.match(await tile('food').innerText(),/\d+ g en \d+ uds\./);
   assert.match(await tile('wind').innerText(),/Viento de cara[\s\S]*(min|h|Nada)/);assert.match(await tile('stop').innerText(),/Parar[\s\S]*km 30,0[\s\S]*Bar de la plaza/);
   await wide('brífing');await o.shot('brifing');
+  // Una entrega de agua en un puesto comparte km, pero cada acción se puede leer.
+  const graph=page.locator('.bf-sky'),portion=await page.locator('.bf-carbs .br-loaded strong').allTextContents();
+  assert.equal(portion.length,3);
+  assert.match(await tile('bottle').innerText(),/g HC por bidón/);
+  for(const name of ['food','stop','water'])assert.ok(await graph.locator('.gl-pin.rm-'+name).count()>0);
+  assert.equal(await graph.locator('.gl-axis').count(),1);
+  assert.equal(await graph.locator('.gl-band').count(),1);
+  assert.ok(await graph.locator('.bf-steps li').count()>=5);
+  await graph.locator('.gl-plot').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  const pin=graph.locator('.gl-pin.rm-food').first(),pos=await pin.boundingBox();
+  await page.touchscreen.tap(pos.x+pos.width/2,pos.y+pos.height/2);
+  assert.ok((await graph.locator('output').innerText()).includes((await pin.getAttribute('title')).split(' · ')[2]));
+  assert.ok(await graph.locator('[data-glance]').evaluate(e=>!e.getAttribute('aria-valuetext').includes('<b>')));
   // Después de la gráfica, por este orden: bebida de salida, maillot, sol y ropa; luego, lo que pasa a cada hora.
   const tops=await page.evaluate(()=>['.bf-sheet','.bf-sky','.br-start','.briefing-pack','.bf-sun','.bf-list'].map(s=>document.querySelector('.briefing '+s).getBoundingClientRect().top));
   assert.deepEqual(tops,[...tops].sort((a,b)=>a-b),`${width}: orden del brífing`);

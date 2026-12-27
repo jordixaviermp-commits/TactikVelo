@@ -751,14 +751,64 @@ export function foodGlyph(food) {
 /** Lo que se bebe por hora (ml) según la temperatura media: orientativo, cada uno puede poner el suyo. */
 export const drinkPerHour = (tempC) => { const r = fluidRange(tempC, 'normal'); return r ? r.mid : 500; };
 
+// Balance opcional de líquido y HC. Observa los cambios de existencias del
+// simulador, sin decidir qué bidón se bebe, se rellena o se entrega.
+function supplyTrace() {
+  const events = [];
+  let before = null, refill = null;
+  const volume = b => Math.max(0, b?.ml || 0);
+  const carbs = b => volume(b) * (b?.kh || 0);
+  // Elimina solo el error numérico junto a un entero. No redondear las
+  // fracciones de cada bidón antes de hacer el balance.
+  const clean = x => Math.abs(x - Math.round(x)) < 1e-8 ? Math.round(x) : x;
+  return {
+    startRefill(ms, stock) {
+      if (before) return; // dos referencias al mismo relleno
+      before = stock.slice();
+      refill = {ms, kind: 'refill', ml: 0, hc: 0, leftMl: 0, leftHc: 0};
+      events.push(refill);
+    },
+    pick(ms, bottle, old, index) {
+      // Si coincide con un relleno, se entrega el bidón tal como llegó.
+      // Los bidones nuevos se añaden al final y no forman parte de before.
+      const out = old && before ? before.splice(index, 1)[0] || old : old;
+      events.push({ms, kind: 'pick', ml: bottle.ml0, hc: bottle.hc || 0,
+        leftMl: clean(volume(out)), leftHc: clean(carbs(out))});
+    },
+    endPoint(stock) {
+      if (!before) return;
+      before.forEach((old, i) => {
+        const full = stock[i];
+        const same = Math.abs((old.kh || 0) - (full.kh || 0)) < 1e-10 &&
+          Math.abs((old.kn || 0) - (full.kn || 0)) < 1e-10;
+        if (!same) {
+          refill.leftMl += volume(old);
+          refill.leftHc += carbs(old);
+        }
+        refill.ml += volume(full) - (same ? volume(old) : 0);
+        refill.hc += carbs(full) - (same ? carbs(old) : 0);
+      });
+      for (const key of ['ml', 'hc', 'leftMl', 'leftHc']) refill[key] = clean(refill[key]);
+      before = null;
+    },
+    finish(stock) {
+      return {events, finishMl: clean(stock.reduce((n, b) => n + volume(b), 0)),
+        finishHc: clean(stock.reduce((n, b) => n + carbs(b), 0))};
+    }
+  };
+}
+
 /**
  * Bebida a lo largo de la salida: se bebe a `mlh` ml/h; los bidones (cada uno con su contenido, por ml)
  * se vacían uno tras otro y en cada relleno (ms) se llenan todos con `refill` (un alimento de tipo bebida).
  * Devuelve { hcAt(ms) (g de HC bebidos hasta ms), naAt(ms), runOut (ms en que se acaba el líquido o null),
  *   carried (ml que caben), need (ml para toda la salida) }.
  * `effort` (drink-effort.js): reparte ese consumo por tramos sin cambiar el total.
+ * `traceSupply` añade `supply` con las aportaciones (ml, hc), los restos
+ * entregados o sustituidos (leftMl, leftHc) y lo que llega a meta.
  */
-export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null, effort = null } = {}) {
+export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill = null, holders: hold = null, effort = null, traceSupply = false } = {}) {
+  const trace = traceSupply ? supplyTrace() : null;
   const mean = mlh / 3600000; // ml por ms
   // bidón fresco: lleno, con lo suyo por ml (así se puede dejar a medias y seguir luego)
   let uid = 0;   // cada llenado es un bidón distinto: así se sabe cuánto dura cada uno
@@ -783,15 +833,32 @@ export function drinkPlan(total, { mlh = 500, bottles = [], refills = [], refill
     if (left - ms > (effort ? 1 : 1e-6) && runOut === null) runOut = ms;
     ms = left;
     if (ev) {
-      if (ev.k === 0) { for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno'; }
-      if (ev.k === 0) stock = stock.map((b) => ({ id: ++uid, src: 'refill', ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
-      else if (ev.k === 1) { const nb = fresh(ev.b); nb.src = 'pick'; if (stock.length >= holders && stock.length) { let k = 0; stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; }); nb.bkh = stock[k].bkh; nb.bkn = stock[k].bkn; if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio'; stock.splice(k, 1); } stock.push(nb); }
+      if (ev.k === 0) {
+        trace?.startRefill(ms, stock);
+        for (const b of stock) if (b.last && !b.last.empty) b.last.ends = 'relleno';
+        stock = stock.map((b) => ({ id: ++uid, src: 'refill', ml: b.ml0, ml0: b.ml0, bkh: b.bkh, bkn: b.bkn, kh: refill ? refill.hc / (refill.ml || 500) : b.bkh, kn: refill ? refill.na / (refill.ml || 500) : b.bkn }));
+      } else if (ev.k === 1) {
+        const nb = fresh(ev.b);
+        nb.src = 'pick';
+        let k = -1;
+        if (stock.length >= holders && stock.length) {
+          k = 0;
+          stock.forEach((x, i) => { if (x.ml < stock[k].ml) k = i; });
+          nb.bkh = stock[k].bkh;
+          nb.bkn = stock[k].bkn;
+          if (stock[k].last && !stock[k].last.empty) stock[k].last.ends = 'cambio';
+        }
+        trace?.pick(ms, ev.b, stock[k], k);
+        if (k >= 0) stock.splice(k, 1);
+        stock.push(nb);
+      }
       next++;
+      if (trace && evs[next]?.ms !== ms) trace.endPoint(stock);
     }
   }
   const sum = (key, t) => legs.reduce((a, l) => a + l[key] * Math.max(0, Math.min(t, l.ms1) - l.ms0), 0);
   const carried = start.reduce((a, b) => a + b.ml0, 0), picked = picks.reduce((a, b) => a + b.ml0, 0);
-  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs, holders, over: Math.max(0, start.length - holders) };
+  return { hcAt: (t) => sum('hc', t), naAt: (t) => sum('na', t), runOut, carried, picked, capacity: carried + picked, need: mlh * total / 3600000, legs, holders, over: Math.max(0, start.length - holders), ...(trace ? {supply: trace.finish(stock)} : {}) };
 }
 /** Demanda y déficit previstos por intervalo entre suministros, usando el tiempo de reloj conservador.
  * points: eventos con ms (llegada), d y nombre, incluyendo fuentes, paradas y bidones recogidos.
@@ -2937,7 +3004,8 @@ export function mergeGear(prev, items, day) {
 export function inventory({ tomas = [], bottles = [], picks = [], sachets = null, totalMs = 0, gph = 0, firstStopMs = null, byPocket = true, drinkBySrc = null } = {}) {
   const H = 3600000, hr = (ms) => Math.floor(ms / H) + 1;
   const all = (tomas || []).filter((tk) => (tk.items || []).length);
-  const stopHc = Math.round(all.reduce((a, tk) => a + tk.items.filter((it) => it.id === AVIT_FOOD.id).reduce((b, it) => b + (it.hc || 0), 0), 0));
+  // Al editar una toma a mano los gramos del puesto quedan en la ficha copiada.
+  const stopHc = Math.round(all.reduce((a, tk) => a + tk.items.filter((it) => it.id === AVIT_FOOD.id).reduce((b, it) => b + (it.hc ?? it.food?.hc ?? 0) * (it.n ?? 1), 0), 0));
   const skipped = { parada: all.filter((tk) => tk.items.every((it) => it.id === AVIT_FOOD.id)).length, bebida: all.filter((tk) => tk.items.every((it) => it.id !== AVIT_FOOD.id && (it.food?.kind === 'bebida' || !(it.n > 0)))).length };
   // un alimento sin ficha (borrado de la despensa) se cuenta igual, con lo que traía la toma: no se pierde del inventario
   const asFood = (it) => it.food || { id: it.id, name: it.name || 'Alimento', hc: it.hc || 0, na: it.na || 0, kind: 'solido' };
