@@ -55,6 +55,19 @@ export function routeLight(start,end,longitude,sunAt){
     startsDark:start<first.rise||start>=first.set,endsDark:end<finish.rise||end>finish.set};
 }
 
+// En una salida que cambia de día, la referencia útil son los amaneceres
+// y ocasos que realmente se cruzan, en su orden de paso.
+export function lightLabels(start,end,sun){
+  if(!sun)return [];
+  if(calendar(start)===calendar(end))return [['Amanece',clockTime(sun.rise)],['Se pone el sol',clockTime(sun.set)]];
+  const labels=[];
+  for(const n of sun.nights){
+    if(n.from>start)labels.push(['Se pone el sol',dayClock(start,n.from)]);
+    if(n.to<end)labels.push(['Amanece',dayClock(start,n.to)]);
+  }
+  return labels;
+}
+
 // El total del Brífing y la primera recarga usan la mayor demanda acumulada
 // entre esfuerzo y clima. Restamos acumulados redondeados, sin sumar máximos
 // de escenarios distintos ni añadir redondeos por cada parada.
@@ -106,7 +119,7 @@ export function supplyLegs({total,water,stops=[],elapsed}){
   });
 }
 
-export function distancePlan({pace,points,tl,start,water,segments=[],sunAt,controls=[],waterEnd}){
+export function distancePlan({pace,points,tl,start,water,segments=[],sunAt,controls=[],stops=[],waterEnd}){
   const gravel=pace?.profile==='gravel',ultra=isUltra(tl.total);
   if(!gravel&&!ultra)return null;
   const total=points.at(-1).d,end=start+tl.total;
@@ -114,7 +127,10 @@ export function distancePlan({pace,points,tl,start,water,segments=[],sunAt,contr
   const at=d=>dayClock(start,start+elapsed(d));
   const dw=tl.t.dw||[],paused=dw.reduce((s,p)=>s+p.ms,0);
   const ground=gravel?gravelGround(segments,total):null;
-  const legs=supplyLegs({total,water,stops:dw.filter(s=>s.ms>0),elapsed});
+  // Las pausas del motor solo conservan distancia y tiempo. En Sencilla
+  // identifica las que corresponden a un puesto sin dar por hecho que hay agua.
+  const names=new Map(stops.filter(s=>s.stop>0&&s.name).map(s=>[s.d,s.name]));
+  const legs=supplyLegs({total,water,stops:dw.filter(s=>s.ms>0).map(s=>({...s,name:names.get(s.d)||s.name})),elapsed});
   const w=water?.assessment;
   const out=w?.state==='pending'?w.confirmedRunOut:w?.state==='deficit'&&!w.over?w.runOut:null;
   const problem=Number.isFinite(out)?legs.find(l=>out>=l.ms0&&out<l.ms):null;
@@ -152,7 +168,7 @@ export function distanceHtml(plan,{open=false,volume,prudent=false,compact=false
     ground?groundInfo:!water?'Sin plan de bebida':volume(key.need)+' previstos en ruta';
   const next=track&&water?legs.find(l=>!l.finish&&l.to>=track.from&&l.to<=track.to):null;
   const shortfall=deficit&&problem&&outD!=null&&outD<problem.to;
-  const cue=shortfall?'El agua se agotaría '+length(problem.to-outD)+' antes de '+(problem.finish?'meta':problem.name):
+  const cue=shortfall?'El agua se agotaría '+length(problem.to-outD)+' antes de '+(problem.finish?'meta':track?problem.name:'la recarga del km '+km(problem.to)):
     next?'Km '+km(next.to)+' · '+next.name+(next.confirmed?' · Agua registrada':' · Por confirmar'):
     w?.over||outD!=null?waterNote:'';
   const title=track||legs.length>1?between(focus.from,focus.to):length(total);

@@ -64,7 +64,9 @@
 .bf-list{list-style:none;margin:0;padding:0}.bf-list li+li{border-top:1px solid var(--line)}
 .bf-row{display:grid;grid-template-columns:52px 30px minmax(0,1fr);gap:10px;align-items:center;width:100%;min-height:58px;padding:8px 14px;border:0;background:none;color:var(--navy);text-align:left;cursor:pointer}
 .bf-row time{font:700 1rem/1.2 var(--mono);letter-spacing:-.04em}
-.bf-row time small{display:block;color:var(--muted);font:560 var(--tv-meta)/1.3 var(--font);letter-spacing:0;white-space:nowrap}
+.bf-row time small{display:block;color:var(--muted);font:560 var(--tv-meta)/1.3 var(--font);letter-spacing:0}
+.bf-tile.is-stop .bf-sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.briefing :is(.br-refill,.br-stops){overflow-wrap:anywhere}
 .bf-row span b{display:block;font:660 1rem/1.3 var(--font);overflow-wrap:anywhere}
 .bf-row span small{display:block;color:var(--muted);font:540 var(--tv-meta)/1.35 var(--font)}
 .bf-row.lv-bad{box-shadow:inset 4px 0 var(--bad)}.bf-row.lv-bad span b{color:var(--bad)}.bf-row.lv-warn{box-shadow:inset 4px 0 var(--amber)}

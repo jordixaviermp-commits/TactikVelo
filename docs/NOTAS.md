@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v195 · Nombres de los avituallamientos y horarios del Brífing
+
+- Al importar un GPX, el Brífing conserva el nombre de cada puesto. Si dos nombres empiezan igual, el detalle permite distinguirlos. Las ediciones manuales tienen prioridad. Garmin mantiene su etiqueta de hasta 15 caracteres. Los planes antiguos conservan el nombre guardado.
+- Las horas de paso indican el cambio de día con +1, +2 y así sucesivamente. La lista horaria recoge cada ocaso durante el recorrido, incluso durante una parada.
+- Cuando la previsión cubre solo parte de la ruta, se indica la cobertura parcial. El viento de cara se calcula sobre los tramos con datos. El perfil y la lista horaria incluyen las faltas de agua que calcula Bidones según el clima.
+
 ## v194 · Gravel y ultradistancia
 
 El Brífing se adapta al recorrido que se acaba de planificar. El perfil Gravel destaca la mayor distancia continua de pista o sendero clasificada en el mapa. Los huecos en la cobertura separan tramos. La estimación que el motor utiliza para los kilómetros desconocidos queda fuera del recuento.

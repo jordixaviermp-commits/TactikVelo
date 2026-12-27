@@ -877,9 +877,15 @@ export function stationTomas(times, stations = [], { winMin = 15, gapMin = 10 } 
 /** ¿Parece un avituallamiento? Por el nombre, el tipo o el símbolo del waypoint (castellano, catalán, francés, inglés). */
 const AVIT_RE = /avit|vitual|ravit|refresc|abastec|\baid\b|feed|food|\bagua\b|aigua|\beau\b|water|drink|bebida|beguda/i;
 export const isAvitWpt = (w) => AVIT_RE.test(`${w?.name || ''} ${w?.type || ''} ${w?.sym || ''} ${w?.desc || ''}`);
+const shortStationName=nm=>(nm.length>15?nm.replace(/avituallamiento|avituallament/i,'Avit.'):nm).slice(0,15).trim();
+// La etiqueta del GPX solo se usa en el Brífing. Si se ha editado el nombre,
+// manda la elección del ciclista, también en estrategias ya guardadas.
+export function briefingStationName(w){
+  return w?.file&&typeof w.gpxLabel==='string'&&w.name===shortStationName(w.gpxLabel)?w.gpxLabel:w?.name;
+}
 /**
  * Avituallamientos de los waypoints del archivo: los que lo parecen y están a menos de `maxOff` m del track,
- * con su km (el más cercano) y sin repetir los que caen a menos de 300 m de otro. Devuelve [{ d, name }].
+ * con su km (el más cercano) y sin repetir los que caen a menos de 300 m de otro. Devuelve [{ d, name, gpxLabel? }].
  */
 export function stationsFromWpts(wpts, points, { maxOff = 300 } = {}) {
   const out = [];
@@ -887,9 +893,10 @@ export function stationsFromWpts(wpts, points, { maxOff = 300 } = {}) {
     if (!isAvitWpt(w)) continue;
     const d = nearestD(points, w.lat, w.lon), p = pointAt(points, d);
     if (haversine(p.lat, p.lon, w.lat, w.lon) > maxOff || out.some((o) => Math.abs(o.d - d) < 300)) continue;
-    // como los demás waypoints, 15 letras como mucho (lo que enseña el Garmin)
+    // Se conserva el formato del punto que se envía al Garmin.
     const nm = (w.name || 'Avituallamiento').replace(/\s+/g, ' ').trim();
-    out.push({ d, name: (nm.length > 15 ? nm.replace(/avituallamiento|avituallament/i, 'Avit.') : nm).slice(0, 15).trim() });
+    const name=shortStationName(nm);
+    out.push({d,name,...(name===nm?{}:{gpxLabel:nm})});
   }
   return out.sort((a, b) => a.d - b.d);
 }
