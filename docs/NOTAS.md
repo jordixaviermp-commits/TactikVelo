@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v193 · Gravel y ultradistancia
+## v194 · Gravel y ultradistancia
 
 El Brífing se adapta al recorrido que se acaba de planificar. El perfil Gravel destaca la mayor distancia continua de pista o sendero clasificada en el mapa. Los huecos en la cobertura separan tramos. La estimación que el motor utiliza para los kilómetros desconocidos queda fuera del recuento.
 
@@ -13,6 +13,12 @@ Cada hora de paso incluye las pausas anteriores y suma un día al cruzar la medi
 Los intervalos de noche se recortan en cada amanecer y ocaso de la ruta. Los totales de bebida se reparten por diferencias de consumo acumulado para que no se sumen máximos de dos escenarios distintos.
 
 Pruebas con `node --test tests/gravel-ultra.test.mjs` y `node tests/gravel-ultra.browser.mjs`.
+
+## v193 · Astra MTB en competición
+
+- En las bajadas sostenidas con pocos giros y sin información del firme, Astra MTB aplica al ritmo de competición el mismo ajuste que ya usaba en Z2. Funciona al elegir la intensidad directamente o desde «A competir».
+- Se conservan los límites de velocidad, frenada y paso por curva. El ajuste se desactiva si hay datos del firme, una indicación de sendero, un estilo de bajada, esfuerzos fijados, objetivos de competición contradictorios o señal insuficiente.
+- No cambia el cálculo de los demás motores ni la calibración de Analytics.
 
 ## v192 · Referencia de Garmin en Inicio
 
