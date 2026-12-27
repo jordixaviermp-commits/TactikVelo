@@ -29,12 +29,25 @@ try {
       assert.ok(await menu.evaluate(el=>el.contains(document.activeElement)));
       assert.ok((await menu.locator('.library-share-head').innerText()).includes(name));
       assert.equal(await menu.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
+      const manual=menu.locator('details.library-garmin');
+      const toggle=manual.locator('summary');
+      assert.equal(await manual.evaluate(e=>e.open),false);
+      assert.deepEqual(await menu.locator('[data-do]').evaluateAll(btns=>btns.slice(0,2).map(b=>b.dataset.do)),['race','fit']);
+      assert.ok(await menu.evaluate(el=>{
+        const head=el.querySelector('.library-share-head').getBoundingClientRect();
+        const [race,fit]=[...el.querySelectorAll('[data-do]')].map(b=>b.getBoundingClientRect());
+        return [race,fit].every(r=>Math.abs(r.left-head.left)<1&&Math.abs(r.width-head.width)<1)
+          &&race.height>=64&&fit.top>=race.bottom&&fit.bottom<=innerHeight;
+      }),'Race Display y FIT visibles a ancho completo en '+width+' px');
+      assert.equal(await action('race').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(11, 17, 30)');
       if(from==='cabecera'){
-        await menu.locator('[data-act="lib-prepare"]').waitFor();
+        await menu.locator('[data-act="lib-prepare"]').waitFor({state:'attached'});
         await shot('compartir-sin-codigos');
+        await toggle.click();
         await menu.locator('[data-act="lib-prepare"]').click();
-      }
+      }else await toggle.click();
       await menu.locator('[data-act="lib-copy-display"]').waitFor();
+      assert.match(await manual.locator('[data-share-ref]').innerText(),/^TV[A-Z0-9]{3}$/);
       const items=await menu.locator('button[data-do],button[data-act^="lib-copy-"]').evaluateAll(buttons=>
         buttons.map(b=>[b.dataset.do||b.dataset.act,b.innerText,b.disabled]));
       assert.deepEqual(items.map(([key])=>key).sort(),[
@@ -45,7 +58,18 @@ try {
       assert.deepEqual(items,reference,width+' px · '+from);
       assert.ok(await dialog.evaluate(el=>[document.documentElement,el,...el.querySelectorAll('.library-share-dlg,button')]
         .every(n=>n.scrollWidth<=n.clientWidth+1)&&[...el.querySelectorAll('button')].every(b=>b.offsetHeight>=44)),width+' px · tamaño táctil y sin desbordamiento en '+from);
+      await toggle.click();
+      await dialog.evaluate(el=>el.scrollTop=0);
       await shot('compartir-'+from);
+      await action('race').click();
+      await dialog.locator('.race-dlg[data-studio-step-current="3"]').waitFor();
+      assert.equal(await dialog.locator('.race-update').isVisible(),false,'La misma estrategia sigue vigente desde '+from);
+      assert.ok(await dialog.evaluate(el=>document.activeElement.matches('.rd-step[data-step="3"]')&&
+        [...el.querySelectorAll('.rd-step')].every(b=>b.scrollWidth<=b.clientWidth+1)));
+      await shot('compartir-envio-'+from);
+      await dialog.locator('.rd-back[data-act="race-back"]').click();
+      await menu.waitFor();
+      assert.equal(await menu.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
       if(from!=='cabecera'){
         await page.evaluate(()=>{window.shared={};});
         await action('link-copy').click();

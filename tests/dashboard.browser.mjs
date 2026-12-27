@@ -389,8 +389,12 @@ try {
     await page.locator('#change').click();
     const share=page.locator('dialog[open] .share-list');
     assert.equal(await share.locator('button').count(),10);
-    assert.equal(await share.locator('button').nth(1).getAttribute('data-act'),'race-open');
-    assert.equal(await share.locator('button').nth(2).getAttribute('data-do'),'tubo');
+    assert.deepEqual(await share.locator('button').evaluateAll(buttons=>buttons.slice(0,3).map(b=>b.dataset.do)),['race','fit','tubo']);
+    const displayAction=share.locator('button[data-do="race"]');
+    assert.equal(await displayAction.locator('b').textContent(),'Race Display');
+    assert.match(await displayAction.locator('small').innerText(),/Enviar.*Garmin/);
+    assert.ok(await displayAction.evaluate(el=>el.classList.contains('is-navy')&&el.offsetWidth>=el.parentElement.clientWidth-1));
+    assert.equal(await page.locator('#dialog[open] details.library-garmin').evaluate(el=>el.open),false);
     assert.ok(await share.evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)&&new Set(els.flatMap(el=>[...el.children]).map(c=>c.getBoundingClientRect().left)).size===1));
     assert.equal(await share.locator('[data-fit-vp]').count(),0);
     await share.locator('[data-act="fit-menu"]').click();
@@ -414,9 +418,10 @@ try {
     await vp.check();
     await fitDialog.locator('[data-act="llevar"]').click();
     assert.ok(await share.first().isVisible());
-    assert.equal(await share.locator('[data-act="race-open"] b').textContent(),'Preparar Race Display');
-    await share.locator('[data-act="race-open"]').click();
+    await displayAction.click();
     const race=page.locator('dialog[open] .race-dlg');
+    assert.equal(await race.locator('.rd-step[aria-current="step"]').getAttribute('data-step'),'3');
+    assert.ok(await race.locator('[data-studio-step="3"]').isVisible());
     assert.equal(await family(race.locator(':scope > h3')),'Saira');
     assert.equal(await race.locator(':scope > h3').evaluate(el=>getComputedStyle(el).fontStretch),'78%');
     assert.equal(await race.locator('.race-preview-panel').evaluate(el=>el.open),false);
@@ -427,6 +432,7 @@ try {
     assert.ok(await replay.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.match(await replay.textContent(),/No pulses START/);
     await replay.locator('summary').first().click();
+    await race.locator('.rd-step[data-step="1"]').click();
     assert.ok(await race.locator('[data-studio-step="1"]').isVisible());
     assert.equal(await race.locator('[data-act="studio-copy"]').isVisible(),false);
     assert.match(await race.locator('[data-act="studio-copy"]').textContent(),/TD2/);
