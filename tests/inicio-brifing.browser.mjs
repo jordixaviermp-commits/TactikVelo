@@ -7,12 +7,16 @@ import {launch,openPlan,springs} from './detalle.mjs';
 const browser=await launch(),water=await springs();
 const sky=h=>({temperature_2m:12+h/2,apparent_temperature:10+h/2,wind_speed_10m:6+h,wind_gusts_10m:12+h*1.5,wind_direction_10m:(200+h*9)%360,precipitation_probability:h>12?40:5,precipitation:0,cloud_cover:20});
 async function run(width,height){
-  const o=await openPlan(browser,{width,height,touch:true,water,sky,inject:'globalThis.TV={get S(){return S},retime,update,renderHome};'}),{page,errors}=o;
+  const o=await openPlan(browser,{width,height,touch:true,water,sky,inject:'globalThis.TV={get S(){return S},retime,update,renderHome,workConfig,fuel};'}),{page,errors}=o;
   const cdp=await page.context().newCDPSession(page),send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
   const drag=async(b,from,to,y)=>{await send('touchStart',b.x+b.width*from,b.y+y);for(let i=1;i<=10;i++){await send('touchMove',b.x+b.width*(from+(to-from)*i/10),b.y+y);await page.waitForTimeout(16)}await send('touchEnd');await page.waitForTimeout(250)};
   const box=sel=>page.locator(sel).first().boundingBox();
   const wide=async name=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width} · ${name}: se sale`);
-  await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
+  await page.evaluate(()=>{
+    TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});
+    TV.fuel().strategy={...TV.workConfig(),drinkPortion:1};
+    TV.retime();TV.update();
+  });
 
   const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
   assert.match(margin,/^Con margen /);
@@ -36,6 +40,12 @@ async function run(width,height){
   assert.equal(await graph.locator('.gl-band').count(),1);
   assert.ok(await graph.locator('.bf-steps li').count()>=5);
   await graph.locator('.gl-plot').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  const quarter=graph.locator('.gl-pin.rm-drink').first(),drop=await quarter.boundingBox();
+  assert.equal(await quarter.textContent(),'¼');
+  await page.touchscreen.tap(drop.x+drop.width/2,drop.y+drop.height/2);
+  assert.match(await graph.locator('output').innerText(),/Bidón 1 · ¼ · \d+ ml acumulados/);
+  await graph.locator('[data-glance]').press('Home');
+  assert.match(await graph.locator('output').innerText(),/Bebida acumulada · 0 ml/);
   const pin=graph.locator('.gl-pin.rm-food').first(),pos=await pin.boundingBox();
   await page.touchscreen.tap(pos.x+pos.width/2,pos.y+pos.height/2);
   assert.ok((await graph.locator('output').innerText()).includes((await pin.getAttribute('title')).split(' · ')[2]));
@@ -55,6 +65,9 @@ async function run(width,height){
   if(await T.locator('[data-wx-view="graficas"]').getAttribute('aria-pressed')!=='true')await T.locator('[data-wx-view="graficas"]').tap();
   await T.locator('[data-wx-chart="temp"]').waitFor();await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await o.settle();await T.locator('[data-wx-chart="temp"]').evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const before=await read();await drag(await box('[data-wx-chart="temp"] svg[role=img]'),.2,.7,30);assert.notEqual(await read(),before,'la gráfica responde al dedo');
+  // El gesto puede terminar mientras la hoja se recoloca o repinta las pestañas.
+  await T.locator('.nt-busy.is-on').waitFor({state:'hidden'});
+  await o.settle();
   await T.locator('[data-nt-tab="salida"]').tap();
   await T.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();
   const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
@@ -76,7 +89,7 @@ async function run(width,height){
   await card.locator('[data-to="enruta"]').tap();await page.locator('#race-mobile[data-mode="consult"][open]').waitFor();
   assert.equal(await page.locator('[data-rm-gps]').getAttribute('aria-pressed'),'false');
   const clock=page.locator('#race-mobile .rm-plan-clock');
-  assert.equal(await clock.innerText(),'Prevista '+predicted+' · '+margin);
+  assert.equal(await clock.innerText(),'Llegada prevista '+predicted+' · '+margin);
   await page.locator('#race-mobile .rm-profile input').evaluate(el=>{el.value=el.max;el.dispatchEvent(new Event('input',{bubbles:true}))});
   assert.equal(await page.locator('#race-mobile .rm-read span').textContent(),'Plan '+predicted.slice(0,5));
   await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});

@@ -1,6 +1,7 @@
 // Lectura del Brífing. Los horarios de paso son del Planner. Los cálculos de
 // agua y controles mantienen el mismo margen que Bidones y Objetivos.
 import {clockTime, toMinute, timeAt, distAtTime} from './logic.js';
+import {demandMl} from './drink-effort.js';
 import {esc, n1, plural} from './sheet-rows.js';
 
 const H=3600000, DAY=24*H;
@@ -71,12 +72,8 @@ export function lightLabels(start,end,sun){
 // El total del Brífing y la primera recarga usan la mayor demanda acumulada
 // entre esfuerzo y clima. Restamos acumulados redondeados, sin sumar máximos
 // de escenarios distintos ni añadir redondeos por cada parada.
-export function segmentDemand(cumulative,from,to,total,official){
-  const amount=ms=>{
-    const step=official&&ms<total?1:10;
-    return Math.ceil(cumulative(ms)/step)*step;
-  };
-  return Math.max(0,amount(to)-amount(from));
+export function segmentDemand(cumulative,from,to){
+  return Math.max(0,demandMl(cumulative(to))-demandMl(cumulative(from)));
 }
 
 // Solo vías identificadas. Un hueco de cobertura separa dos pistas.

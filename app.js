@@ -5,7 +5,7 @@ import { astraStudy } from './astra-engine.js';
 import { mtb2Study } from './mtb2-engine.js';
 import { energyFactor } from './motion-learning.js';
 import { parallelMtb, mtbPanel, mtbSnapshot, mtbTrailSelector, withMtbTrail } from './mtb-planner.js';
-import { effortBlocks, effortDemand, delayEffort } from './drink-effort.js';
+import { effortBlocks, effortDemand, delayEffort, demandMl } from './drink-effort.js';
 import { engineFold, engineTable } from './engine-fold.js';
 import { engineReason } from './engine-reasons.js';
 import { contestErrors, routeKind, engineAdvice, engineComparison, engineGuide, engineTraits, groundParts, ownErrors, recommendEngine, trailTime } from './engine-compare.js';
@@ -34,7 +34,7 @@ import { normalizeHabits, RIDER_KEY, BIKE_TYPES, BIKE_SUBTYPES, normalizeGarage,
 import { precisionStudy, precisionColors, precisionCalibration, precisionTimeline } from './precision-engine.js';
 import { workCurve, workAt, workStudy } from './work-plan.js';
 import { scheduleFuel, effectiveWorkConfig, autoCadence } from './work-fuel.js';
-import { hydrationReminders, portionTag, portionName } from './hydration-reminders.js';
+import { hydrationReminders, hydrationProgress, portionTag, portionName } from './hydration-reminders.js';
 import { strategyFor, firstChoice, workPreference, cadenceText, workForm, bindWorkForm } from './work-settings.js';
 import { savedRace, storeRace, createRace, removeRace, courseStops, sameStrategyReview } from './race-event.js';
 import { openRaceMobile } from './race-mobile.js';
@@ -86,7 +86,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v199';
+const APP_VERSION = 'v200';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -898,19 +898,15 @@ function briefingWater(inv) {
     const first=points[0], until=first?.ms??total;
     const effort=drinkEffort(),needAt=ms=>Math.max(effortDemand(effort,rate,0,ms),profileIntervalDemand(profile,0,ms)??0);
     return {official,assessment,points,load,first,rate,total,
-      demand:(from,to)=>segmentDemand(needAt,from,to,total,official),
-      need:needAt(total), firstNeed:official?Math.ceil(needAt(until)):needAt(until), firstD:first?.d,
+      demand:(from,to)=>segmentDemand(needAt,from,to),
+      need:needAt(total), firstNeed:needAt(until), firstD:first?.d,
       autonomy:assessment.over?null:initialAutonomyMs(load,rate,profile,effort)};
   });
 }
 function briefingVolume(ml) {
   if(!Number.isFinite(ml))return '—';
-  const rounded=Math.ceil(ml);
+  const rounded=demandMl(ml);
   return rounded<1000 ? rounded+' ml' : (rounded/1000).toLocaleString('es-ES',{maximumFractionDigits:3})+' L';
-}
-// Las cantidades de preparación son exactas. El consumo es una previsión.
-function briefingEstimate(ml) {
-  return briefingVolume(Math.ceil(ml/10)*10);
 }
 /** Hora de paso por un km, la misma que en Rutómetro y en las ventanas. */
 const passClock=d=>dayClock(S.start,S.start+R.timeAt(S.track.points,plannerTimeline().t,d));
@@ -924,6 +920,8 @@ function briefingWaterHtml(m,inv) {
   const label=official?'Capacidad prevista':'Bebida de salida';
   const sub=official?'Puestos oficiales':packed||'Sin bidones';
   const target=official?'f-paradas':'f-bidones';
+  const needLabel=inv?.progress&&demandMl(need)>demandMl(inv.progress.consumedMl)?
+    'Necesidad estimada':first?'Total en ruta':'Previsto hasta meta';
   const icon=`<svg class="br-bottle" viewBox="0 0 32 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 7V2h8v5M6 13V7h20v6M6 13h20l3 6v8l-3 4v6l3 4v16q0 5-5 5H8q-5 0-5-5V41l3-4v-6l-3-4v-8z"/><path d="M8 45h16v12H8zM8 21h16v4H8z" fill="currentColor" stroke="none"/><path d="M11 31h10m-10 5h10"/></svg>`;
   const destination=first?[(first.ml!=null?'Recogida':'Recarga'),first.name||first.font].filter(Boolean).join(' · '):'Sin recargas previstas';
   const info=first?'km '+km(first.d)+' · '+passClock(first.d)+' · '+(first.confirmed?'Agua registrada':'Sin confirmar'):
@@ -932,7 +930,7 @@ function briefingWaterHtml(m,inv) {
   // Solo el primer tramo se puede comparar directamente con la carga de casa.
   const toSupply=first?firstNeed:need;
   if(w.state==='deficit'&&!w.over&&toSupply>load&&w.runOut!=null){
-    const missing=(official&&first?toSupply:Math.ceil(toSupply/10)*10)-load;
+    const missing=Math.max(1,demandMl(toSupply-load));
     const kmOut=km(R.distAtTime(S.track.points,planTime(),w.runOut));
     problem='Faltan '+briefingVolume(missing)+(first?' hasta el km '+km(firstD):' hasta meta')+' · Se acaba en el km '+kmOut;
   }
@@ -941,8 +939,8 @@ function briefingWaterHtml(m,inv) {
     <div class="br-water-main"><div class="br-load"><span>${label}</span>
       <div>${official||!count?'':icon}<strong data-briefing-load>${briefingVolume(load)}</strong></div>
       <small>${esc(sub)}</small></div>
-      <div class="br-demand">${first?`<div><span>${next}</span><b data-briefing-leg>${official?briefingVolume(firstNeed):briefingEstimate(firstNeed)}</b></div>`:''}
-      <div><span>${first?'Total en ruta':'Previsto hasta meta'}</span><b data-briefing-need>${briefingEstimate(need)}</b></div></div>
+      <div class="br-demand">${first?`<div><span>${next}</span><b data-briefing-leg>${briefingVolume(firstNeed)}</b></div>`:''}
+      <div><span>${needLabel}</span><b data-briefing-need>${briefingVolume(need)}</b></div></div>
     </div>
     ${plannerButton(target,ic(first?'pin':'drop')+`<span><b>${esc(destination)}</b><small>${esc(info)}</small></span>`+ic('chevronright'),'br-refill')}
     ${warn}
@@ -1031,8 +1029,11 @@ function briefingInventory(){
     const drink=R.drinkPlan(total,{...options,traceSupply:true,
       bottles:options.bottles.filter(b=>!unavailable.has(b.pickMs)),
       refills:refills.filter(r=>!r.unavailable).map(r=>r.ms)});
-    return {...invDataPlan(schedule.tomas,drink),schedule,supply:drink.supply,
-      drinks:drinkRemindersFor(S.tl,schedule,workConfig(),drink)};
+    // El perfil sigue el consumo continuo. El terreno solo condiciona los avisos en marcha.
+    const points=S.track.points,tl=S.tl;
+    const progress=hydrationProgress({points,tl,legs:drink.legs,portion:workConfig().drinkPortion});
+    return {...invDataPlan(schedule.tomas,drink),schedule,supply:drink.supply,progress,
+      consumedAt:d=>progress.atMs(R.timeAt(points,tl.t,d))};
   });
 }
 function briefingDay(m,inv=null){
@@ -1079,7 +1080,7 @@ function briefingDay(m,inv=null){
     const spans=headwinds(rows,T),worst=spans.sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
     const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0);
     const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0);
-    const marks=briefingMarks({total:T,clock,meals:inv?.schedule.tomas||[],drinks:inv?.drinks||[],points:supplies,stops});
+    const marks=briefingMarks({total:T,clock,meals:inv?.schedule.tomas||[],progress:inv?.progress,points:supplies,stops});
     const firstMeal=marks.find(x=>x.kind==='food');
     // El objetivo incluye la bebida. Los gramos del maillot solo describen lo que se lleva al salir.
     const hourly=m?.official?officialGph():S.gph;
@@ -1111,7 +1112,8 @@ function briefingDay(m,inv=null){
     const focusLabel=key?(plan.key.wall?'Muro clave':'Subida clave'):long?.track?'Pista y sendero':long?.problem?'Tramo a revisar':'Tramo más largo';
     const label='Perfil de la ruta con el viento, las tomas y las paradas'+(highlight&&S.track.hasEle?', '+focusLabel+' del km '+km(highlight.from)+' al '+km(highlight.to):'');
     const {plot,steps}=briefingProfile({id:S.raceView?'briefing-saved':'briefing',track:S.track,
-      marks,read,bands:cuts,dry,highlight,label,arrival:arrival.at,open:isOpen('briefing-steps'),supply:inv?.supply});
+      marks,read,bands:cuts,dry,highlight,label,arrival:arrival.at,open:isOpen('briefing-steps'),supply:inv?.supply,
+      progress:inv?.progress,consumedAt:inv?.consumedAt});
     const legend=cuts.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
     if(dry.length)legend.push(['var(--bad)','Sin agua']);
     if(highlight&&S.track.hasEle)legend.push(['var(--meteo)',focusLabel]);
@@ -6100,7 +6102,7 @@ function strategyResult(flow,ref,arrival,wt,I,forecast){
   const supply=resultSupplies(flow),metrics=stepMetrics(ref);
   const cell=(title,value)=>'<span>'+esc(title)+'<b>'+esc(value)+'</b></span>';
   const power=cell('Potencia NP',metrics.np||'—')+cell('Llano',wt.flat+' W')+cell('Subida',wt.climb+' W');
-  const food=supply?'<div class="pv-result-line">'+cell('Bebida prevista',briefingEstimate(supply.water.need))+
+  const food=supply?'<div class="pv-result-line">'+cell('Bebida prevista',briefingVolume(supply.water.need))+
     cell(supply.water.official?'Objetivo HC':'Hidratos',Number.isFinite(supply.carbs)?int(supply.carbs)+' g':'—')+
     (S.view==='completa'?cell('Recargas',String(supply.stops.length)):'')+'</div>':'';
   const detail=arrival.margin?'Con margen '+arrival.margin:'En marcha '+clockDuration(ref.moving)+' h';
@@ -7347,12 +7349,12 @@ function foodSchedule(tl=null,settings=workConfig(),tomas=withPlan(feedingPlan))
   const result=scheduleFuel({...shared,config:autoCadence({...shared,config})});
   return result.dynamic?result:{...result,tomas:result.tomas.map(f=>({...f,ms:R.timeAt(S.track.points,timeline.t,f.d)}))};
 }
-function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig(), drink=null) {
+function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig()) {
   if(!S.feeding||!config.drinkPortion||!tl)return [];
   const calculate=()=>{
     const food=schedule||foodSchedule(tl,config);
     const water=[...usedWaterNow(),...picksNow()].map(q=>({...q,ms:R.timeAt(S.track.points,tl.t,q.d)}));
-    return hydrationReminders({points:S.track.points,tl,legs:(drink||drinkObjPlan()).legs,
+    return hydrationReminders({points:S.track.points,tl,legs:drinkObjPlan().legs,
       portion:config.drinkPortion,meals:food.tomas,water,terrain:S.pace.terrain});
   };
   return tl===S.tl?calculate():withTimeline(tl,S.etas,S.along,calculate);
@@ -9637,7 +9639,7 @@ document.addEventListener('click', async (e) => {
     const inv = invData(), strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
     const rows = invRows(inv), zn = { bici: 'En la bici', coger: 'Recogidas en ruta', central: 'Bolsillo central', recarga: 'Sobres de recarga' };
     const water=briefingWater(inv);
-    const out = [`Inventario de salida · ${S.name}`, `Bebida al salir · ${briefingVolume(water.load)}`, `Consumo previsto en ruta · ${briefingEstimate(water.need)} · ${inv.totals.hc} g de hidratos · ${inv.totals.na} mg de sodio`];
+    const out = [`Inventario de salida · ${S.name}`, `Bebida al salir · ${briefingVolume(water.load)}`, `Consumo previsto en ruta · ${briefingVolume(water.need)} · ${inv.totals.hc} g de hidratos · ${inv.totals.na} mg de sodio`];
     for (const z of ['bici', ...inv.pockets.map((pk) => pk.key), 'recarga', 'coger']) {
       const l = rows.filter((r) => r.zone === z); if (!l.length) continue;
       const pk = inv.pockets.find((q) => q.key === z); out.push(`${pk ? pk.label : zn[z]}:`, ...l.map((r) => `- ${strip(r.text)}`));

@@ -36,8 +36,8 @@ export function glanceHtml(id,track,{bands=[],walls=[],highlight=null,lanes=[],a
 }
 const NAMES={wall:['muro','muros'],drink:['trago','tragos'],stop:['parada','paradas'],water:['relleno','rellenos'],bottle:['bidón','bidones'],food:['toma','tomas']};
 /** Qué es cada símbolo y cuántos hay. */
-export function glanceKey(marks,short=false){
-  const list=Object.entries(NAMES).map(([k,t])=>[k,t,marks.filter(p=>p.kind===k).length]).filter(x=>x[2]);
+export function glanceKey(marks,short=false,names={}){
+  const list=Object.entries(NAMES).map(([k,t])=>[k,names[k]||t,marks.filter(p=>p.kind===k).length]).filter(x=>x[2]);
   return list.length?`<p class="gl-key">${list.map(([k,t,n])=>short?`<span role="img" title="${n} ${t[n===1?0:1]}" aria-label="${n} ${t[n===1?0:1]}"><i class="rm-${k}">${icon(k==='wall'?'climb':k)}</i>${n}</span>`:`<span><i class="rm-${k}">${icon(k)}</i>${n} ${t[n===1?0:1]}</span>`).join('')}</p>`:'';
 }
 globalThis.document?.addEventListener('input',e=>{

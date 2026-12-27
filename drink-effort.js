@@ -39,6 +39,10 @@ function build({t,seg}) {
 
 export const effortAt=(blocks,ms)=>blocks?.find(b=>ms<b.to)?.f??blocks?.at(-1)?.f??1;
 
+// En el Brífing la demanda se presenta al ml superior y el sobrante al
+// inferior. Descontar solo el ruido numérico al sumar tramos de esfuerzo.
+export const demandMl=ml=>Math.max(0,Math.ceil(ml-1e-8));
+
 /** ml previstos entre dos momentos. */
 export function effortDemand(blocks,mlh,from,to) {
   // De punta a punta la media es 1: evita que un redondeo enseñe 1,01 L en lugar de 1 L.
