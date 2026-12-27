@@ -19,12 +19,14 @@ async function run(width,height){
   });
 
   const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
-  assert.match(margin,/^Margen /);
+  // En el resumen de cuatro columnas la etiqueta es más corta. La hora debe coincidir en las cuatro vistas.
+  assert.match(margin,/^Margen \d{1,2}:\d{2}/);
+  const marginTime=margin.slice('Margen '.length);
   // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
   await page.locator('#top .pv-end [data-pv="briefing"]').first().tap();
   const cheat=page.locator('.bf-sheet'),tile=k=>cheat.locator('.is-'+k);await cheat.waitFor();await page.locator('.briefing [data-glance]').waitFor({state:'attached'});
   assert.equal(await page.evaluate(()=>scrollY),0);
-  assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,margin.replace('Margen ','')]);
+  assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,marginTime]);
   assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);
   assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
   assert.equal(await tile('food').locator('b').evaluate(el=>el.firstChild.textContent.trim()),await page.evaluate(()=>TV.S.gph+' g/h'));
@@ -85,11 +87,11 @@ async function run(width,height){
   await page.evaluate(()=>{TV.renderHome();scrollTo(0,0)});const card=page.locator('.hm-plan');await card.waitFor();await wide('inicio');
   assert.ok((await box('.hm-plan')).height<300,'la última ruta ya no ocupa la pantalla');
   const said=page.locator('[data-glance-out="home"]'),empty=await said.innerText();await drag(await box('[data-glance="home"]'),.2,.6,30);assert.notEqual(await said.innerText(),empty);await o.shot('inicio');
-  assert.deepEqual(await card.locator('.hm-clock span').allTextContents(),['Prevista '+predicted,margin]);
+  assert.deepEqual(await card.locator('.hm-clock span').allTextContents(),['Prevista '+predicted,'Con margen '+marginTime]);
   await card.locator('[data-to="enruta"]').tap();await page.locator('#race-mobile[data-mode="consult"][open]').waitFor();
   assert.equal(await page.locator('[data-rm-gps]').getAttribute('aria-pressed'),'false');
   const clock=page.locator('#race-mobile .rm-plan-clock');
-  assert.equal(await clock.innerText(),'Llegada prevista '+predicted+' · '+margin);
+  assert.equal(await clock.innerText(),'Llegada prevista '+predicted+' · Con margen '+marginTime);
   await page.locator('#race-mobile .rm-profile input').evaluate(el=>{el.value=el.max;el.dispatchEvent(new Event('input',{bubbles:true}))});
   assert.equal(await page.locator('#race-mobile .rm-read span').textContent(),'Plan '+predicted.slice(0,5));
   await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});
