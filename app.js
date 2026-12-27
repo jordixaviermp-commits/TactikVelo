@@ -8262,7 +8262,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <div class="garmin-heading">
       <img class="garmin-device-photo" data-guide-plan="${plan?esc(plan.id):'demo'}" alt="Vista previa del simulador web" width="420" height="600" hidden>
       <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small data-guide-caption role="status">${plan?'Vista previa del plan guardado':'Ejemplo simulado'}</small>
-        <p class="race-guide-state">Desde la v64 puedes enviar el plan desde la web. Para Race XCM y los nuevos campos instala Race Display v66. La v63 admite la copia manual.</p>
+        <p class="race-guide-state">Race Display v64 permite el envío automático. Para Race XCM y los nuevos campos instala la v66. La v63 admite la copia manual.</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
