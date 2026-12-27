@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v187 · Enviar a Garmin con Race Display v64
+
+- En Llevar al Garmin se puede vincular el campo y enviar el plan con su pantalla. Es independiente de la sincronización de la biblioteca. Solo se envían TV1 y TD1 o TD2 al pulsar el botón.
+- El aviso de descarga se confirma cuando el campo guarda la pareja en memoria y la vuelve a leer. Una pantalla modificada requiere un nuevo envío aunque el ID del plan coincida. El trayecto FIT conserva la descarga y el reparto de avisos de v63.
+- La v63 y la v64 sin vínculo conservan la opción de copia manual. Consulta [instalación y prueba con el Edge 850](GARMIN-SYNC.md).
+
 ## v185 · Senderos cortos y viento en Astra MTB
 
 - En un cambio de camino, Astra MTB usa el detalle del firme de OpenStreetMap muestreado cada 25 m. La muestra general de 50 m podía sustituir un paso de roca o un grado técnico por el de la vía contigua. En los mapas actuales un sendero sin grado se muestra como estimado. Los mapas antiguos conservan la información general disponible.

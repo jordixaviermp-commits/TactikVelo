@@ -1,5 +1,6 @@
 // Planificar ruta: interfaz. Las reglas están en logic.js; el tiempo viene de Open-Meteo y el mapa de OpenStreetMap.
 import * as R from './logic.js';
+import { mountEdgeSync, removeEdgeLink } from './edge-sync.js';
 import { astraStudy } from './astra-engine.js';
 import { mtb2Study } from './mtb2-engine.js';
 import { energyFactor } from './motion-learning.js';
@@ -80,7 +81,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v185';
+const APP_VERSION = 'v187';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1981,7 +1982,7 @@ function showRaceActions(regenerate=false,mode=defaultRaceMode()) {
       ${route.work?`<p class="hint num">${int(route.work.total)} kJ previstos${route.foodCount?' · '+cadenceText(route.strategy):''}</p>`:''}
     </section>
     <section class="rd-launch" aria-label="Acciones de carrera">
-      <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Copia los códigos del plan y la pantalla.</small></span>
+      <button class="rd-tile rd-main" data-act="race-open"><span><em>Connect IQ</em><b>Preparar el Garmin</b><small>Envía el plan y la pantalla a tu Edge.</small></span>
         <span aria-hidden="true" id="rd-start-image"></span><span id="rd-start-caption" hidden></span></button>
       ${action('race-sim','play','Simular en la web','Prueba el plan en la pantalla y el mapa.')}
       ${action('hub-enruta','phone','En ruta con el móvil','Consulta la chuleta o navega con el GPS del móvil.')}
@@ -2064,7 +2065,7 @@ function eventBook(){
     ${rows.map(row=>`<button class="rd-row" data-act="rd-point" data-d="${row.d}">${ic(row.kind==='meal'?'fork':row.kind==='climb'?'peak':row.kind==='water'?'drop':'flag')}
       <span>${esc(row.name)}<small>${km(row.d)} km${workLabel(route.work,row.d)}</small></span><b>${raceClock(raceReference(plan,Math.round(row.d)).t)}</b></button>`).join('')}</div>`);
 }
-function compareEvent(mode=plannerRaceMode()){
+function compareEvent(mode=plannerRaceMode(),sendSaved=null){
   const {plan,route}=raceSnapshot;
   try {
     const tl=requireTimeline(mode);
@@ -2083,14 +2084,14 @@ function compareEvent(mode=plannerRaceMode()){
       ${route.reversed!==S.reversed?'<p class="warn">Ha cambiado el sentido del recorrido.</p>':''}
       ${turnsChanged?'<p class="warn">Han cambiado los giros del trayecto. Si aceptas los cambios, vuelve a enviar el FIT y actívalo en el Edge.</p>':''}
       <p>${next.code===plan.code?'El código del plan coincide. Revisa la hora de salida, el trayecto y la pantalla.':'El horario o los controles han cambiado.'} Si actualizas, vuelve a preparar el Garmin y comprueba el trayecto vinculado.</p>
-      <button class="btn block" data-keep>Conservar la versión guardada</button>
+      <button class="btn block" data-keep>${sendSaved?'Enviar la versión guardada al Garmin':'Conservar la versión guardada'}</button>
       <button class="btn block primary" data-accept>Usar la versión de Planner</button><p class="warn" role="status" hidden></p></div>`;
     document.body.append(box);
     box.onclose=()=>box.remove();
-    box.querySelector('[data-keep]').onclick=()=>box.close();
+    box.querySelector('[data-keep]').onclick=()=>{box.close();sendSaved?.();};
     box.querySelector('[data-accept]').onclick=()=>{
       if(!referenceTimeline(mode)||stamp!==fitStamp(mode)||cues!==JSON.stringify(currentDisplayData(next))||!sameStrategyReview(review,currentRaceReview())){
-        box.close();return compareEvent(mode);
+        box.close();return compareEvent(mode,sendSaved);
       }
       box.close();
       if(dialog.querySelector('.race-dlg'))openRace(mode,true);
@@ -3798,7 +3799,7 @@ function showCloud(){
       ${user?`<button class="linkbtn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button>`:''}</div>
     ${user?`<details class="cloud-manage"><summary>Mis datos y privacidad</summary>
       <button class="btn block small" data-act="backup-export" ${disabled}>Descargar copia local</button>
-      <p class="hint">Si eliminas la copia en la nube, conservarás las rutas de este dispositivo.</p>
+      <p class="hint">Al eliminar la copia se revocará también el vínculo del Edge. Conservarás las rutas de este dispositivo.</p>
       <button class="btn danger small block" data-act="cloud-erase" ${disabled}>Eliminar copia de la nube</button>
       <a href="privacy.html#es" target="_blank" rel="noopener">Privacidad y solicitud de eliminación de cuenta</a>
     </details>`:''}
@@ -3989,7 +3990,7 @@ async function cloudAction(act){
     if(confirm('¿Conservar esa versión en los registros en conflicto? Las demás versiones incompatibles no se conservarán en la sincronización. Descarga las copias antes si las necesitas.'))return cloudCycle({manual:true,prefer,restore:SYNC.recovery});
     return;
   }
-  if(act==='cloud-erase'&&!confirm('¿Eliminar la copia privada de la nube? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
+  if(act==='cloud-erase'&&!confirm('¿Eliminar la copia privada de la nube y desvincular el Garmin? Tus datos locales no se borran. Pausa también la sincronización en otros dispositivos para evitar que vuelvan a subirla.'))return;
   const email=document.getElementById('cloud-mail')?.value?.trim(),otp=document.getElementById('cloud-otp')?.value;
   SYNC.pending=act==='cloud-code'?'Enviando código…':act==='cloud-verify'?'Verificando código…':'Procesando…';
   SYNC.busy=true;SYNC.error=false;cloudRefresh();
@@ -3999,8 +4000,14 @@ async function cloudAction(act){
     else if(act==='cloud-renew-test'&&CLOUD_CONFIG?.pilot===true){await c.renewSession();await c.peek();SYNC.message='Renovación de sesión validada.';}
     else if(act==='cloud-logout'){cloudConsent(false);await c.logout();SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.mail='';SYNC.profileConflict=null;SYNC.failures=0;SYNC.retryAt=0;SYNC.usage=null;SYNC.measure++;SYNC.message='Sesión cerrada. Los datos locales siguen aquí.';}
     else if(act==='cloud-erase'){
+      let edgeWarning='';
+      if(CLOUD_CONFIG?.pilot!==true){
+        try{await removeEdgeLink(c,c.who()?.id);}
+        catch{edgeWarning=' No se pudo comprobar la eliminación del vínculo de Garmin. Vuelve a intentarlo en Gestionar vínculo.';}
+      }
       cloudConsent(false);const user=c.who(),row=await c.read();if(row)await c.erase(row);if(user){const profile=await c.readGarage();if(profile)await c.eraseGarage(profile.revision);store.del(garageBaseKey(user.id));store.del(garageConsentKey(user.id));store.del(settingsConsentKey(user.id));SYNC.profileConflict=null;await routeDB.remove('syncmeta',user.id);}
       SYNC.conflict=null;SYNC.remote=null;SYNC.recovery=null;SYNC.last=null;SYNC.message='Copia de nube eliminada. Biblioteca, perfil y garaje locales conservados.';
+      if(edgeWarning){SYNC.message+=edgeWarning;SYNC.error=true;}
     }
   }catch(e){SYNC.error=true;SYNC.message=e.message;}
   finally{
@@ -4008,6 +4015,14 @@ async function cloudAction(act){
     if(act==='cloud-verify'&&c.who()&&dialog.open)void cloudMeasure();
     if(dialog.open&&dialog.querySelector('.cloud-dlg')&&(act==='cloud-code'||act==='cloud-verify')){
       const successfulLogin=act==='cloud-verify'&&!SYNC.error;
+      if(successfulLogin&&edgeLogin&&raceSnapshot===edgeLogin.snap){
+        const {origin,snap}=edgeLogin;
+        edgeLogin=null;
+        dialog.setAttribute('aria-label','Preparar el Garmin');
+        openRace(raceMode(snap.plan),false,false,origin,3);
+        dialog.querySelector('.rd-step[aria-current="step"]')?.focus({preventScroll:true});
+        return;
+      }
       dialog.querySelector(SYNC.sent?'#cloud-otp':successfulLogin?'button.primary':'#cloud-mail')?.focus();
     }
   }
@@ -7421,7 +7436,7 @@ function changeEdgeMode(t){
     dialog.scrollTop=y;select.focus({preventScroll:true});
     const note=dialog.querySelector('[data-edge-status]');
     note.textContent=!raceSnapshot.transfer.code?raceSnapshot.transfer.error:!saved?'El cambio solo dura esta sesión.':
-      'Preparación actualizada. Vuelve a copiar la pantalla y descarga el nuevo FIT.';
+      'Preparación actualizada. Envía la pantalla y descarga el nuevo FIT.';
     note.hidden=false;
   }catch(e){restore();toast(e.message,true);}
 }
@@ -7564,6 +7579,33 @@ dialog.addEventListener('focusin',event=>{
   const row=event.target.closest('.studio-field-row');
   if(row)studioHighlight(+row.dataset.slotRow);
 });
+let stopEdgeSync=null,edgeLogin=null;
+function closeEdgeSync(){
+  stopEdgeSync?.();stopEdgeSync=null;
+}
+dialog.addEventListener('close',()=>{if(!dialog.open){closeEdgeSync();edgeLogin=null;}});
+function openEdgeSync(dlg){
+  const root=dlg.querySelector('[data-edge-sync]'),snap=raceSnapshot;
+  if(!root||!snap||!cloudConfigured()||CLOUD_CONFIG.pilot===true)return;
+  const td=snap.transfer?.code,tv=snap.plan.code;
+  const active=()=>snap===raceSnapshot&&snap.transfer?.code===td&&dlg.dataset.studioStepCurrent==='3';
+  stopEdgeSync=mountEdgeSync(root,{client:cloudClient(),tv,td,active,chevron:ic('chevronright'),
+    login(){
+      edgeLogin={snap,origin:dlg.dataset.origin};
+      closeEdgeSync();
+      void cloudAction('cloud-open');
+    },
+    canSend(sendSaved){
+      refreshRaceStatus();
+      if(!active()||!dialog.open)return false;
+      if(dlg.querySelector('.race-update')?.dataset.stale){compareEvent(plannerRaceMode(),sendSaved);return false;}
+      return true;
+    },
+    onSent(){
+      if(snap.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
+    }
+  });
+}
 function studioSetStep(step,{scroll=true,focus=true}={}){
   const dlg=dialog.querySelector('.race-dlg');if(!dlg||![1,2,3].includes(step))return;
   dlg.dataset.studioStepCurrent=String(step);
@@ -7576,6 +7618,8 @@ function studioSetStep(step,{scroll=true,focus=true}={}){
   });
   if(step>=2){dlg.dataset.studioVisited='true';dlg.querySelector('.rd-step[data-step="3"]').disabled=false;}
   if(step===2)studioShowView(studioView);
+  closeEdgeSync();
+  if(step===3)openEdgeSync(dlg);
   if(scroll)dialog.scrollTop=0;
   if(focus)dlg.querySelector('.rd-step[aria-current="step"]')?.focus({preventScroll:true});
 }
@@ -7720,7 +7764,7 @@ function studioRefresh(save=true){
   box.querySelector('#studio-profile').checked=displayPrefs.profile;
   box.querySelectorAll('[data-studio-field]').forEach(x=>x.value=displayPrefs.fields[+x.dataset.studioField]);
   prepareStudioTransfer();
-  if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Guardado. Vuelve a copiar la pantalla si ha cambiado.':'No se pudo guardar. Los cambios duran esta sesión.';
+  if(save)box.querySelector('#studio-save-status').textContent=displaySave()?'Guardado. Vuelve a enviar si has cambiado la pantalla.':'No se pudo guardar. Los cambios duran esta sesión.';
   dialog.querySelector('#studio-transfer').innerHTML=studioCodeHtml();
   dialog.querySelector('#edge-transfer').innerHTML=edgeReady(raceSnapshot);
   dialog.querySelector('[data-edge-status]').hidden=true;
@@ -7747,7 +7791,7 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
     <div class="garmin-heading">
       <img class="garmin-device-photo" data-guide-plan="${plan?esc(plan.id):'demo'}" alt="Vista previa del simulador web" width="420" height="600" hidden>
       <div><small>GARMIN · CONNECT&nbsp;IQ</small><h4>Pantalla TactikVelo</h4><small data-guide-caption role="status">${plan?'Vista previa del plan guardado':'Ejemplo simulado'}</small>
-        <p class="race-guide-state">${storeUrl ? 'Para esta preparación necesitas Race Display v63. Comprueba el campo instalado en Connect IQ.' : '<b>Beta · Race Display v63.</b> Abre los ajustes del campo en Connect IQ.'}</p>
+        <p class="race-guide-state">Race Display v64 permite el envío automático. La v63 admite la copia manual.</p>
       </div>
     </div>
     ${storeUrl ? `<a class="btn primary block garmin-store" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar en Connect IQ ${ic('chevronright')}</a>` : ''}
@@ -7764,7 +7808,8 @@ function raceInstallGuide(plan = null, storeUrl = storeListing(GARMIN_STORE_ID))
         <ol class="race-guide-steps">
           <li>Vincula tu Garmin en <b>Garmin Connect</b>. Consulta los dispositivos compatibles en la ficha de <b>Connect IQ</b>, elige tu dispositivo, pulsa <b>Instalar</b> y sincroniza.</li>
           <li>En el perfil de ciclismo de tu dispositivo, añade una pantalla de un único campo y selecciona <b>Connect IQ → TactikVelo Race Display</b>. Los nombres de los menús pueden variar según el modelo.</li>
-          <li>Para cada ruta, ${plan ? `copia el código del plan <b>${id}</b> de esta pantalla` : 'abre <b>Preparar Race Display</b> y copia el código del plan'}. En Connect IQ abre los ajustes del campo, pega el texto en <b>Código del plan TV1</b> y el de Display Studio en <b>Configuración TD1 / TD2 / TD3</b>. El Planner prepara un único código de pantalla para tu ruta. Guarda y sincroniza.</li>
+          <li>Con v64, pulsa <b>Vincular mi Garmin</b> y guarda la clave una vez en los ajustes de Race Display. Para cada ruta pulsa <b>Enviar a Garmin</b> y abre el campo en modo Real con el móvil conectado antes de iniciar la actividad. Comprueba el plan <b>${id}</b> en el Edge.</li>
+          <li>Para usar los códigos manuales, deja vacía la clave, pega TV1 y TD en sus casillas y sincroniza.</li>
         </ol>
         <p>Usa el FIT de la misma preparación. Su nombre empieza por TV y el identificador de tu plan.</p>
         <div class="race-guide-links">${garminHelp(garminSupport,'Manual y ayuda de tu Garmin')}</div>
@@ -8008,7 +8053,7 @@ function openFitMenu(regenerate=false,mode=defaultRaceMode()) {
     ${fitVpHtml()}${fitAlertsHtml()}
     ${raceSnapshot?.displayData?.edge63?`<p class="hint race-info">${edgeOwnerText(raceSnapshot)}</p>`:''}
     <p data-rd-storage class="warn" role="status" hidden></p>
-    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Si usas Race Display, vuelve a copiar los dos códigos después de descargar.</p>
+    <p class="hint race-update" role="status" hidden>El plan ha cambiado. Vuelve a enviarlo a Race Display o vuelve a copiar los dos códigos después de descargar.</p>
     <button class="btn primary block" data-act="${raceSnapshot?'race-fit':'fit'}">${ic('downloadmenu')} Descargar FIT</button>
     ${files?`<button class="btn block" data-act="race-share">${ic('sharemenu')} Compartir FIT</button>`:''}
     <details class="race-install tv-ui" data-gpx ${isOpen('fit-gpx')?'open':''} data-sec="fit-gpx"><summary><b>Archivo GPX y puntos del track</b>${ic('chevronright')}</summary><div class="race-guide-body">
@@ -8065,10 +8110,10 @@ function raceReplayGuide(plan, expanded) {
   return `<details class="race-install race-replay" ${expanded?'open':''}>
     <summary><b>Probar en el Garmin</b>${ic('chevronright')}</summary>
     <div class="race-guide-body">
-      <p><b>Garmin · Race Display v63</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
+      <p><b>Garmin · Race Display v63 y v64</b><br>Prueba el plan ${esc('TV'+plan.id)} en el Garmin sin ir a la salida ni activar la navegación.</p>
       <ol class="race-guide-steps">
+        <li>Si usas el vínculo de v64, descarga primero el plan en modo Real y comprueba su identificador. En modo manual, copia el TV1 y el TD de la misma preparación.</li>
         <li>En el móvil abre <b>Connect IQ → TactikVelo Race Display → Configuración</b>. En <b>Modo de uso</b> elige <b>Simulación · Mi plan</b>.</li>
-        <li>Si ya tienes este plan, conserva los códigos. Si cambias de ruta, copia abajo el <b>TV1</b> en «Código del plan TV1» y el <b>TD</b> del mismo plan en «Configuración TD1 / TD2 / TD3» para ver el perfil y los avisos disponibles.</li>
         <li>En <b>Escenario de prueba</b> elige En tiempo, Adelantado o Retrasado. Para empezar, selecciona <b>En tiempo</b> y <b>60×</b> en Velocidad de simulación. Guarda y sincroniza.</li>
         <li>Abre el campo en el Garmin con el cronómetro a cero. <b>No pulses START.</b> Busca <b>SIM 60X</b>. Los vatios son simulados y la NP de tramo empieza con 30 segundos simulados de potencia.</li>
       </ol>
@@ -8168,10 +8213,13 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
       ${studioStepperHtml()}
       ${studioCompareHtml()}
       ${displayStudioHtml()}
-      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Copiar códigos</h4><div class="rd-prep-grid">
+      <section class="rd-wizard-panel" data-studio-step="3" hidden><h4>Plan y pantalla</h4><div class="rd-prep-grid">
         <div class="rd-prep-codes">
           ${edgeSelector()}
           <p class="hint race-info" role="status" data-edge-status hidden></p>
+          <div class="tv-ui" data-edge-sync></div>
+          <div id="edge-transfer">${edgeReady(raceSnapshot)}</div>
+          <details data-edge-manual open class="race-install"><summary><b>Códigos manuales</b>${ic('chevronright')}</summary>
           <p class="rd-destination">Connect IQ → TactikVelo Race Display → Configuración</p>
           <div class="race-code-tools">
             <div class="rd-code-head"><span class="rd-section">Casilla 1 · Plan</span><b>TV1</b></div>
@@ -8185,12 +8233,12 @@ function openRace(mode = defaultRaceMode(), regenerate=false, replay=false, orig
           </div>
           <div class="rd-sync-row"><p class="hint race-info">Guarda y sincroniza en Connect IQ.</p><button class="linkbtn" data-act="rd-check">${ic('check')} Comprobar el Edge</button></div>
           <button class="btn block" data-act="rd-share-codes" ${raceSnapshot.transfer?.code?'':'disabled'}>${ic('share')} Compartir códigos</button>
-          <p class="hint race-info">El plan incluye la ubicación aproximada de salida.</p>
-          <div id="edge-transfer">${edgeReady(raceSnapshot)}</div>
-          ${raceShareDetailsHtml(raceSnapshot)}
+          <p class="hint race-info">El plan incluye la ubicación aproximada de salida. Para usar estos códigos deja vacía la clave de vínculo.</p>
           <div id="rd-share-manual" hidden>
             <label>Selecciona y copia el mensaje para compartirlo.<textarea rows="5" readonly></textarea></label>
           </div>
+          </details>
+          ${raceShareDetailsHtml(raceSnapshot)}
         </div>
         <div class="rd-prep-screen">
           <div class="rd-start-view"><div id="rd-start-image"></div>

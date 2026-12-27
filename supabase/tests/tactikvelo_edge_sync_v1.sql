@@ -1,0 +1,63 @@
+-- Usuarios y plan sintéticos. Se revierte la transacción completa al terminar.
+begin;
+set local statement_timeout='10s';
+set local plpgsql.check_asserts = on;
+do $$
+declare
+  alice uuid := gen_random_uuid();
+  bob uuid := gen_random_uuid();
+  token text := replace(gen_random_uuid()::text,'-','');
+  tv text := 'TV1C0SAIO12SLS0000000000000000RS005K0000001JK00FA00000EBN';
+  td text := 'TD1EBN12D0J0000SZ1';
+  r jsonb;
+  linked uuid;
+  rev uuid;
+  prev uuid;
+begin
+  insert into auth.users(id) values (alice),(bob);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub',alice,'role','authenticated')::text,true);
+  set local role authenticated;
+  assert not has_table_privilege('tactikvelo_edge.delivery','SELECT');
+  assert public.tactikvelo_edge_web_v1('status',null,null,null,null)->>'state'='unlinked';
+  r:=public.tactikvelo_edge_web_v1('link',null,token,null,null);
+  assert r->>'state'='linked' and position(token in r::text)=0;
+  linked:=(r->>'version')::uuid;
+  assert public.tactikvelo_edge_web_v1('link',null,token,null,null)->>'state'='conflict';
+  set local role anon;
+  assert not has_table_privilege('tactikvelo_edge.delivery','SELECT');
+  assert not has_function_privilege('public.tactikvelo_edge_web_v1(text,uuid,text,text,text)','EXECUTE');
+  assert public.tactikvelo_edge_pull_v1(token,'')->>'state'='empty';
+  set local role authenticated;
+  begin
+    perform public.tactikvelo_edge_web_v1('send',linked,null,tv,left(td,-1)||'0');
+    raise exception 'TD corrupto aceptado';
+  exception when invalid_parameter_value then null; end;
+  r:=public.tactikvelo_edge_web_v1('send',linked,null,tv,td);
+  assert r->>'state'='pending' and r->>'fingerprint'=encode(sha256(convert_to(tv||'.'||td,'UTF8')),'hex');
+  prev:=(r->>'version')::uuid;
+  assert public.tactikvelo_edge_web_v1('send',linked,null,tv,td)->>'state'='conflict';
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',bob,'role','authenticated')::text,true);
+  assert public.tactikvelo_edge_web_v1('status',null,null,null,null)->>'state'='unlinked';
+  assert public.tactikvelo_edge_web_v1('send',prev,null,tv,td)->>'state'='conflict';
+  assert public.tactikvelo_edge_web_v1('unlink',prev,null,null,null)->>'state'='conflict';
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',alice,'role','authenticated')::text,true);
+  rev:=(public.tactikvelo_edge_web_v1('send',prev,null,tv,td)->>'version')::uuid;
+  assert rev<>prev;
+  set local role anon;
+  assert public.tactikvelo_edge_pull_v1(repeat('0',32),'')->>'state'='revoked';
+  assert public.tactikvelo_edge_pull_v1(token,prev::text)->>'state'='stale';
+  assert public.tactikvelo_edge_pull_v1(token,'')=jsonb_build_object('state','plan','rev',rev,'tv',tv,'td',td);
+  set local role authenticated;
+  assert public.tactikvelo_edge_web_v1('status',null,null,null,null)->>'state'='pending';
+  set local role anon;
+  assert public.tactikvelo_edge_pull_v1(token,rev::text)->>'state'='ok';
+  assert public.tactikvelo_edge_pull_v1(token,rev::text)->>'state'='ok';
+  set local role authenticated;
+  assert public.tactikvelo_edge_web_v1('status',null,null,null,null)->>'state'='saved';
+  assert public.tactikvelo_edge_web_v1('unlink',rev,null,null,null)->>'state'='unlinked';
+  set local role anon;
+  assert public.tactikvelo_edge_pull_v1(token,'')->>'state'='revoked';
+  reset role;
+end $$;
+select 'OK' as edge_contract;
+rollback;

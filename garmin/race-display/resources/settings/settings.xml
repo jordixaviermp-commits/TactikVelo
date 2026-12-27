@@ -1,17 +1,29 @@
 <resources>
   <properties>
+    <property id="edgeLink" type="string"></property>
     <property id="planCode" type="string"></property>
     <property id="displayCode" type="string"></property>
     <property id="raceMode" type="number">0</property>
     <property id="raceScenario" type="number">0</property>
     <property id="replaySpeed" type="number">60</property>
+    <property id="fitAlerts" type="boolean">false</property>
+    <property id="roadbookMode" type="number">0</property>
+    <property id="subtractDetours" type="boolean">false</property>
+    <property id="meter0" type="number">0</property>
+    <property id="meter1" type="number">1</property>
+    <property id="meter2" type="number">2</property>
+    <property id="meter3" type="number">3</property>
   </properties>
   <settings>
+    <setting propertyKey="@Properties.edgeLink" title="@Strings.EdgeLinkTitle">
+      <settingConfig type="password" maxLength="32"/>
+    </setting>
     <setting propertyKey="@Properties.raceMode" title="@Strings.ModeTitle">
       <settingConfig type="list">
         <listEntry value="0">@Strings.ModeReal</listEntry>
         <listEntry value="1">@Strings.ModeSim</listEntry>
         <listEntry value="2">@Strings.ModeDemo</listEntry>
+        <listEntry value="3">@Strings.ModeDemo63</listEntry>
       </settingConfig>
     </setting>
     <setting propertyKey="@Properties.raceScenario" title="@Strings.ScenarioTitle">
@@ -29,11 +41,104 @@
         <listEntry value="120">@Strings.Speed120</listEntry>
       </settingConfig>
     </setting>
+    <setting propertyKey="@Properties.fitAlerts" title="@Strings.FitAlerts">
+      <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.roadbookMode" title="@Strings.BookTitle">
+      <settingConfig type="list">
+        <listEntry value="0">@Strings.BookTap</listEntry>
+        <listEntry value="1">@Strings.BookAuto</listEntry>
+        <listEntry value="2">@Strings.BookOff</listEntry>
+      </settingConfig>
+    </setting>
     <setting propertyKey="@Properties.planCode" title="@Strings.PlanTitle">
       <settingConfig type="alphaNumeric" maxLength="1000"/>
     </setting>
     <setting propertyKey="@Properties.displayCode" title="@Strings.DisplayTitle">
       <settingConfig type="alphaNumeric" maxLength="837"/>
+    </setting>
+    <setting propertyKey="@Properties.subtractDetours" title="@Strings.SubtractDetours">
+      <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.meter0" title="@Strings.Meter0">
+      <settingConfig type="list">
+        <listEntry value="0">@Strings.Cell0</listEntry>
+        <listEntry value="1">@Strings.Cell1</listEntry>
+        <listEntry value="2">@Strings.Cell2</listEntry>
+        <listEntry value="3">@Strings.Cell3</listEntry>
+        <listEntry value="4">@Strings.Cell4</listEntry>
+        <listEntry value="5">@Strings.Cell5</listEntry>
+        <listEntry value="6">@Strings.Cell6</listEntry>
+        <listEntry value="7">@Strings.Cell7</listEntry>
+        <listEntry value="8">@Strings.Cell8</listEntry>
+        <listEntry value="9">@Strings.Cell9</listEntry>
+        <listEntry value="10">@Strings.Cell10</listEntry>
+        <listEntry value="11">@Strings.Cell11</listEntry>
+        <listEntry value="12">@Strings.Cell12</listEntry>
+        <listEntry value="13">@Strings.Cell13</listEntry>
+        <listEntry value="14">@Strings.Cell14</listEntry>
+        <listEntry value="15">@Strings.Cell15</listEntry>
+      </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.meter1" title="@Strings.Meter1">
+      <settingConfig type="list">
+        <listEntry value="0">@Strings.Cell0</listEntry>
+        <listEntry value="1">@Strings.Cell1</listEntry>
+        <listEntry value="2">@Strings.Cell2</listEntry>
+        <listEntry value="3">@Strings.Cell3</listEntry>
+        <listEntry value="4">@Strings.Cell4</listEntry>
+        <listEntry value="5">@Strings.Cell5</listEntry>
+        <listEntry value="6">@Strings.Cell6</listEntry>
+        <listEntry value="7">@Strings.Cell7</listEntry>
+        <listEntry value="8">@Strings.Cell8</listEntry>
+        <listEntry value="9">@Strings.Cell9</listEntry>
+        <listEntry value="10">@Strings.Cell10</listEntry>
+        <listEntry value="11">@Strings.Cell11</listEntry>
+        <listEntry value="12">@Strings.Cell12</listEntry>
+        <listEntry value="13">@Strings.Cell13</listEntry>
+        <listEntry value="14">@Strings.Cell14</listEntry>
+        <listEntry value="15">@Strings.Cell15</listEntry>
+      </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.meter2" title="@Strings.Meter2">
+      <settingConfig type="list">
+        <listEntry value="0">@Strings.Cell0</listEntry>
+        <listEntry value="1">@Strings.Cell1</listEntry>
+        <listEntry value="2">@Strings.Cell2</listEntry>
+        <listEntry value="3">@Strings.Cell3</listEntry>
+        <listEntry value="4">@Strings.Cell4</listEntry>
+        <listEntry value="5">@Strings.Cell5</listEntry>
+        <listEntry value="6">@Strings.Cell6</listEntry>
+        <listEntry value="7">@Strings.Cell7</listEntry>
+        <listEntry value="8">@Strings.Cell8</listEntry>
+        <listEntry value="9">@Strings.Cell9</listEntry>
+        <listEntry value="10">@Strings.Cell10</listEntry>
+        <listEntry value="11">@Strings.Cell11</listEntry>
+        <listEntry value="12">@Strings.Cell12</listEntry>
+        <listEntry value="13">@Strings.Cell13</listEntry>
+        <listEntry value="14">@Strings.Cell14</listEntry>
+        <listEntry value="15">@Strings.Cell15</listEntry>
+      </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.meter3" title="@Strings.Meter3">
+      <settingConfig type="list">
+        <listEntry value="0">@Strings.Cell0</listEntry>
+        <listEntry value="1">@Strings.Cell1</listEntry>
+        <listEntry value="2">@Strings.Cell2</listEntry>
+        <listEntry value="3">@Strings.Cell3</listEntry>
+        <listEntry value="4">@Strings.Cell4</listEntry>
+        <listEntry value="5">@Strings.Cell5</listEntry>
+        <listEntry value="6">@Strings.Cell6</listEntry>
+        <listEntry value="7">@Strings.Cell7</listEntry>
+        <listEntry value="8">@Strings.Cell8</listEntry>
+        <listEntry value="9">@Strings.Cell9</listEntry>
+        <listEntry value="10">@Strings.Cell10</listEntry>
+        <listEntry value="11">@Strings.Cell11</listEntry>
+        <listEntry value="12">@Strings.Cell12</listEntry>
+        <listEntry value="13">@Strings.Cell13</listEntry>
+        <listEntry value="14">@Strings.Cell14</listEntry>
+        <listEntry value="15">@Strings.Cell15</listEntry>
+      </settingConfig>
     </setting>
   </settings>
 </resources>

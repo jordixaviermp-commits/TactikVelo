@@ -30,6 +30,7 @@ class RaceReplay {
     }
 
     // Los dos textos de demostración se validan igual que los de Planner.
+    function demo63() as String {return "TD21O700D22J33444455679BEHJNQUYRLEDCBA9BCDEFGHIKNPRUWZVSOLHDA876543210122345569BEIMQUZTOIFDBA8753211100J005PV203015O02S0058W06BS0A140B9KK1008C08C0U0U140000000B00000000015O000W02S0003D040G003S058W004W06BS006R08PW007F0A14008I0B9K00AS0D4800BJ0DW000C7N04010U21430K11EQ00DWF025SH03E8F04XSQ060OU06BSF07SKH09EWF0BKOU0CCGQ0D9SB0F00000000015O000C01JK000W028K002V02S00052040G005204S80061058W006G06BS009808PW00980A1400A70AHS00BG0AYG00DG0B9K00EX0DW000EXC0302S006BS0B9K7CS";}
     function demoPlan() as String {return "TV1C0JAG012KW00000000000005G015O004L0006X02S000EL0003B040G00HZ00060058W00N60007806BS00UE01O2X08PW012C000620A14017C0007O0B9K01FO0003X0D4801KY000600DW001O0000001O7";}
     function demoDisplay() as String {return "TD31O700D1247EKNB79GOSHA59EMWZNE87D01E0F02GWD04H4F06BSD06BSR06BSD09KGF0AQ4R0CQCB0A00000000015O001802S00055040G0055058W007306BS00BB08PW00BB0A1400D40B9K00IM0DW000IMC0302S006BS0B9KH16";}
 
@@ -110,6 +111,7 @@ class RaceReplay {
                 workWatts(spec,r,rows[segment+1]):watts(r[3],second);
             second++;
             v.samplePower(power,second*1000);
+            if(!stopped){v.segments.window(v,segment);}
             if(spec!=null && spec.mode!=0 && second<duration){
                 var moving=second>=arrivals[segment]+r[2] &&
                     !(segment<last && second==arrivals[segment+1] && rows[segment+1][2]>0);
@@ -148,6 +150,7 @@ class RaceReplay {
         // Mantener cada aviso cruzado tres segundos de pantalla, aunque la
         // reproducción acelerada haya saltado sobre su distancia exacta.
         var cues=v.studio.cues;
+        var crossed=cueIndex;
         while(cueIndex<cues.size() && cues[cueIndex][1]<=v.progress){
             var kind=cues[cueIndex][0];
             var until=second+3*speed;
@@ -159,6 +162,10 @@ class RaceReplay {
             else if(kind==32){waterUntil=until;}
             cueIndex++;
         }
+        v.book.sample(v);
+        // Únicamente la demo de sonido elegida por el usuario. Sin
+        // tocar el registro de avisos de una actividad real.
+        if(mode==3 && crossed!=cueIndex){v.cueAlerts.play();}
     }
 
     function cueNow(kind as Number) as Boolean {
