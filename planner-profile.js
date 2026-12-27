@@ -1,6 +1,7 @@
 // El perfil del Planner amplía el dibujo de glance.js sin reemplazar el cursor
 // ni las marcas de paradas, comida y bebida.
 import {clamp,esc,n0} from './sheet-rows.js';
+import {climbCategory} from './logic.js';
 
 // Cada muestra termina donde empieza la siguiente. En el perfil se ven
 // incluso los tramos cortos y los huecos sin previsión separan dos zonas.
@@ -16,6 +17,13 @@ export function plannerWindSpans(rows,total){
     }else spans.push({from,to,wind:w.wind});
   });
   return spans;
+}
+
+// Solo los puertos de primera y especial; se conserva el criterio de
+// categorización de Ruta y del resto del Planner.
+export function plannerMajorClimbs(climbs,total){
+  return climbs.map(c=>({from:Math.max(0,c.start),to:Math.min(total,c.end),cat:climbCategory(c)}))
+    .filter(c=>c.to>c.from&&(c.cat==='1'||c.cat==='HC'));
 }
 
 let profileSize;
@@ -42,20 +50,46 @@ export function mountPlannerProfile({plot,track,climbs=[],weather=[],sunset,icon
   const {width,height}=graph.viewBox.baseVal;
   const px=d=>width*clamp(d/total,0,1);
   const points=Array.from(line.points);
+  // Las etiquetas de muro se desplazan ligeramente en los extremos para
+  // que quepan. La guía conserva el km real y une la etiqueta con él.
+  box.querySelectorAll('.dp-wall-stem').forEach(stem=>stem.remove());
+  for(const pin of box.querySelectorAll('.gl-pin[data-wall-d]')){
+    const actual=100*px(Number(pin.dataset.wallD))/width,display=parseFloat(pin.style.left);
+    const stem=graph.ownerDocument.createElement('i');
+    stem.className='gl-stem dp-wall-stem';
+    stem.setAttribute('aria-hidden','true');
+    stem.dataset.anchor=String(actual);
+    stem.style.left=Math.min(display,actual)+'%';
+    stem.style.width=Math.abs(display-actual)+'%';
+    stem.style.setProperty('--row',pin.style.getPropertyValue('--row'));
+    stem.style.setProperty('--row-wide',pin.style.getPropertyValue('--row-wide'));
+    if(display<actual)stem.classList.add('is-right');
+    if(Math.abs(display-actual)>.01)stem.classList.add('is-offset');
+    pin.before(stem);
+  }
   const guides=Array.from(box.querySelectorAll('.gl-stem'),stem=>{
-    const x=parseFloat(stem.style.left)*width/100;
+    const x=Number(stem.dataset.anchor??parseFloat(stem.style.left))*width/100;
     stem.style.setProperty('--ridge',heightAt(points,x)/height);
     return x;
   });
   const rect=(from,to)=>`<rect x="${px(from)}" width="${px(to)-px(from)}" height="${height}"/>`;
-  const summit=climbs.filter(c=>c.kind==='puerto'&&c.end>c.start).sort((a,b)=>b.gain-a.gain)[0];
-  if(summit){
-    graph.insertAdjacentHTML('afterbegin',`<defs><clipPath id="dp-hill">${rect(summit.start,summit.end)}</clipPath></defs>`);
+  const majors=plannerMajorClimbs(climbs,total);
+  if(majors.length){
+    graph.insertAdjacentHTML('afterbegin',`<defs><clipPath id="dp-hill">${majors.map(c=>rect(c.from,c.to)).join('')}</clipPath></defs>`);
     const fill=terrain.cloneNode(false);
     fill.setAttribute('class','dp-hill-fill');
     fill.setAttribute('clip-path','url(#dp-hill)');
     terrain.after(fill);
-    plot.querySelector('.gl-key')?.insertAdjacentHTML('afterbegin',`<span title="Puerto principal" aria-label="Puerto principal"><i class="dp-summit">${icon('ruta')}</i>1</span>`);
+    const km=d=>(d/1000).toLocaleString('es-ES',{maximumFractionDigits:1});
+    const names=majors.map(c=>`Puerto ${c.cat==='HC'?'especial (HC)':'de 1.ª categoría'}, km ${km(c.from)}–${km(c.to)}`);
+    graph.setAttribute('aria-label',[graph.getAttribute('aria-label'),...names].filter(Boolean).join('. '));
+    for(const cat of ['HC','1']){
+      const n=majors.filter(c=>c.cat===cat).length;
+      if(!n)continue;
+      const label=cat==='HC'?'HC':'1.ª';
+      const title=n+' '+(n===1?'puerto':'puertos')+' '+(cat==='HC'?'de categoría especial':'de 1.ª categoría');
+      plot.querySelector('.gl-key')?.insertAdjacentHTML('afterbegin',`<span title="${title}" aria-label="${title}"><i class="dp-summit">${icon('ruta')}</i>${label} · ${n}</span>`);
+    }
   }
   // Mantener las marcas de los muros dentro del relieve, por debajo de
   // ambas líneas, para que se lean también si coinciden con viento de cara.

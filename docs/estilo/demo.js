@@ -58,7 +58,7 @@ function planner(){
  return heading(routeName,label(),`<div class="actions">${icon('edit','Cambiar hora de salida','edit')}${planBell()}</div>`)+
 
  `<div><div class="tv-ui tv-strategy-bar"><button class="tv-action is-navy" data-go="strategy">${I('bolt')}<span>${state.pacing?'Actualizar estrategia':'Crear estrategia'}</span></button><button class="tv-action is-navy tv-strategy-info" data-go="strategy-info" aria-label="Información de la estrategia">i</button></div>${state.pacing?'':`<p class="tv-strategy-status" role="status">${I('reset',16)}<span>Actualizando datos de la ruta…</span></p>`}</div>`+
- columns(panel(`<div class="desktop">${mapBox()}</div>${routeStats}${profile(state.stop?'analysis':'alert',70,26)}${waterNotice()}`),
+ columns(panel(`<div class="desktop">${mapBox()}</div>${routeStats}${profile(state.stop?'analysis':'alert',70,26,true)}${waterNotice()}`),
  panel(rows)+ (state.stop?btn('Preparar Race Display','race','edge','is-primary'):btn('Revisar bidones','water','water','is-primary')));
 }
 // Referencia de 54 km en 210 min, con paso por el km 32 a las dos horas.

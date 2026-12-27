@@ -73,18 +73,23 @@ ${[[88,145,'Km 26'],[183,17,'Km 29'],...(covered?[]:[[289,153,'Km 32']])].map(([
 <g fill="#4a615b" stroke="#f6f7ec" stroke-width="3" paint-order="stroke"><text x="127" y="82" font-style="italic" letter-spacing="1.6">Serra del Vent</text><text x="55" y="149">Salida / meta</text><text x="258" y="28">El Molí</text></g>`}
 </g></svg>`;}
 
-function profile(mode,high=84,km=23.6){
+function profile(mode,high=84,km=23.6,major=false){
 const pts=[10,13,16,19,17,25,24,32,31,34,41,43,51,48,54,63,62,69,67,69,78,87,84,74,65,58,50,53,44,40,44,42,37,35,38,34,26,22,23,20,19,18,24,26,25,32,35,41,39,47,45,53,55,62,59,68,67,72,83,81,91,97,86,89,82,73,71,65,60,55,51,46,48,38,40,39,32,35,38,33,27,34,31,34,46,49,47,56,52,43,41,37,36,26,29,25,18,13,16,13,10];
 const xy=(x)=>[x*3.32+2,high-7-(high-17)*pts[x]/100];
 const path=pts.map((v,i)=>(i?'L':'M')+xy(i).map(x=>x.toFixed(1)).join(' ')).join(' ');
 const base=high-5;
-let pos=(mode==='alert'?32:mode==='live'?km:mode==='analysis'?km:null);let a=pos/54*332+2;const y=xy(Math.round(pos/54*100))[1],c=mode==='alert'?'var(--bad)':mode==='live'?'var(--navy)':'var(--meteo)';const special=mode==='alert'?'32':mode==='live'?km.toFixed(1).replace('.',','):String(km);
+const section=(a,b)=>pts.slice(a,b+1).map((_,i)=>(i?'L':'M')+xy(a+i).join(' ')).join(' ');
+const port=(a,b)=>`<path d="${section(a,b)} L${xy(b)[0]} ${base}H${xy(a)[0]}Z" fill="var(--volt)"/>`;
+const wall=(at,label)=>{const [x,y]=xy(at);return `<path d="M${x} 12V${y}" stroke="var(--navy)" stroke-dasharray="2 2"/><rect x="${x-13}" y="0" width="26" height="13" rx="6" fill="white" stroke="var(--navy)"/><text x="${x}" y="10" text-anchor="middle" fill="var(--navy)" font-size="9" font-weight="700">${label}</text>`};
+
+let pos=(mode==='alert'?32:mode==='live'?km:mode==='analysis'?km:null);let a=pos/54*332+2;const y=xy(Math.round(pos/54*100))[1],c=mode==='alert'&&!major?'var(--bad)':mode==='live'?'var(--navy)':'var(--meteo)';const special=mode==='alert'?'32':mode==='live'?km.toFixed(1).replace('.',','):String(km);
 return `<div class="profile"><svg role="img" aria-label="Perfil de 54 km${pos===null?'':', referencia en el km '+special}" viewBox="0 0 336 ${high+20}"><g stroke="var(--line)" stroke-width="1">${[0,1,2,3,4].map(f=>'<path d="M'+(2+f*83)+' 7V'+base+'"/>').join('')}<path d="M2 ${high*.37}H334M2 ${high*.69}H334"/></g>
-<path d="${path} L334 ${base}H2Z" fill="#dbe4ea"/><path d="${path}" fill="none" stroke="var(--slate)" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="${path} L334 ${base}H2Z" fill="#dbe4ea"/>${major?port(0,21)+port(41,61):''}<path d="${path}" fill="none" stroke="var(--slate)" stroke-width="1.8" stroke-linejoin="round"/>
+${major?'<path d="'+section(48,57)+'" fill="none" stroke="var(--w-cara)" stroke-width="3"/>'+wall(15,'14 %')+wall(55,'16 %'):''}
 ${mode==='live'?`<svg width="${a}" height="${high}"><path d="${path} L334 ${base}H2Z" fill="#cfe982"/><path d="${path}" fill="none" stroke="#283b0c" stroke-width="2"/></svg>`:''}
 ${pos?`<path d="M${a} 1V${base}" stroke="${c}" stroke-dasharray="3 2" stroke-width="1.5"/><circle cx="${a}" cy="${y}" r="4.5" stroke="white" stroke-width="1.6" fill="${c}"/>`:''}
 <g style="font-family:var(--mono)" font-size="12" font-weight="570" fill="var(--muted)">
-${[[2,'0','start'],[85,'13,5','middle'],[pos?a:168,pos?special:'27','middle'],[251,'40,5','middle'],[334,'54 km','end']].map(([x,s,t],i)=>pos&&i!==2&&Math.abs(x-a)<42?'':`<text x="${i===2?Math.max(22,Math.min(x,314)):x}" y="${high+12}" text-anchor="${t}" ${pos&&i===2?'fill="'+c+'" font-weight="800"':''}>${s}</text>`).join('')}</g></svg></div>`;
+${[[2,'0','start'],[85,'13,5','middle'],[pos?a:168,pos?special:'27','middle'],[251,'40,5','middle'],[334,'54 km','end']].map(([x,s,t],i)=>pos&&i!==2&&Math.abs(x-a)<42?'':`<text x="${i===2?Math.max(22,Math.min(x,314)):x}" y="${high+12}" text-anchor="${t}" ${pos&&i===2?'fill="'+c+'" font-weight="800"':''}>${s}</text>`).join('')}</g></svg>${major?'<small>Lima: 1.ª / HC · Rojo: viento de cara</small>':''}</div>`;
 }
 
 const deviation=(km=26)=>`<div class="dev"><svg role="img" aria-label="Desfase acumulado. Selección en el km ${km}. Llegada con cuatro minutos de retraso." viewBox="0 0 336 88">

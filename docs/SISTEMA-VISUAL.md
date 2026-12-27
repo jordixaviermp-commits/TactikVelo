@@ -110,6 +110,8 @@ En la chuleta del Brífing, «Comer» destaca el objetivo de hidratos en g/h y s
 
 Para comprobar este paso, carga `ejemplo.gpx` con «Nueva ruta», continúa desde Nueva ruta y cambia entre Sencilla, Rápida y Completa. Prueba Personalizada y vuelve al modo automático. Con una consulta en curso, comprueba que el aviso y la acción principal se leen a la vez. Revisa el regreso a Nueva ruta y la edición desde el Planner.
 
+En la portada del Planner, las etiquetas de muro tienen una guía discontinua hasta su kilómetro sobre la curva. Solo se colorea en lima el área completa de los puertos de 1.ª categoría y especial (HC), según la categoría de Ruta; la leyenda distingue ambas categorías. El contorno rojo sigue reservado al viento de cara, incluso si coincide con un puerto o un muro. Los descensos y los puertos restantes mantienen el relieve neutro.
+
 ## Las seis vistas de referencia
 
 | Vista | Qué debe entenderse de un vistazo |
