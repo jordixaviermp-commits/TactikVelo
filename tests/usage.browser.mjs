@@ -32,7 +32,7 @@ try{
       }
       if(url.pathname.endsWith('usage_report_v1')){
         assert.equal(req.headers().authorization,'Bearer fake');
-        if(req.postDataJSON().p_check)return r.fulfill({headers,json:allowed});
+        if(req.postDataJSON().p_check)return r.fulfill({headers,status:allowed?200:401,json:allowed});
         return r.fulfill({headers,status:allowed?200:403,json:allowed?report:{}});
       }
       return r.fulfill({headers,json:[]});
@@ -59,6 +59,7 @@ try{
     const entry=page.locator('[data-act="usage-panel"]');
     await entry.waitFor({state:'attached'});
     assert.equal(await entry.isVisible(),false);
+    assert.ok(await page.locator('.cloud-dlg [data-act=cloud-logout]').isVisible());
     assert.ok(calls.some(x=>x.p_channel==='anterior'));
     await page.locator('.cloud-dlg [data-usage-choice]').uncheck();
     const before=calls.length;
