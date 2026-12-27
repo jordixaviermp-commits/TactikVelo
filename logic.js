@@ -3863,7 +3863,7 @@ export function readProjectBackup(text){
   // Las copias no son código. Solo el texto que se escapa en las vistas
   // puede tener caracteres de marcado o comillas; ni siquiera se aceptan
   // cadenas de ese tipo en valores de controles, cantidades o identificadores.
-  const textFields=new Set(['name','strategyName','routeName','font','label','abbr','desc','file']);
+  const textFields=new Set(['name','gpxLabel','strategyName','routeName','font','label','abbr','desc','file']);
   function checkText(v,k='',parent='',depth=0){
     if(depth>32)throw Error('Estructura de copia demasiado profunda.');
     if(typeof v==='number'&&!finite(v))throw Error('Número de copia inválido.');

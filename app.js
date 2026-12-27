@@ -49,6 +49,9 @@ import { plural } from './sheet-rows.js';
 import { aguaFace } from './agua.js';
 import { ritmoFace, paceCells, paceScale, paceMeans } from './ritmo.js';
 import { mapaFace } from './mapa.js';
+import {normalGroups,removeGroupRoute,mergeGroups} from './varios-dias.js';
+import {groupLink,openMultiDay} from './varios-dias-view.js';
+import {stageStart} from './etapas-archivos.js';
 import { rutaFace, joinCells } from './ruta.js';
 import { tiempoFace } from './tiempo.js';
 import { avisosFace } from './avisos.js';
@@ -83,7 +86,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v197';
+const APP_VERSION = 'v198';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -482,7 +485,7 @@ function saveLast() {
   recordHistory();
   const timeline=S.track&&S.tl?stepTimeline():null;
   const plan = { id: S.id, sources:S.sources, routeFormat:S.routeFormat, exp: S.exp, workKj: routeWork(timeline)?.total ?? null, start: S.start, strategyLock:!!S.strategyLock, strategyRevision:S.strategyRevision||null, pace: S.pace, outing:S.outing, priority:S.priority, bikeChoice:S.bikeChoice, eleSrc: S.eleSrc, demFrom:S.demFrom||null, stage: S.stage, range: S.range, rangeArchive:S.rangeArchive, climbView: S.climbView, profColor: S.profColor, reversed: S.reversed, wps: S.wps,
-    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapStops: S.mapStops, mapGoals: S.mapGoals, mapNotes: S.mapNotes, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, versions:S.versions, strategyName:S.strategyName, history:S.history, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, marginTotal: plannerMargin(), gain: S.track.hasEle ? S.track.gain : null } : null };
+    gph: S.gph, gphAuto: S.gphAuto===true, every: S.every, feeding: S.feeding, view: S.view, mode: S.mode, charts: S.charts, riskOff: S.riskOff, profAxis: S.profAxis, showFont: S.showFont, showServ: S.showServ, showKm: S.showKm, feedOnMap: S.feedOnMap, mapFood: S.mapFood, mapWps: S.mapWps, mapClimbs: S.mapClimbs, mapStops: S.mapStops, mapGoals: S.mapGoals, mapNotes: S.mapNotes, mapArrows: S.mapArrows, windAnim: S.windAnim, open: S.open, feedMode: S.feedMode, fuel: S.fuel, versions:S.versions, strategyName:S.strategyName, history:S.history, cnames: S.cnames, cutoffs:S.cutoffs, arrivalGoal:S.arrivalGoal, exported:S.exported, summary: timeline ? { total: timeline.total, distance:S.track.distance, np:timelineNp(timeline), marginTotal: plannerMargin(), gain: S.track.hasEle ? S.track.gain : null } : null };
   const last=store.get(K_LAST,null);
   if(last?.id&&last.id!==S.id&&!store.get(K_ROUTE_PLAN(last.id),null))store.set(K_ROUTE_PLAN(last.id),last);
   LIB_PLANS.set(S.id,plan);
@@ -509,6 +512,8 @@ function unpinRoute(id){
   if(dbAvailable())void removeRace(id).catch(()=>toast('No se pudo borrar la preparación local de carrera.',true));
 }
 async function libraryDelete(id){
+  const groups=multiGroups();
+  if(groups.some(g=>g.ids.includes(id))&&!store.set(K_MULTI,removeGroupRoute(groups,id)))toast('Revisa los grupos de etapas de Mis rutas.',true);
   unpinRoute(id);
   for(const side of ['n','r'])void clearPaths(id+'|'+side).catch(()=>{});
   LIB_REMOVED.add(id);LIB_ROUTES.delete(id);LIB_PLANS.delete(id);
@@ -1111,7 +1116,7 @@ function briefingDay(m,inv=null){
     if(dry.length)legend.push(['var(--bad)','Sin agua']);
     if(highlight&&S.track.hasEle)legend.push(['var(--meteo)',focusLabel]);
     return {light:lightLabels(S.start,end,sun),top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+carbsHtml(inv,m&&clockDuration(m.total))+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend,steps),hours:momentsHtml(list)};
+      sheetHtml(tiles)+carbsHtml(inv,m&&clockDuration(m.total))+currentGroupLink()+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend,steps),hours:momentsHtml(list)};
   });
 }
 function briefingWear(light){
@@ -3633,6 +3638,108 @@ async function copyLibraryCode(button,isPlan){
   }
   status.hidden=false;
 }
+// Cada edición guarda solo el orden y la etapa objetivo. Los valores vuelven
+// a leerse del plan activo de cada ruta al abrir la comparación.
+const K_MULTI='tv-varios-dias-v1';
+const multiGroups=()=>normalGroups(store.get(K_MULTI,[]));
+let lastGroup='';
+function currentGroupLink(){
+  if(!S.id||S.raceView)return '';
+  const groups=multiGroups().filter(g=>g.ids.includes(S.id));
+  return groupLink(groups.find(g=>g.id===lastGroup)||groups[0],S.id);
+}
+const savedNp=new WeakMap();
+function timelineNp(timeline){
+  if(!timeline?.seg)return null;
+  if(!savedNp.has(timeline))savedNp.set(timeline,timeline===S.tl?S.load?.np??null:R.rideLoad(timeline.seg,S.pace.ftp)?.np??null);
+  return savedNp.get(timeline);
+}
+function multiEntries(){
+  return libraryRoutes().map(r=>{
+    const p=recentPlan(r.id)||{},sum=p.summary,ready=p.stage==='plan',track=Number.isFinite(sum?.distance)?null:welcomeTrack(r,p);
+    const meters=track?.distance??sum?.distance;
+    return {id:r.id,name:r.name,ready,km:Number.isFinite(meters)?meters/1000:null,
+      gain:sum?.gain??(track?.hasEle?track.gain:null),total:sum?.total,work:p.workKj,
+      np:sum?.np,start:p.start,pace:R.INTENTS[p.pace?.intent]?.short||'Personalizado'};
+  });
+}
+function stageDraft(row,start,kind){
+  const g=riderGarage(),def=g.bikes.find(b=>b.id===g.defaultId),race=kind==='race';
+  const bike=!race||def?.profile==='mtb'?def:g.bikes.find(b=>b.profile==='mtb');
+  let pace=routeProfile(initialRouteState().pace,g,bike);
+  if(race)pace=R.applyGoal({...pace,terrain:'mtb',profile:'mtb',ok:{...pace.ok,profile:true}},'competir');
+  else if(pace.profile==='mtb')pace=R.applyGoal(pace,'rodar');
+  return {id:row.id,start,stage:'setup',pace,bikeChoice:snapshotBike(bike),wps:row.wps,
+    routeFormat:row.routeFormat,view:'sencilla',feeding:false,cutoffs:[],arrivalGoal:null,
+    summary:{distance:row.km*1000,gain:row.gain}};
+}
+async function saveMultiGroup(group,pending,first){
+  if(SYNC.applying||LIB_LOADING)throw Error('Espera a que termine de cargar la biblioteca.');
+  const id=group.id||('g'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,12))),groups=multiGroups();
+  if(group.id&&!groups.some(g=>g.id===id))throw Error('El grupo ya no está disponible. Vuelve a Mis rutas.');
+  const known=new Set(libraryRoutes().map(r=>r.id));
+  const routes=[],strategies=[];
+  for(const [index,key] of group.ids.entries()){
+    const item=pending.get(key);
+    if(!item){
+      if(!known.has(key))throw Error('Quita las rutas que ya no están disponibles.');
+      continue;
+    }
+    const start=stageStart(first,index);
+    if(!Number.isFinite(start))throw Error('Revisa la fecha de salida.');
+    routes.push({id:key,name:item.name,pts:item.pts,at:Date.now()-index});
+    strategies.push(stageDraft(item,start,group.kind));
+  }
+  const next=normalGroups([{...group,id},...groups.filter(g=>g.id!==id)]);
+  if(next[0]?.id!==id||next[0].ids.length!==group.ids.length)throw Error('Revisa las etapas seleccionadas.');
+  if(routes.length){
+    if(!dbAvailable()||!LIB_READY)throw Error('La biblioteca local no está disponible. Vuelve a intentarlo para guardar los archivos.');
+    // Una sola transacción para todos los archivos. No se toca la ruta abierta.
+    await routeDB.restore({routes,strategies});
+    for(const r of routes)LIB_ROUTES.set(r.id,r);
+    for(const p of strategies)LIB_PLANS.set(p.id,p);
+  }
+  if(!store.set(K_MULTI,next)){
+    if(routes.length){
+      for(const row of routes)pending.delete(row.id);
+      throw Error('Las rutas están en Mis rutas. Libera espacio y vuelve a guardar el grupo.');
+    }
+    throw Error('No hay espacio para guardar el grupo.');
+  }
+  lastGroup=id;
+  return id;
+}
+function showMulti(selected=''){
+  if(LIB_LOADING)return toast('Espera a que termine de cargar la biblioteca.');
+  if(document.getElementById('multi-day'))return;
+  if(S.track&&!S.raceView&&S.stage!=='strategy')saveLast();
+  const opener=document.activeElement,origin=S.id;
+  const route=id=>libraryRoutes().find(r=>r.id===id);
+  let leaving=false;
+  openMultiDay({selected,first:defaultStart(),groups:multiGroups,entries:multiEntries,
+    save:saveMultiGroup,remove:id=>store.set(K_MULTI,multiGroups().filter(g=>g.id!==id)),
+    canOpen:id=>!SYNC.applying&&!!route(id),
+    open(id,where,groupId){
+      leaving=true;lastGroup=groupId;
+      if(dialog.open)dialog.close();
+      const r=route(id),p=recentPlan(id);
+      if(!S.track||S.id!==id||S.raceView)openRoute(r.name,r.pts,{...structuredClone(p||{}),id,dem:r.dem});
+      else if(S.stage==='plan')goTo('top');
+      if(where==='date')startPickerOpen();
+      else if(where==='pace'&&S.stage==='plan')plannerLink('pace');
+      else window.scrollTo(0,0);
+    },
+    exit(){
+      if(leaving)return;
+      if(dialog.open&&dialog.querySelector('.library-dlg')){refreshLibraryList();opener?.focus({preventScroll:true});return}
+      if(S.track&&origin===S.id&&!S.raceView){
+        if(S.stage==='plan')renderTop();
+        else if(S.stage==='setup')renderSetup();
+        main.querySelector('[data-act="multi-current"]')?.focus({preventScroll:true});
+      }
+    }});
+}
+
 function libraryListHtml(){
   const plans=libraryRoutes(),filter=LIB_FILTER,q=LIB_QUERY.toLocaleLowerCase('es');
   const list=plans.filter(r=>{
@@ -3750,11 +3857,12 @@ async function libraryRun(what,button){
 }
 
 async function exportBackup(){
+  if(LIB_LOADING)await libraryReady;
   try{
     if(S.track)saveLast();
     const routes=libraryRoutes(),strategies=routes.map(r=>recentPlan(r.id)).filter(Boolean);
     const [plans,reports]=dbAvailable()?await Promise.all([routeDB.all('plans'),routeDB.all('reports')]):[[],[]];
-    const x={format:'tactikvelo-backup',version:1,created:Date.now(),routes,strategies,plans,reports,calibration:timeRows(),settings:{garage:riderGarage(),settings:readSettings(store)}};
+    const x={format:'tactikvelo-backup',version:1,created:Date.now(),routes,strategies,plans,reports,multiDay:multiGroups(),calibration:timeRows(),settings:{garage:riderGarage(),settings:readSettings(store)}};
     const text=JSON.stringify(x);R.readProjectBackup(text);
     saveBlob('TactikVelo-copia-'+ymd(Date.now())+'.json',new Blob([text],{type:'application/json'}));toast('Copia privada preparada');
   }catch(e){toast('No se pudo crear la copia: '+e.message,true);}
@@ -3768,6 +3876,7 @@ function restoreSettings(file){
   return failed.length?' No se pudo guardar: '+failed.join(', ')+'.':' Mis datos, garaje y ajustes '+(plan.differ.length?(take?'de la copia.':'de este dispositivo.'):'al día.');
 }
 async function importBackup(file){
+  if(LIB_LOADING)await libraryReady;
   try{
     if(file.size>64*1024*1024)throw Error('La copia supera 64 MB');
     const x=R.readProjectBackup(await file.text());
@@ -3785,7 +3894,9 @@ async function importBackup(file){
     const rows=timeRows(),keys=new Set(rows.map(r=>r.key+'|'+r.id));
     const added=x.calibration.filter(r=>!keys.has(r.key+'|'+r.id));
     const calSaved=store.set(K_TIME_CAL,[...rows,...added]);
-    const own=x.settings?restoreSettings(x.settings):'';
+    const merged=mergeGroups(multiGroups(),x.multiDay,new Set([...exists,...allowed]));
+    const groupWarn=merged.length&&!store.set(K_MULTI,merged)?' No se han podido guardar las agrupaciones.':'';
+    const own=(x.settings?restoreSettings(x.settings):'')+groupWarn;
     showRecent();if(!S.track)refreshAnalyticsHome();else if(own)update();
     toast('Importadas '+routes.length+' rutas y '+reports.length+' actividades. '+(x.routes.length-routes.length)+' rutas ya existían.'+(!calSaved?' No se pudo guardar la calibración.':'')+own);
   }catch(e){toast('No se pudo recuperar la copia: '+e.message,true);}
@@ -3806,6 +3917,7 @@ function showRecent(){
   const backupOpen=!!dialog.querySelector('.library-backup[open]');
   dialog.innerHTML=`<div class="dlg library-dlg"><h3>Mis rutas <button class="linkbtn" data-act="close">Cerrar</button></h3>
     <div class="library-toolbar"><input type="search" id="lib-search" placeholder="Buscar ruta" aria-label="Buscar ruta" value="${esc(LIB_QUERY)}"><select id="lib-filter" aria-label="Filtrar rutas">${[['todas','Todas'],['proximas','Próximas']].map(([k,l])=>`<option value="${k}" ${LIB_FILTER===k?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="tv-ui md-link"><button type="button" class="tv-row" data-act="multi-open" aria-haspopup="dialog"><b>Varios días</b><span class="tv-label">Carrera por etapas</span><span class="md-arrow" aria-hidden="true">›</span></button></div>
     <div id="library-list"></div>
     <details class="library-backup"><summary>Copia y recuperación</summary><p class="hint">Guarda en un archivo tus rutas, Mis datos, Mi garaje, tu despensa y tus ajustes, o recupéralos en otro dispositivo. No se envía a ningún servidor.</p><div class="library-actions"><button class="btn small" data-act="backup-export">Exportar copia</button><button class="btn small" data-act="backup-import">Importar copia</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div></details>${cloudLibraryEntry()}</div>`;
   refreshLibraryList();
@@ -5004,6 +5116,7 @@ function renderSetup(){
   glanceRead('setup',d=>hm(S.start+R.timeAt(t.points,S.tl.t,d))+' · '+heightText(t,d,R.gradeAt(t.points,d,150)));
   main.innerHTML=`<div class="setup-page">
     <div class="setup-title"><h2>Nueva ruta</h2><button class="btn small" data-act="home">Cambiar GPX / FIT</button></div>
+    ${currentGroupLink()}
     <section class="nr-top" aria-label="Resumen de la ruta"><p class="nr-name">${esc(S.name)}</p>
       <div class="nr-tiles">${tile('Distancia',km(t.distance),'km',nf1.format(t.distance/S.tl.moving*3600)+' km/h de media')}${tile('Desnivel',t.hasEle?'+'+int(t.gain):'—','m',S.climbs?.length?S.climbs.length===1?'1 subida':S.climbs.length+' subidas':'sin subidas')}${tile('Llegada',`<mark>${hm(S.start+S.tl.total)}</mark>`,'',dur(S.tl.total)+(open?' · provisional':''))}</div>
       <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div>
@@ -6040,7 +6153,7 @@ function plannerOverview({I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain,ready})
   const result=ready?strategyResult(flow,ref,arrival,wt,I,forecast):'';
   const first=!ready||flow.next?.state==='bad';
   const next=pvSuggestion(flow);
-  return '<div class="pv-board">'+(first?next:'')+pvGlance(t,ready?'':arr,result)+(first?'':next)+pvChanges()+route+pvPace(flow.stages[1],bpl,I,wt)+wx+plannerSupply(flow.supply)+'</div>'+pvDock(flow);
+  return '<div class="pv-board">'+currentGroupLink()+(first?next:'')+pvGlance(t,ready?'':arr,result)+(first?'':next)+pvChanges()+route+pvPace(flow.stages[1],bpl,I,wt)+wx+plannerSupply(flow.supply)+'</div>'+pvDock(flow);
 }
 
 /** Única puerta a cada apartado del plan: siempre su ventana. Si ya está abierta, va a su sitio sin cerrarla. */
@@ -9165,6 +9278,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install') installApp();
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
+  else if(act==='multi-open'||act==='multi-current')showMulti(b.dataset.id);
   else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
   else if(act==='lib-share')showLibraryShare(b.dataset.id,b.dataset.origin==='home');
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
