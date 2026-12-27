@@ -2,6 +2,18 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v205 · Reparto del esfuerzo en carreras por etapas
+
+En Mis rutas → Varios días → Carrera por etapas, abre «Reparto del esfuerzo» para comparar dos o más etapas. Pulsa una fila para entrar en Ritmo. Al volver al grupo, se vuelve a leer la estrategia de cada recorrido. Consultar el reparto conserva todos los planes y los códigos Garmin.
+
+- Con una etapa objetivo, se revisan las jornadas consecutivas que la preceden. Se destaca la que suma más kJ. En caso de empate, se prefiere la que deja menos tiempo antes de la siguiente salida. También se revisan la jornada inmediatamente anterior y las que igualan o superan la intensidad relativa del objetivo, calculada con la NP prevista y el FTP confirmado de cada plan.
+- Sin objetivo, se compara el trabajo conjunto de las parejas consecutivas. A igualdad de kJ se destaca la de menor intervalo. La propuesta se refiere al ritmo de la primera de las dos.
+- Un intervalo de al menos 24 h entre llegada y salida abre otro bloque. Es un criterio de calendario. El total de carrera incluye todos los días y los kJ no indican recuperación fisiológica.
+- En Competición se puede comparar con Tempo. Los vatios de subida usan las referencias del Planner solo con FTP confirmado y sin ajustes manuales. Las demás intensidades y las subidas personalizadas se revisan en su propio editor, sin aplicar cambios automáticos.
+- Si faltan planes, hay conflictos de horario o faltan datos, el panel permite revisar la etapa correspondiente. Los borradores posteriores al objetivo no impiden preparar los días anteriores. Las salidas de varios días en Z2 conservan su vista.
+
+Pruebas con `node --test tests/varios-dias.test.mjs` y `node tests/varios-dias.browser.mjs`.
+
 ## v204 · Una sola configuración para Race Display
 
 - Preparar Race Display abre directamente la selección entre Race Original y Race XCM. Se pueden personalizar los datos de las dos pantallas, de Subida y de la banda del mapa.

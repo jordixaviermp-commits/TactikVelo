@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalGroups,groupPlan,removeGroupRoute,mergeGroups} from '../varios-dias.js';
+import {normalGroups,groupPlan,removeGroupRoute,mergeGroups,raceEffort} from '../varios-dias.js';
 import {readProjectBackup} from '../logic.js';
 
 const H=3600000,departure=Date.UTC(2026,3,7,9);
@@ -8,6 +8,84 @@ const race={id:'g1',name:'Por etapas',ids:['r1','r2','r3'],key:'r2',kind:'race'}
 const tour={id:'g2',name:'Pirineos',ids:['r2'],key:null,kind:'tour'};
 const route=(id,change={})=>({id,name:'Valle',ready:true,km:50,gain:700,total:4*H,
   start:departure,work:1800,np:210,pace:'A ritmo',...change});
+
+function distribution(changes,goal,kind='race'){
+  const entries=changes.map((change,i)=>route('day'+i,{start:departure+i*24*H,
+    intent:'race',ftp:300,climb:288,tempo:252,...change}));
+  const group={kind,ids:entries.map(d=>d.id),key:entries[goal]?.id};
+  const plan=groupPlan(group,entries),copy=structuredClone({group,plan});
+  const result=raceEffort(group,plan);
+  assert.deepEqual({group,plan},copy);
+  return {result,days:plan.days};
+}
+
+test('Cuatro etapas. La de más trabajo se dosifica y el objetivo mantiene su ritmo',()=>{
+  const {result:r,days}=distribution([{work:2400},{work:1300},{work:900},{work:3000}],2);
+  assert.equal(r.focus,2);
+  assert.equal(r.reserve,0);
+  assert.deepEqual(r.rows.map(x=>x.role),['volume','eve','goal','keep']);
+  assert.deepEqual(r.rows.map(x=>x.advice),['tempo','tempo','goal','keep']);
+  assert.equal(r.rows[2].prior,3700);
+  assert.equal(days[0].intensity,.7);
+  assert.equal(days[0].climb,288);
+  assert.equal(days[0].tempo,252);
+});
+
+test('Siete etapas. Una pausa de 24 h separa el bloque sin borrar el acumulado de la carrera',()=>{
+  const changes=[{work:4400},{work:1000},...Array.from({length:5},(_,i)=>({start:departure+(52+i*24)*H}))];
+  const {result:r,days}=distribution(changes,5);
+  assert.equal(days[2].gap,24*H);
+  assert.equal(r.rows[5].first,2);
+  assert.equal(r.rows[5].prior,5400);
+  assert.equal(days[5].prior,10800);
+  assert.equal(r.reserve,4);
+  assert.deepEqual(r.rows.slice(0,2).map(x=>x.advice),['keep','keep']);
+  const almost=distribution([{}, {start:departure+28*H-1}],1);
+  assert.equal(almost.result.reserve,0);
+});
+
+test('Se compara NP con el FTP confirmado de cada plan. El provisional no sugiere vatios',()=>{
+  const {result:r,days}=distribution([{work:1200,np:220,ftp:250},{ftp:null},{work:2500},{np:240,ftp:300}],3);
+  assert.equal(r.rows[0].role,'intense');
+  assert.equal(r.rows[1].role,'keep');
+  assert.equal(days[1].intensity,null);
+  assert.equal(days[1].climb,null);
+  assert.equal(days[1].tempo,null);
+  assert.equal(distribution([{ftp:601},{}],1).days[0].intensity,null);
+  assert.equal(distribution([{np:330},{}],1).days[0].intensity,1.1);
+});
+
+test('Revisar no aumenta un ritmo moderado ni sobrescribe ajustes por subida',()=>{
+  for(const [attrs,expected] of [[{intent:'z2'},'steady'],[{intent:'tempo'},'steady'],
+    [{intent:'sweet'},'climbs'],[{manual:true},'manual'],[{intent:'custom'},'manual']]){
+    assert.equal(distribution([attrs,{}],1).result.rows[0].advice,expected);
+  }
+  assert.equal(distribution([{},{}],0).result.reserve,-1);
+  assert.equal(distribution([{},{}],1,'tour').result,null);
+  assert.equal(distribution([{}],0).result,null);
+});
+
+test('Sin objetivo solo se comparan dos jornadas seguidas. Desempata el menor intervalo',()=>{
+  const {result:r}=distribution([{work:1300},{work:1700},{work:1300,start:departure+47*H},{work:4800,start:departure+80*H}]);
+  assert.equal(r.focus,-1);
+  assert.equal(r.reserve,1);
+  assert.deepEqual(r.pair,{work:3000,gap:19*H});
+  assert.equal(r.rows[1].role,'pair');
+  const separated=distribution([{},{start:departure+48*H}]).result;
+  assert.equal(separated.reserve,-1);
+  assert.equal(separated.pair,null);
+});
+
+test('Un borrador posterior al objetivo no impide preparar las primeras etapas',()=>{
+  const r=distribution([{}, {}, {ready:false}],1).result;
+  assert.equal(r.reserve,0);
+  assert.equal(r.rows[2].problem,'prepare');
+  for(const [change,problem] of [[{ready:false},'prepare'],[{start:null},'date'],[{start:departure+H},'date'],
+    [{work:null},'plan'],[{total:0},'plan'],[{review:'conflict'},'plan']]){
+    assert.deepEqual(distribution([{},change,{}],2).result,{focus:2,problem,index:1});
+  }
+  assert.equal(raceEffort(race,groupPlan(race,[route('r1')])).problem,'missing');
+});
 
 test('La primera ruta basta para empezar. Los identificadores y el orden se conservan una sola vez',()=>{
   assert.deepEqual(normalGroups(null),[]);
