@@ -222,6 +222,20 @@ export function createCloudClient(config,{fetcher=globalThis.fetch,storage=globa
   const condition=v=>'&revision=eq.'+v.revision+'&generation=eq.'+encodeURIComponent(v.generation);
   return {
     who,
+    // Solo el servidor decide quién puede consultar los recuentos.
+    async usageReport(owner,check=false){
+      if(!owner||who()?.id!==owner||config.pilot||config.beta)throw new CloudAuth();
+      const bearer=await token();
+      if(who()?.id!==owner)throw new CloudAuth();
+      const {data}=await request('/rest/v1/rpc/tactikvelo_usage_report_v1',{
+        // Un rechazo del informe no debe cerrar la sesión de la biblioteca.
+        method:'POST',bearer,body:{p_check:check===true},accepted:[401,403]
+      });
+      if(who()?.id!==owner)throw new CloudAuth();
+      if(check)return data===true;
+      if(!data)throw new CloudAuth();
+      return data;
+    },
     // El envío del plan al Edge no activa la copia de la biblioteca.
     async edge(owner,body){
       if(!owner||who()?.id!==owner||config.pilot===true)throw new CloudAuth();
