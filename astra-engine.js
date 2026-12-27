@@ -153,11 +153,36 @@ function sections(list) {
   }};
 }
 
+// Sin información del firme, una bajada sostenida con pocos giros suele
+// admitir una marcha más fluida que el resto de la ladera. Acumulamos el
+// giro absoluto, sin descontar el ruido como en el cálculo de las curvas.
+// Dos giros en sentidos opuestos cuentan aunque el rumbo final coincida.
+function openDescents(heading,z,step){
+  const n=heading.length,r=Math.round(100/step);
+  const turns=new Float64Array(n+1),open=new Uint8Array(n);
+  for(let i=1;i<n;i++){
+    turns[i+1]=turns[i]+Math.abs((heading[i]-heading[i-1]+540)%360-180);
+  }
+  for(let i=0;i<n;i++){
+    const a=Math.max(0,i-r),b=Math.min(n,i+1+r),length=(b-a)*step;
+    if(length>=180&&(z[b]-z[a])/length<=-.03&&
+        (turns[b]-turns[a+1])*100/length<35)open[i]=1;
+  }
+  return open;
+}
+
 function prepare(input,total,stops,gear) {
   const {points,pace,surfaces,ground,quality,hasEle=true,noise=0}=input;
   const {n,step,slope,heading,bend,turns,relief,z,supported}=profile(points,total,hasEle,noise,input.elevationProfile);
   const surface=sections(surfaces),detail=sections(ground),qualityAt=sections(quality);
   const efforts=sections(pace.efforts),override=mtbTrailKey(pace);
+  // Solo Z2 automática sin mapa. Un hueco de cobertura no sirve para
+  // deducir que termina un sendero. Respetar también el estilo de bajada.
+  const inferOpen=pace.intent==='z2'&&pace.goal!=='competir'&&override===''&&
+    !pace.descent?.dirt&&!efforts.rows.length&&!surface.rows.length&&
+    !detail.rows.length&&!qualityAt.rows.length&&hasEle&&noise<4&&
+    points.every((p,i)=>finite(p.ele)&&(!i||p.d-points[i-1].d<=30));
+  const clear=inferOpen?openDescents(heading,z,step):null;
   // Cortes exactos incluso si una parada o un cambio de firme cae entre dos puntos.
   const cuts=new Set([0,total]);
   for(let i=1;i<n;i++)cuts.add(i*step);
@@ -210,7 +235,10 @@ function prepare(input,total,stops,gear) {
     const blind=down*unit((-grade-.015)/.07);
     const open=(unknown?mix(top,24,partial)-15*terrainRisk:top)*(1-blind*(key==='t' ? .17:unknown ? .13:road ? .045:.03));
     const grip=1-down*(road ? .24:rough ? .12:.29);
-    const free=open/3.6*(1+down*((style??1)-1))*(1-linked*(road ? .06:trail ? .24:.18))
+    // Factor de tiempo de la calibración. Solo modula la velocidad libre
+    // hasta el techo del terreno. Curvas, frenada e inercia se calculan después.
+    const cruising=unknown&&clear?.[j]&&grade<=-.03?Math.min(top,open/.935211):open;
+    const free=cruising/3.6*(1+down*((style??1)-1))*(1-linked*(road ? .06:trail ? .24:.18))
       *(1-unit((-grade-.06)/.15)*(rough ? .30:trail ? .22:road?0:.1));
     const corner=v=>Math.min(free,Math.sqrt(grip*lat/Math.max(.0001,v))*(1+down*((style??1)-1)));
     cap[i]=Math.min(cap[i],corner(bend[j]));
