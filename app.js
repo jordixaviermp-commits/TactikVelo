@@ -57,6 +57,7 @@ import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
 import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, headMs, headwinds } from './briefing.js';
+import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
 import { heroHtml, othersHtml, untilText } from './home.js';
 import { windFlow } from './wind-flow.js';
 import { fillCells, longCells, gradeCells, cellAt } from './book-layers.js';
@@ -81,7 +82,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v188';
+const APP_VERSION = 'v189';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1000,6 +1001,8 @@ function briefingRouteHtml(inv,m,st) {
 }
 /** Lo primero del Brífing (`top`): el día, lo crítico, la chuleta y la ruta con su viento. Lo que pasa a cada hora (`hours`) va después de lo que se lleva. */
 function briefingDay(m,inv=null){
+  // Los cortes conservan el mismo reloj de Objetivos, también en Automático.
+  const xcm=isXcm(S.pace),controls=xcm?cutoffResults():[];
   return withPlanner(()=>{
     const f=plannerWeather(),raw=f.rows.filter(w=>!w.outsideForecast&&w.wind!==undefined),rows=raw.map(wxPoint),T=S.track.distance,P=S.track.points,tl=S.tl,clock=d=>hm(S.start+R.timeAt(P,tl.t,d)),kinds=pal();
     const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=sunTimes(),sts=stations(),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
@@ -1024,9 +1027,21 @@ function briefingDay(m,inv=null){
         :{kind:'food',go:'f-lista',name:'Comer',value:int(inv.totals.pocketHc)+' g',unit:pieces===1?'1 ud.':pieces+' uds.',note:packText(food)||'Nada en el maillot',sub:meals.length?'Primera toma, '+passClock(meals[0].d):''},
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
-    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label:'Perfil de la ruta con el viento y las paradas',ends:'Prevista '+arrival.at});
+    const stage=xcm?{
+      total:T,points:P,hasEle:S.track.hasEle,climbs:S.climbs,walls:S.walls,work:routeWork(tl),
+      waypoints:S.wps,official:officialOnly(),controls,quality:surfQuality(),prudent:!S.exp.engine&&!!S.tlSlow,
+      format:S.routeFormat,range:S.range,reversed:S.reversed,clock,hm,climbName,ride:rideTime,duration:dur,
+      watts:c=>R.climbWatts(P,tl.seg,c),open:!S.raceView&&document.querySelector('#top .xcm-points')?.open
+    }:null;
+    const plan=stage&&stagePlan(stage),key=plan?.key?.segment;
+    const highlight=key?{from:key.start,to:key.end}:null;
+    const label='Perfil de la ruta con el viento y las paradas'+(key?', tramo clave del km '+km(key.start)+' al '+km(key.end):'');
+    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,highlight,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label,ends:'Prevista '+arrival.at});
+    const legend=rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
+    if(dry.length)legend.push(['var(--bad)','Sin agua']);
+    if(key)legend.push(['var(--meteo)',plan.key.wall?'Muro clave':'Subida clave']);
     return {top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+skyHtml(facts,plot,[...(rows.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[]),...(dry.length?[['var(--bad)','Sin agua']]:[])]),hours:momentsHtml(list)};
+      sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
   });
 }
 function briefingWear(){
@@ -2181,15 +2196,8 @@ async function readFile(file) {
     const isFit = /\.fit$/i.test(file.name);
     const parsed = isFit ? R.parseFIT(await file.arrayBuffer()) : R.parseGPX(await file.text());
     if (parsed.points.length < 2) throw new Error('no tiene puntos con posición');
-    openRoute(parsed.name || file.name.replace(/\.(gpx|fit)$/i, ''), parsed.points);
-    S.routeFormat=isFit?'FIT':'GPX';
-    // avituallamientos que trae el archivo como waypoints: se añaden (rellenar agua sí, parar a comer no)
-    const st = R.stationsFromWpts(parsed.wpts, S.track.points);
-    if (st.length) {
-      S.wps.push(...st.map((x) => ({ d: x.d, type: 'oficial', name: x.name, water: true, food: 'no', file: true })));
-      S.wps.sort((a, b) => a.d - b.d); update();
-      toast(`El archivo trae ${st.length} avituallamiento${st.length > 1 ? 's' : ''}: añadido${st.length > 1 ? 's' : ''}. Elige en cuáles paras en el paso 4.`);
-    }
+    openRoute(parsed.name || file.name.replace(/\.(gpx|fit)$/i, ''), parsed.points, null,
+      {imported:{format:isFit?'FIT':'GPX',wpts:parsed.wpts}});
   } catch (e) { toast(`No se ha podido leer el archivo: ${e.message}`, true); }
 }
 function loadRouteInputs(name,points,settings) {
@@ -2248,7 +2256,7 @@ function loadRouteInputs(name,points,settings) {
     // Los habituales se eligen expresamente en Personalizada, no al importar.
   }
 }
-function openRoute(name, points, settings = null, {raceView=false}={}) {
+function openRoute(name, points, settings = null, {raceView=false,imported=null}={}) {
   if(SYNC.applying){toast('Guardando cambios sincronizados. Vuelve a abrir la ruta.');return;}
   if(points.length>60000)throw Error('El track supera 60.000 puntos. Reduce el tamaño del archivo conservando los giros y vuelve a importarlo.');
   if (S.id && S.track) saveLast();
@@ -2258,11 +2266,26 @@ function openRoute(name, points, settings = null, {raceView=false}={}) {
   ROUTE_CTL.abort(); ROUTE_CTL = new AbortController(); // las consultas de la ruta anterior se cancelan
   WEEK.loading = false; WEEK.err = '';
   loadRouteInputs(name,points,settings);
+  S.importComparison='';
+  if(imported){
+    S.routeFormat=imported.format;
+    const previous=libraryRoutes().find(r=>r.name===name&&r.id!==S.id);
+    S.importComparison=compareImport(S.raw,previous?.pts);
+  }
   saveRecent(S.id,name,S.raw,S.dem);
   build();
   // sin altitud en el archivo: se usa la del terreno
   if (!S.track.hasEle) S.eleSrc = 'dem';
   if (S.eleSrc === 'dem' && S.dem) build();
+  if(imported){
+    const st=R.stationsFromWpts(imported.wpts,S.track.points);
+    S.wps=st.map(x=>({d:x.d,type:'oficial',name:x.name,water:true,food:'no',file:true}));
+    if(st.length){
+      retime();
+      toast(st.length===1?'Se ha añadido un avituallamiento del archivo.':`Se han añadido ${st.length} avituallamientos del archivo.`);
+    }
+    saveLast();
+  }
   render();
   // Después de pintar: fetchDem refresca la vista y necesita que ya exista.
   if (!S.track.hasEle && !S.dem) fetchDem();
@@ -3524,7 +3547,7 @@ function repeatLibraryRoute(id){
   // la búsqueda y el foco sin abrir el original ni crear una ruta.
   openStart({repeat:true,data:()=>({name:route.name,start:repeatStart(plan.start,now),now,
     total:plan.summary?.total,weather:plan.sources?.weather!==false,dark:()=>null,
-    hasLimits:!!(plan.arrivalGoal||plan.cutoffs?.length)}),
+    xcm:isXcm(plan.pace),hasLimits:!!(plan.arrivalGoal||plan.cutoffs?.length)}),
     apply(start){
       if(SYNC.applying||LIB_REMOVED.has(id))return toast('La biblioteca ha cambiado. Vuelve a elegir la ruta.',true);
       const newId='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -4780,10 +4803,11 @@ function setupCompany(key){
 
 /** Lo que ha puesto «¿A qué vas?», tal como está ahora. */
 function goalNote(){
-  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas';
+  const extra=isXcm(S.pace)?' · Táctica XCM en el Brífing':'';
+  const g=R.GOALS[S.pace.goal];if(!g)return 'Rellena intensidad, bajadas, fatiga y paradas'+extra;
   const down={careful:'prudentes',fast:'rápidas'}[S.pace.descent?.dirt]||'normales';
   const stops=g.stopsPerHour?`${String(g.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
-  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`;
+  return `Bajadas ${down} · fatiga ${S.pace.drift?.on?'activada':'desactivada'} · ${stops}`+extra;
 }
 function setupIntentHtml(){
   // Ir a rueda solo lo cuenta el Motor Road 2.0: con otro motor o sin bici de carretera se va solo.
@@ -4860,7 +4884,8 @@ function renderSetup(){
     <div class="setup-title"><h2>Nueva ruta</h2><button class="btn small" data-act="home">Cambiar GPX / FIT</button></div>
     <section class="nr-top" aria-label="Resumen de la ruta"><p class="nr-name">${esc(S.name)}</p>
       <div class="nr-tiles">${tile('Distancia',km(t.distance),'km',nf1.format(t.distance/S.tl.moving*3600)+' km/h de media')}${tile('Desnivel',t.hasEle?'+'+int(t.gain):'—','m',S.climbs?.length?S.climbs.length===1?'1 subida':S.climbs.length+' subidas':'sin subidas')}${tile('Llegada',`<mark>${hm(S.start+S.tl.total)}</mark>`,'',dur(S.tl.total)+(open?' · provisional':''))}</div>
-      <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div></section>
+      <div class="nr-plot">${glanceHtml('setup',t,{label:'Perfil de altitud del recorrido'})}</div>
+      ${isXcm(S.pace)&&S.importComparison?`<p class="nr-note" data-xcm-import>${esc(importHint(S.importComparison))}</p>`:''}</section>
     <div class="nr-cols">
       <section>${setupTypeHtml()}${salidaHtml()}${setupIntentHtml()}</section>
       <section>${setupRiderHtml()}${nrGroup('Más opciones')}
@@ -5948,7 +5973,7 @@ function pvSecondary(key,title,html){
 }
 function pvHeading(id) {
   const jump=plannerButton;
-  const title={briefing:'Brífing','sec-compare':'Después de la salida'}[id];
+  const title={briefing:isXcm(S.pace)?'Brífing XCM':'Brífing','sec-compare':'Después de la salida'}[id];
   return '<div class="pv-pagehead">'+jump('back',pvArrow+' '+(bookBack()?backName(bookBack()):'Planner'),'pv-back',!bookBack()?'Volver al Planner':SCREENS[bookBack().screen]?'Volver a '+backName(bookBack()):'Volver al rutómetro')+'<h2 tabindex="-1">'+esc(title)+'</h2></div>';
 }
 /** Al volver de una ventana, el resumen se completa con la mejor hora si aún no se había buscado. */
@@ -5985,7 +6010,9 @@ function renderTop() {
   }
   // Hay botones que abren lo mismo (título y llegada): el foco vuelve al que lo tenía, no al primero.
   const nth = keep ? [...topEl.querySelectorAll(keep)].indexOf(ae) : 0;
+  const focusXcm=ae?.matches?.('#top .xcm-points summary');
   topEl.innerHTML = `<div class="brief pv-new ${tab?'pv-detail':'pv-overview'}">${content}</div>`;
+  if(focusXcm&&!dialog.open)topEl.querySelector('.xcm-points summary')?.focus({preventScroll:true});
   if (keep && !dialog.open) topEl.querySelectorAll(keep)[Math.max(0, nth)]?.focus({preventScroll:true});
 }
 

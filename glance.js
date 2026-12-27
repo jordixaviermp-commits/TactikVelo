@@ -8,11 +8,15 @@ import {esc,clamp} from './sheet-rows.js';
 const READ={},AT={},say=(id,d)=>'<b>km '+numberKm(d)+'</b> · '+READ[id](d);
 export const glanceRead=(id,read)=>{READ[id]=read};
 /** `bands`: [{from,to,color}] · `walls`: muros, en grueso sobre el perfil, `{from,to,text}` · `lanes`: líneas bajo el perfil, `[{kind,cells:[{from,to,text,short}],dots:[d]}]`, con el texto dentro de cada tramo · `axis`: escala de kilómetros · `order`: una fila de símbolos por clase · `dry`: tramos sin agua · `pins`: [{d,kind,label}], todas con su símbolo · `ends`: textos bajo los extremos. */
-export function glanceHtml(id,track,{bands=[],walls=[],lanes=[],axis=false,order=null,dry=[],pins=[],ends=null,rest='',label='Perfil de la ruta'}={}){
+export function glanceHtml(id,track,{bands=[],walls=[],highlight=null,lanes=[],axis=false,order=null,dry=[],pins=[],ends=null,rest='',label='Perfil de la ruta'}={}){
   const T=track?.distance;if(!T)return '';
   const pts=track.points.length>800?simplifyRoute(track.points,800).map(i=>track.points[i]):track.points,X=d=>(clamp(d/T,0,1)*320).toFixed(1),low=track.minEle,rise=Math.max(120,track.maxEle-low);
   const spot=p=>X(p.d)+','+(48-(p.es-low)/rise*44).toFixed(1),line=track.hasEle?pts.map(spot).join(' '):'0,30 320,30';
-  const steep=track.hasEle?walls.map(w=>{const part=[pointAt(track.points,w.from),...pts.filter(p=>p.d>w.from&&p.d<w.to),pointAt(track.points,w.to)].filter(p=>p&&Number.isFinite(p.es));return part.length>1?`<polyline class="gl-wall" points="${part.map(spot).join(' ')}" vector-effect="non-scaling-stroke"/>`:''}).join(''):'';
+  const section=(w,cls)=>{
+    const part=[pointAt(track.points,w.from),...pts.filter(p=>p.d>w.from&&p.d<w.to),pointAt(track.points,w.to)].filter(p=>p&&Number.isFinite(p.es));
+    return part.length>1?`<polyline class="${cls}" points="${part.map(spot).join(' ')}" vector-effect="non-scaling-stroke"/>`:'';
+  };
+  const steep=track.hasEle?(highlight?section(highlight,'gl-focus'):'')+walls.map(w=>section(w,'gl-wall')).join(''):'';
   // Si la página se repinta, se sigue leyendo el mismo km de la misma ruta.
   const at=READ[id]&&AT[id]?.track===track?AT[id].d:null;AT[id]={track,d:at};
   // Las que se pisarían bajan a otra fila: en el móvil caben menos por fila que en una pantalla ancha.
