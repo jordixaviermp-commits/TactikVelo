@@ -65,6 +65,9 @@ async function run(width,height){
   if(await T.locator('[data-wx-view="graficas"]').getAttribute('aria-pressed')!=='true')await T.locator('[data-wx-view="graficas"]').tap();
   await T.locator('[data-wx-chart="temp"]').waitFor();await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await o.settle();await T.locator('[data-wx-chart="temp"]').evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const before=await read();await drag(await box('[data-wx-chart="temp"] svg[role=img]'),.2,.7,30);assert.notEqual(await read(),before,'la gráfica responde al dedo');
+  // El gesto puede terminar mientras la hoja se recoloca o repinta las pestañas.
+  await T.locator('.nt-busy.is-on').waitFor({state:'hidden'});
+  await o.settle();
   await T.locator('[data-nt-tab="salida"]').tap();
   await T.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();
   const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
@@ -86,7 +89,7 @@ async function run(width,height){
   await card.locator('[data-to="enruta"]').tap();await page.locator('#race-mobile[data-mode="consult"][open]').waitFor();
   assert.equal(await page.locator('[data-rm-gps]').getAttribute('aria-pressed'),'false');
   const clock=page.locator('#race-mobile .rm-plan-clock');
-  assert.equal(await clock.innerText(),'Prevista '+predicted+' · '+margin);
+  assert.equal(await clock.innerText(),'Llegada prevista '+predicted+' · '+margin);
   await page.locator('#race-mobile .rm-profile input').evaluate(el=>{el.value=el.max;el.dispatchEvent(new Event('input',{bubbles:true}))});
   assert.equal(await page.locator('#race-mobile .rm-read span').textContent(),'Plan '+predicted.slice(0,5));
   await page.locator('#race-mobile [data-rm-back]').tap();await page.locator('#race-mobile').waitFor({state:'detached'});
