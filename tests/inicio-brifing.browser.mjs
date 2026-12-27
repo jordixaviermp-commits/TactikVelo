@@ -83,15 +83,25 @@ async function run(width,height){
   const color=el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
   assert.equal(await color(page.locator('.hub-toolbar [data-act="file"]')),'rgb(210, 255, 0)');
   assert.equal(await color(share),'rgb(210, 255, 0)');
+  const ref=card.locator('.hm-reference b');
+  assert.equal(await ref.count(),0,'Abrir Inicio no genera un código');
   await share.tap();await sheet.waitFor();
   assert.equal(await sheet.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
-  await sheet.locator('[data-act="lib-prepare"],[data-act="lib-copy-plan"]').first().waitFor();
+  await sheet.locator('[data-act="lib-prepare"]').tap();
+  const code=(await sheet.locator('.library-code-meta').innerText()).match(/TV[A-Z0-9]{3}\b/)[0];
+  await sheet.getByRole('button',{name:'Volver a Inicio'}).tap();
+  assert.equal(await ref.innerText(),code,'Compartir actualiza la tarjeta sin recargar');
+  assert.equal(await card.locator('.hm-changed').count(),0);
+  assert.equal(await card.locator('.hm-reference').textContent(),'Garmin '+code);
+  await o.shot('inicio-garmin');
+  await share.tap();await sheet.waitFor();
   await sheet.locator('[data-do="briefing"]').tap();
   await page.getByRole('button',{name:'Volver a Llevar y compartir'}).tap();
   await sheet.getByRole('button',{name:'Volver a Inicio'}).tap();
   await page.locator('#dialog[open]').waitFor({state:'detached'});
   assert.deepEqual(await o.plan(),saved);
   await card.waitFor();await wide('regreso a Inicio');
+  assert.equal(await ref.innerText(),code);
   // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
   await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');

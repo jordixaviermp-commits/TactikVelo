@@ -70,6 +70,10 @@ try {
     }
     const first=await prepare('Volta als Secans',1450,true);
     await page.locator('#homebtn').click();
+    const homeCode=page.locator('.hm-plan .hm-reference b');
+    assert.equal(await homeCode.innerText(),'TV'+decodeRacePlan(first.plan).id);
+    assert.equal(await page.locator('.hm-changed').count(),0);
+    await page.evaluate(id=>localStorage.setItem('tv-race-pinned-v1',JSON.stringify(id)),first.id);
     const second=await prepare('Serra de Montsant',550,false);
     assert.notEqual(first.plan,second.plan);
     assert.notEqual(first.display,second.display);
@@ -84,6 +88,9 @@ try {
     const last=await current();
     assert.notEqual(last.start,before);
     assert.equal(last.id,second.id);
+    const reference='TV'+decodeRacePlan(second.plan).id;
+    assert.equal(await homeCode.innerText(),reference,'La referencia es de la última ruta aunque otra esté fijada');
+    assert.match(await page.locator('.hm-changed').innerText(),/plan ha cambiado/);
 
     const library=dialog.locator('.library-dlg'), share=dialog.locator('.library-share-dlg');
     const rows=library.locator('.recent-list > li');
@@ -97,6 +104,7 @@ try {
       assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll('.library-dlg,.library-share-dlg,.recent-list,.recent-list > li,.library-garmin')].every(n=>n.scrollWidth<=n.clientWidth+1)),'Sin desbordamientos a '+width+' px');
     }
     await reloadLibrary();assert.equal(await rows.count(),2);await checkLayout();
+    assert.equal(await homeCode.textContent(),reference,'La referencia se conserva al volver a abrir la aplicación');
     // El desplegable de los tres puntos: siete acciones con zona táctil suficiente.
     await act('lib-options',row(first));
     const items=row(first).locator('.library-menu button');
