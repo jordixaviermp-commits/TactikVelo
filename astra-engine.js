@@ -176,9 +176,10 @@ function prepare(input,total,stops,gear) {
   const {n,step,slope,heading,bend,turns,relief,z,supported}=profile(points,total,hasEle,noise,input.elevationProfile);
   const surface=sections(surfaces),detail=sections(ground),qualityAt=sections(quality);
   const efforts=sections(pace.efforts),override=mtbTrailKey(pace);
-  // Solo Z2 automática sin mapa. Un hueco de cobertura no sirve para
-  // deducir que termina un sendero. Respetar también el estilo de bajada.
-  const inferOpen=pace.intent==='z2'&&pace.goal!=='competir'&&override===''&&
+  // Solo en Z2 o competición automáticas y sin mapa. El objetivo puede
+  // persistir tras cambiar el ritmo. Si discrepan en competición, no inferir.
+  const raceOpen=pace.intent==='race'&&(!pace.goal||pace.goal==='competir');
+  const inferOpen=((pace.intent==='z2'&&pace.goal!=='competir')||raceOpen)&&override===''&&
     !pace.descent?.dirt&&!efforts.rows.length&&!surface.rows.length&&
     !detail.rows.length&&!qualityAt.rows.length&&hasEle&&noise<4&&
     points.every((p,i)=>finite(p.ele)&&(!i||p.d-points[i-1].d<=30));

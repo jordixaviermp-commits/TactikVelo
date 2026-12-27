@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTrack, paceTimeline, timeline, rideLoad, timeAt, distAtTime } from '../logic.js';
+import { applyGoal, migratePace, resolveClimbs, buildTrack, paceTimeline, timeline, rideLoad, timeAt, distAtTime } from '../logic.js';
 import { astraStudy } from '../astra-engine.js';
 
 // Trazados sintéticos. Ningún tiempo grabado interviene en las previsiones.
@@ -300,12 +300,62 @@ test('El ajuste de bajadas no se deduce de cotas ruidosas, huecos, tramos breves
 
 test('Astra MTB conserva los ritmos explícitos y no acumula el ajuste sobre el estilo elegido',()=>{
   const input=route({step:10,cls:'',grade:()=>-.08});
-  for(const pace of [{intent:'race'},{intent:'tempo'},{intent:'sweet'},{goal:'competir'},
+  for(const pace of [{intent:'race',goal:'ritmo'},{intent:'tempo'},{intent:'sweet'},{goal:'competir'},
       {intent:'custom',pFlat:160,pClimb:210,pDown:30},{descent:{dirt:'fast'}},
       {descent:{dirt:'careful'}},{efforts:[{d0:0,d1:100,w:160}]}]){
     const a=study(input,pace).timeline;
     const b=study(input,{...pace,mtbTrail:'technical'}).timeline;
     close(a.moving,b.moving);
     assert.ok(a.seg.w.every((w,i)=>w===b.seg.w[i]));
+  }
+});
+
+test('Astra MTB aplica una sola vez la corrección a la intensidad de competición y al objetivo automático',()=>{
+  const input=route({step:10,cls:'',grade:()=>-.08,dwells:[{d:840,min:1.5}]});
+  const direct={...input.pace,intent:'race'};
+  const goal=applyGoal(applyGoal(input.pace,'rodar'),'competir');
+  const expected=study(input,direct).timeline;
+  for(const p of [direct,goal,applyGoal(goal,''),migratePace(goal)]){
+    const baseline=study(input,{...p,mtbTrail:'technical'}).timeline;
+    const {timeline:t,competing}=study(input,p);
+    assert.equal(competing,true);
+    assert.ok(t.moving<baseline.moving*.98 && t.moving>=baseline.moving*.90);
+    close(t.moving,expected.moving);
+    close(t.total-t.moving,90000);
+    close(t.seg.dt.reduce((a,b)=>a+b,0),t.moving);
+    assert.ok(t.seg.dt.every((dt,i)=>dt>0&&Number.isFinite(t.seg.w[i])&&
+      (input.points[i+1].d-input.points[i].d)*3600/dt<=34.001));
+  }
+});
+
+test('El objetivo de competir no sobrescribe la intensidad, los vatios o las bajadas elegidas en Astra MTB',()=>{
+  const input=route({step:10,cls:'',grade:()=>-.08});
+  const race=applyGoal(input.pace,'competir');
+  const manual=applyGoal({...input.pace,intent:'custom',pFlat:180,pClimb:240,pDown:45},'competir');
+  assert.equal(manual.intent,'custom');
+  const fixed=resolveClimbs({...race,climbs:[{d0:40,d1:160,w:110}]});
+  assert.equal(fixed.efforts[0].w,110);
+  for(const p of [manual,fixed,{...race,intent:'z2'},{...race,intent:'tempo'},
+      {...race,intent:'sweet'},{...race,goal:'ritmo'},{...race,goal:'rodar'},
+      {...race,descent:{dirt:'fast'}},{...race,descent:{dirt:'careful'}}]){
+    const a=study(input,p).timeline;
+    const b=study(input,{...p,mtbTrail:'technical'}).timeline;
+    close(a.moving,b.moving);
+    assert.deepEqual(a.seg.w,b.seg.w);
+  }
+});
+
+test('La competición de Astra MTB respeta el mapa, la calidad de la señal y las curvas',()=>{
+  const input=route({step:10,cls:'',grade:()=>-.08});
+  const race=applyGoal(input.pace,'competir');
+  const control={...race,mtbTrail:'technical'};
+  for(const options of [{noise:4},{hasEle:false},{surfaces:[{d0:0,d1:90,cls:'pista'}]},
+      {ground:[{d0:0,d1:90,k:'2'}]},{quality:[{d0:0,d1:90,q:'rough'}]}]){
+    close(study(input,race,options).timeline.moving,study(input,control,options).timeline.moving);
+  }
+  for(const params of [{step:40},{length:160},{grade:()=>-.02},{grade:()=>.08},
+      {heading:d=>35*Math.sin(2*Math.PI*d/110)}]){
+    const track=route({step:5,cls:'',grade:()=>-.08,...params});
+    close(study(track,race).timeline.moving,study(track,control).timeline.moving);
   }
 });

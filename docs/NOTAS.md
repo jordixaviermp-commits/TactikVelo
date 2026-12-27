@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v193 · Astra MTB en competición
+
+- En las bajadas sostenidas con pocos giros y sin información del firme, Astra MTB aplica al ritmo de competición el mismo ajuste que ya usaba en Z2. Funciona al elegir la intensidad directamente o desde «A competir».
+- Se conservan los límites de velocidad, frenada y paso por curva. El ajuste se desactiva si hay datos del firme, una indicación de sendero, un estilo de bajada, esfuerzos fijados, objetivos de competición contradictorios o señal insuficiente.
+- No cambia el cálculo de los demás motores ni la calibración de Analytics.
+
 ## v192 · Referencia de Garmin en Inicio
 
 - La última ruta muestra la referencia corta de su preparación de Garmin junto al estado de la salida. Se actualiza al preparar los códigos desde Compartir, incluso antes de volver al Planner.
