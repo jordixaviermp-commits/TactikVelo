@@ -111,8 +111,8 @@ try {
     const freshGuide=page.locator('#dialog .race-install-help');
     const field=page.locator('#dialog .garmin-field');
     assert.ok(await field.locator('.race-guide-state').isVisible());
-    assert.match(await field.locator('.race-guide-state').textContent(),/Race Display v64 permite el envío automático.*v63 admite la copia manual/);
-    assert.doesNotMatch(await field.textContent(),/\bbeta\b/i);
+    assert.match(await field.locator('.race-guide-state').textContent(),/Race Display v66/);
+    assert.doesNotMatch(await field.textContent(),/\bbeta\b|\bv6[3-5]\b|Race kJ/i);
     await page.waitForFunction(()=>{const img=document.querySelector('.garmin-device-photo');return img?.complete&&img.naturalWidth===420;});
     assert.equal(await field.locator('a[href*="apps.garmin.com"]').count(),0);
     assert.ok(await page.locator('#dialog [data-act="hub-new"]').isVisible());
@@ -430,7 +430,7 @@ try {
     assert.ok(await race.locator('[data-studio-step="1"]').isVisible());
     assert.equal(await race.locator('[data-act="studio-copy"]').isVisible(),false);
     assert.match(await race.locator('[data-act="studio-copy"]').textContent(),/TD2/);
-    assert.equal(await race.locator('#studio-version,#studio-terrain-format,.rd-formats,.rd-code-compat').count(),0);
+    assert.equal(await race.locator('#studio-device,#studio-version,#studio-terrain-format,.rd-formats,.rd-code-compat').count(),0);
     assert.match(await race.locator('#studio-terrain-note').textContent(),/TD2/);
     assert.equal(await race.locator('#studio-owner').inputValue(),'fit');
     await race.locator('.race-preview-panel > summary').click();
@@ -454,7 +454,7 @@ try {
     const withTerrain=await race.locator('#studio-code').inputValue();
     assert.match(withTerrain,/^TD2/);
     const expanded=decodeDisplay(withTerrain,p0);
-    assert.equal(expanded.requiredVersion,63);
+    assert.equal(expanded.requiredVersion,66);
     assert.equal(expanded.view.autoClimb,true);
     // Las cifras de la pantalla principal se comprueban fuera de la vista temporal de subida.
     const pos=await race.locator('#race-pos').evaluate((el,climbs)=>{
@@ -491,9 +491,11 @@ try {
     assert.deepEqual(customDisplay.fields,[3,7]);
     assert.equal(customDisplay.theme,'light');
     assert.equal(customDisplay.profile.length,0);
-    assert.equal(customDisplay.requiredVersion,63);
-    assert.match(await race.locator('.studio-effort').textContent(),/VEL\. MEDIA.*NP TRAMO/);
-    assert.match(await race.locator('.studio-device .race-metrics').first().textContent(),/POTENCIA 3 s.*PLAN TRAMO/);
+    assert.equal(customDisplay.requiredVersion,66);
+    const preview=studio.locator('#studio-editor-canvas canvas');
+    await preview.waitFor();
+    assert.match(await preview.getAttribute('aria-label'),/POTENCIA 3 s.*PLAN TRAMO.*VEL\. MEDIA.*NP TRAMO/);
+    assert.match(await race.locator('.studio-device .race-metrics').first().textContent(),/TIEMPO SIMULADO.*HORARIO EN KM/);
     assert.match(await race.locator('.studio-route-metrics').textContent(),/RESTANTE.*DESNIVEL.*SUBIDAS/);
     assert.match(await race.locator('.race-target').textContent(),/OBJETIVO/);
     assert.equal(await race.locator('.studio-profile').count(),0);

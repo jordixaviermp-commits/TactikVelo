@@ -45,10 +45,10 @@ try{
     assert.ok(first.startsWith('TD2'+plan.id));
     const defaults=decodeDisplay(first,plan);
     assert.ok(defaults.profile.length);
-    assert.equal(defaults.requiredVersion,63);
+    assert.equal(defaults.requiredVersion,66);
     assert.equal(defaults.view.autoClimb,true);
     assert.equal(defaults.edge63.fitAlerts,true);
-    assert.equal(await panel.locator('#studio-version,#studio-terrain-format,.rd-formats').count(),0);
+    assert.equal(await panel.locator('#studio-device,#studio-version,#studio-terrain-format,.rd-formats').count(),0);
     await panel.locator('[data-guide-plan="'+plan.id+'"]').waitFor({state:'attached'});
     await page.waitForFunction(()=>{const img=document.querySelector('[data-guide-plan]');return img?.complete&&img.naturalWidth===420;});
     assert.match(await panel.locator('[data-guide-caption]').textContent(),new RegExp('TV'+plan.id));
@@ -111,7 +111,7 @@ try{
       assert.equal(saved.fields[i],8);
       assert.equal(saved.fields[1-i],initial[1-i]);
       assert.deepEqual(saved.mapFields,[0,1,3]);
-      assert.equal(saved.requiredVersion,63);
+      assert.equal(saved.requiredVersion,66);
       assert.equal(await panel.locator('#studio-transfer .warn,.rd-code-compat').count(),0);
       const screen=panel.locator('#studio-screens [data-preview-view="original"] canvas[aria-label*="TOTAL kJ"]');
       const map=panel.locator('#studio-screens canvas[aria-label*="TRABAJO kJ"]');
@@ -120,8 +120,10 @@ try{
       const value=(await screen.getAttribute('aria-label')).match(/TOTAL kJ (\d+)/)?.[1];
       assert.ok(Number(value)>0);
       assert.equal((await map.getAttribute('aria-label')).match(/TRABAJO kJ (\d+)/)?.[1],value);
-      await panel.locator(`#studio-overlays .studio-marker[data-slot="${i}"]`).waitFor();
-      await panel.locator(`#studio-overlays .studio-marker[data-slot="${i}"]`).click();
+      const marker=panel.locator(`#studio-overlays .studio-marker[data-slot="${4+i}"]`);
+      await marker.waitFor();
+      await marker.click();
+      await page.keyboard.press('Escape');
       assert.ok(await slots.nth(i).evaluate(el=>el===document.activeElement));
       if(process.env.STUDIO_SCREENSHOTS)await panel.locator('#studio-editor-canvas canvas').screenshot({path:process.env.STUDIO_SCREENSHOTS+'/total-'+width+'-'+i+'.png'});
       await slots.nth(i).selectOption(String(initial[i]));
@@ -129,7 +131,8 @@ try{
     await panel.locator('#studio-layout').selectOption('kj');
     let view=decodeDisplay(await field.inputValue(),plan);
     assert.equal(view.view.layout,'kj');
-    await panel.locator('#studio-screens canvas[aria-label*="RACE kJ"]').waitFor({state:'attached',timeout:5000});
+    assert.equal(await panel.locator('[data-preview-view="kj"] strong').textContent(),'Race XCM');
+    await panel.locator('[data-studio-canvas="kj"] canvas[aria-label*="TOTAL kJ"]').waitFor({state:'attached',timeout:5000});
     await viewTab('climb');
     await panel.locator('#studio-autoclimb').check();
     view=decodeDisplay(await field.inputValue(),plan);

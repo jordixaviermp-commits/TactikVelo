@@ -353,7 +353,7 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
   const climbs=view?sortedRanges(ranges,plan.distance):[];
   const prefix=(terrain?'TD2':'TD1')+plan.id+p.fields.join('')+(p.theme==='dark'?'D':'L');
   const scale=prefs?.edge63;
-  if(ordered.some(c=>c.type==='U')&&!scale)throw Error('Avituallamiento v63 sin configuración de pantalla.');
+  if(ordered.some(c=>c.type==='U')&&!scale)throw Error('Avituallamiento sin configuración de pantalla.');
   if(scale&&(!Number.isInteger(scale.relief)||scale.relief<0||scale.relief>15000||typeof scale.fitAlerts!=='boolean'))throw Error('Escala de perfil inválida');
   if(scale&&(reminders.length!==cues.length||pins.length!==stops.length))
     throw Error('Hay avisos o paradas repetidos o fuera del recorrido. Revisa la preparación.');
@@ -392,7 +392,7 @@ export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,r
   // si son muchos puertos o si el formato antiguo no deja espacio suficiente.
   if((view||summits.length>40)&&(!chosen||((climbs.length>40||summits.length>40)&&chosen.capacity<desiredKnots))){
     const sameTops=!!terrain&&summits.length===climbs.length&&summits.every((d,i)=>d===climbs[i].end);
-    // Race kJ sin subida automática solo necesita las cimas de TD2.
+    // Race XCM sin subida automática solo necesita las cimas de TD2.
     const transmitted=view===1&&sameTops?[]:climbs;
     let fallback=chosen;
     for(const step of POSITION_STEPS){
@@ -439,7 +439,7 @@ export function decodeDisplay(code,plan) {
   let edge63;
   if(start<end&&code[start]==='J'){
     const relief=parseInt(code.slice(start+2,start+5),36);
-    if(start+5>end||!['0','1'].includes(code[start+1])||relief>15000||(!count&&relief))throw Error('Configuración v63 inválida');
+    if(start+5>end||!['0','1'].includes(code[start+1])||relief>15000||(!count&&relief))throw Error('Configuración del perfil o de los avisos inválida');
     edge63={fitAlerts:code[start+1]==='1',relief};
     start+=5;
   }

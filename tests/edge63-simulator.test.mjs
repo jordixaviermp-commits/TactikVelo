@@ -29,7 +29,7 @@ function route(distance=23000,total=2300) {
 }
 const edge63={relief:350,fitAlerts:false};
 
-test('La demo v63 activa tres subidas, muestra las dos estaciones y mantiene las tomas tras media ruta',async()=>{
+test('La demo v66 activa tres subidas, muestra las dos estaciones y mantiene las tomas tras media ruta',async()=>{
   const canvas=screen(), edge=await createEdge850(canvas,{demo:true});
   edge.render(0,{start:true});
   assert.match(canvas.label,/PLAN CARGADO AUTO 3/);
@@ -41,7 +41,7 @@ test('La demo v63 activa tres subidas, muestra las dos estaciones y mantiene las
   assert.match(canvas.label,/AVITUALL\. 8,2 km/);
   assert.match(canvas.label,/PLAN TRAMO .*VEL\. MEDIA .*NP TRAMO PRIMEROS 30 s/);
   edge.render(200);
-  assert.match(canvas.label,/CIMA kJ EST\..* SUBIDA /);
+  assert.match(canvas.label,/SUBIDA 1\/3.*NP SUBIDA 247 W.*PARCIAL 0:35 PLAN TOTAL 6:00.*A CIMA/);
   edge.render(600);
   assert.match(canvas.label,/SOLIDO 40 g/);
   edge.render(1200);
@@ -72,13 +72,13 @@ test('La NP de tramo requiere 30 muestras, se reinicia por control y admite cero
   assert.match(canvas.label,/NP TRAMO SIN POTENCIA/);
 });
 
-test('V63 conserva la rampa y la NP parcial al perder la potencia, sin inventar puestos de comida',async()=>{
+test('Los planes anteriores conservan la rampa y la NP parcial al perder la potencia, sin inventar puestos de comida',async()=>{
   const planCode=route(), plan=decodeRacePlan(planCode);
   const profile=[0,1,4,10,20,0,...Array(18).fill(0)];
   const displayCode=encodeDisplay(plan,{edge63,fields:[1,2]},profile,[{type:'W',d:4550}],null,[],[{type:'R',d:4550}]);
   const canvas=screen(), edge=await createEdge850(canvas,{planCode,displayCode,effort:'gap'});
   const {editableSlots}=edge.render(0);
-  assert.deepEqual(editableSlots.map(p=>[p.y,p.h]),[[444,30],[444,30]]);
+  assert.deepEqual(editableSlots.map(p=>[p.y,p.h]),[[103,85],[103,85],[188,78],[188,78],[459,29],[459,29]]);
   for (const c of ['#299d61','#e2b528','#ef7924','#dc3247']) assert.ok(canvas.fills.has(c),c);
   assert.match(canvas.label,/PARADA 4,6 km/);
   assert.doesNotMatch(canvas.label,/AVITUALL\./);
@@ -101,7 +101,8 @@ test('El perfil extenso interpola los límites, mantiene los puestos y recoloca 
   const canvas=screen(), edge=await createEdge850(canvas,{planCode,displayCode});
   edge.render(2850);
   assert.match(canvas.label,/24,5 44,5 km/);
-  const icons=canvas.circles.filter(([, ,r,c])=>r===7.5 && c!=='#060a10');
+  // El círculo del ciclista tiene el mismo radio interior que las marcas.
+  const icons=canvas.circles.filter(([x, ,r,c])=>x>200&&r===7.5 && c!=='#060a10');
   assert.equal(icons.length,3);
   assert.equal(new Set(icons.map(([x])=>x)).size,3);
   assert.equal(new Set(icons.map(([,y])=>y)).size,1);
@@ -131,7 +132,7 @@ test('El plan guardado y la simulación sin TD usan las mismas casillas y el mis
     assert.match(canvas.label,/PLAN TRAMO .*VEL\. MEDIA .*NP TRAMO 207 W/);
     edge.render(75,{signal:'off'});
     assert.equal(edge.render(87).detourSeconds,12);
-    assert.match(canvas.label,/DESVIO 0:00:12 AJUST\. -0:12/);
+    assert.match(canvas.label,/RUTA RECUPERADA 0:00:12 FUERA/);
     assert.ok(canvas.points.every(p=>p.every(Number.isFinite)));
   }
 });
@@ -140,14 +141,15 @@ test('Fuera de trayecto se estima el plan, se suman varios desvíos y se recuper
   const canvas=screen(), edge=await createEdge850(canvas,{demo:true});
   const off={signal:'off'},lost={signal:'lost'};
   edge.render(190);
-  assert.match(canvas.label,/CIMA kJ EST\./);
+  assert.match(canvas.label,/NP SUBIDA/);
   assert.equal(edge.render(190,off).detourSeconds,0);
   assert.equal(edge.render(191,off).detourSeconds,0);
   assert.equal(edge.render(192,off).detourSeconds,2);
-  assert.match(canvas.label,/DESVIO 0:00:02 AJUST\. -0:02 .*ESTIMADO/);
-  assert.doesNotMatch(canvas.label,/CIMA kJ EST\./);
+  assert.match(canvas.label,/FUERA DE RUTA 0:00:02 REVISA EL MAPA VUELVE AL TRAYECTO/);
+  assert.doesNotMatch(canvas.label,/NP SUBIDA/);
   assert.equal(edge.render(200).detourSeconds,10);
-  assert.match(canvas.label,/CIMA kJ EST\./);
+  assert.match(canvas.label,/RUTA RECUPERADA 0:00:10 FUERA/);
+  assert.match(canvas.label,/NP SUBIDA/);
   assert.equal(edge.render(201,lost).detourSeconds,10);
   assert.equal(edge.render(230,lost).detourSeconds,10);
   assert.equal(edge.render(231,off).detourSeconds,10);
@@ -156,7 +158,7 @@ test('Fuera de trayecto se estima el plan, se suman varios desvíos y se recuper
   assert.doesNotMatch(canvas.label,/DESVIO/);
 });
 
-test('Con pitido del FIT los avisos se ven en la salida y el perfil sin duplicar la banda en marcha',async()=>{
+test('El pitido del FIT conserva el perfil y la próxima toma en marcha',async()=>{
   const planCode=route(), plan=decodeRacePlan(planCode);
   const displayCode=encodeDisplay(plan,{edge63:{...edge63,fitAlerts:true}},Array(24).fill(5),[{type:'F',d:3200}]);
   const canvas=screen(), edge=await createEdge850(canvas,{planCode,displayCode});
@@ -164,7 +166,7 @@ test('Con pitido del FIT los avisos se ven en la salida y el perfil sin duplicar
   assert.match(canvas.label,/COMIDA/);
   canvas.circles.length=0;
   edge.render(150);
-  assert.doesNotMatch(canvas.label,/COMIDA/);
+  assert.match(canvas.label,/COMIDA 1,7 km/);
   assert.ok(canvas.circles.some(([, ,r,c])=>r===7.5 && c==='#ffaf24'));
 });
 
@@ -181,6 +183,11 @@ test('El aviso por tiempo usa el reloj de marcha durante el desvío sin cancelar
   const frame=edge.render(600,{signal:'off'});
   assert.equal(frame.alerts.length,1);
   assert.equal(frame.alerts[0].reason,'time');
+  assert.match(canvas.label,/FUERA DE RUTA/);
+  assert.doesNotMatch(canvas.label,/GEL 30 g AHORA/);
+  edge.render(610);
+  assert.match(canvas.label,/RUTA RECUPERADA/);
+  edge.render(620);
   assert.match(canvas.label,/GEL 30 g AHORA/);
   edge.render(710);
   assert.match(canvas.label,/SOLIDO 50 g/);

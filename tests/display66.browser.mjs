@@ -30,6 +30,12 @@ for(const width of [320,390,1280]){
   const td=()=>field('#studio-code').inputValue(),tv=()=>field('#race-code-text').inputValue();
   const decode=async()=>decodeDisplay(await td(),decodeRacePlan(await tv()));
   const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tv-display-studio-v1')));
+  const checkVersion=async()=>{
+    assert.equal(await field('#studio-device,#studio-version,.studio-device-picker').count(),0);
+    assert.match(await field('.race-guide-state').textContent(),/Race Display v66/);
+    assert.doesNotMatch(await field('.race-dlg').textContent(),/\bv6[3-5]\b|Race kJ/i);
+    assert.equal((await decode()).requiredVersion,66);
+  };
   const check=async(tag)=>{
     assert.ok(await hub.evaluate(el=>el.scrollWidth<=el.clientWidth+1),tag+' · '+width);
     await field('#studio-editor-canvas canvas').waitFor({state:'attached'});
@@ -72,15 +78,13 @@ for(const width of [320,390,1280]){
     await page.goto(base);
     // La primera ruta conserva los campos y el nombre escrito por el ciclista.
     await load('Volta als Secans',1450);
+    const firstId=await page.evaluate(()=>JSON.parse(localStorage.getItem('tv-ultima')).id);
     await open();
     await act('rd-pin');
     await act('race-open');
     const plan=await tv();
-    const device=field('#studio-device'),slot=field('#studio-slot');
-    assert.equal((await decode()).requiredVersion,63);
-    assert.equal(await device.inputValue(),'legacy');
-    await device.selectOption('66');
-    assert.equal((await decode()).requiredVersion,66);
+    const slot=field('#studio-slot');
+    await checkVersion();
     assert.equal(await field('[data-preview-view="kj"] strong').textContent(),'Race XCM');
     await field('[data-studio-canvas="kj"] canvas').waitFor({state:'attached'});
     await step(2);
@@ -119,10 +123,7 @@ for(const width of [320,390,1280]){
     const xcm=await td();
     await slot.selectOption('race');
     assert.equal(await td(),configured);
-    await device.selectOption('legacy');
-    assert.equal((await decode()).requiredVersion,63);
-    await device.selectOption('66');
-    assert.equal(await td(),configured);
+    await checkVersion();
     assert.equal((await stored()).profiles.race.v66,true);
     assert.deepEqual((await stored()).profiles.xcm.xcm66,[13,9]);
     await slot.selectOption('xcm');
@@ -141,7 +142,7 @@ for(const width of [320,390,1280]){
     assert.equal(await tv(),plan);
     await step(2);
     assert.equal(await slot.inputValue(),'xcm');
-    assert.equal(await device.inputValue(),'66');
+    await checkVersion();
     await act('close');
     // Una ruta nueva hereda el perfil. Cambiarlo no altera el plan fijado.
     await load('Segunda ruta',550);
@@ -150,7 +151,7 @@ for(const width of [320,390,1280]){
     await field('.race-hub-plans li').filter({hasText:'Segunda ruta'}).locator('[data-act=hub-open]').click();
     assert.notEqual(await tv(),plan);
     await step(2);
-    assert.equal(await device.inputValue(),'66');
+    await checkVersion();
     assert.equal(await slot.inputValue(),'xcm');
     assert.deepEqual((await decode()).xcm66,[13,9]);
     await slot.selectOption('race');
@@ -161,8 +162,57 @@ for(const width of [320,390,1280]){
     await act('race-open');
     assert.equal(await td(),xcm);
     assert.equal(await tv(),plan);
+    // Las versiones v63–65 guardaban el mismo TD con avisos J y sin campos Y1.
+    // Simular una actualización desde ese estado conservando la ruta y el FIT reales.
+    await act('close');
+    const previous=await page.evaluate(async id=>{
+      const db=await import('./analytics-store.js'),{edgeTransfer}=await import('./edge63.js');
+      const row=await db.get('races',id),data=row.displayData;
+      data.climbRanges=data.climbRanges.map(({start,end})=>({start,end}));
+      const prefs={layout:'kj',fields:[3,2],mapFields:[3,1,7],theme:'light',autoClimb:true,profile:true};
+      const legacy=edgeTransfer(row.plan,prefs,data.edge63,data.terrain,data.work||data.viewWork,data.climbRanges);
+      row.displayCode=legacy.code;
+      row.screen={edgeMode:'fit',slot:'personal2',prefs};
+      await db.put('races',row);
+      const profiles={personal2:prefs,personal3:{fields:[1,6],mapFields:[7,1,3],theme:'dark',profile:false}};
+      localStorage.setItem('tv-display-studio-v1',JSON.stringify({slot:'personal3',edgeMode:'fit',profiles}));
+      return {code:legacy.code,fitStamp:row.fit.stamp,fitBytes:row.fit.blob.size};
+    },firstId);
+    assert.equal(decodeDisplay(previous.code,decodeRacePlan(plan)).requiredVersion,63);
+    await page.reload();
+    await open();
+    await act('race-open');
+    await checkVersion();
+    assert.equal(await tv(),plan);
+    assert.notEqual(await td(),previous.code);
+    await step(2);
+    assert.equal(await slot.inputValue(),'personal2');
+    const migrated=await decode();
+    assert.equal(migrated.view.layout,'kj');
+    assert.equal(migrated.theme,'light');
+    assert.deepEqual(migrated.fields,[3,2]);
+    assert.deepEqual(migrated.mapFields,[3,1,7]);
+    assert.deepEqual(migrated.xcm66,DEFAULT66.xcm66);
+    assert.equal(migrated.view.climbs[0].name,'SUBIDA DE LOS NARANJOS');
+    await slot.selectOption('personal3');
+    await checkVersion();
+    const other=await decode();
+    assert.deepEqual(other.race66,DEFAULT66.race66);
+    assert.deepEqual(other.fields,[1,6]);
+    assert.deepEqual(other.mapFields,[7,1,3]);
+    assert.equal(other.profile.length,0);
+    assert.ok(!other.view?.autoClimb);
+    await slot.selectOption('personal2');
+    await meter('xcm66',1).selectOption('7');
+    const renewed=await td();
+    const saved=await page.evaluate(async id=>{
+      const row=await (await import('./race-event.js')).savedRace(id);
+      return {plan:row.plan.code,code:row.transfer.code,fitStamp:row.fit.stamp,fitBytes:row.fit.blob.size};
+    },firstId);
+    assert.deepEqual(saved,{...previous,plan,code:renewed});
+    assert.deepEqual((await decode()).xcm66,[0,7]);
     assert.deepEqual(errors,[]);
-    console.log(width,'px · legado, v66, intercambio, secundarios, subida, mapa, XCM, dos rutas, recarga y compartir OK.');
+    console.log(width,'px · v66, campos, subida, mapa, XCM, recarga de dos rutas, compartir y migración de perfil y ruta.');
   }finally{await page.close();}
 }
 }finally{await browser.close();}

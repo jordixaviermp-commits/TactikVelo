@@ -58,13 +58,13 @@ export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,onS
   };
   function signin(){
     draw(button('login','Iniciar sesión para enviar','is-navy')+
-      note('Envío automático desde Race Display v64. Si usas v63, elige el modo compatible y copia los códigos aquí abajo.'));
+      note('Inicia sesión para enviar el plan a tu Garmin. También puedes copiar los códigos.'));
   }
   function show(){
     const {state:status,fingerprint:remote}=current;
     if(status==='unlinked'){
       key='';
-      draw(button('link','Vincular mi Garmin','is-navy')+note('Solo la primera vez. Necesitas Race Display v64 o posterior y Garmin Connect en el móvil. Los campos nuevos requieren la v66.'));
+      draw(button('link','Vincular mi Garmin','is-navy')+note('Solo la primera vez. Necesitas Race Display v66 y Garmin Connect en el móvil.'));
       return;
     }
     const match=!!remote&&remote===fingerprint;

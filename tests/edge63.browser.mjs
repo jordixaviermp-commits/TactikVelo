@@ -38,11 +38,11 @@ try{
       assert.equal(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'ancho '+width);
       return {plan,td,decoded};
     };
-    assert.equal(await dlg.locator('#studio-version,#studio-terrain-format').count(),0);
-    assert.doesNotMatch(await dlg.textContent(),/v62|Race Display instalado|¿TD1 o TD2/);
+    assert.equal(await dlg.locator('#studio-device,#studio-version,#studio-terrain-format').count(),0);
+    assert.doesNotMatch(await dlg.textContent(),/\bv6[2-5]\b|Race Display instalado|¿TD1 o TD2|Race kJ/);
     assert.equal(await owner.inputValue(),'fit');
     const on=await check();
-    assert.equal(on.decoded.requiredVersion,63);
+    assert.equal(on.decoded.requiredVersion,66);
     assert.equal(on.decoded.edge63.fitAlerts,true);
     assert.equal(on.decoded.view.autoClimb,true);
     assert.ok(on.decoded.profile.length>24);
@@ -77,6 +77,6 @@ try{
     await button('race-open').waitFor();
     assert.deepEqual(issues,[]);
     await page.close();
-    console.log('Race Display v63 y regreso a Compartir · '+width+' px');
+    console.log('Race Display v66 y regreso a Compartir · '+width+' px');
   }
 }finally{await browser.close();}

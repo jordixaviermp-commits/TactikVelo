@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v204 · Una sola configuración para Race Display
+
+- Preparar Race Display abre directamente la selección entre Race Original y Race XCM. Se pueden personalizar los datos de las dos pantallas, de Subida y de la banda del mapa.
+- Las estrategias guardadas se abren con sus campos y preferencias. Si faltan campos, se completan para la v66. El código de pantalla también se actualiza al copiar desde Mis rutas, manteniendo el plan y el trayecto FIT.
+- El simulador y la guía de envío utilizan la misma configuración que el editor.
+
 ## v202 · Race Display 66 en el Edge 850
 
 - En Preparar Race Display, elige la versión del campo instalado. La opción de compatibilidad mantiene los planes anteriores. La v66 añade campos por pantalla y conserva la selección al guardar cada estrategia.

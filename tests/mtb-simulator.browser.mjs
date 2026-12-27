@@ -100,7 +100,7 @@ try {
     await checkMap();
     assert.match(await label(), /DERECHA.*80\s*m.*DESFASE.*POT. 3 s W.*REST. km/);
     await race.click();
-    assert.match(await label(), /DEMO 30X.*NP TRAMO.*GEL 30 g.*BEBIDA 1\/4.*BEBIDA 1\/2.*DERECHA/);
+    assert.match(await label(), /DEMO 30X.*NP TRAMO.*GEL 30 g.*BEBIDA 1\/4.*DERECHA/);
     if (!await signal.isVisible()) await sim.locator('.sim-help summary').click();
     for (const view of [map, race]) {
       await view.click();
@@ -114,7 +114,7 @@ try {
           assert.match(current, warning);
           assert.doesNotMatch(current, /DESFASE|VS\. PLAN/);
         } else {
-          assert.match(current, /VS\. PLAN ESTIMADO.*NP TRAMO.*AVITUALL\. 7,2 km EST\./);
+          assert.match(current, /GENERAL ESTIMADO.*NP TRAMO.*AVITUALL\. 7,2 km EST\./);
         }
       }
       await signal.selectOption('ok');
@@ -162,7 +162,7 @@ try {
     await seek(184);
     assert.match(await label(), /AGUA/);
     assert.match(await label(), /IZQUIERDA/);
-    assert.doesNotMatch(await label(), /COMIDA|SIN PUNTOS/);
+    assert.match(await label(), /COMIDA -- AGUA/);
     await close();
 
     await open(routePlan([], true));
@@ -179,7 +179,7 @@ try {
     await open({ ...routePlan(), displayCode: '' });
     assert.match(await label(), /PERFIL NO DISPONIBLE.*META.*PLAN/);
     await seek(30);
-    assert.match(await label(), /T. REST. EST./);
+    assert.match(await label(), /PERFIL NO DISPONIBLE.*META.*PLAN/);
     assert.doesNotMatch(await label(), empty);
     await close();
 
