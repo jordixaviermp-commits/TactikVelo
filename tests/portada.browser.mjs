@@ -54,10 +54,30 @@ async function run(size){
   assert.equal(await G.locator('.gl-pin').count(),all,'Sencilla enseña lo mismo');
   assert.ok(await top.evaluate(n=>n.scrollWidth<=n.clientWidth+1));await editPlannerMode(page,'completa');}
   // Una ruta de montaña con muchos muros no llena la gráfica de carteles.
-  {await page.evaluate(()=>{const {S,update}=TV,T=S.track.distance;S.walls=Array.from({length:14},(_,i)=>({start:T*(.05+i*.066),end:T*(.05+i*.066)+250,avg:.12+(i*7%9)/100}));update()});
+  {await page.evaluate(()=>{const {S,update}=TV,T=S.track.distance;S.walls=Array.from({length:14},(_,i)=>{const start=T*(i===0?.002:i===13?.995:.05+i*.066);return {start,end:Math.min(T,start+250),avg:i===0?.32:i===13?.31:.12+(i*7%9)/100}});update()});
     const G=top.locator('.pv-glance');assert.equal(await G.locator('.gl-pin.rm-wall').count(),3);assert.equal(await G.locator('.gl-wall').count(),14);
     assert.equal(await G.locator('.gl-wall[clip-path="url(#dp-terrain)"]').count(),14,'Los muros quedan bajo el perfil');
+    assert.equal(await G.locator('.dp-wall-stem').count(),3,'cada etiqueta tiene su guía');
+    assert.equal(await G.locator('.dp-wall-stem.is-offset').count(),2,'las etiquetas de los extremos conservan su km real');
+    assert.ok(await G.evaluate(plot=>{
+      const graph=plot.querySelector('.gl-plot>svg'),r=graph.getBoundingClientRect(),pts=Array.from(graph.querySelector('polyline:not([class])').points);
+      return [...plot.querySelectorAll('.dp-wall-stem')].every(stem=>{
+        const x=+stem.dataset.anchor*3.2,i=pts.findIndex(p=>p.x>=x);
+        const y=i<=0?pts[i<0?pts.length-1:0].y:pts[i-1].y+(pts[i].y-pts[i-1].y)*(x-pts[i-1].x)/(pts[i].x-pts[i-1].x);
+        const box=stem.getBoundingClientRect(),actual=stem.classList.contains('is-right')?box.right:box.left;
+        return Math.abs(actual-(r.left+x*r.width/320))<=1.5&&Math.abs(box.bottom-(r.top+y*(r.height-1)/50))<2;
+      });
+    }),'cada guía discontinua acaba en su posición real del perfil');
     const xs=await G.locator('.gl-pin.rm-wall').evaluateAll(n=>n.map(e=>e.getBoundingClientRect()).map(r=>[r.left,r.right]).sort((a,b)=>a[0]-b[0]));assert.ok(xs.every((r,i)=>!i||r[0]>=xs[i-1][1]),'carteles sin pisarse');
+  }
+  // Los puertos de primera y HC se realzan completos; un puerto menor no.
+  {const prior=await page.evaluate(()=>TV.S.climbs);await page.evaluate(()=>{const {S,update}=TV;const climb=(start,end,avg)=>({start,end,length:end-start,avg,gain:(end-start)*avg,kind:'puerto'});S.climbs=[climb(500,8500,.04),climb(10000,20000,.065),climb(25000,37000,.08),climb(40000,50000,.065)];update()});
+    const G=top.locator('.pv-glance');
+    assert.equal(await G.locator('#dp-hill rect').count(),3);
+    assert.ok(await G.locator('.dp-hill-fill').count());
+    assert.match(await G.locator('.gl-plot > svg').first().getAttribute('aria-label'),/especial \(HC\)/);
+    assert.equal(await G.locator('.dp-wind-line').count(),1,'se conserva el viento de cara');
+    await page.evaluate(climbs=>{TV.S.climbs=climbs;TV.update()},prior);
   }
   // Cada acceso rápido abre su pestaña y su parte. El título ya abre la primera: ningún botón la repite.
   const P=page.locator('#race-mobile[data-sheet][open]'),where=()=>P.evaluate(n=>n.querySelector('.nt-faces [aria-pressed=true],.nt-faces [aria-selected=true],.nt-faces [aria-current]')?.dataset.ntFace+':'+n.querySelector('[data-nt-tab][aria-selected=true]')?.dataset.ntTab);

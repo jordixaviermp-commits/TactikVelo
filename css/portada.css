@@ -268,6 +268,15 @@ body.strategy-away:has(.pv-float) :is(#top,#top section,#top [data-sec],details.
   border-color:var(--slate);pointer-events:none;
 }
 
+/* El cartel ocupa una posición legible; la guía acaba en su km real. */
+#top .pv-overview .pv-glance .dp-wall-stem{
+  box-sizing:content-box;top:calc(26px + 25px*var(--at));
+  height:calc(var(--up) - 25px*var(--at) - 26px + var(--dp-height)*var(--ridge,0));
+}
+#top .pv-overview .pv-glance .dp-wall-stem.is-right{
+  border-left:0;border-right:1px dashed var(--slate);
+}
+#top .pv-overview .pv-glance .dp-wall-stem.is-offset{border-top:1px dashed var(--slate)}
 /* El trazo rojo identifica únicamente el viento de cara en el perfil. */
 #top .pv-overview .pv-glance .gl-plot .dp-wind-line{
   stroke:var(--w-cara);stroke-width:3.8;stroke-linejoin:round;fill:none;

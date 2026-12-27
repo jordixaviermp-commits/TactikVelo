@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plannerWindSpans} from '../planner-profile.js';
+import {plannerWindSpans,plannerMajorClimbs} from '../planner-profile.js';
 
 const face=(d,wind=9)=>({d,kind:'cara',wind});
 const side=d=>({d,kind:'lateral',wind:18});
@@ -36,4 +36,16 @@ test('Sin viento de cara confirmado se mantiene el contorno original',()=>{
   assert.deepEqual(plannerWindSpans([],5000),[]);
   assert.deepEqual(plannerWindSpans([side(0),{...face(1000),kind:'favor'},face(2500,NaN),
     {...face(4000),out:true}],5000),[]);
+});
+
+test('Se colorea todo el intervalo de cada puerto de 1.ª o HC, ninguno de categoría inferior',()=>{
+  const climb=(start,end,avg)=>({start,end,length:end-start,avg});
+  assert.deepEqual(plannerMajorClimbs([
+    climb(0,8000,.04),climb(9000,19000,.065),climb(20000,32000,.08),climb(33000,44000,.065)
+  ],42000),[
+    {from:9000,to:19000,cat:'1'},
+    {from:20000,to:32000,cat:'HC'},
+    {from:33000,to:42000,cat:'1'}
+  ]);
+  assert.deepEqual(plannerMajorClimbs([],42000),[]);
 });
