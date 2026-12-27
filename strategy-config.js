@@ -209,8 +209,8 @@ export function diagnostics(S,raw,calibrated,confirmed,tl=S.tl){
   const ready=rows.filter(q=>q.status==='ok').length,total=rows.filter(q=>q.status!=='off'&&q.status!=='unused').length;
   let notice='',noticeTone='warn';
   if(!S.track.hasEle)notice='Sin altitud. El horario se estima sin pendientes.';
-  else if(surface==='loading'){notice='Buscando el firme en OSM. Puedes crear el plan.';noticeTone='info';}
-  else if(surf.missing>0&&!fixed)notice=surface==='off'?'Firme estimado sin OpenStreetMap.':surf.coverage===0?'Sin firme de OSM. Se usará una estimación.':'Firme estimado en '+distance(surf.missing)+' sin datos de OSM.';
+  else if(surface==='loading'){notice='Buscando el firme. Puedes crear el plan.';noticeTone='info';}
+  else if(surf.missing>0&&!fixed)notice=surface==='off'?'Firme estimado sin OpenStreetMap.':surf.coverage===0?'Sin firme confirmado. Se usará una estimación.':'Firme estimado en '+distance(surf.missing)+' sin datos de OSM.';
   else if(meteo==='loading'){notice='Buscando la previsión. Puedes continuar.';noticeTone='info';}
   else if(meteo!=='ok')notice=stale?'Se usa la previsión guardada.':weather?'Previsión parcial en la ruta.':'Sin previsión. Se calcula sin viento.';
   else if(incomplete&&S.view!=='sencilla')notice='Hay tomas sin alimentos asignados.';

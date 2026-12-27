@@ -13,7 +13,8 @@ test('Garmin mantiene identidades beta y pública verificadas',()=>{
  assert.equal(channels.beta.id,'695a242852eb4ed2b639cc1770ce47ac');
  assert.equal(channels.publica.id,'cabd7dafb68046b9846413fcc0d7c790');
  assert.notEqual(channels.beta.id,channels.publica.id);
- assert.equal(GARMIN_STORE_ID.replaceAll('-',''),channels.publica.id);
+ assert.equal(GARMIN_STORE_ID,'f030a7ea-f528-4350-86db-d3f24d58a42a');
+ assert.notEqual(GARMIN_STORE_ID.replaceAll('-',''),channels.publica.id);
  assert.notEqual(GARMIN_STORE_ID.replaceAll('-',''),channels.beta.id);
  assert.equal(channels.beta.suffix,'BETA');
  assert.equal(channels.publica.suffix,'PUBLICA');

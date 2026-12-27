@@ -68,22 +68,23 @@ function routeCard(m) {
   </section>`;
 }
 
+const modeQuestion = '¿Qué quieres planificar?';
 const modes = [
-  ['sencilla', 'Sencilla', 'Ruta y ritmo'],
-  ['rapida', 'Rápida', '+ Nutrición'],
-  ['completa', 'Completa', '+ Agua y paradas']
+  ['sencilla', 'Sencilla', 'Tiempo, ritmo y potencia'],
+  ['rapida', 'Rápida', 'Añade nutrición y bidones'],
+  ['completa', 'Completa', 'Añade fuentes y paradas']
 ];
 
 function choices(label, options, selected, withIcon = false) {
   return `<div class="ss-choices" role="group" aria-label="${label}">${options.map(([key, title, adds]) =>
     `<button type="button" class="tv-action ${key === selected ? 'is-navy' : ''}" data-act="step-${key}"
-      aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${adds ? `<span>${title}<small>${adds}</small></span>` : title}</button>`).join('')}</div>`;
+      aria-pressed="${key === selected}">${withIcon ? icon(key, 17) : ''}${adds ? `<span>${options === modes && key === selected ? icon('check', 14) : ''}${title}<small>${adds}</small></span>` : title}</button>`).join('')}</div>`;
 }
 
 function rowText(key, label, detail, side, tone) {
   return `${icon(key)}
     <span class="ss-row-text"><span class="tv-label">${label}</span>
-      ${side ? `<span class="ss-side ${tone}">${key === 'data' ? icon('check', 16) : ''}${escapeText(side)}</span>` : ''}
+      ${side ? `<span class="ss-side ${tone}">${key === 'data' && tone === 'ss-ok' ? icon('check', 16) : ''}${escapeText(side)}</span>` : ''}
       ${detail ? `<span class="tv-meta">${escapeText(detail)}</span>` : ''}
     </span>${icon('next', 16)}`;
 }
@@ -116,8 +117,8 @@ function settings(m, mode) {
       ${choices('Qué quieres hacer', [['keep','Actualizar esta','Conserva tus cambios'], ['fresh','Crear otra de cero','La de ahora se guarda']], m.fresh ? 'fresh' : 'keep')}
       ${m.fresh?`<p class="tv-meta" role="status">Se quitan tus paradas, tomas, bidones, vatios y horarios. Siguen la ruta, la bici, la intensidad y la salida. «${escapeText(m.currentName)}» queda en Mis estrategias.</p>`:''}
     </div>`:''}
-    <h3 class="tv-label">Tipo de estrategia</h3>
-    ${choices('Tipo de estrategia', modes, mode[0])}
+    <h3 class="tv-label">${modeQuestion}</h3>
+    ${choices(modeQuestion, modes, mode[0])}
     <div class="ss-method"><h3 class="tv-label">Planificación</h3>
       ${choices('Planificación', [['auto','Automática'], ['manual','Personalizada']], m.manual ? 'manual' : 'auto', true)}
     </div>
@@ -132,7 +133,7 @@ function settings(m, mode) {
     ${row('pace', 'Ritmo y potencia', watts(m.power), m.pace)}
     ${mode[0] !== 'sencilla' ? row('nutrition', 'Avisos de comida', m.nutrition, m.meals) : ''}
     ${mode[0] === 'completa' ? row('logistics', 'Paradas y servicios', m.logistics) : ''}
-    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo · IGN', m.total ? m.ready + '/' + m.total : '', 'ss-ok')}
+    ${row('data', 'Datos y buscadores', 'OpenStreetMap · Open-Meteo · IGN', m.total ? m.ready + '/' + m.total : '', m.ready === m.total ? 'ss-ok' : '')}
     ${fold('confidence', 'Confianza', { ...trust, ...m.trust })}
   </div>`;
 }
@@ -143,7 +144,7 @@ function actions(m) {
   const noticeIcon = tone === 'ok' ? 'check' : tone === 'info' ? 'info' : 'warn';
   return `<div class="tv-panel ss-dock">
     ${m.notice ? `<button type="button" data-act="step-notice" class="tv-notice is-${tone}">
-       ${icon(noticeIcon, 18)}<span aria-live="polite">${escapeText(m.notice)}</span>${icon('next', 16)}
+       ${icon(noticeIcon, 18)}<span aria-live="polite">${escapeText(m.notice)}</span><b>Revisar</b>${icon('next', 16)}
     </button>` : ''}
     ${m.delta ? `<p class="tv-meta" role="status">${escapeText(m.delta)}</p>` : ''}
     ${m.breakdown ? `<p class="tv-meta ss-breakdown">${escapeText(m.breakdown)}</p>` : ''}

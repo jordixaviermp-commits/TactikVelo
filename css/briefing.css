@@ -87,7 +87,7 @@
 .hm-clock{display:flex;flex-wrap:wrap;gap:2px 12px;margin:2px 0 0;color:var(--navy);font:560 var(--tv-meta)/1.35 var(--font)}
 .hm-clock b{font-family:var(--mono)}
 .hm-go{display:grid;grid-template-columns:1fr 1.1fr 1.06fr 1.5fr;gap:4px;margin-top:6px}
-#main .hm-go .pv-btn[data-to="enruta"]{background:var(--volt);color:var(--navy);border-color:var(--navy)}
+#main .hm-go .pv-btn[data-next]{background:var(--volt);color:var(--navy);border-color:var(--navy)}
 #main .hub-module span .hm-pinned{display:block;overflow-wrap:anywhere;opacity:1}
 @media(max-width:450px){
   .hm-plan{padding:0 10px 8px}

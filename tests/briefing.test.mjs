@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {headwinds,firstRain,moments,packText,headMs} from '../briefing.js';
-import {untilText} from '../home.js';
+import {homeAction,untilText} from '../home.js';
 
 const row=(d,kind,wind=20,x={})=>({d,kind,wind,gust:wind+10,...x});
 test('El viento de cara se junta por tramos y se queda con los más largos',()=>{
@@ -30,4 +30,15 @@ test('La chuleta junta lo que va en el maillot y suma el rato de cara',()=>{
   assert.equal(packText([{name:'Gel',n:1},{name:'Plátano',n:1},{name:'Gel',n:1}]),'2 × gel, plátano');
   assert.equal(packText('ABCDEFG'.split('').map(name=>({name,n:1})),4),'A, b, c y 4 más');assert.equal(packText([]),'');
   assert.equal(headMs([row(0,'cara'),row(5000,'poco'),row(9000,'cara')],10000,d=>d*2),12000);
+});
+test('Inicio sugiere el siguiente acceso sin dar por terminada una salida nocturna',()=>{
+  const at=(d,h)=>new Date(2026,11,d,h).getTime();
+  const summary={total:3*3600000,marginTotal:4*3600000},start=at(25,22);
+  assert.equal(homeAction(null,summary,at(23,9)),'edit');
+  assert.equal(homeAction(start,summary,at(23,9)),'edit');
+  assert.equal(homeAction(start,summary,at(24,22)),'briefing');
+  assert.equal(homeAction(start,summary,at(25,6)),'enruta');
+  assert.equal(homeAction(start,summary,at(26,1)),'enruta');
+  assert.equal(homeAction(start,summary,at(26,3)),'sec-compare');
+  assert.equal(homeAction(start,null,at(25,23)),'enruta');
 });

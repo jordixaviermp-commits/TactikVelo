@@ -35,7 +35,7 @@ export const MAX_COURSE_POINTS = 200;
 export const CP_RANK = { giro:0, plan:1, bebida:2, subida:3, muro:4 };
 
 // El mismo orden y límite para el FIT, sus tiempos de paso y el simulador.
-function selectCoursePoints(cps, total, maxCps = MAX_COURSE_POINTS) {
+export function selectCoursePoints(cps, total, maxCps = MAX_COURSE_POINTS) {
   const rank = c => c.rank ?? (confirmedTurn(c) ? CP_RANK.giro : CP_RANK.plan);
   return (cps || []).filter(c => Number.isFinite(c.d) && c.d >= 0 && c.d <= total + 1)
     .sort((a,b) => rank(a) - rank(b) || a.d - b.d).slice(0, maxCps).sort((a,b) => a.d - b.d);
