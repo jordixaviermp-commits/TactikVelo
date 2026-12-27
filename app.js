@@ -1021,10 +1021,17 @@ function briefingDay(m,inv=null){
     const against=headMs(rows,T,d=>R.timeAt(P,tl.t,d)),worst=headwinds(rows,T).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
     const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0),sizes=[...cans.reduce((M,b)=>M.set(b.ml,(M.get(b.ml)||0)+b.n),new Map())].map(([ml,n])=>n+' × '+ml+' ml').join(' + ');
     const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0),meals=inv&&S.feeding?foodSchedule().tomas.filter(t=>t.items.some(x=>x.food?.kind!=='bebida')):[];
+    // El objetivo incluye la bebida. Los gramos del maillot solo describen lo que se lleva al salir.
+    const hourly=m?.official?officialGph():S.gph;
+    const source=m?.official?'Puestos':!S.gphAuto?'Manual':S.pace.intent==='custom'?'Plan':'Motor';
     const none={note:'Sin plan todavía',sub:'Toca para configurarlo',value:'—'},tiles=[
       !m?{kind:'bottle',name:'Beber',...none}:{kind:'bottle',go:m.official?'f-paradas':'f-bidones',name:'Beber',value:briefingVolume(m.load),note:m.official?'de capacidad':sizes||'Sin bidones',sub:m.first&&m.first.d<T?`${m.first.ml!=null?'Coge otro':'Rellena'} en el km ${km(m.first.d)}`:'Sin rellenos',level:m.assessment.state==='deficit'?'bad':'',art:count?`<span class="br-can">${CAN.repeat(Math.min(3,count))}</span>`:''},
-      !m?{kind:'food',name:'Comer',...none}:m.official?{kind:'food',go:'f-paradas',name:'Comer',value:int(officialGph()*m.total/3600000)+' g',note:'de hidratos, en los avituallamientos'}
-        :{kind:'food',go:'f-lista',name:'Comer',value:int(inv.totals.pocketHc)+' g',unit:pieces===1?'1 ud.':pieces+' uds.',note:packText(food)||'Nada en el maillot',sub:meals.length?'Primera toma, '+passClock(meals[0].d):''},
+      !m?{kind:'food',name:'Comer',...none}:{
+        kind:'food',name:'Comer',go:m.official?'f-paradas':'f-lista',value:int(hourly)+' g/h',unit:source,
+        description:'Objetivo de hidratos por hora entre comida y bebida',
+        detail:m.official?'':pieces?int(inv.totals.pocketHc)+' g en '+pieces+(pieces===1?' ud.':' uds.'):'',
+        note:m.official?int(hourly*m.total/3600000)+' g de hidratos en los avituallamientos':packText(food)||'Nada en el maillot',
+        sub:!m.official&&meals.length?'Primera toma, '+passClock(meals[0].d):''},
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
     const stage=xcm?{
@@ -5876,12 +5883,16 @@ function strategyResult(flow,ref,arrival,wt,I,forecast){
   const detail=arrival.margin?'Con margen '+arrival.margin:'En marcha '+clockDuration(ref.moving)+' h';
   const why=document.querySelector('#top .pv-reasons')?.open;
   return `<div class="pv-result tv-ui" tabindex="-1" role="region" aria-label="Resultado de la estrategia">
-    <div class="pv-result-times">
-      <div>Duración<strong>${esc(metrics.duration)}</strong><small>${esc(I.label)}</small></div>
-      ${plannerButton('ruta','Llegada<strong>'+esc(arrival.at)+'</strong><small>'+esc(detail)+'</small>','pv-arrival')}
-    </div>
-    <div class="pv-result-line">${power}</div>${food}
-    <details class="pv-reasons" ${why?'open':''}><summary>¿Por qué este plan?</summary><div>${why?resultReasons(supply,forecast):''}</div></details>
+    <details class="pv-reasons" ${why?'open':''}><summary>¿Por qué este plan?</summary>
+      <div class="pv-result-values">
+        <div class="pv-result-times">
+          <div>Duración<strong>${esc(metrics.duration)}</strong><small>${esc(I.label)}</small></div>
+          ${plannerButton('ruta','Llegada<strong>'+esc(arrival.at)+'</strong><small>'+esc(detail)+'</small>','pv-arrival')}
+        </div>
+        <div class="pv-result-line">${power}</div>${food}
+      </div>
+      <div>${why?resultReasons(supply,forecast):''}</div>
+    </details>
   </div>`;
 }
 function plannerOverview({I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain,ready}) {

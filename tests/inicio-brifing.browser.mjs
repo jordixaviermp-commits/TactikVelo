@@ -14,7 +14,7 @@ async function run(width,height){
   const wide=async name=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width} · ${name}: se sale`);
   await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
 
-  const predicted=await page.locator('#top .pv-arrival strong').innerText(),margin=await page.locator('#top .pv-arrival small').innerText();
+  const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
   assert.match(margin,/^Con margen /);
   // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
   await page.locator('#top .pv-end [data-pv="briefing"]').first().tap();
@@ -23,6 +23,8 @@ async function run(width,height){
   assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,margin.replace('Con margen ','')]);
   assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);
   assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
+  assert.equal(await tile('food').locator('b').evaluate(el=>el.firstChild.textContent.trim()),await page.evaluate(()=>TV.S.gph+' g/h'));
+  assert.match(await tile('food').innerText(),/\d+ g en \d+ uds\./);
   assert.match(await tile('wind').innerText(),/Viento de cara[\s\S]*(min|h|Nada)/);assert.match(await tile('stop').innerText(),/Parar[\s\S]*km 30,0[\s\S]*Bar de la plaza/);
   await wide('brífing');await o.shot('brifing');
   // Después de la gráfica, por este orden: bebida de salida, maillot, sol y ropa; luego, lo que pasa a cada hora.

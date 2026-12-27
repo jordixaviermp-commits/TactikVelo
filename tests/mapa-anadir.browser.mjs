@@ -61,7 +61,7 @@ assert.deepEqual(errors,[]);await page.close();
 async function desk(){
   const o=await openPlan(browser,{width:1280,height:800,touch:false,water}),{page,errors}=o,N=page.locator('#race-mobile[open]'),box=N.locator('.rm-mapbox');
   const tall=()=>box.evaluate(el=>el.offsetHeight),ends=()=>N.locator('.rm-map path').first().evaluate(p=>Math.round(p.getTotalLength()));
-  await page.locator('#top [data-pv="ruta"]').first().click();await N.waitFor();
+  await page.locator('#top .pv-route-title [data-pv="ruta"]').click();await N.waitFor();
   for(const f of ['ruta','ritmo','tiempo']){await N.locator(`.nt-faces [data-nt-face="${f}"]`).click();assert.ok(await tall()>200,f+' lleva el mapa')}
   await N.locator('[data-rm-back]').click();await N.waitFor({state:'detached'});
   await page.locator('#top [data-pv="sec-avit"]').first().click();await N.waitFor();await o.settle();assert.ok(await tall()>200);

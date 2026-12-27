@@ -40,9 +40,9 @@ export const dayHtml=({name,day,start,end,range,time,facts,bad})=>`<section clas
   <div class="bf-times"><div><span>Salida</span><b>${start}</b></div><div><span>Prevista</span><b>${esc(end)}</b></div><div><span>${range?'Con margen':'Duración'}</span><b>${range?esc(range):time}</b></div></div>
   <p class="bf-facts">${[range?time+' h':'',...facts].filter(Boolean).map(esc).join(' · ')}</p></section>
   ${bad.length?`<button type="button" class="bf-alert" data-act="notice-open">${badge('alert')}<span><b>${esc(bad[0].text)}</b><small>${bad.length>1?`y ${bad.length-1} ${bad.length>2?'avisos críticos':'aviso crítico'} más · `:''}Resuélvelo antes de salir</small></span></button>`:''}`;
-/** Chuleta: lo que hay que llevar y lo que va a pasar, en cuatro cuadros que caben sin mover la pantalla. `tiles`: {kind,go,name,value,unit,note,sub,level,art}. */
-export const sheetHtml=tiles=>`<section class="bf-sheet" aria-label="Chuleta">${tiles.map(t=>`<button type="button" class="bf-tile is-${t.kind}${t.level?' lv-'+t.level:''}" data-act="${t.go?'planner-link':'step-configure'}"${t.go?` data-pv="${t.go}"`:''}>
-  <span class="bf-what">${t.art||badge(t.kind)}<span>${esc(t.name)}</span></span><b>${esc(t.value)}${t.unit?` <small>${esc(t.unit)}</small>`:''}</b><span class="bf-note">${esc(t.note||'')}</span>${t.sub?`<span class="bf-sub">${esc(t.sub)}</span>`:''}</button>`).join('')}</section>`;
+/** Chuleta: lo que hay que llevar y lo que va a pasar, en cuatro cuadros que caben sin mover la pantalla. `tiles`: {kind,go,name,value,unit,description,detail,note,sub,level,art}. */
+export const sheetHtml=tiles=>`<section class="bf-sheet" aria-label="Chuleta">${tiles.map(t=>`<button type="button" class="bf-tile is-${t.kind}${t.level?' lv-'+t.level:''}" data-act="${t.go?'planner-link':'step-configure'}"${t.go?` data-pv="${t.go}"`:''}${t.description?` title="${esc(t.description)}"`:''}>
+  <span class="bf-what">${t.art||badge(t.kind)}<span>${esc(t.name)}</span></span><b>${esc(t.value)}${t.unit?` <small>${esc(t.unit)}</small>`:''}</b>${t.detail?`<span class="bf-note">${esc(t.detail)}</span>`:''}<span class="bf-note">${esc(t.note||'')}</span>${t.sub?`<span class="bf-sub">${esc(t.sub)}</span>`:''}</button>`).join('')}</section>`;
 /** «Plátano, 2 gel y 3 más»: lo que va en el maillot, sin pasar de `max` clases. */
 export function packText(items,max=6){
   const sum=new Map();for(const it of items)sum.set(it.name,(sum.get(it.name)||0)+it.n);

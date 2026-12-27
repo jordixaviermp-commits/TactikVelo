@@ -9,7 +9,7 @@ try{
     const {page,errors}=await openPlan(browser,{width,height,water,touch:width<600});
     const result=page.locator('#top .pv-result'),bar=page.locator('#top .tv-strategy-bar');
     const edit=bar.getByRole('button',{name:'Modificar estrategia'});
-    const why=result.locator('.pv-reasons');
+    const why=result.locator('.pv-reasons'),values=why.locator('.pv-result-values');
     await result.waitFor();
     await page.evaluate(()=>document.fonts.ready);
     const plans=page.locator('#top .pv-intro [data-act="strategies"]');
@@ -26,19 +26,22 @@ try{
     assert.equal(await page.locator('#top .pv-arrival').count(),1);
     assert.equal(await page.locator('#top [data-glance="planner"]').count(),1);
     assert.equal(await result.locator('.pv-result-line').count(),2);
-    assert.match(await result.innerText(),/Potencia NP\s*\d+ W[\s\S]*Bebida prevista[\s\S]*Hidratos\s*\d+ g[\s\S]*Recargas/);
+    assert.ok(await values.isHidden(),'Al entrar solo se muestra el acceso a la explicación del plan');
+    assert.doesNotMatch(await result.innerText(),/Duración|Llegada|Potencia NP|Bebida prevista|Hidratos/);
     assert.ok(await bar.evaluate(el=>[...el.children].every(btn=>{
       const b=btn.getBoundingClientRect();
       return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth+1&&b.bottom<=document.querySelector('.pv-end').getBoundingClientRect().top+1&&
         btn.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
     })),'Los botones se pueden tocar sin desplazarse a '+width);
     assert.ok(await bar.evaluate(el=>Math.abs(el.getBoundingClientRect().top-document.querySelector('#view').getBoundingClientRect().top)<5),'Modos, rayo y ajustes en una fila a '+width);
-    const arrival=await result.locator('.pv-arrival strong').innerText();
     await why.locator('summary').click();
     await why.locator('p').first().waitFor();
+    assert.match(await values.innerText(),/Potencia NP\s*\d+ W[\s\S]*Bebida prevista[\s\S]*Hidratos\s*\d+ g[\s\S]*Recargas/);
+    const arrival=await result.locator('.pv-arrival strong').innerText();
     assert.match(await why.innerText(),/Selección automática[\s\S]*Ritmo[\s\S]*Agua/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await why.locator('summary').click();
+    assert.ok(await values.isHidden());
     await page.locator('#top .pv-end [data-pv="briefing"]').press('Enter');
     assert.equal(await page.locator('.bf-times b').nth(1).innerText(),arrival);
     await page.locator('#top [data-pv="back"]').press('Enter');
@@ -57,16 +60,20 @@ try{
     await codes.waitFor({state:'hidden'});
     await edit.click();
     await page.locator('[data-act="step-back"]').click();
-    assert.equal(await result.locator('.pv-arrival strong').innerText(),arrival);
+    assert.ok(await values.isHidden());
+    assert.equal(await result.locator('.pv-arrival strong').textContent(),arrival);
     assert.equal(await page.evaluate(()=>document.activeElement?.dataset.act),'step-configure');
     await page.locator('#view [data-view="rapida"]').click();
     await result.waitFor();
-    assert.match(await result.innerText(),/Hidratos/);
-    assert.doesNotMatch(await result.innerText(),/Recargas/);
+    await why.locator('summary').click();
+    assert.match(await values.innerText(),/Hidratos/);
+    assert.doesNotMatch(await values.innerText(),/Recargas/);
+    await why.locator('summary').click();
     await page.locator('#view [data-view="sencilla"]').click();
     await result.waitFor();
-    assert.match(await result.innerText(),/Llano[\s\S]*Subida/);
-    assert.doesNotMatch(await result.innerText(),/Bebida prevista|Hidratos|Recargas/);
+    await why.locator('summary').click();
+    assert.match(await values.innerText(),/Llano[\s\S]*Subida/);
+    assert.doesNotMatch(await values.innerText(),/Bebida prevista|Hidratos|Recargas/);
     assert.deepEqual(errors,[]);
     await page.close();
   }

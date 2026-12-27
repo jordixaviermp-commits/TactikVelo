@@ -575,6 +575,18 @@ test('Brífing separa la carga exacta de salida del consumo conservador hasta me
   assert.equal(JSON.stringify(F),before);
 });
 
+test('Brífing muestra el objetivo horario aplicado, separado de las unidades del maillot',()=>{
+  const {api,S,F}=briefingFixture();
+  const tile=()=>api.briefingHtml().match(/class="bf-tile is-food[^]*?<\/button>/)[0];
+  S.gphAuto=true;S.pace.intent='tempo';api.retime();
+  assert.match(tile(),/75 g\/h <small>Motor<\/small>/);
+  assert.match(tile(),/40 g en 2 uds\./);
+  S.pace.intent='custom';api.retime();
+  assert.match(tile(),/75 g\/h <small>Plan<\/small>/);
+  S.gphAuto=false;S.gph=100;F.tomas=[];
+  assert.match(tile(),/100 g\/h <small>Manual<\/small>[^]*Nada en el maillot/);
+});
+
 test('Brífing cuantifica el agua que falta hasta meta o hasta el primer suministro',()=>{
   const {api,F,half}=briefingFixture();
   F.bottles=[{ml:400,hc:0,na:0}];
@@ -634,6 +646,9 @@ test('Brífing calcula hasta el primer puesto oficial con agua y omite el invent
   assert.match(html,/data-briefing-leg>600 ml</);
   assert.match(html,/data-briefing-need>1,2 L</);
   assert.match(html,/Hidratos del plan · 130 g/);
+  assert.match(html,/65 g\/h <small>Puestos<\/small>[^]*130 g de hidratos en los avituallamientos/);
+  F.officialGph=0;
+  assert.match(api.briefingHtml(),/0 g\/h <small>Puestos<\/small>/);
   assert.match(html,/Puesto con agua/);
   assert.doesNotMatch(html,/data-inv=|data-briefing-progress|Barrita de prueba/);
 });
@@ -643,6 +658,7 @@ test('Brífing sin alimentación ofrece configurar la estrategia sin mostrar can
   S.feeding=false;
   const html=api.briefingHtml();
   assert.match(html,/data-act="step-configure"/);
+  assert.doesNotMatch(html.match(/class="bf-tile is-food[^]*?<\/button>/)[0],/g\/h/);
   assert.doesNotMatch(html,/data-briefing-(load|leg|need|progress)|data-inv=|Barrita de prueba/);
   assert.equal(S.feeding,false);
 });
