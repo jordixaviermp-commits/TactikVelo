@@ -93,11 +93,23 @@ function make(api){
     }).join('')+edit(act(list.length?'Poner otro':'Poner un giro o un punto','En el mapa',{'data-nt-cross':'mapa:poner'},'Toca la ruta donde lo quieras'),...R().kinds.map(k=>act(`Quitar todos: ${esc(k.name)}`,String(k.n),{'data-act':'wp-clear-type','data-type':k.id})));
   }
 
+  // Los minutos de cada punto se conservan al activar o quitar la propuesta del recorrido.
+  function pauses(){
+    const r=R(),p=api.D.pace,on=p.estimatedPauses===true,n=r.pauseMinutes||0,fixed=r.plannedMinutes||0;
+    return group('Paradas',(fixed+(on?n:0))+' min en total','pausas')+edit(
+      act('Paradas y avituallamientos','Editar',{'data-nt-cross':'agua:paradas'},'Elige los minutos en cada punto'),
+      p.refillMin>0&&row('Minutos por recarga',pick({'data-stopsel':'refillMin'},p.refillMin,Array.from({length:16},(_,m)=>[m,m+' min']))),
+      (n>0||on)&&act('Pausas estimadas',on?'Quitar':'Añadir '+n+' min',{'data-ru-pauses':true,'aria-pressed':String(on)},
+        on?(n?n+' min añadidos al plan':'Las paradas previstas ya cubren la estimación'):
+        (fixed?'Opcionales. Ya se han descontado '+fixed+' min previstos.':'Opcionales. Solo se suman si las añades.')));
+  }
+
   // ---------- Horarios ----------
   function times(){
     const r=R(),D=api.D,end=r.goals.find(g=>g.goal),list=r.goals.filter(g=>!g.goal),tight=[...r.goals].sort((a,b)=>a.margin-b.margin)[0];
     const margin=g=>g.margin<0?`${span(-g.margin)} tarde`:`te sobran ${span(g.margin)}`;
     return `<div class="nt-who${tight?.margin<0?' is-ask':''}"><span><b>${!tight?'Sin horas límite':tight.margin<0?`${esc(tight.name)}: llegas ${span(-tight.margin)} tarde`:`Llegas a tiempo · lo más justo, ${esc(tight.name)}, con ${span(tight.margin)}`}</b>${r.engine?`Cuenta con el motor ${esc(r.engine)}`:`Cuenta con el paso prudente, algo más lento que el previsto: llegada a las ${esc(r.safe)}, no a las ${esc(D.arrive.at)}`}. No aprieta el ritmo ni recorta paradas.</span></div>`
+      +pauses()
       +group('Llegada','','objetivos')+edit(row('Hora límite',`<span><input type="datetime-local" data-ru-goal value="${end?stamp(end.ms):''}"></span>`,odd?'<em class="nt-over">Esa fecha queda lejos de tu salida: no se ha guardado</em>':(r.engine?'Con tu plan, a las ':'Paso prudente: ')+esc(r.safe)),
         info('Margen',end?margin(end):'—',end?.margin<0),`<button type="button" class="rm-set" data-ru-goal-off ${end?'':'disabled'}><span>Hora límite de llegada</span><b>Quitar</b></button>`)
       +group('Controles de paso',list.length?plural(list.length,'control','controles'):'')+`<div>${list.map(g=>{
@@ -114,6 +126,7 @@ function make(api){
   function data(){
     const D=api.D,r=R(),range=r.range||[0,r.full];
     return group('Horario',D.wind?'con el viento previsto':'sin previsión de viento','horario')+edit(act('Salida',D.day+' · '+D.time,{'data-nt-cross':'ritmo:llegada'},'Se cambia en Ritmo'),info('Llegada',`${esc(D.arrive.at)}<small class="rt-sub">${esc(D.arrive.range)}</small>`),info('Duración',span(D.total)+(D.total-D.moving>=60000?`<small class="rt-sub">${span(D.moving)} en marcha</small>`:'')),info('Media',D.moving>0?n1(total/D.moving*3600)+' km/h':'—'))
+      +pauses()
       +group('Horas límite',r.goals.length?'margen con tu plan':'')+edit(...r.goals.map(g=>info(`${esc(g.name)} · km ${numberKm(g.d)}`,`${signed(g.margin)}<small class="rt-sub">límite ${esc(g.at)} · pasas ${esc(g.eta)}</small>`,g.margin<0)),act(r.goals.length?'Cambiarlos':'Hora límite o control',r.goals.length?'Horarios':'Añadir',{'data-ru-go':'objetivos'},r.goals.length?'':'Para saber si llegas a tiempo'))
       +group('Recorrido',D.hasEle?`+${n0(r.gain)} m · −${n0(r.loss)} m`:'','recorrido')
       +edit(row('Desde el km',`<span><input type="number" data-ru-range="0" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[0]/1000).toFixed(1)}"><i>km</i></span>`),row('Hasta el km',`<span><input type="number" data-ru-range="1" inputmode="decimal" min="0" max="${(r.full/1000).toFixed(1)}" step="0.1" value="${(range[1]/1000).toFixed(1)}"><i>km</i></span>`,'Para planificar solo una parte'),act('Marcarlo en la gráfica',cut?'Marcando…':'Con el dedo',{'data-ru-cut':true},'Pasa el dedo por el perfil, de un extremo a otro'),r.range?act('Ruta entera',numberKm(r.full)+' km',{'data-ru-whole':true}):'',act('Sentido','Invertir',{'data-ru-reverse':true}),info('Dureza',`${esc(r.hard.label)}<small class="rt-sub">${n0(r.hard.points)} puntos</small>`))
@@ -131,7 +144,7 @@ function make(api){
       +(part==='trabajo'?workHtml(a,{total,sel:api.sel}):part==='motor'?engineHtml(a):trustHtml(a));
   }
 
-  const AT={horario:'datos',objetivos:'horarios',recorrido:'datos',firme:'datos',altitud:'datos',puntos:'datos',perfil:'datos'};
+  const AT={horario:'datos',pausas:'datos',objetivos:'horarios',recorrido:'datos',firme:'datos',altitud:'datos',puntos:'datos',perfil:'datos'};
   return {
     points,
     verdict(){const t=todo()[0];return t?{level:t.level,text:t.text,go:t.go}:{level:'ok',text:'Ruta revisada',go:''}},
@@ -190,6 +203,7 @@ function make(api){
     click(s){
       if(s.an){part=s.an;api.pickNone(false);api.render()}
       else if(s.ruGo)this.go(s.ruGo);
+      else if(s.ruPauses!==undefined){latest=undefined;change({type:'estimatedPauses',on:api.D.pace.estimatedPauses!==true})}
       else if(s.ruWhole!==undefined)api.leave('!range');
       else if(s.ruCut!==undefined){cut=[0,total];api.render();if(!api.strip.fit)api.strip.zoom(true);api.find('.nt-plot').scrollIntoView?.({block:'nearest'});api.home?.()}
       else if(s.ruCutOff!==undefined){cut=null;api.render()}

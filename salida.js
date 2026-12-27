@@ -42,6 +42,7 @@ export function repeatPlan(plan,start,id){
   for(const key of ['versions','history','strategyName','strategyRevision','strategyLock','exported',
     'summary','workKj','arrivalGoal','cutoffs','riskOff','cmp','analyticsId'])delete copy[key];
   if(copy.exp){delete copy.exp.name;delete copy.exp.reference}
+  if(copy.pace)delete copy.pace.estimatedPauses;
   if(copy.fuel)delete copy.fuel.waterAck;
   return {...copy,id,start};
 }

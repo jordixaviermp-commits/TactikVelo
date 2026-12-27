@@ -40,11 +40,11 @@ function make(api){
 
   // ---------- Paradas ----------
   function stopEditor(s){
-    const official=api.D.official,mins=s.mins.map(m=>[m,m?m+' min':'Sin parar']);
-    if(s.plain)return edit(row('Tiempo parado',pick({'data-nt-stop':s.d},s.min,mins)));
+    const official=api.D.official;
+    if(s.plain)return edit(row('Tiempo parado',num({'data-nt-stop':s.d},s.min,'min',0,180)));
     return edit(
       s.move?row('Kilómetro',s.exact?num({'data-official-km':s.i},(s.d/1000).toFixed(3),'km',.001,null,.001):num({'data-official-km':s.i},(s.d/1000).toFixed(1),'km',.1,kmMax,.1)):info('Kilómetro',numberKm(s.d)),
-      row('Tiempo parado',official?num({'data-ststop':s.i},s.min,'min',0,180):pick({'data-ststop':s.i},s.min,mins)),row('Relleno los bidones',check({'data-stwater':s.i},s.water)),verify(s.d),
+      row('Tiempo parado',num({'data-ststop':s.i},s.min,'min',0,180)),row('Relleno los bidones',check({'data-stwater':s.i},s.water)),verify(s.d),
       official?'':row('Comida',pick({'data-stfood':s.i},s.food,s.foods)),
       act(official?'Avituallamiento':'Parada','Quitar',{'data-act':'del-wp','data-i':s.i}))+(s.bring||'');
   }
@@ -56,7 +56,7 @@ function make(api){
   function editor(p){
     if(p.kind==='stop')return stopEditor(p.stop);
     if(p.kind==='bottle')return edit(fields(api.D.bottles.list.find(b=>b.i===p.i)));
-    if(p.kind==='water')return edit(row('Kilómetro',kmField({'data-refkm':p.i},p.d)),verify(p.d),act('Relleno','Quitar',{'data-act':'refill-del','data-i':p.i}),act('Elegir otra fuente','Ver fuentes',{'data-nt-go':'sources:'+p.d}));
+    if(p.kind==='water')return edit(row('Kilómetro',kmField({'data-refkm':p.i},p.d)),row('Tiempo parado',num({'data-nt-refill-min':p.d},p.min,'min',0,180),'Al editarlo se fija esta parada en la ruta'),verify(p.d),act('Relleno','Quitar',{'data-act':'refill-del','data-i':p.i}),act('Elegir otra fuente','Ver fuentes',{'data-nt-go':'sources:'+p.d}));
     return edit(row('Rellenar antes, en el km',kmField({'data-nt-fixkm':true},p.fix)),act('Añadir ese relleno','Añadir',{'data-nt-add':'fix'}),act('Recoger un bidón en ese km','Añadir',{'data-nt-add':'pick'}),act('Buscar una fuente','Ver fuentes',{'data-nt-go':'sources:'+p.fix}));
   }
   const line=p=>`<button type="button" class="rm-point rm-${p.kind}" data-nt-pick="${p.id}" aria-expanded="${p.id===api.sel}"><span class="rm-number">${numberKm(p.d)}</span><span class="rm-label">${badge(p.kind)}<span><b>${esc(p.label)}</b>${p.own?tag(true):''}${p.note?`<span class="rm-water-note">${esc(p.note)}</span>`:''}</span></span><strong>${api.D.clock(p.d)}</strong></button>${p.id===api.sel?`<div class="rm-detail nt-detail">${editor(p)}</div>`:''}`;
@@ -234,7 +234,12 @@ function make(api){
     change(t,s){
       if(s.ntAll!==undefined){if(t.value!=='')native('click',{act:'bottle-all',g:t.value})}
       else if(s.ntWork)change({type:'work',key:s.ntWork,value:t.type==='checkbox'?t.checked:t.value});
-      else if(s.ntStop)change({type:'stop',kind:'stop',d:+s.ntStop,min:+t.value});
+      else if(s.ntStop||s.ntRefillMin){
+        const min=t.valueAsNumber;
+        if(!Number.isInteger(min)||min<0||min>180)return api.render();
+        if(s.ntStop)change({type:'stop',kind:'stop',d:+s.ntStop,min});
+        else api.want('stop',+s.ntRefillMin,()=>change({type:'refillTime',d:+s.ntRefillMin,min}));
+      }
       else if(s.ntState){native('click',{act:'source-check',id:s.ntState,v:t.value});api.render()}
       else if(s.ntAvoid){native('click',{act:'fuente-avoid',d:s.ntAvoid});api.render()}
       // Cambian todas las pestañas: se enseña el principio.

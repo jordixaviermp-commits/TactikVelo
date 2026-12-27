@@ -488,7 +488,11 @@ test('Una fuente sin verificar se añade sin declarar que tenga agua, y sigue si
   assert.match(html,/Prever un relleno de agua/);
   assert.match(html,/Disponibilidad sin comprobar/);
   assert.match(html,/data-poi-water >/);
+  assert.equal(api.savePoi('water','123',0,true),true);
+  assert.equal(S.wps[0].stop,0);
+  assert.equal(api.dwellsNow().length,0);
   assert.equal(api.savePoi('water','123',5,true),true);
+  assert.equal(api.dwellsNow()[0].min,5);
   assert.equal(S.wps[0].water,true);
   assert.equal(api.waterPointInfo(v.d).confirmed,false);
   assert.equal(api.stationRefills().length,1);
@@ -1883,4 +1887,34 @@ test('El perfil IGN de 5 m conserva muros entre puntos GPX solo en Astra MTB y s
   assert.equal(S.astraProfile,null);
   assert.deepEqual(totals(),flat);
   assert.match(api.planDiagnostics().rows[0].detail,/puntos del archivo/);
+});
+
+test('Astra MTB abre planes sin pausas implícitas y comparte solo las aceptadas con Garmin y Analytics',()=>{
+  const {S,api}=dashboard('sencilla');
+  const raw=Array.from({length:401},(_,i)=>[41+i*.0012,0,300]);
+  const plan={id:'mtb-pausas',stage:'plan',view:'sencilla',exp:{engine:'astra'},
+    pace:{...S.pace,profile:'mtb',terrain:'mtb',goal:'rodar',refillMin:5,stopMin:10},
+    wps:[{type:'oficial',name:'Puesto 1',d:10000,water:true,stop:0},{type:'oficial',name:'Puesto 2',d:20000,water:true,stop:3}]};
+  const open=settings=>{api.loadRouteInputs('MTB',raw,structuredClone(settings));api.build();};
+  const check=minutes=>{
+    assert.equal(Math.round((S.tl.total-S.tl.moving)/60000),minutes);
+    const total=api.planTotal(),pair=api.prepareRacePair(api.plannerRaceMode(),true);
+    assert.equal(pair.analytics.total,total);
+    assert.equal(decodeRacePlan(pair.plan.code).total,Math.round(total/1000));
+    assert.equal(api.mobileRoute().timeline.total,total);
+  };
+  open(plan);
+  check(3);
+  assert.equal(S.pace.refillMin,0);
+  assert.equal(S.pace.stopMin,0);
+  const extra=api.rutaData().ruta.pauseMinutes;
+  assert.ok(extra>0);
+  S.pace.estimatedPauses=true;
+  api.retime();api.saveLast();
+  open(api.recentPlan(plan.id));
+  assert.equal(S.pace.estimatedPauses,true);
+  check(3+extra);
+  open(null);
+  assert.notEqual(S.pace.estimatedPauses,true);
+  assert.equal(Math.round((S.tl.total-S.tl.moving)/60000),0);
 });

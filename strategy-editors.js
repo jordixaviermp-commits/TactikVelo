@@ -71,7 +71,7 @@ function logisticsHtml(s) {
     menu('add','Nueva parada','no',{no:'No añadir',yes:'Añadir una parada'})+
     when('add','yes',group(
       '<label class="step-label">Kilómetro<input name="distance" type="number" step="0.001" min="0.001" inputmode="decimal" required></label>',
-      field('stop','Duración · min',s.pace.stopMin||10))+
+      field('stop','Duración · min',s.pace.stopMin||''))+
       note('Solo se suma el tiempo de parada. El agua y los servicios se revisan aparte.'));
 }
 

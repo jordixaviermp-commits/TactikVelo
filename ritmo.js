@@ -233,11 +233,11 @@ function make(api){
   /** «¿A qué vas?»: abierta mientras no se elige; después, plegada en una línea. */
   function goals(){
     const p=api.D.pace,g=GOALS[p.goal],down={careful:'bajadas prudentes',fast:'bajadas rápidas'};
-    const stops=x=>x.stopsPerHour?`${String(x.stopsPerHour).replace('.',',')} min parado por hora`:'sin paradas añadidas';
+    const stops=x=>x.stopsPerHour?(x===g&&p.estimatedPauses===true?'pausas estimadas activas':'pausas opcionales en Ruta'):'sin pausas estimadas';
     const line=x=>`${INTENTS[x.intent].short} · ${down[x.dirt]||'bajadas normales'}${x.drift?' · con fatiga':''}<br>${stops(x)}`;
     return `<details class="nt-adv" data-nt-open="goal" ${!g||opened.has('goal')?'open':''}><summary><span><b>¿A qué vas?</b><small>${g?`${g.label} · ${stops(g)}`:'Sin decidir'}</small></span></summary>`
       +`<div role="radiogroup" aria-label="¿A qué vas?">${Object.entries(GOALS).map(([k,x])=>`<button type="button" class="rt-int" role="radio" aria-checked="${p.goal===k}" data-rt-goal="${k}"><i class="rt-dot"></i><span><b>${x.label}</b><small>${line(x)}</small></span></button>`).join('')}</div>`
-      +`<p class="nt-why1">Rellena la intensidad, las bajadas en tierra, la fatiga y las paradas. Puedes cambiar cada cosa; lo que hayas puesto tú no se toca.${g?' <button type="button" class="step-link" data-rt-goal="">Quitar</button>':''}</p></details>`;
+      +`<p class="nt-why1">Ajusta intensidad, bajadas en tierra y fatiga. <button type="button" class="step-link" data-nt-cross="ruta:pausas">Editar paradas</button>${g?' <button type="button" class="step-link" data-rt-goal="">Quitar</button>':''}</p></details>`;
   }
   function pace(){
     const D=api.D,p=D.pace,{own,todo}=facts(),d=p.drift,t=tired(),L=D.load,cust=custom(),ask=todo.filter(x=>x.ok),lim=D.limits,q=D.quality.tips.find(x=>x.id==='migrated');
@@ -338,7 +338,7 @@ function make(api){
         climbs:D.line.climbs.map(c=>({...c,on:p?.kind==='climb'&&Math.abs(c.d0-p.d)<1})),
         over:(x,y,b)=>p?.quiet?`<rect class="rt-sel" x="${x(p.d).toFixed(1)}" y="0" width="${Math.max(2,x(p.end)-x(p.d)).toFixed(1)}" height="${b}"/>`:'',
         pins:[...D.climbs.map(c=>({id:'c'+c.i,kind:'climb',d:(c.start+c.end)/2,at:c.start,label:c.name+', '+n0(c.target)+' vatios',small:n0(c.target)+' W',own:!!c.own})),...(t==null?[]:[{id:'tired',kind:'tired',d:t,label:'Empieza la fatiga',small:'−'+D.pace.drift.pct+' %',move:true}])],
-        marks:D.pauses.map(s=>({kind:s.water?'water':'stop',d:s.d,label:'Parada · '+span(s.ms)}))};
+        marks:D.pauses.map(s=>({kind:s.water?'water':'stop',d:s.d,label:(s.estimated?'Pausa estimada':'Parada')+' · '+span(s.ms)}))};
     },
     read(d){const m=facts().means(Math.max(0,d-60),Math.min(total,d+60));return m.w||m.v?`${n0(m.w)} W · ${n0(m.v)} km/h`:''},
     legend(){

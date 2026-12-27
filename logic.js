@@ -1805,8 +1805,8 @@ export const INTENTS = {
 // En montaña el llano y las bajadas se pedalean mucho menos que en carretera: medido en 21 salidas de MTB con
 // potenciómetro, el llano queda hacia el 61 % de los vatios de subida y la bajada hacia el 12 %. La subida no cambia.
 const MTB_SHARES = { z2: [0.45, 0.10], tempo: [0.52, 0.11], sweet: [0.55, 0.11], race: [0.59, 0.12] };
-/** «¿A qué vas?», solo en bici de montaña. Rellena la intensidad, cómo bajas en tierra y la fatiga, y suma el tiempo
- *  que se pasa parado. Medido en 25 salidas de un solo ciclista: sin competir, las paradas fueron el 12 % del tiempo en
+/** «¿A qué vas?», solo en bici de montaña. Rellena la intensidad, cómo bajas en tierra y la fatiga. Las pausas son
+ *  una propuesta opcional. Medido en 25 salidas de un solo ciclista: sin competir, las paradas fueron el 12 % del tiempo en
  *  marcha y compitiendo casi cero. Bajadas, comprobadas con 50 salidas: «prudentes» al rodar mejora la predicción;
  *  «rápidas» al competir la empeoraba (en sendero no baja más deprisa). «A ritmo» y la fatiga siguen sin medir. */
 export const GOALS = Object.freeze({
@@ -1819,6 +1819,7 @@ export const GOALS = Object.freeze({
 export function applyGoal(pace, key) {
   const g = Object.hasOwn(GOALS,key) ? GOALS[key] : null, prev = pace.goalFill || {};
   const { goal, goalFill, ...next } = pace, fill = {};
+  if (goal !== key || !g?.stopsPerHour) delete next.estimatedPauses;
   const dirt = pace.descent?.dirt || '';
   fill.dirt = prev.dirt || '';
   if (dirt === fill.dirt) {
@@ -1832,14 +1833,20 @@ export function applyGoal(pace, key) {
   if (next.intent !== 'custom') { next.intent = g.intent; delete next.migrated; }
   return { ...next, goal:key, goalFill:fill };
 }
-/** Paradas que suma la elección ([{ d, min }]), repartidas por la ruta. Se descuentan las que ya están en el plan. */
-export function goalStops(pace, { movingMs, plannedMin = 0, distance } = {}) {
+/** Propuesta en minutos extra. Mostrarla nunca modifica el plan. */
+export function goalPauseMinutes(pace, { movingMs, plannedMin = 0, distance } = {}) {
   const g = pace?.profile === 'mtb' && Object.hasOwn(GOALS,pace.goal) ? GOALS[pace.goal] : null;
-  if (!g || !(movingMs > 0) || !(distance > 0)) return [];
-  const hours = movingMs / 3600000, min = Math.round(g.stopsPerHour * hours - plannedMin);
-  if (!(min >= 1)) return [];
-  const n = Math.max(1, Math.round(hours));
-  return Array.from({ length:n }, (_, i) => ({ d:Math.round(distance * (i + 1) / (n + 1)), min:+(min / n).toFixed(2) }));
+  if (!g?.stopsPerHour || ![movingMs,plannedMin,distance].every(Number.isFinite) || movingMs <= 0 || distance <= 0) return 0;
+  return Math.max(0, Math.round(g.stopsPerHour * (movingMs / 3600000) - Math.max(0, plannedMin)));
+}
+/** Solo se reparte el tiempo aceptado. La suma coincide con la propuesta, incluso con fracciones de minuto. */
+export function goalStops(pace, options = {}) {
+  if (pace?.estimatedPauses !== true) return [];
+  const min = goalPauseMinutes(pace, options);
+  if (!min) return [];
+  const n = Math.max(1, Math.round(options.movingMs / 3600000));
+  const cents = i => Math.round(min * 100 * i / n);
+  return Array.from({ length:n }, (_, i) => ({ d:options.distance * (i + 1) / (n + 1), min:(cents(i+1) - cents(i)) / 100 }));
 }
 
 /** Parte del FTP en llano, subida y bajada de una intención, según la bici. */
@@ -2088,11 +2095,17 @@ export function migratePace(old) {
   const profile = BIKE_PROFILES[o.profile] ? o.profile : o.terrain === 'gravel' ? 'gravel' : o.terrain === 'mtb' ? 'mtb' : 'road_endurance';
   const bp = BIKE_PROFILES[profile], rider = clampN(o.rider, 30, 150, 72), bike = clampN(o.bike, 5, 30, 8);
   const drift = { on: !!o.drift?.on, afterH: clampN(o.drift?.afterH, 0.5, 24, 4), afterKm: clampN(o.drift?.afterKm, 10, 1000, 100), pct: clampN(o.drift?.pct, 1, 30, 5) };
-  const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin: clampN(o.refillMin, 0, 15, 5), stopMin: clampN(o.stopMin, 0, 60, 10) };
+  // Hasta v194 se guardaban 5 y 10 aunque nadie los hubiera elegido. Los minutos de cada punto se guardan aparte.
+  const manual = o.manualStopTimes === true;
+  const refillMin = !manual && o.refillMin === 5 ? 0 : clampN(o.refillMin, 0, 15, 0);
+  const stopMin = !manual && o.stopMin === 10 ? 0 : clampN(o.stopMin, 0, 60, 0);
+  const base = { ftp: clampN(o.ftp, 80, 600, 250), rider, bike, profile, drift, terrain: bp.terrain, refillMin, stopMin };
+  if (manual) base.manualStopTimes = true;
   const trail = profile === 'mtb' && mtbTrailKey(o);
   if (trail) base.mtbTrail = trail;
   if (profile === 'mtb' && Object.hasOwn(GOALS, o.goal)) {
     base.goal = o.goal;
+    if (o.estimatedPauses === true && GOALS[o.goal].stopsPerHour) base.estimatedPauses = true;
     base.goalFill = { dirt: ['careful','fast'].includes(o.goalFill?.dirt) ? o.goalFill.dirt : '', drift: !!o.goalFill?.drift };
   }
   Object.assign(base, paceGear(o));
@@ -2124,7 +2137,7 @@ export function migratePace(old) {
  * Paradas de rellenar agua: una por km de relleno, de `min` minutos, sin repetir donde ya hay una parada con su rato
  * (a menos de 300 m) ni entre dos rellenos juntos. Devuelve [{ d, min }] ordenado por km, listo para las `dwells` de `timeline`.
  */
-export function refillDwells(ds, base = [], min = 5) {
+export function refillDwells(ds, base = [], min = 0) {
   const m = Math.max(0, Math.min(15, +min || 0)), out = [];
   if (!m) return out;
   for (const d of [...ds].filter(Number.isFinite).sort((a, b) => a - b)) {

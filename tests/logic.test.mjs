@@ -2255,10 +2255,16 @@ test('refillDwells: una parada por relleno, sin duplicar donde ya hay una parada
   assert.deepEqual(R.refillDwells([10000], [], 0), [], '0 min = sin paradas de rellenar');
   assert.deepEqual(R.refillDwells([NaN, 5000], [], 99), [{ d: 5000, min: 15 }], 'tope de 15 min y sin km raros');
 });
-test('migratePace: las paradas por defecto son 5 min al rellenar y 10 en una parada manual, y se acotan', () => {
+test('migratePace: recargas y paradas nuevas empiezan a cero y se conserva la duración elegida', () => {
   const a = R.migratePace(undefined), b = R.migratePace({ intent: 'z2', ftp: 250, refillMin: 99, stopMin: -3 });
-  assert.deepEqual([a.refillMin, a.stopMin, b.refillMin, b.stopMin], [5, 10, 15, 0]);
-  assert.equal(R.migratePace({ mode: 'speed', kmh: 27 }).refillMin, 5);
+  assert.deepEqual([a.refillMin, a.stopMin, b.refillMin, b.stopMin], [0, 0, 15, 0]);
+  assert.equal(R.migratePace({ mode: 'speed', kmh: 27 }).refillMin, 0);
+  assert.deepEqual(R.refillDwells([10000]), []);
+  const times=p=>{const {refillMin,stopMin}=R.migratePace(p);return [refillMin,stopMin]};
+  const legacy={refillMin:5,stopMin:10};
+  assert.deepEqual(times(legacy), [0,0]);
+  assert.deepEqual(times({refillMin:3,stopMin:15}), [3,15]);
+  assert.deepEqual(times(R.migratePace({...legacy,manualStopTimes:true})), [5,10]);
 });
 test('las paradas de rellenar alargan la ruta y desplazan la hora de lo que viene después, sin tocar lo anterior', () => {
   const t = perfil(60, () => 200), pace = { ftp: 250, intent: 'z2', profile: 'road_endurance', rider: 72, bike: 8 };

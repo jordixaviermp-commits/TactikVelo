@@ -2,6 +2,13 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v196 · Paradas a elección del ciclista
+
+- Los planes nuevos empiezan con 0 min de parada. En Planner → Ruta → Paradas, «Editar» abre los avituallamientos y permite asignar de 0 a 180 min a cada punto. Marcar agua o comida conserva esos minutos. Al asignar tiempo a una recarga, se fija ese punto en la ruta.
+- En MTB, «A rodar» y «A ritmo» ofrecen una estimación opcional. Se añade solo al pulsar «Añadir … min» y se puede quitar sin perder las paradas manuales. Por ejemplo, si la propuesta son 17 min y ya has fijado 5, el botón ofrece añadir 12. También se puede entrar desde el resumen de tiempos del Planner.
+- La elección se guarda para ese plan. Al cambiar de objetivo, importar otro recorrido o repetir la salida, la estimación vuelve a estar desactivada. No cambian los motores de marcha ni las referencias que ya se enviaron a Garmin.
+- Al abrir planes anteriores, se conservan los minutos guardados en cada punto. Los antiguos ajustes generales de fábrica de 5 min por recarga y 10 min por parada nueva vuelven a cero porque las versiones anteriores guardaban esos valores sin distinguir si los había elegido el ciclista. Se conservan los demás valores personalizados.
+
 ## v195 · Nombres de los avituallamientos y horarios del Brífing
 
 - Al importar un GPX, el Brífing conserva el nombre de cada puesto. Si dos nombres empiezan igual, el detalle permite distinguirlos. Las ediciones manuales tienen prioridad. Garmin mantiene su etiqueta de hasta 15 caracteres. Los planes antiguos conservan el nombre guardado.
