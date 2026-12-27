@@ -90,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v204';
+const APP_VERSION = 'v205';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -3685,9 +3685,17 @@ function multiEntries(){
   return libraryRoutes().map(r=>{
     const p=recentPlan(r.id)||{},sum=p.summary,ready=p.stage==='plan',track=Number.isFinite(sum?.distance)?null:welcomeTrack(r,p);
     const meters=track?.distance??sum?.distance;
+    const pace=p.pace,ftp=pace?.ftp;
+    const verified=ready&&pace?.ok?.ftp===true&&Number.isFinite(ftp)&&ftp>=80&&ftp<=600;
+    // Los vatios de referencia son los del editor de Ritmo de esta ruta.
+    // No sustituir ajustes por subida ni partir del FTP provisional del Planner.
+    const compare=verified&&pace.intent==='race'&&!pace.climbs?.length;
     return {id:r.id,name:r.name,ready,km:Number.isFinite(meters)?meters/1000:null,
       gain:sum?.gain??(track?.hasEle?track.gain:null),total:sum?.total,work:p.workKj,
-      np:sum?.np,start:p.start,pace:R.INTENTS[p.pace?.intent]?.short||'Personalizado'};
+      np:sum?.np,start:p.start,pace:R.INTENTS[pace?.intent]?.short||'Personalizado',
+      intent:pace?.intent,ftp:verified?ftp:null,review:p.strategyRevision?.state,
+      manual:!!pace?.climbs?.length||pace?.intent==='custom',
+      climb:compare?R.paceWatts(pace).climb:null,tempo:compare?R.paceWatts({...pace,intent:'tempo'}).climb:null};
   });
 }
 function stageDraft(row,start,kind){

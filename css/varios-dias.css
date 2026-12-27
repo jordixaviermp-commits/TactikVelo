@@ -31,7 +31,14 @@
 #multi-day [hidden]{display:none}
 .md-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--tv-gap);padding:var(--tv-gap)}
 .md-stats .tv-value{display:block}
-.md-keyline,.md-day{padding:var(--tv-gap)}
+.md-summary>.md-keyline,.md-day,.md-method{padding:var(--tv-gap)}
+.md-effort .tv-row>span:first-child{display:grid;gap:var(--tv-step);flex:1;min-width:0}
+.md-effort summary{list-style:none}
+.md-effort summary::-webkit-details-marker{display:none}
+.md-effort summary .md-arrow{transform:rotate(90deg)}
+.md-effort[open] summary .md-arrow{transform:rotate(-90deg)}
+.md-effort .md-keyline{color:var(--meteo)}
+.md-method{border-top:1px solid var(--line);background:var(--bg)}
 .md-day{display:grid;gap:calc(2 * var(--tv-step))}
 .md-day-head .tv-meta{margin-left:auto}
 .md-day-head .tv-state{background:var(--tv-info-bg);color:var(--meteo)}

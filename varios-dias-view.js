@@ -1,7 +1,7 @@
 // Cada etapa apunta al identificador de su ruta. La vista no posee copias del
 // ritmo, los controles de paso, los avituallamientos ni los códigos del Edge.
 import {esc,n0,n1,plural} from './sheet-rows.js';
-import {groupPlan} from './varios-dias.js';
+import {groupPlan,raceEffort} from './varios-dias.js';
 import {readStages,stageStart} from './etapas-archivos.js';
 
 const finite=Number.isFinite;
@@ -14,8 +14,10 @@ const inputDate=ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset
 function length(ms){
   if(!finite(ms))return '—';
   const m=Math.round(ms/60000);
-  return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0')+' min':'');
+  return m<60?m+'\u00a0min':Math.floor(m/60)+'\u00a0h'+(m%60?' '+String(m%60).padStart(2,'0')+'\u00a0min':'');
 }
+// No redondear 23 h 59 min y unos segundos a un día entero entre etapas.
+const interval=ms=>ms>0&&ms<60000?'<1 min':length(Math.floor(ms/60000)*60000);
 const distance=d=>[metric(d.km,n1,'km'),finite(d.gain)?'+'+n0(d.gain)+' m':'Sin desnivel registrado'].join(' · ');
 const small=s=>'<span class="tv-meta">'+esc(s)+'</span>';
 const action=(a,t,cls='')=>`<button type="button" class="tv-action ${cls}" ${a}>${t}</button>`;
@@ -29,16 +31,68 @@ export function groupLink(group,id){
   <span class="tv-label">${esc(group.name)}</span><b>${dayName(group,i)} de ${group.ids.length}</b>${chevron}</button></div>`;
 }
 
+function effortPanel(group,plan){
+  const effort=raceEffort(group,plan);
+  if(!effort)return '';
+  const {focus,problem,index,rows,reserve,pair}=effort,{days}=plan;
+  const label=i=>dayName(group,i);
+  const goal=focus>=0?label(focus)+' · Objetivo':'';
+  const fold=(lead,note,body)=>`<details data-md-effort class="tv-panel md-effort">
+    <summary class="tv-row"><span><span class="tv-section">Reparto del esfuerzo</span>
+      <span class="md-keyline tv-label">${esc(lead)}</span>${small(note)}</span>
+      <span class="md-arrow" aria-hidden="true">›</span></summary>${body}</details>`;
+  if(problem){
+    const d=days[index],id=esc(d.id);
+    const [why,attr,cta]={
+      missing:['Falta el recorrido.','data-md-fix-group','Editar etapas'],
+      prepare:['Falta crear la estrategia.',`data-md-prepare="${id}"`,'Preparar etapa'],
+      date:[d.issue||'Falta la hora de salida.',`data-md-date="${id}"`,'Revisar fecha'],
+      plan:[d.review==='conflict'?'Hay un conflicto en el plan.':'Falta calcular el tiempo o los kJ.',`data-md-prepare="${id}"`,'Revisar plan']
+    }[problem];
+    return fold(goal||'Comparación pendiente',label(index)+' · '+why,
+      entry(attr,cta+' · '+label(index),'Puedes seguir editando cada etapa por separado.'));
+  }
+  const advice={goal:'Objetivo',keep:'Mantener el plan',tempo:'Probar Tempo',climbs:'Dosificar las subidas',
+    steady:'Mantener el ritmo',manual:'Revisar vatios manuales',review:'Revisar el ritmo'};
+  const lead=goal||(pair?`Etapas ${reserve+1} y ${reserve+2} · ${n0(pair.work)} kJ`:'Etapas separadas');
+  let note;
+  if(pair)note=`${interval(pair.gap)} entre ambas. ${label(reserve)} · ${advice[rows[reserve].advice]}`;
+  else if(reserve>=0)note=`${n0(rows[focus].prior)} kJ previos en este bloque. ${label(reserve)} · ${advice[rows[reserve].advice]}`;
+  else if(focus===0)note='La carrera empieza con tu objetivo.';
+  else if(focus>0)note=interval(days[focus].gap)+' libres antes del objetivo.';
+  else note='Hay al menos 24 h entre una llegada y la siguiente salida en toda la carrera.';
+  const items=rows.map(({role,prior,advice:key,problem},i)=>{
+    if(problem)return '';
+    const d=days[i],next=days[i+1];
+    const reason={
+      goal:prior?n0(prior)+' kJ previos en el bloque':'Inicio de bloque',
+      keep:'',volume:n0(d.work)+' kJ antes del objetivo',eve:'Etapa anterior al objetivo',
+      intense:'Intensidad igual o superior a la del objetivo',pair:'Inicio del par de etapas que suma más kJ'
+    }[role];
+    const info=[d.pace,reason];
+    if(role!=='keep'&&role!=='goal')info.push(interval(next.gap)+' hasta la siguiente salida');
+    if(d.intensity!==null)info.push('NP al '+n1(d.intensity*100)+' % del FTP');
+    if(key==='tempo'&&d.climb>d.tempo&&d.tempo>0)info.push(`Subidas de ${n0(d.climb)} a ${n0(d.tempo)} W`);
+    if(d.review==='review')info.push('Avisos en el plan');
+    return entry(`data-md-pace="${esc(d.id)}" aria-label="Abrir ritmo de ${label(i)} · ${advice[key]}"`,
+      label(i)+' · '+advice[key],info.filter(Boolean).join(' · '));
+  }).join('');
+  const why=focus<0?'Sin objetivo se comparan parejas de etapas seguidas. Marca tu objetivo en Editar.':
+    'Antes del objetivo se revisan la etapa con más kJ, la inmediatamente anterior y las que igualan o superan su intensidad relativa.';
+  const partial=rows.some(r=>r.problem)?' Solo se muestran etapas con plan y fecha válidos.':'';
+  return fold(lead,note,items+`<div class="md-method">${small(why+partial+' Una pausa de 24 h abre otro bloque. Los kJ previstos no miden tu recuperación. Toca una etapa para ajustar su ritmo.')}</div>`);
+}
+
 function summary(group,entries){
   const p=groupPlan(group,entries),max=Math.max(0,...p.days.map(d=>d.work||0));
   const stats=[['Distancia',metric(p.km,n1,'km')],['Desnivel',metric(p.gain,n0,'m+')],['Tiempo de ruta',length(p.total)],['Trabajo',metric(p.work,n0,'kJ')]];
   const first=p.days.find(d=>!d.ready&&!d.missing),focus=p.days.findIndex(d=>d.priority);
-  const completed=p.ready===group.ids.length;
+  const completed=p.ready===group.ids.length,effort=effortPanel(group,p);
   const rows=p.days.map((d,i)=>{
     const id=esc(d.id),label=dayName(group,i);
     if(d.missing)return `<li class="tv-panel md-day"><b>${label} · Ruta no disponible</b>${small('Edita el orden para sustituirla o quitarla.')}</li>`;
     const work=finite(d.work)?`<div class="md-work"><span aria-hidden="true"><i style="width:${max?100*d.work/max:0}%"></i></span><b>${n0(d.work)} kJ</b></div>`:'';
-    const details=[i&&finite(d.prior)?n0(d.prior)+' kJ previos':'',i&&finite(d.gap)&&d.gap>=0?'Entre etapas '+length(d.gap):''].filter(Boolean);
+    const details=[i&&finite(d.prior)?n0(d.prior)+(effort?' kJ previos en la carrera':' kJ previos'):'',i&&finite(d.gap)&&d.gap>=0?'Entre etapas '+interval(d.gap):''].filter(Boolean);
     return `<li class="tv-panel md-day" data-md-day="${id}">
       <div class="md-day-head"><b class="tv-label">${label}</b>${d.priority?'<span class="tv-state">Objetivo</span>':''}
         ${p.hardest===d.id?'<span class="tv-state">Más kJ</span>':''}
@@ -59,7 +113,7 @@ function summary(group,entries){
     <div class="md-topline"><span class="tv-meta">${title(group)} · ${count(group)}</span>${action('data-md-edit','Editar')}</div>
     <div class="md-stats tv-panel">${stats.map(([label,value])=>`<div><span class="tv-meta">${label}</span><b class="tv-value">${value}</b></div>`).join('')}</div>
     ${!completed?small(p.ready+' de '+group.ids.length+' con estrategia. Los totales pendientes se completan al planificar cada día.'):''}
-    ${focus>=0?`<div class="md-keyline tv-panel"><b class="tv-label">${dayName(group,focus)} · Objetivo</b>${small(focus===0?'Empiezas con la etapa objetivo.':finite(p.days[focus].prior)?n0(p.days[focus].prior)+' kJ de trabajo previsto antes de la salida.':'Falta calcular el trabajo de las etapas anteriores.')}</div>`:''}
+    ${effort||(focus>=0?`<div class="md-keyline tv-panel"><b class="tv-label">${dayName(group,focus)} · Objetivo</b>${small(focus===0?'Empiezas con la etapa objetivo.':finite(p.days[focus].prior)?n0(p.days[focus].prior)+' kJ de trabajo previsto antes de la salida.':'Falta calcular el trabajo de las etapas anteriores.')}</div>`:'')}
     <ol class="md-list">${rows}</ol>
     ${action('data-md-add',group.kind==='tour'?'Añadir día':'Añadir etapa')}
     ${small('Los kJ comparan el trabajo previsto. Cada día conserva su propio ritmo, horario y código Garmin.')}
@@ -180,7 +234,7 @@ export function openMultiDay(api){
     if('mdBack'in s)return leave(true);
     if('mdNew'in s)return startEdit(null);
     if('mdGroup'in s){selected=s.mdGroup;view='summary';return render()}
-    if('mdEdit'in s||'mdAdd'in s)return startEdit(group());
+    if('mdEdit'in s||'mdAdd'in s||'mdFixGroup'in s)return startEdit(group());
     if('mdImport'in s)return find('[data-md-file]').click();
     const id=s.mdOpen||s.mdPace||s.mdPrepare||s.mdDate;
     if(id){

@@ -1,7 +1,7 @@
 // Service worker de TactikVelo: guarda la propia app para poder abrirla sin cobertura.
 // Solo guarda la aplicación. Los caminos locales se gestionan en IndexedDB, sin precargar teselas.
 // Sube el número de CACHE junto a APP_VERSION en app.js en cada nueva versión.
-const CACHE = 'tv-v204';
+const CACHE = 'tv-v205';
 const PRECACHE = [
   'garmin-welcome.js', 'usage.js', 'usage-dashboard.js', 'css/garmin-welcome.css', 'css/usage.css', 'css/usage-dashboard.css',
   'varios-dias.js', 'varios-dias-view.js', 'etapas-archivos.js', 'css/varios-dias.css',
