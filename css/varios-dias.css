@@ -1,0 +1,54 @@
+/* Dentro de Mis rutas. Los nombres de las etapas pueden ocupar varias líneas. */
+#multi-day{width:min(96vw,580px);max-width:96vw;max-height:92dvh;overscroll-behavior:contain;scroll-padding-block:84px;border-radius:var(--tv-radius);overflow-wrap:anywhere;box-shadow:none}
+#multi-day::backdrop{background:var(--navy);opacity:.55}
+#multi-day .md-header,.md-topline,.md-caption,.md-day-head,.md-main,.md-controls,.md-order,.md-work,.md-link .tv-row{display:flex;align-items:center;gap:calc(2 * var(--tv-step))}
+#multi-day .md-header{position:sticky;top:0;z-index:2;background:var(--surface);padding:calc(2 * var(--tv-step)) var(--tv-gap);border-bottom:1px solid var(--line)}
+.md-header .tv-title{flex:1;min-width:0;max-height:3.36em;overflow:auto}
+.md-header .tv-action,.md-order button:not([data-md-key]){width:var(--tv-hit);flex:none;font-size:var(--tv-value);padding:0}
+.md-editor,.md-summary,.md-groups,.md-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--tv-gap);padding:var(--tv-gap)}
+.md-list{list-style:none;padding:0;margin:0}
+.md-topline,.md-caption,.md-day-head{justify-content:space-between;flex-wrap:wrap}
+.md-caption{padding:var(--tv-gap);border-bottom:1px solid var(--line)}
+.md-editor label,.md-editor fieldset{margin:0;min-width:0}
+.md-editor .md-kind{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;gap:var(--tv-step)}
+.md-kind legend{padding:0;margin-bottom:var(--tv-step)}
+#multi-day label{display:grid;gap:var(--tv-step)}
+#multi-day input:not([hidden]){box-sizing:border-box;min-width:0;width:100%;min-height:var(--tv-hit);padding:calc(2 * var(--tv-step));color:var(--navy);background:var(--surface);border:1px solid var(--line-strong);font-size:var(--tv-body);border-radius:var(--tv-radius)}
+#multi-day [aria-pressed=true]{color:var(--surface);background:var(--navy);border-color:var(--navy)}
+.md-editor .tv-row>span:first-child,.md-groups .tv-row>span:first-child,.md-main>span:first-child{min-width:0;flex:1}
+#multi-day span.tv-meta{display:block}
+.md-plus,.md-arrow{flex:none;font-size:var(--tv-value);line-height:1}
+.md-editor .md-list{gap:0}
+.md-selected{display:grid;grid-template-columns:1.75rem minmax(0,1fr);gap:calc(2 * var(--tv-step));padding:var(--tv-gap)}
+.md-selected+.md-selected{border-top:1px solid var(--line)}
+.md-index{display:grid;place-items:center;align-self:start;min-height:1.75rem;background:var(--navy);color:var(--surface)}
+.md-order{grid-column:1/-1;gap:var(--tv-step)}
+.md-order button[data-md-key],.md-controls button:first-child{flex:1}
+.md-controls button,.md-order button[data-md-key]{font-size:var(--tv-label);padding:var(--tv-step)}
+.md-bottom{position:sticky;bottom:0;background:var(--surface)}
+.md-bottom .tv-action,.md-bottom .tv-notice{margin:0;width:100%}
+.md-bottom:has(.tv-action,.tv-notice:not([hidden])){display:grid;gap:var(--tv-step);border-top:1px solid var(--line);padding:var(--tv-gap)}
+#multi-day [hidden]{display:none}
+.md-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--tv-gap);padding:var(--tv-gap)}
+.md-stats .tv-value{display:block}
+.md-keyline,.md-day{padding:var(--tv-gap)}
+.md-day{display:grid;gap:calc(2 * var(--tv-step))}
+.md-day-head .tv-meta{margin-left:auto}
+.md-day-head .tv-state{background:var(--tv-info-bg);color:var(--meteo)}
+.md-main{min-width:0;min-height:var(--tv-hit);width:100%;text-align:left;background:transparent;color:inherit;border:0;padding:0;font:inherit;cursor:pointer}
+.md-main .md-clock,.md-work b{font:700 var(--tv-label)/1.35 var(--mono);max-width:43%;text-align:right}
+.md-work>span{display:block;flex:1;background:var(--bg);height:calc(2 * var(--tv-step))}
+.md-work i{display:block;height:100%;background:var(--meteo)}
+.md-day p{margin:0}
+.md-controls{align-items:stretch}
+.md-controls button+button{min-width:5rem}
+.md-link{grid-column:1/-1}
+.md-link .tv-row{border:1px solid var(--line);padding:calc(2 * var(--tv-step)) var(--tv-gap);font-size:var(--tv-label)}
+.md-link .tv-label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-link b{color:var(--meteo)}
+.library-dlg .md-link{margin-block:var(--tv-step)}
+@media(min-width:560px){
+  .md-selected{grid-template-columns:1.75rem minmax(0,1fr) auto;align-items:center}
+  .md-order{grid-column:auto}
+  .md-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

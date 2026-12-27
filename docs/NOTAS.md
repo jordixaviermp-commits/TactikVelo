@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v198 · Carreras por etapas y salidas de varios días
+
+- En Mis rutas → Varios días se puede crear una carrera por etapas o una salida de varios días. Cada grupo reúne los recorridos de una edición concreta. Se pueden elegir rutas guardadas o importar varios GPX y FIT juntos, ordenar las etapas y marcar una como objetivo.
+- Los archivos nuevos parten de MTB en competición o de una salida en Z2 según el tipo de grupo. Se propone un día por recorrido a partir del inicio elegido. Las rutas que ya estaban guardadas conservan su fecha y su estrategia.
+- Abre cada etapa para preparar su estrategia y ajustar el ritmo, la fecha y el recorrido. Desde el Planner o el Brífing puedes volver al grupo. El resumen compara distancia, desnivel, tiempo, potencia normalizada (NP) y trabajo previsto. El tiempo total suma las etapas sin las noches. Se indican los huecos entre etapas y los horarios que se solapan.
+- La etapa objetivo es una elección del ciclista. La marca «Más kJ» identifica la de mayor trabajo previsto cuando hay datos de todas. Ninguna cambia la potencia automáticamente. Los kJ previos son trabajo acumulado, sin estimar fatiga ni recuperación.
+- El grupo se guarda en este navegador y se incluye en la copia JSON. Desagrupar mantiene las rutas y sus planes. Cada estrategia conserva su propio envío a Garmin.
+
 ## v197 · Tomas y balance de hidratos en el Brífing
 
 - Beber indica el volumen y la mezcla de cada grupo de bidones. Comer mantiene el objetivo por hora entre comida y bebida. El objetivo total usa la duración empleada para preparar el inventario, incluido el margen si se aplica.
