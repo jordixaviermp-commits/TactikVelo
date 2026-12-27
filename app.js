@@ -23,6 +23,9 @@ import * as Wizard from './strategy-config.js';
 import { strategyStepHtml } from './strategy-step.js';
 import { editorHtml, bindEditor, applyEditor } from './strategy-editors.js';
 import {strategyStatus, departureOptions, selectScenario, calibrationEvidence} from './strategy-engine.js';
+import { garminWelcome } from './garmin-welcome.js';
+import { createUsage } from './usage.js';
+import { openUsageDashboard } from './usage-dashboard.js';
 import { setupAppUpdates } from './app-update.js';
 import { WATER_SWEAT, sweatAdvice, waterProfiles, initialAutonomyMs, waterScenarios, waterPanel, weatherWaterScenario, weatherWaterNotice, weatherDemandProfile, delayWeatherProfile, climateStockRunOut, mergeClimateCoverage, profileIntervalDemand, briefingDrySpans } from './water-comparison.js';
 import { setRouteHabits, routeFoods, habitsSummary } from './nutrition-habits.js';
@@ -87,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v201';
+const APP_VERSION = 'v202';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1820,7 +1823,7 @@ function renderHome() {
     <section class="hub-history" id="analytics-home-history"><h3>Últimas salidas</h3>${history.length ? history.map(a => `<button class="hub-record" data-act="hub-open" data-module="analytics" data-id="${esc(a.id)}"><span><b>${esc(a.name)}</b><small>${esc(dayShort(a.at))} · Tramo reconocido ${int(a.coverage * 100)} %</small></span><span class="hub-record-time"><small>En movimiento</small><b>${clockDuration(a.moving)} h</b></span>${ic('chevronright')}</button>`).join('') : '<p class="muted hub-empty">Importa una actividad en Analytics para ver aquí tus últimas salidas.</p>'}</section>
     ${CLOUD_CONFIG?.pilot===true?`<p class="warn">PILOTO ${APP_VERSION} · Solo utiliza la ruta de ejemplo; no importes archivos personales.</p>
     <button type="button" class="welcome-link" data-act="example">${ic('route')}<b>Probar una ruta de ejemplo</b>${ic('chevronright')}</button>`:''}
-    ${installRow()}${foot()}
+    ${installRow()}${usage.choice()}${foot()}
   </div>`;
   if(ready&&LIB_READY)void refreshHomeGarmin();
   refreshAnalyticsHome();
@@ -2250,6 +2253,7 @@ function simulateRace(demo) {
   const snapshot=demo?null:raceSnapshot;
   if (!demo && !snapshot) return toast('Abre primero un plan guardado.',true);
   // La simulación y el FIT comparten el trazado y los giros del plan preparado.
+  if(demo)usage.event('demo');
   showRaceSimulator({
     owner:dialog, demo, name:demo?'Demo de 18 km':snapshot.route.name, route:snapshot?.route,
     planCode:snapshot?.plan.code, displayCode:snapshot?.transfer.code,
@@ -2367,6 +2371,7 @@ function openRoute(name, points, settings = null, {raceView=false,imported=null}
   }
   saveRecent(S.id,name,S.raw,S.dem);
   build();
+  if(imported)usage.event('ruta');
   // sin altitud en el archivo: se usa la del terreno
   if (!S.track.hasEle) S.eleSrc = 'dem';
   if (S.eleSrc === 'dem' && S.dem) build();
@@ -3932,6 +3937,8 @@ function showRecent(){
 // ---------- Sincronización privada opcional ----------
 // Solo en Inicio, con sesión y consentimiento explícito; nunca durante la salida.
 const CLOUD_CONFIG=typeof appConfig!=='undefined'?appConfig.SUPABASE_SYNC:null;
+const usage=createUsage({config:CLOUD_CONFIG,search:location.search});
+let usagePanel=null;
 const SYNC={client:null,auto:false,busy:false,pending:'',fromLibrary:false,applying:false,mail:'',sent:false,message:'',error:false,conflict:null,remote:null,recovery:null,last:null,timer:null,usage:null,measure:0,failures:0,retryAt:0,profileConflict:null};
 function cloudClient(){
   if(!SYNC.client)SYNC.client=createCloudClient(CLOUD_CONFIG);
@@ -3971,6 +3978,7 @@ function refreshAccount(){
     return;
   }
   const user=cloudClient().who(),state=accountState(user);
+  if(usagePanel&&usagePanel.owner!==user?.id)usagePanel.modal.close();
   const title=accountTitle(user);
   const label='Mi perfil · '+title+' · Sincronización'+(state.label?' · '+state.label:'');
   button.title=label;
@@ -4029,6 +4037,7 @@ function showCloud(){
   dialog.innerHTML=`<div class="dlg cloud-dlg">
     <h3><span>${accountAvatar(user)}Mi perfil</span>${back}</h3>
     ${profileLinks()}
+    ${user?'<button type="button" class="tv-action tv-usage-panel-entry" data-act="usage-panel" hidden>Panel privado · Uso de TactikVelo</button>':''}
     <h4 class="profile-sync">Sincronización · ${title}</h4>
     ${CLOUD_CONFIG?.pilot===true?'<p class="warn">PILOTO · Utiliza solamente la ruta de ejemplo. No se permiten bibliotecas personales.</p>':''}
     ${CLOUD_CONFIG?.beta===true?'<p class="hint"><b>Beta privada</b> · Solo cuentas autorizadas. No hay registro público desde TactikVelo.</p>':''}
@@ -4055,6 +4064,7 @@ function showCloud(){
       <p class="hint">Las credenciales, el aspecto de la app en cada dispositivo y la ubicación en directo quedan fuera de la sincronización. Usa un perfil de navegador propio. Al cerrar sesión, los datos locales se conservan.</p>
       <p class="hint">Capacidad de sincronización: ${CLOUD_MAX_MIB} MB por biblioteca.</p>
     </details>
+    ${usage.choice(true)}
     <div class="cloud-footer"><a href="privacy.html" target="_blank" rel="noopener">Política de privacidad</a>
       ${user?`<button class="linkbtn small" data-act="cloud-logout" ${disabled}>Cerrar sesión</button>`:''}</div>
     ${user?`<details class="cloud-manage"><summary>Mis datos y privacidad</summary>
@@ -4066,6 +4076,12 @@ function showCloud(){
   </div>`;
   dialog.setAttribute('aria-label','Mi perfil');
   if(!dialog.open)dialog.showModal();
+  const entry=dialog.querySelector('[data-act="usage-panel"]');
+  if(entry&&user&&!SYNC.busy&&!edgeLogin){
+    void cloudClient().usageReport(user.id,true).then(allowed=>{
+      if(allowed===true&&entry.isConnected&&cloudClient().who()?.id===user.id)entry.hidden=false;
+    }).catch(()=>{});
+  }
 }
 function cloudRefresh(){
   refreshAccount();
@@ -7030,6 +7046,7 @@ function commitStrategy(selected,status,locked=true,closeReview=false){
   // de motor y Deshacer conservan la referencia de su propia revisión.
   S.cmp=null;
   const archived=archiveStrategy();
+  usage.event('estrategia');
   strategyLastCheck={route:S.id,stamp:S.strategyRevision.stamp,dataKey:strategyDataKey(),status,reasons:selected.reasons};
   old.applied=strategyUndoStamp();SMART_UNDO=old;SMART_SHOWN=S.id;
   strategyDraft=null;if(closeReview&&dialog.open)dialog.close();update();
@@ -7933,6 +7950,7 @@ function openEdgeSync(dlg){
       if(dlg.querySelector('.race-update')?.dataset.stale){compareEvent(plannerRaceMode(),sendSaved);return false;}
       return true;
     },
+    onSendError:()=>usage.event('error_envio'),
     onSent(){
       if(snap.analytics)void keepAnalyticsPlan(raceMode(snap.plan),'race',snap.plan.id,snap.analytics);
     }
@@ -9322,6 +9340,17 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const act = b.dataset.act;
   if(SYNC.applying&&act!=='cloud-open'&&act!=='close'){toast('Guardando cambios sincronizados…');return;}
+  if(act==='usage-panel'){
+    if(b.hidden||usagePanel||!cloudConfigured())return;
+    const client=cloudClient(), owner=client.who()?.id;
+    if(!owner)return;
+    const modal=openUsageDashboard({
+      load:()=>client.usageReport(owner),
+      onClose:()=>{usagePanel=null;if(b.isConnected)b.focus();else dialog.querySelector('[data-act="usage-panel"]')?.focus();}
+    });
+    usagePanel={modal,owner};
+    return;
+  }
   if(act.startsWith('step-'))return strategyStepAction(act.slice(5),b);
   if(act.startsWith('cloud-')){void cloudAction(act).catch(e=>{SYNC.error=true;SYNC.message=e.message;cloudRefresh();});return;}
   if (b.closest('#menu') && act !== 'goto') closeMenu();
@@ -9988,4 +10017,22 @@ refreshAnalyticsHome();
 void refreshMtbHistory();
 const libraryReady=libraryInit();
 void libraryReady.then(cloudBoot);
+document.addEventListener('change',e=>{
+  if(!e.target.matches('[data-usage-choice]'))return;
+  if(!usage.choose(e.target.checked))toast('No se pudo guardar la preferencia en este navegador.',true);
+  for(const field of document.querySelectorAll('[data-usage-choice]'))field.checked=usage.enabled();
+});
+usage.visit();
+if(usage.channel==='garmin'&&!location.hash&&!dialog.open){
+  garminWelcome({ic,usageChoice:usage.choice(),
+    demo:async()=>{await hubChoose('race',true);simulateRace(true);},
+    create:()=>document.getElementById('file').click(),
+    setup:()=>hubChoose('race')
+  });
+}
+if(usage.channel!=='directo'){
+  const clean=new URL(location.href);
+  clean.searchParams.delete('origen');
+  history.replaceState(history.state,'',clean);
+}
 window.addEventListener('hashchange', sharedFromHash); // enlace pegado en la misma pestaña

@@ -1,0 +1,54 @@
+/* Solo para la entrada de Connect IQ. Las acciones conservan los roles compartidos. */
+dialog.gw-welcome {
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+}
+.gw-welcome .gw-head, .gw-welcome .gw-preview {
+  display: grid;
+  align-items: center;
+  gap: var(--tv-gap);
+  padding: var(--tv-gap) var(--tv-pad);
+}
+.gw-welcome .gw-head { grid-template-columns: auto minmax(0, 1fr) var(--tv-hit); }
+.gw-welcome .gw-head > img { background: var(--navy); padding: var(--tv-step); border-radius: var(--tv-radius); }
+.gw-welcome .gw-head button { width: var(--tv-hit); padding: 0; }
+.gw-welcome .gw-preview {
+  grid-template-columns: minmax(0, 1fr) 28%;
+  background: var(--navy);
+  color: var(--surface);
+}
+.gw-welcome .gw-preview .tv-section { color: var(--cyan); }
+.gw-welcome .gw-preview p { margin: var(--tv-step) 0 0; font-size: var(--tv-label); }
+.gw-welcome .gw-sample { display: grid; align-items: center; aspect-ratio: 7/10; }
+.gw-welcome .gw-sample :is(img, canvas) { width: 100%; height: auto; display: block; }
+.gw-welcome .gw-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tv-gap);
+  padding: var(--tv-pad) var(--tv-pad) var(--tv-step);
+}
+.gw-welcome .gw-choices > .tv-action, .gw-welcome .gw-choices summary {
+  justify-content: flex-start;
+  text-align: left;
+  padding-inline: var(--tv-gap);
+}
+.gw-welcome .gw-choices small { display: block; margin-top: var(--tv-step); font: 490 var(--tv-meta)/1.3 var(--font); }
+.gw-welcome .gw-choices .linkbtn { min-height: var(--tv-hit); font-size: var(--tv-label); }
+.gw-welcome summary { list-style: none; }
+.gw-welcome summary::-webkit-details-marker { display: none; }
+.gw-welcome summary svg:last-child { margin-left: auto; }
+.gw-welcome details[open] summary svg:last-child { transform: rotate(90deg); }
+.gw-welcome ol { font-size: var(--tv-label); margin: 0 var(--tv-gap) var(--tv-gap); padding-left: 1.4em; }
+.gw-welcome li + li { margin-top: calc(2 * var(--tv-step)); }
+.gw-welcome details p { margin-inline: var(--tv-gap); }
+.gw-welcome details button { width: 100%; }
+@media (max-width: 360px), (max-height: 640px) {
+  .gw-welcome .gw-head, .gw-welcome .gw-preview, .gw-welcome .gw-choices {
+    gap: calc(2 * var(--tv-step));
+    padding: calc(2 * var(--tv-step)) var(--tv-gap);
+  }
+}

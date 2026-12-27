@@ -43,7 +43,7 @@ const note=text=>`<p class="tv-meta">${text}</p>`;
 const state=(text,style='')=>`<div role="status"><span class="tv-state ${style}">${text}</span></div>`;
 
 // Cada visita al paso de envío tiene su propio estado. No se guarda la clave en el navegador.
-export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,chevron}){
+export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,onSendError,chevron}){
   let busy=false,stopped=false,poll=null,remaining=0,current=null,key='',fingerprint;
   const owner=client.who()?.id;
   const alive=()=>!stopped&&root.isConnected&&active();
@@ -123,6 +123,7 @@ export function mountEdgeSync(root,{client,tv,td,active,login,canSend,onSent,che
       }else show();
     }catch(error){
       if(!alive())return;
+      if(action==='send')onSendError?.();
       if(!client.who()){signin();return;}
       const text=error.message==='Conflicto de revisión'?'El vínculo cambió en otra ventana. Comprueba el estado antes de enviar.':
         navigator.onLine===false?'Sin conexión. Puedes usar los códigos manuales.':
