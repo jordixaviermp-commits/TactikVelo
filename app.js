@@ -90,7 +90,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v209';
+const APP_VERSION = 'v210';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -9018,8 +9018,8 @@ const CHU = { chuleta: { blob: null, url: '' }, tubo: { blob: null, url: '' } };
 const SHEETS = {
   chuleta: { title: 'Chuleta', file: 'chuleta', alt: 'Chuleta de la ruta: puertos, comida y agua', build: () => buildCheatSheet(chuletaData()),
     hint: 'Para llevarla en el móvil, pegada al cuadro o impresa: puertos con su hora de paso y todo lo de comer y beber por kilómetro. Solo salen los puntos de agua que has marcado.' },
-  tubo: { title: 'Chuleta de tubo', file: 'tubo', alt: 'Chuleta de tubo: qué tomar y dónde, por kilómetro', build: (data) => buildTubeSheet(data),
-    hint: 'Comida, bebida y avituallamientos marcados, por kilómetro. Sin puertos.' },
+  tubo: { title: 'Chuleta de tubo', file: 'tubo', alt: 'Perfil de la ruta en color con horas, altitud, puertos, muros, comida y agua. Debajo, comida y bebida por kilómetro.', build: (data) => buildTubeSheet(data),
+    hint: 'Perfil de la ruta y tomas por kilómetro. El PDF para el cuadro conserva las tiras de 35 mm.' },
 };
 /** Texto corto de lo que se toma en una toma: «Gel + 2× Barrita» (sin cantidades entre paréntesis del nombre). */
 const tomaText = (f) => f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${String(it.food?.name || '?').replace(/\s*\(\d+\)\s*$/, '')}`).join(' + ');
@@ -9078,23 +9078,34 @@ function shareSheetData(build) {
   return withSharePlan(() => build(S.feeding ? foodSchedule(S.tl,workConfig(),basket).tomas : []), true);
 }
 function chuletaData() { return shareSheetData(chuletaDataPlan); }
-function chuletaDataPlan(tomas) {
-  const P = S.track.points;
+function sheetProfileData(tomas,water,picks,sips) {
   const puertos = R.climbFilter(S.climbs, 'medianas').map((c) => ({
     n: climbNo(c), name: climbName(c) || `Subida ${climbNo(c)}`, km0: c.start / 1000, km1: c.end / 1000, len: c.length, avg: c.avg, gain: c.gain, t0: at(c.start), t1: at(c.end), color: catColor(c),
     walls: S.walls.filter((w) => w.start < c.end && w.end > c.start).map((w) => `km ${km(w.start)} (${Math.round(w.avg * 100)} %)`) }));
+  const marks={tomas:[],aguas:[...water,...picks,...sips].map(w=>w.d),muros:S.walls.map(w=>[w.start,w.end])};
+  for(const f of tomas){
+    if(f.items.some(it=>it.food?.kind==='bebida'))marks.aguas.push(f.d);
+    if(!f.items.length||f.items.some(it=>it.food?.kind!=='bebida'))marks.tomas.push(f.d);
+  }
+  return {name:S.name,start:S.start,total:S.tl.total,track:S.track,tl:S.tl,puertos,marks};
+}
+function sheetDrinks(tomas){
+  return S.feeding&&!officialOnly()?drinkRemindersFor(S.tl,{tomas}):[];
+}
+function chuletaDataPlan(tomas) {
+  const P = S.track.points;
+  const water=usedWaterNow(),picks=picksNow(),sips=sheetDrinks(tomas);
   const items = [];
   for (const f of tomas) items.push({ km: f.d, ms: S.start+f.ms, title: f.items.map((it) => `${it.n > 1 ? `${it.n}× ` : ''}${it.food?.name || '?'}`).join(' + ') || 'Comer', sub: `${int(f.grams)} g de hidratos` });
-  const water = usedWaterNow();
+  for (const q of sips) items.push({km:q.d,ms:S.start+q.ms,title:q.label});
   for (const w of water) items.push({ km: w.d, ms: S.start + w.ms, title: w.src === 'parada' ? `${w.name}: rellenar agua` : (w.name === 'Rellenar bidones' ? w.name : `Rellenar: ${w.name}`), sub: officialOnly()?'avituallamiento oficial':`con ${refillName()}` });
-  for (const x of picksNow()) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
+  for (const x of picks) items.push({ km: x.d, ms: S.start + x.ms, title: `Coger bidón de ${x.ml} ml`, sub: x.name || 'por el camino' });
   if (S.feeding) {
     const dr = drinkObj();
     if (dr.runOut !== null) { const d = R.distAtTime(P, S.tl.t, dr.runOut), nx = (officialOnly()?[]:R.refillCandidates(fountains(), avoided)).find((f) => f.d > d); items.push({ km: d, ms: at(d), title: 'Aquí se te acaba el agua', sub: nx ? `la siguiente fuente: km ${km(nx.d)}` : officialOnly()?'revisa capacidad y paradas oficiales':'busca dónde rellenar' }); }
   }
   items.sort((a, b) => a.km - b.km);
-  return { name: S.name, start: S.start, total: S.tl.total, track: S.track, tl: S.tl, puertos, items,
-    marks: { tomas: tomas.map((f) => f.d), aguas: water.map((w) => w.d), muros: S.walls.map((w) => [w.start, w.end]) },
+  return { ...sheetProfileData(tomas,water,picks,sips), items,
     footer: `Planificada con TactikVelo${sharedReferenceSuffix()} · ${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}` };
 }
 function tuboData() { return shareSheetData(tuboDataPlan); }
@@ -9104,7 +9115,8 @@ function tuboDataPlan(meals) {
   const stops = stations().map((x) => ({ d: x.d, ms: x.ms, name: x.name, stop: x.stop, water: x.water }));
   const picks = picksNow().map((x) => ({ d: x.d, ms: x.ms, name: x.name, ml: x.ml }));
   const rows = R.tubeRows({ tomas, stops, water: water.map((w) => ({ ...w })), picks });
-  return { name: S.name + sharedReferenceSuffix(), km: S.track.distance, track: S.track, rows };
+  const sips=sheetDrinks(meals);
+  return { ...sheetProfileData(meals,water,picks,sips), name:S.name+sharedReferenceSuffix(), km:S.track.distance, rows, sips, water };
 }
 async function openSheet(kind) {
   const sh = SHEETS[kind], head = `<h3>${sh.title} <button class="linkbtn" data-act="close" aria-label="Cerrar">✕</button></h3>`;

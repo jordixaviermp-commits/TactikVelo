@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v210 · Perfil en color en la chuleta de tubo
+
+Las imágenes de tubo y de ruta comparten perfil, horas de paso, kilómetros, altitud y puertos en color. Los tramos rojos indican muros. Los puntos de comida y agua van a distinta altura para distinguirlos cuando coinciden.
+
+Debajo del perfil, la imagen de tubo muestra solo comida y bebida por kilómetro y hora. Incluye los recordatorios de bebida activados, las recargas y los bidones que se recogen. Las tiras para imprimir a 35 mm conservan su formato.
+
 ## v209 · Muros y grandes puertos en el perfil del Planner
 
 - Las etiquetas de muro mantienen la selección de los tres más relevantes y llevan una guía discontinua hasta su kilómetro sobre el relieve, también en los extremos del perfil.
