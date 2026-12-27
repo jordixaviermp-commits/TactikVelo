@@ -36,6 +36,8 @@ try{
   const arrivals=new Set();
   for(const engine of ['','slow','precision','road','motion']){
     if(engine)await chooseEngine(page,engine);
+    if(await board.locator('.pv-arrival').isHidden())await board.locator('.pv-reasons summary').click();
+    await board.locator('.pv-arrival strong').waitFor();
     const planner={
       motor:await text(board.locator('[data-act="step-engine"] b')),
       arrival:await text(board.locator('.pv-arrival strong')),

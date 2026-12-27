@@ -87,8 +87,14 @@ async function check(browser,width,height){
   const stub=await intercept(page,errors);
   const dialog=page.locator('#dialog[open]'),sync=dialog.locator('[data-edge-sync]');
   const button=act=>sync.locator('[data-edge-action="'+act+'"]');
-  const planner=page.locator('#top [data-act="nav-garmin"]');
-  const enter=async()=>{await planner.click();await sync.waitFor();};
+  const planner=page.locator('#menubtn');
+  const enter=async()=>{
+    await planner.click();
+    const search=page.locator('#menu #pv-search');
+    await search.fill('Garmin');
+    await search.press('Enter');
+    await sync.waitFor();
+  };
   const close=async()=>{await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});await planner.waitFor();};
   const current=async()=>({tv:await dialog.locator('#race-code-text').inputValue(),td:await dialog.locator('#studio-code').inputValue()});
   const layout=async()=>{

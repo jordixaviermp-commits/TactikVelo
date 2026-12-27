@@ -44,7 +44,7 @@ function mapBox(close=false){
 }
 function home(){
  return `<div class="tv-action-pair" role="group" aria-label="Rutas"><button class="tv-action is-primary" data-go="sample">${I('file',20)}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button class="tv-action" data-go="library">${I('folder',20)}<span>Mis rutas</span></button></div>`+
- columns(panel(`<div class="pad">${heading(routeName,label(),icon('share','Compartir ejemplo','share'))}</div>${mapBox()}${routeStats}<div class="inset">${btn('Continuar estrategia','planner','map','is-navy')}</div>`),
+ columns(panel(`<div class="pad">${heading(routeName,label())}</div>${mapBox()}${routeStats}<div class="inset duo">${btn('Continuar estrategia','planner','map','is-navy')}${btn('Compartir','share','share','is-primary')}</div>`),
  `${panel(row('edge','Race Display','Preparar Garmin o simular','race'))}
  <div class="desktop">${title('Preparación')}${panel(row('water','Bidones',state.stop?'Relleno en el km 26':'Agua prevista hasta el km 32','water',state.stop?badge('Resuelto','is-ok'):badge('Revisar','is-warn'))+row('list','Rutómetro','Paradas, avisos y horarios','book'))}</div>
  ${title('Última salida')}${panel(row('chart','Serra del Vent','Domingo pasado · 54,0 km · 3 h 34 min','analytics'))}`,'front');
@@ -162,7 +162,7 @@ const swatches=[['navy','Tinta y selección'],['volt','Acción principal'],['bg'
 function color(key){return getComputedStyle(document.body).getPropertyValue('--'+key).trim().toUpperCase()}
 function guide(){
  let content;
- const intro=panel(title('Reglas de lectura')+`<ul><li>La ruta y el dato decisivo van primero.</li><li>Una sola acción en lima por pantalla.</li><li>Los avisos indican qué revisar y dónde.</li><li>Un estado siempre lleva texto o icono.</li></ul>`,'pad small-stack');
+ const intro=panel(title('Reglas de lectura')+`<ul><li>La ruta y el dato decisivo van primero.</li><li>Una acción en lima por pantalla. En Inicio se destacan Nueva ruta y Compartir cuando hay un plan preparado.</li><li>Los avisos indican qué revisar y dónde.</li><li>Un estado siempre lleva texto o icono.</li></ul>`,'pad small-stack');
  if(state.guide==='Identidad'){
   content=columns(panel(title('Paleta',`<span class="tv-meta">Pulsa para copiar</span>`)+`<div class="swatches">${swatches.map(([k,l])=>`<button data-go="color-${k}" aria-label="Copiar ${l} ${color(k)}"><i style="background:var(--${k})"></i><span>${l}<small>${color(k)}</small></span></button>`).join('')}</div>`,'pad small-stack'),
   intro+panel(title('Estilo de TactikVelo')+`<p>Fondo claro, paneles blancos y líneas de 1 px. El verde lima señala la acción principal. En marcha destaca la distancia a la siguiente parada.</p><p>El cian se usa sobre marino. En fondos claros se utiliza su variante oscura para conservar el contraste.</p>`,'pad small-stack'));

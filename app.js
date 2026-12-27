@@ -82,7 +82,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v190';
+const APP_VERSION = 'v191';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -1021,10 +1021,17 @@ function briefingDay(m,inv=null){
     const against=headMs(rows,T,d=>R.timeAt(P,tl.t,d)),worst=headwinds(rows,T).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
     const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0),sizes=[...cans.reduce((M,b)=>M.set(b.ml,(M.get(b.ml)||0)+b.n),new Map())].map(([ml,n])=>n+' × '+ml+' ml').join(' + ');
     const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0),meals=inv&&S.feeding?foodSchedule().tomas.filter(t=>t.items.some(x=>x.food?.kind!=='bebida')):[];
+    // El objetivo incluye la bebida. Los gramos del maillot solo describen lo que se lleva al salir.
+    const hourly=m?.official?officialGph():S.gph;
+    const source=m?.official?'Puestos':!S.gphAuto?'Manual':S.pace.intent==='custom'?'Plan':'Motor';
     const none={note:'Sin plan todavía',sub:'Toca para configurarlo',value:'—'},tiles=[
       !m?{kind:'bottle',name:'Beber',...none}:{kind:'bottle',go:m.official?'f-paradas':'f-bidones',name:'Beber',value:briefingVolume(m.load),note:m.official?'de capacidad':sizes||'Sin bidones',sub:m.first&&m.first.d<T?`${m.first.ml!=null?'Coge otro':'Rellena'} en el km ${km(m.first.d)}`:'Sin rellenos',level:m.assessment.state==='deficit'?'bad':'',art:count?`<span class="br-can">${CAN.repeat(Math.min(3,count))}</span>`:''},
-      !m?{kind:'food',name:'Comer',...none}:m.official?{kind:'food',go:'f-paradas',name:'Comer',value:int(officialGph()*m.total/3600000)+' g',note:'de hidratos, en los avituallamientos'}
-        :{kind:'food',go:'f-lista',name:'Comer',value:int(inv.totals.pocketHc)+' g',unit:pieces===1?'1 ud.':pieces+' uds.',note:packText(food)||'Nada en el maillot',sub:meals.length?'Primera toma, '+passClock(meals[0].d):''},
+      !m?{kind:'food',name:'Comer',...none}:{
+        kind:'food',name:'Comer',go:m.official?'f-paradas':'f-lista',value:int(hourly)+' g/h',unit:source,
+        description:'Objetivo de hidratos por hora entre comida y bebida',
+        detail:m.official?'':pieces?int(inv.totals.pocketHc)+' g en '+pieces+(pieces===1?' ud.':' uds.'):'',
+        note:m.official?int(hourly*m.total/3600000)+' g de hidratos en los avituallamientos':packText(food)||'Nada en el maillot',
+        sub:!m.official&&meals.length?'Primera toma, '+passClock(meals[0].d):''},
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:rows.length?against>=60000?dur(against):'Nada':'—',note:!rows.length?wait:worst?`${headwinds(rows,T).length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',sub:worst?`${int(headShare(raw)*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:rows.length&&against/planTotal()>=.4?'warn':''},
       {kind:'stop',go:'f-paradas',name:'Parar',value:halts.length?String(halts.length):'No',unit:halts.length?halts.length===1?'parada':'paradas':'',note:halt?`${halt.at} · km ${km(halt.d)}`:'Sin paradas previstas',sub:halt?.title||''}];
     const stage=xcm?{
@@ -1727,11 +1734,10 @@ function renderHome() {
   const pinned=pin&&pin!==lastRoute?.id&&recentPlan(pin)?.stage==='plan'?rec.find(r=>r.id===pin):null;
   const history = hubAnalytics().filter(a => rec.some(r => r.id === a.id)).slice(0, 3);
   main.innerHTML = `<div class="welcome hub">
-    <nav class="hub-toolbar tv-ui tv-action-pair" aria-label="Rutas"><button type="button" class="tv-action${ready?'':' is-primary'}" data-act="file">${ic('up')}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button type="button" class="tv-action" data-act="recent">${ic('hist')}<span>Mis rutas</span></button></nav>
-    ${lastRoute ? heroHtml({name:lastRoute.name,ready,start:last.start,summary:last.summary,when:last.start?dayShort(last.start)+' · '+hm(last.start):'Sin fecha guardada',until:last.start?untilText(last.start):'',trace:libraryTrace(lastRoute),track,close:ic('close'),
+    <nav class="hub-toolbar tv-ui tv-action-pair" aria-label="Rutas"><button type="button" class="tv-action is-primary" data-act="file">${ic('up')}<span class="tv-action-copy"><b>Nueva ruta</b><small>GPX / FIT</small></span></button><button type="button" class="tv-action" data-act="recent">${ic('hist')}<span>Mis rutas</span></button></nav>
+    ${lastRoute ? heroHtml({id:lastRoute.id,name:lastRoute.name,ready,start:last.start,summary:last.summary,when:last.start?dayShort(last.start)+' · '+hm(last.start):'Sin fecha guardada',trace:libraryTrace(lastRoute),track,close:ic('close'),
       facts:[[track?km(track.distance)+' km':'—','welcome-distance'],[track?.hasEle?'+'+int(track.gain)+' m':''],[Number.isFinite(last.summary?.total)?clockDuration(last.summary.total)+' h':''],[Number.isFinite(last.workKj)?int(last.workKj)+' kJ':'']].filter(([t])=>t),
-      arrival:R.arrivalClocks(last.start,last.summary?.total,last.summary?.marginTotal),
-      go:[['edit','Editar'],['briefing','Brífing'],['enruta','En ruta'],['sec-compare','Comparar salida']]}) : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div></section>`}
+      arrival:R.arrivalClocks(last.start,last.summary?.total,last.summary?.marginTotal)}) : `<section class="welcome-hero hub-hero"><div class="hub-copy"><span class="eyebrow">Planificador táctico de ciclismo</span><h2 id="welcome-title">De la ruta al resultado.</h2><p class="welcome-lead">Planifica, consulta tu estrategia en ruta y compara tu salida.</p></div></section>`}
     <nav class="hub-modules" aria-label="Módulos de TactikVelo">
       ${hubModule('Antes','Planner',lastRoute ? 'Continuar estrategia' : 'Cargar GPX / FIT',lastRoute ? 'resume' : 'file','map',true)}
       ${hubModule('Durante','Race Display',pinned?'Fijada · '+pinned.name:'Garmin · Simulador · Mapa','hub-race','watch',false,!!pinned)}
@@ -3566,15 +3572,22 @@ function libraryTrace(r){
   const scale=42/Math.max(dx,dy,1e-8),x=v=>5+(42-dx*scale)/2+(v-x0)*scale,y=v=>5+(42-dy*scale)/2+(y0+dy-v)*scale;
   return `<svg class="library-trace" viewBox="0 0 52 52" aria-hidden="true"><polyline points="${xs.map((v,i)=>x(v).toFixed(1)+','+y(ys[i]).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(xs[0])}" cy="${y(ys[0])}" r="2.5" fill="#d2ff00" stroke="currentColor"/></svg>`;
 }
-function showLibraryShare(id){
+function showLibraryShare(id,fromHome=false){
   const r=libraryRoutes().find(r=>r.id===id);
-  if(!r||LIB_REMOVED.has(id)){libraryShare=null;return showRecent();}
+  if(!r||LIB_REMOVED.has(id)){
+    libraryShare=null;
+    if(!fromHome)return showRecent();
+    dialog.close();
+    renderHome();
+    return toast('Esta ruta ya no está disponible.',true);
+  }
   const p=recentPlan(id),ready=p?.stage==='plan';
-  libraryShare={id,previous:null};
+  libraryShare={id,fromHome,previous:null};
+  const back=fromHome?'close':'lib-share-back';
   libraryObserver?.disconnect();
   const disable=ready?'':'disabled';
   const action=(what,label,icon,cls='')=>`<button class="btn ${cls}" data-act="lib-run" data-do="${what}" ${disable}>${ic(icon)}<span>${label}</span></button>`;
-  dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="lib-share-back" aria-label="Volver a Mis rutas">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="lib-share-back" aria-label="Cerrar">${ic('close')}</button></h3>
+  dialog.innerHTML=`<div class="dlg library-share-dlg"><h3><button class="linkbtn rd-back" data-act="${back}" aria-label="Volver a ${fromHome?'Inicio':'Mis rutas'}">←</button><span>Llevar y compartir</span><button class="linkbtn" data-act="${back}" aria-label="Cerrar">${ic('close')}</button></h3>
     <div class="library-share-head">${libraryTrace(r)}<div><b>${esc(r.name)}</b><small class="num muted">${p?.start?esc(dayShort(p.start))+' · '+hm(p.start):new Date(r.at).toLocaleDateString('es-ES')}</small></div></div>
     ${ready?'':'<p class="hint">Esta ruta aún no tiene un plan guardado.</p><button class="btn primary block" data-act="lib-plan" data-id="'+esc(id)+'">Preparar en Planner</button>'}
     <div class="library-launch">${action('enruta','En ruta','navmenu','primary')}${action('briefing','Brífing','eyemenu')}</div>
@@ -3582,9 +3595,10 @@ function showLibraryShare(id){
     <h4>Archivos</h4>${action('fit','Trayecto FIT','downloadmenu','block')}<div class="library-launch">${action('tubo','Chuleta de tubo','clip')}${action('chuleta','Chuleta de ruta','clip')}</div>
     <h4>Compartir con la grupeta</h4><div class="library-group">${action('card','Ficha','image')}${action('link','Enlace','link')}${action('brief','Resumen','clip')}</div>
     </div>`;
-  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   if(!dialog.open)dialog.showModal();
+  if(ready)void loadLibraryCodes(dialog.querySelector('[data-lib-route]'));
   dialog.scrollTop=0;
+  dialog.querySelector('.rd-back').focus({preventScroll:true});
 }
 function restoreLibraryShare(){
   const ctx=libraryShare;
@@ -3595,7 +3609,7 @@ function restoreLibraryShare(){
     if(ctx.previousDisplay){({state:displayState,slot:displaySlot,prefs:displayPrefs}=ctx.previousDisplay);}
     if(S.track){render();fetchWeather();}else renderHome();
   }
-  showLibraryShare(ctx.id);
+  showLibraryShare(ctx.id,ctx.fromHome);
 }
 async function libraryRun(what,button){
   const ctx=libraryShare;
@@ -5426,10 +5440,10 @@ function dashboardTacticHtml(ready) {
   const saved=!!S.strategyRevision;
   const busy=strategyBusy?.route===S.id;
   const label=busy?'Calculando…':saved?'Actualizar estrategia':'Crear estrategia';
-  // Sin cambios que recalcular el botón grande no hace falta.
-  // Al día queda el rayo para actualizar la previsión y los ajustes pasan al resultado.
+  // El rayo recalcula. Los ajustes abren el mismo plan para editarlo.
+  const editLabel=saved?'Modificar estrategia':'Configurar estrategia';
   const again='Volver a calcular con la previsión de ahora';
-  const run=`<button type="button" class="tv-action is-navy ${ready?'tv-strategy-info':'dash-tac-btn'}" data-act="tactica" aria-label="${ready?again:label}"${ready?` title="${again}"`:''}${busy?' disabled aria-busy="true"':''}>${ic('bolt')}${ready?'':`<span>${label}</span>`}</button>`,primary=ready?'':run;
+  const run=`<button type="button" class="tv-action is-navy ${ready?'tv-strategy-info':'dash-tac-btn'}" data-act="tactica" aria-label="${ready?again:label}"${ready?` title="${again}"`:''}${busy?' disabled aria-busy="true"':''}>${ic('bolt')}${ready?'':`<span>${label}</span>`}</button>`;
   const data=strategyDataNotices();
   const recent=strategyLastCheck;
   const valid=recent&&recent.route===S.id&&recent.stamp===strategyStamp()&&recent.dataKey===strategyDataKey();
@@ -5440,9 +5454,13 @@ function dashboardTacticHtml(ready) {
   const pending=data.some(r=>!r.loading&&r.required);
   const status=critical?'Avisos críticos · consulta la campana':loading?'Actualizando datos de la ruta…':pending?'Datos pendientes · consulta la campana':'';
   // Al bajar por la página el botón se queda a mano bajo la cabecera; ver watchStrategyButton.
-  const floating=primary?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
-  return `<div class="dash-tactic${primary?'':' is-ready'}">
-    <div class="tv-ui tv-strategy-bar">${ready?run:primary+`<button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="Configurar estrategia" title="Configurar estrategia" ${busy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg></button>`}</div>
+  const floating=!ready?`<button type="button" class="tv-action pv-float" data-act="tactica-float"${busy?' disabled':''}>${ic('bolt')}<span>${label}</span></button>`:'';
+  return `<div class="dash-tactic${ready?' is-ready':''}">
+    <div class="tv-ui tv-strategy-bar">${run}
+      <button type="button" class="tv-action is-navy tv-strategy-info" data-act="step-configure" aria-label="${editLabel}" title="${editLabel}"${busy?' disabled':''}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h8m5 0h5"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg>
+      </button>
+    </div>
     ${S.pendingSurface?`<button type="button" class="btn block" data-act="step-review-data">Nuevo ${S.pendingSurface.forestChanged?'mapa':'firme'} de OpenStreetMap · Comparar</button>`:''}
     ${status?`<p class="tv-strategy-status ${critical?'is-error':loading?'':'is-warn'}" role="status">${ic(critical?'warn':loading?'refresh':'warn')}<span>${esc(status)}</span></p>`:''}${floating}
   </div>`;
@@ -5865,17 +5883,16 @@ function strategyResult(flow,ref,arrival,wt,I,forecast){
   const detail=arrival.margin?'Con margen '+arrival.margin:'En marcha '+clockDuration(ref.moving)+' h';
   const why=document.querySelector('#top .pv-reasons')?.open;
   return `<div class="pv-result tv-ui" tabindex="-1" role="region" aria-label="Resultado de la estrategia">
-    <div class="pv-result-times">
-      <div>Duración<strong>${esc(metrics.duration)}</strong><small>${esc(I.label)}</small></div>
-      ${plannerButton('ruta','Llegada<strong>'+esc(arrival.at)+'</strong><small>'+esc(detail)+'</small>','pv-arrival')}
-    </div>
-    <div class="pv-result-line">${power}</div>${food}
-    <div class="pv-result-buttons">
-      <button type="button" class="tv-action" data-act="step-configure">Modificar</button>
-      ${plannerButton('result-brief','Brífing','tv-action')}
-      <button type="button" class="tv-action is-navy" data-act="nav-garmin" aria-haspopup="dialog">Llevar al Garmin</button>
-    </div>
-    <details class="pv-reasons" ${why?'open':''}><summary>¿Por qué este plan?</summary><div>${why?resultReasons(supply,forecast):''}</div></details>
+    <details class="pv-reasons" ${why?'open':''}><summary>¿Por qué este plan?</summary>
+      <div class="pv-result-values">
+        <div class="pv-result-times">
+          <div>Duración<strong>${esc(metrics.duration)}</strong><small>${esc(I.label)}</small></div>
+          ${plannerButton('ruta','Llegada<strong>'+esc(arrival.at)+'</strong><small>'+esc(detail)+'</small>','pv-arrival')}
+        </div>
+        <div class="pv-result-line">${power}</div>${food}
+      </div>
+      <div>${why?resultReasons(supply,forecast):''}</div>
+    </details>
   </div>`;
 }
 function plannerOverview({I,bpl,wt,skyMain,rainMain,forecast,RL,v,bhMain,ready}) {
@@ -5932,7 +5949,6 @@ function planAt(id){
 /** Botón de la portada que abre un destino. Si hay varios, el título de su apartado. */
 function pvButton(id){const all=[...document.querySelectorAll('#top [data-pv]')].filter(e=>e.dataset.pv===id);return all.find(e=>e.matches('.pv-head'))||all[0]}
 function plannerLink(id) {
-  if(id==='result-brief')return goTo('briefing',id);
   // Para pasar de la guía a otro diálogo, sustituir el contenido del diálogo
   // activo. No encadenar un cierre asíncrono que pueda borrar el calendario.
   if(dialog.open){
@@ -5962,10 +5978,13 @@ function plannerLink(id) {
   return goTo(id);
 }
 function plannerIntro(notices) {
-  return '<div class="pv-intro"><div><span class="pv-eyebrow">Planner</span><h2>'+esc(S.name)+'</h2></div>'+
+  const active=S.versions.length||S.strategyName ? strategyName() : '';
+  const label=active?'Mis estrategias · '+active:'Mis estrategias';
+  return '<div class="pv-intro"><div class="pv-plan-title">'+
+    '<button type="button" class="pv-plans" data-act="strategies" aria-haspopup="dialog" title="'+esc(label)+'">'+
+    '<span class="pv-eyebrow">'+esc(label)+'</span>'+ic('chevdn')+'</button><h2>'+esc(S.name)+'</h2></div>'+
     plannerButton('!start-calendar',plannerIcon('cal')+'<span><small>'+esc(dayShort(S.start))+'</small><b>'+hm(S.start)+'</b></span>','pv-date','Cambiar fecha y hora de salida, '+dayShort(S.start)+' '+hm(S.start))+
-    noticeButton(notices)+'</div>'+
-    '<button type="button" class="pv-plans" data-act="strategies"><b>'+esc(strategyName())+'</b><span>'+(S.versions.length?'Comparar con '+(S.versions.length===1?'otra guardada':S.versions.length+' guardadas'):'Mis estrategias')+' ›</span></button>';
+    noticeButton(notices)+'</div>';
 }
 
 function pvSecondary(key,title,html){
@@ -8920,14 +8939,14 @@ function planChrome(on) {
 }
 /** Un cambio de panel sustituye el contenido en el mismo sitio. La vuelta
  * recupera la posición de lectura y conserva el modo y los cálculos. */
-function goTo(id,origin='') {
+function goTo(id) {
   closeMenu();
   if(id==='roadbook')return openBook();
   if(openAt(id))return;
   let target=id==='top'?'':id;
   if(!plannerPage && target){
     plannerScroll=window.scrollY;
-    plannerFocus=origin||document.activeElement?.dataset?.pv||id;
+    plannerFocus=document.activeElement?.dataset?.pv||id;
   }
   if(!['','briefing','sec-compare'].includes(target))target='';
   if (plannerPage!==target) {
@@ -8972,7 +8991,18 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (menuOpen() && innerWidth !== menuWidth) closeMenu(); });
 document.getElementById('menu').addEventListener('input', e => { if (e.target.id === 'pv-search') { menuSearch(e.currentTarget, e.target.value); e.currentTarget.scrollTop = 0; } });
 document.getElementById('menu').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'pv-search') return; e.preventDefault(); /* si no, la misma tecla pulsa el botón de lo que se abre */ if (e.target.value.trim()) e.currentTarget.querySelector('.mn-item:not([hidden]) button')?.click(); });
-dialog.addEventListener('close', () => { if (!dialog.open) {libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;if(libraryShare){if(libraryShare.overlay)return;if(libraryShare.previous){restoreLibraryShare();return;}libraryShare=null;return;}if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}} });
+dialog.addEventListener('close', () => {
+  if(dialog.open)return;
+  libraryObserver?.disconnect();raceSnapshot=null;++raceLoad;
+  if(libraryShare){
+    if(libraryShare.overlay)return;
+    if(libraryShare.previous)return restoreLibraryShare();
+    if(libraryShare.fromHome)main.querySelector('.hm-go [data-act="lib-share"]')?.focus({preventScroll:true});
+    libraryShare=null;
+    return;
+  }
+  if(S.raceView&&S.track){dialog.innerHTML='';returnHome();}
+});
 document.addEventListener('toggle', (e) => {
   const d = e.target, k = d?.dataset?.sec;
   if(d?.matches?.('.pv-reasons')&&d.open&&d.isConnected&&!d.lastElementChild.childElementCount){
@@ -9025,7 +9055,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'install-copy') { try { await navigator.clipboard.writeText(APP_URL()); toast('Enlace copiado'); } catch { toast('No se ha podido copiar', true); } }
   else if (act === 'recent') showRecent();
   else if(act==='lib-enruta')openLibraryMobile(b.dataset.id);
-  else if(act==='lib-share')showLibraryShare(b.dataset.id);
+  else if(act==='lib-share')showLibraryShare(b.dataset.id,b.dataset.origin==='home');
   else if(act==='lib-share-back'){if(libraryShare?.previous)restoreLibraryShare();else showRecent();}
   else if(act==='lib-options')libraryMenu(b.parentElement);
   else if(act==='lib-delete'){if(confirm('¿Eliminar esta ruta y su preparación local?'))await libraryDelete(b.dataset.id);}
@@ -9118,7 +9148,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'er-open') { e.preventDefault(); openPlannerMobile(b); }
   else if (act === 'change-route') returnHome();
   else if (act === 'nav-garmin') {
-    // Desde el resultado o el buscador todavía no está abierto el diálogo de Compartir.
+    // El buscador abre los códigos sin pasar por el diálogo de Compartir.
     // Si se cierra durante la lectura, withSavedRace descarta la respuesta.
     dialog.innerHTML=`<div class="dlg"><h3>Códigos Garmin<button class="linkbtn" data-act="close" aria-label="Cerrar">${ic('close')}</button></h3><p role="status">Abriendo la preparación…</p></div>`;
     const loading=dialog.firstElementChild;

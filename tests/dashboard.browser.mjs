@@ -95,7 +95,7 @@ try {
     assert.equal(await welcome.locator('.welcome-resume').count(),0);
     const homeActions=welcome.locator('.hub-toolbar');
     const checkHomeActions=async()=>{
-      assert.equal(await homeActions.locator('[data-act="file"]').count(),1);
+      assert.equal(await homeActions.locator('[data-act="file"].is-primary').count(),1);
       assert.equal(await homeActions.locator('[data-act="recent"]').count(),1);
       assert.match(await homeActions.locator('[data-act="file"]').innerText(),/Nueva ruta[\s\S]*GPX \/ FIT/);
       assert.ok(await homeActions.evaluate(el=>{
@@ -739,7 +739,7 @@ try {
     assert.ok(await welcome.locator('.welcome-resume').isVisible());
     assert.equal(await home.isVisible(),false);
     assert.match(await welcome.locator('.hm-facts').textContent(),/km/);
-    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Comparar salida']);
+    assert.deepEqual(await welcome.locator('.hm-go button').evaluateAll(els=>els.map(e=>e.textContent.trim())),['Editar','Brífing','En ruta','Compartir']);
     assert.ok(await welcome.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('.welcome-resume').scrollWidth<=el.querySelector('.welcome-resume').clientWidth+1));
     if (width===390) {
       await welcome.locator('[data-act="hub-race"]').click();

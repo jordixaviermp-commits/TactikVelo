@@ -38,7 +38,10 @@ async function checkLayout(page, width, screen) {
       }
     }
     if (!app) return ['Falta la pantalla'];
-    if (Array.from(app.querySelectorAll('.tv-action.is-primary')).filter(el => el.checkVisibility()).length > 1) {
+    const primary=[...app.querySelectorAll('.tv-action.is-primary')].filter(el=>el.checkVisibility());
+    if(document.body.dataset.page==='home'){
+      if(primary.map(el=>el.dataset.go).join(',')!=='sample,share')problems.push('Inicio debe destacar Nueva ruta y Compartir');
+    }else if(primary.length>1){
       problems.push('Hay más de una acción principal visible');
     }
     for (const value of app.querySelectorAll('.stats .tv-value')) {

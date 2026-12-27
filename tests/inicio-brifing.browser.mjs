@@ -14,7 +14,7 @@ async function run(width,height){
   const wide=async name=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width} · ${name}: se sale`);
   await page.evaluate(()=>{TV.S.wps.push({d:30000,type:'oficial',name:'Bar de la plaza',stop:5,water:true,food:'no',bring:[]});TV.retime();TV.update()});
 
-  const predicted=await page.locator('#top .pv-arrival strong').innerText(),margin=await page.locator('#top .pv-arrival small').innerText();
+  const predicted=await page.locator('#top .pv-arrival strong').textContent(),margin=await page.locator('#top .pv-arrival small').textContent();
   assert.match(margin,/^Con margen /);
   // Brífing: al abrirlo, sin mover la página, ya se ve qué beber, qué comer, cuánto viento de cara y dónde parar.
   await page.locator('#top .pv-end [data-pv="briefing"]').first().tap();
@@ -23,6 +23,8 @@ async function run(width,height){
   assert.deepEqual((await page.locator('.bf-times b').allTextContents()).slice(1),[predicted,margin.replace('Con margen ','')]);
   assert.ok(await cheat.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${width}: la chuleta no cabe en la primera pantalla`);
   assert.match(await tile('bottle').innerText(),/Beber[\s\S]*\d (L|ml)[\s\S]*\d × \d+ ml/);assert.match(await tile('food').innerText(),/Comer[\s\S]*\d+ g/);
+  assert.equal(await tile('food').locator('b').evaluate(el=>el.firstChild.textContent.trim()),await page.evaluate(()=>TV.S.gph+' g/h'));
+  assert.match(await tile('food').innerText(),/\d+ g en \d+ uds\./);
   assert.match(await tile('wind').innerText(),/Viento de cara[\s\S]*(min|h|Nada)/);assert.match(await tile('stop').innerText(),/Parar[\s\S]*km 30,0[\s\S]*Bar de la plaza/);
   await wide('brífing');await o.shot('brifing');
   // Después de la gráfica, por este orden: bebida de salida, maillot, sol y ropa; luego, lo que pasa a cada hora.
@@ -40,7 +42,9 @@ async function run(width,height){
   if(await T.locator('[data-wx-view="graficas"]').getAttribute('aria-pressed')!=='true')await T.locator('[data-wx-view="graficas"]').tap();
   await T.locator('[data-wx-chart="temp"]').waitFor();await page.waitForFunction(()=>!document.querySelector('.nt-busy').classList.contains('is-on'));await o.settle();await T.locator('[data-wx-chart="temp"]').evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const before=await read();await drag(await box('[data-wx-chart="temp"] svg[role=img]'),.2,.7,30);assert.notEqual(await read(),before,'la gráfica responde al dedo');
-  await T.locator('[data-nt-tab="salida"]').tap();const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
+  await T.locator('[data-nt-tab="salida"]').tap();
+  await T.locator('[data-nt-tab="salida"][aria-selected="true"]').waitFor();
+  const hour=T.locator('[data-wx-start]');await hour.waitFor({state:'attached'});await T.locator('[data-wx-try]').first().waitFor();await o.settle();await hour.evaluate(el=>el.scrollIntoView({block:'center'}));await o.settle();
   const at=await hour.inputValue(),ride=await box('.wx-ride');await send('touchStart',ride.x+4,ride.y+ride.height-6);
   for(let i=1;i<=10;i++){await send('touchMove',ride.x+4+i*6,ride.y+ride.height-6);await page.waitForTimeout(16)}await send('touchEnd');
   await page.waitForFunction(v=>document.querySelector('[data-wx-start]')?.value!==v,at);await T.locator('[data-wx-go]').waitFor();
@@ -66,17 +70,33 @@ async function run(width,height){
   assert.equal(await page.locator('[data-act="example"]').count(),0,'Inicio ya no ofrece la ruta de ejemplo');
   // Desde Inicio cada acceso abre su propio destino con la misma ruta.
   const id=(await o.plan()).id;
-  for(const [to,selector] of [['edit','#top .pv-board'],['briefing','#tp-briefing .bf-sheet'],['sec-compare','#sec-compare [data-act="ride-pick"]']]){
+  for(const [to,selector] of [['edit','#top .pv-board'],['briefing','#tp-briefing .bf-sheet']]){
     await card.locator('[data-to="'+to+'"]').tap();
     await page.locator(selector).first().waitFor();
     assert.equal((await o.plan()).id,id);
     await page.locator('#homebtn').tap();
     await card.waitFor();
   }
+  // Compartir abre directamente el plan de la tarjeta y vuelve a Inicio incluso tras consultar el Brífing.
+  const share=card.getByRole('button',{name:'Compartir',exact:true}),sheet=page.locator('#dialog[open] .library-share-dlg');
+  const saved=await o.plan();
+  const color=el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
+  assert.equal(await color(page.locator('.hub-toolbar [data-act="file"]')),'rgb(210, 255, 0)');
+  assert.equal(await color(share),'rgb(210, 255, 0)');
+  await share.tap();await sheet.waitFor();
+  assert.equal(await sheet.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
+  await sheet.locator('[data-act="lib-prepare"],[data-act="lib-copy-plan"]').first().waitFor();
+  await sheet.locator('[data-do="briefing"]').tap();
+  await page.getByRole('button',{name:'Volver a Llevar y compartir'}).tap();
+  await sheet.getByRole('button',{name:'Volver a Inicio'}).tap();
+  await page.locator('#dialog[open]').waitFor({state:'detached'});
+  assert.deepEqual(await o.plan(),saved);
+  await card.waitFor();await wide('regreso a Inicio');
   // Con muchas rutas guardadas, el carrusel se desliza dentro de su sitio y no ensancha la página.
   await page.evaluate(()=>{const k='tv-recientes',mine=JSON.parse(localStorage.getItem(k)||'[]');localStorage.setItem(k,JSON.stringify([...mine,...Array.from({length:9},(_,i)=>({id:'otra'+i,name:'Clàssica Penedès recorregut llarg '+i,at:Date.now()-i*864e5,pts:[]}))]));TV.renderHome();scrollTo(0,0)});
   await page.locator('.hm-others button').nth(5).waitFor({state:'attached'});await wide('carrusel');const all=await box('.welcome [data-act="recent"]');assert.ok(all.x+all.width<=width,`${width}: «Mis rutas» fuera de la pantalla`);await o.shot('carrusel');
   assert.deepEqual(errors,[]);await page.close();
 }
-try{await Promise.all([run(390,664),run(320,568)])}finally{await browser.close()}
+// Cada gesto y el cálculo de la hora se prueban con una sola página táctil activa.
+try{await run(390,664);await run(320,568)}finally{await browser.close()}
 console.log('Chuleta, inicio, gráficas y compartir comprobados con el dedo a 320 y 390 px.');

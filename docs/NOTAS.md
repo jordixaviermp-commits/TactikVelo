@@ -2,6 +2,15 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v191 · Planner, Compartir desde Inicio e hidratos por hora en el Brífing
+
+- «Mis estrategias» se abre desde la cabecera de la ruta. El nombre de la estrategia aparece si se ha personalizado o si hay otras versiones guardadas.
+- El perfil queda a la vista. Los tiempos, la potencia y los datos de alimentación de cada modalidad pasan al interior de «¿Por qué este plan?», plegado al entrar.
+- El icono de ajustes junto al rayo vuelve a abrir la estrategia. Para consultar el Brífing se usa la barra inferior. Para preparar el Garmin se entra desde Compartir. Se elimina la fila que repetía esos accesos.
+- «Nueva ruta · GPX / FIT» permanece en lima con o sin plan. En la tarjeta de la última ruta preparada, «Compartir» abre «Llevar y compartir» para esa ruta en cualquier fecha. Al cerrar se vuelve a Inicio.
+- «Comer» muestra el objetivo de hidratos en g/h que aplica la estrategia entre comida y bebida. Debajo se conservan los gramos y las unidades del maillot, o el total previsto en los puestos oficiales.
+- Editar, Brífing y En ruta conservan su posición. La comparación sigue disponible en Analytics y en el menú de cada plan en Mis rutas.
+
 ## v190 · Táctica XCM por etapa
 
 En Nueva ruta, carga el GPX o FIT de la etapa, elige MTB y «A competir» o intensidad «Competición». Crea la estrategia y abre Brífing en la barra inferior. La lectura XCM funciona también con vatios personalizados si has elegido «A competir».

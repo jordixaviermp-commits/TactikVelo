@@ -9,7 +9,7 @@ async function run(width,height){
   const P=page.locator('#race-mobile[open]'),tab=k=>P.locator(`[data-nt-tab="${k}"]`).click(),undo=P.locator('.nt-back [data-nt-op="undo"]');
   const fits=async n=>{const x=await o.over();assert.deepEqual(x,[],`${width} · ${n}: se sale`);await o.shot('ruta-'+n)};
   const text=sel=>P.locator(sel).first().innerText();
-  await page.locator('#top [data-pv="ruta"]').first().click();await P.waitFor();await fits('inicio');
+  await page.locator('#top .pv-route-title [data-pv="ruta"]').click();await P.waitFor();await fits('inicio');
   assert.equal(await P.getAttribute('data-ruta')!==null,true);
   const tiles=await text('.nt-tiles');for(const t of ['DISTANCIA','DESNIVEL','LLEGADA'])assert.ok(tiles.toUpperCase().includes(t),tiles);
 

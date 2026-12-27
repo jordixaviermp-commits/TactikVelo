@@ -205,8 +205,7 @@ main:has(> .strategy-step) { max-width:1080px; }
   .strategy-step .ss-dock { position:static; }
 }
 
-/* El botón central sigue actualizando en un toque. Ajustes y ayuda tienen acciones propias. */
-.dash-tactic .tv-ui.tv-strategy-bar {grid-template-columns:minmax(0,1fr) repeat(2,var(--tv-hit));}
+/* El botón de cálculo y los ajustes comparten la barra de identidad.css. */
 .dash-tactic [data-act="step-review-data"] {margin:var(--tv-step) 0 0;}
 .step-dialog .step-body, :is(.step-dialog,.strategy-step) .step-label {display:grid;min-width:0;gap:var(--tv-step);}
 .step-dialog .step-body {gap:var(--tv-gap);}

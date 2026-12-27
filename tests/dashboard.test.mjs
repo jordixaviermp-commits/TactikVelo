@@ -204,6 +204,32 @@ test('La acción de estrategia precede al resumen en los tres modos, incluso si 
   }
 });
 
+test('El resumen deja la edición junto al rayo y el Brífing en la barra inferior',async()=>{
+  const {S,api,render}=dashboard('completa');
+  await api.tacticaStart();
+  for(const mode of ['completa','rapida','sencilla']){
+    S.view=mode;
+    const html=render();
+    assert.match(html,/class="dash-tactic is-ready">\s*<div class="tv-ui tv-strategy-bar"><button [^>]+data-act="tactica"[^>]*>[\s\S]*?<\/button>\s*<button [^>]+data-act="step-configure" aria-label="Modificar estrategia"/);
+    assert.equal((html.match(/data-act="step-configure"/g)||[]).length,1);
+    assert.match(html,/class="pv-end"[\s\S]*?data-pv="briefing"/);
+    assert.match(html,/Resultado de la estrategia[\s\S]*?¿Por qué este plan\?/);
+    assert.doesNotMatch(html,/pv-result-buttons|result-brief|Llevar al Garmin/);
+  }
+});
+
+test('La cabecera abre Mis estrategias y omite la numeración cuando solo hay un plan',()=>{
+  const {S,render}=dashboard();
+  const title=()=>render().match(/<div class="pv-plan-title">([\s\S]*?)<\/div>/)[1];
+  assert.match(title(),/data-act="strategies"[\s\S]*?>Mis estrategias<\/span>/);
+  assert.doesNotMatch(title(),/Estrategia 1/);
+  S.strategyName='Largo & rápido';
+  assert.match(title(),/Mis estrategias · Largo &amp; rápido/);
+  S.strategyName='';
+  S.versions=[{id:'uno',name:'Estrategia 1'}];
+  assert.match(title(),/Mis estrategias · Estrategia 2/);
+});
+
 test('Un toque guarda el pacing con consultas OSM pendientes; la campana mantiene sus avisos',async()=>{
   const {S,api,dialog,render}=dashboard();
   S.fLoading=true; S.sLoading=true; S.svLoading=true;
@@ -549,6 +575,18 @@ test('Brífing separa la carga exacta de salida del consumo conservador hasta me
   assert.equal(JSON.stringify(F),before);
 });
 
+test('Brífing muestra el objetivo horario aplicado, separado de las unidades del maillot',()=>{
+  const {api,S,F}=briefingFixture();
+  const tile=()=>api.briefingHtml().match(/class="bf-tile is-food[^]*?<\/button>/)[0];
+  S.gphAuto=true;S.pace.intent='tempo';api.retime();
+  assert.match(tile(),/75 g\/h <small>Motor<\/small>/);
+  assert.match(tile(),/40 g en 2 uds\./);
+  S.pace.intent='custom';api.retime();
+  assert.match(tile(),/75 g\/h <small>Plan<\/small>/);
+  S.gphAuto=false;S.gph=100;F.tomas=[];
+  assert.match(tile(),/100 g\/h <small>Manual<\/small>[^]*Nada en el maillot/);
+});
+
 test('Brífing cuantifica el agua que falta hasta meta o hasta el primer suministro',()=>{
   const {api,F,half}=briefingFixture();
   F.bottles=[{ml:400,hc:0,na:0}];
@@ -608,6 +646,9 @@ test('Brífing calcula hasta el primer puesto oficial con agua y omite el invent
   assert.match(html,/data-briefing-leg>600 ml</);
   assert.match(html,/data-briefing-need>1,2 L</);
   assert.match(html,/Hidratos del plan · 130 g/);
+  assert.match(html,/65 g\/h <small>Puestos<\/small>[^]*130 g de hidratos en los avituallamientos/);
+  F.officialGph=0;
+  assert.match(api.briefingHtml(),/0 g\/h <small>Puestos<\/small>/);
   assert.match(html,/Puesto con agua/);
   assert.doesNotMatch(html,/data-inv=|data-briefing-progress|Barrita de prueba/);
 });
@@ -617,6 +658,7 @@ test('Brífing sin alimentación ofrece configurar la estrategia sin mostrar can
   S.feeding=false;
   const html=api.briefingHtml();
   assert.match(html,/data-act="step-configure"/);
+  assert.doesNotMatch(html.match(/class="bf-tile is-food[^]*?<\/button>/)[0],/g\/h/);
   assert.doesNotMatch(html,/data-briefing-(load|leg|need|progress)|data-inv=|Barrita de prueba/);
   assert.equal(S.feeding,false);
 });

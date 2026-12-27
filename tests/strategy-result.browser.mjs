@@ -7,33 +7,50 @@ try{
   const water=await springs();
   for(const [width,height] of [[320,568],[1280,800]]){
     const {page,errors}=await openPlan(browser,{width,height,water,touch:width<600});
-    const result=page.locator('#top .pv-result'),buttons=result.locator('.pv-result-buttons');
-    const why=result.locator('.pv-reasons');
+    const result=page.locator('#top .pv-result'),bar=page.locator('#top .tv-strategy-bar');
+    const edit=bar.getByRole('button',{name:'Modificar estrategia'});
+    const why=result.locator('.pv-reasons'),values=why.locator('.pv-result-values');
     await result.waitFor();
     await page.evaluate(()=>document.fonts.ready);
-    assert.deepEqual(await buttons.locator('button').allTextContents(),['Modificar','Brífing','Llevar al Garmin']);
+    const plans=page.locator('#top .pv-intro [data-act="strategies"]');
+    assert.equal(await plans.textContent(),'Mis estrategias');
+    assert.equal(await page.locator('#top [data-act="strategies"]').count(),1);
+    assert.ok(await plans.evaluate(b=>{
+      const rect=b.getBoundingClientRect(),date=b.closest('.pv-intro').querySelector('.pv-date').getBoundingClientRect();
+      return rect.height>=44&&rect.right<=date.left&&b.contains(document.elementFromPoint(rect.x+rect.width/2,rect.bottom-6));
+    }),'Toda la zona del nombre de ruta abre las estrategias sin tapar la fecha');
+    assert.deepEqual(await bar.locator('button').evaluateAll(nodes=>nodes.map(b=>b.dataset.act)),['tactica','step-configure']);
+    assert.ok(await edit.isVisible());
+    assert.equal(await result.locator('button:not(.pv-arrival)').count(),0);
     assert.equal(await page.locator('#top [data-act="step-configure"]').count(),1);
     assert.equal(await page.locator('#top .pv-arrival').count(),1);
     assert.equal(await page.locator('#top [data-glance="planner"]').count(),1);
     assert.equal(await result.locator('.pv-result-line').count(),2);
-    assert.match(await result.innerText(),/Potencia NP\s*\d+ W[\s\S]*Bebida prevista[\s\S]*Hidratos\s*\d+ g[\s\S]*Recargas/);
-    assert.ok(await buttons.evaluate(el=>[...el.children].every(btn=>{
+    assert.ok(await values.isHidden(),'Al entrar solo se muestra el acceso a la explicación del plan');
+    assert.doesNotMatch(await result.innerText(),/Duración|Llegada|Potencia NP|Bebida prevista|Hidratos/);
+    assert.ok(await bar.evaluate(el=>[...el.children].every(btn=>{
       const b=btn.getBoundingClientRect();
-      return b.height>=44&&b.left>=0&&b.right<=innerWidth+1&&b.bottom<=document.querySelector('.pv-end').getBoundingClientRect().top+1&&
+      return b.height>=44&&b.width>=44&&b.left>=0&&b.right<=innerWidth+1&&b.bottom<=document.querySelector('.pv-end').getBoundingClientRect().top+1&&
         btn.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
     })),'Los botones se pueden tocar sin desplazarse a '+width);
-    const arrival=await result.locator('.pv-arrival strong').innerText();
+    assert.ok(await bar.evaluate(el=>Math.abs(el.getBoundingClientRect().top-document.querySelector('#view').getBoundingClientRect().top)<5),'Modos, rayo y ajustes en una fila a '+width);
     await why.locator('summary').click();
     await why.locator('p').first().waitFor();
+    assert.match(await values.innerText(),/Potencia NP\s*\d+ W[\s\S]*Bebida prevista[\s\S]*Hidratos\s*\d+ g[\s\S]*Recargas/);
+    const arrival=await result.locator('.pv-arrival strong').innerText();
     assert.match(await why.innerText(),/Selección automática[\s\S]*Ritmo[\s\S]*Agua/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await why.locator('summary').click();
-    await buttons.locator('[data-pv="result-brief"]').press('Enter');
+    assert.ok(await values.isHidden());
+    await page.locator('#top .pv-end [data-pv="briefing"]').press('Enter');
     assert.equal(await page.locator('.bf-times b').nth(1).innerText(),arrival);
     await page.locator('#top [data-pv="back"]').press('Enter');
     await result.waitFor();
-    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'result-brief');
-    await buttons.locator('[data-act="nav-garmin"]').click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.pv),'briefing');
+    await page.locator('#change').click();
+    await page.locator('#dialog[open] .share-list [data-act="race-open"]').click();
+    await page.locator('#dialog[open] .rd-step[data-step="2"]').click();
+    await page.locator('#dialog[open] .rd-step[data-step="3"]').click();
     const codes=page.locator('#dialog[open] [data-studio-step="3"]');
     await codes.locator('[data-act="studio-copy"]').waitFor();
     assert.match(await codes.locator('#studio-code').inputValue(),/^TD2/);
@@ -41,17 +58,22 @@ try{
     assert.ok(await codes.locator('[data-act="edge-fit"]').isVisible());
     await page.keyboard.press('Escape');
     await codes.waitFor({state:'hidden'});
-    await buttons.locator('[data-act="step-configure"]').click();
+    await edit.click();
     await page.locator('[data-act="step-back"]').click();
-    assert.equal(await result.locator('.pv-arrival strong').innerText(),arrival);
+    assert.ok(await values.isHidden());
+    assert.equal(await result.locator('.pv-arrival strong').textContent(),arrival);
+    assert.equal(await page.evaluate(()=>document.activeElement?.dataset.act),'step-configure');
     await page.locator('#view [data-view="rapida"]').click();
     await result.waitFor();
-    assert.match(await result.innerText(),/Hidratos/);
-    assert.doesNotMatch(await result.innerText(),/Recargas/);
+    await why.locator('summary').click();
+    assert.match(await values.innerText(),/Hidratos/);
+    assert.doesNotMatch(await values.innerText(),/Recargas/);
+    await why.locator('summary').click();
     await page.locator('#view [data-view="sencilla"]').click();
     await result.waitFor();
-    assert.match(await result.innerText(),/Llano[\s\S]*Subida/);
-    assert.doesNotMatch(await result.innerText(),/Bebida prevista|Hidratos|Recargas/);
+    await why.locator('summary').click();
+    assert.match(await values.innerText(),/Llano[\s\S]*Subida/);
+    assert.doesNotMatch(await values.innerText(),/Bebida prevista|Hidratos|Recargas/);
     assert.deepEqual(errors,[]);
     await page.close();
   }
