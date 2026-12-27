@@ -42,7 +42,8 @@ export function peaks(rows,{sun,start,total,at}={}){
   if(cold)put('cold','cold',cold,'Sensación más baja',n0(cold.feels)+' °C');
   if(hot&&hot.temp>=28)put('hot','sun',hot,'Más calor',n0(hot.temp)+' °C');
   if(wet&&wet.pop>=20)put('rain','rain',wet,'Más opción de lluvia',n0(wet.pop)+' %');
-  for(const [id,ms,label] of [['rise',sun?.rise,'Amanece'],['set',sun?.set,'Se pone el sol']])if(ok(ms)&&ms>start&&ms<start+total)put(id,'moon',{d:at(ms-start)},label,'');
+  const changes=sun?.nights?sun.nights.flatMap(n=>[['set',n.from],['rise',n.to]]):[['rise',sun?.rise],['set',sun?.set]];
+  for(const [id,ms] of changes)if(ok(ms)&&ms>start&&ms<start+total)put(id,'moon',{d:at(ms-start)},id==='rise'?'Amanece':'Se pone el sol','');
   return out.sort((a,b)=>a.d-b.d);
 }
 /** La previsión por horas de reloj: un grupo por cada hora en marcha, con sus puntos de paso dentro. */
@@ -242,8 +243,8 @@ function make(api){
   }
   /** Primero los motivos (ropa por km, luz, cielo y suelo); después lo que hay que llevar por ellos y lo de siempre. */
   function wear(){
-    const w=W(),sun=w.sun,dark=w.start<sun?.rise,late=sun&&w.end>sun.set;
-    const light=group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?'con luz de día':'','luz')
+    const w=W(),sun=w.sun,dark=sun?.startsDark??(w.start<sun?.rise),late=sun?.endsDark??(sun&&w.end>sun.set);
+    const light=group('Luz',dark&&late?'sales y llegas de noche':dark?'sales de noche':late?'llegas de noche':sun?.nights?.length?'tramo nocturno y llegada de día':sun?'con luz de día':'','luz')
       +edit(info('Amanece',sun?esc(w.hm(sun.rise)):'—'),info('Se pone el sol',sun?`${esc(w.hm(sun.set))}<small class="rt-sub">${esc(w.lightNote)}</small>`:'—',late));
     // Amanecer y ocaso no dependen de la previsión: sin ella van delante, y se explica lo que falta.
     if(bare()||w.off)return light+group('Por qué, km a km','necesita la previsión','ropa')+none()+gear();
