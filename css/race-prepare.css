@@ -169,6 +169,30 @@
 .studio-review { padding:10px;border-top:1px solid var(--line);font-size:.84rem; }
 .studio-review p { display:flex;flex-wrap:wrap;gap:3px 8px;justify-content:space-between;margin:9px 0 0; }
 .studio-review small { color:var(--muted); }
+.studio-device-picker { align-items:center;gap:var(--tv-gap);margin-bottom:var(--tv-gap); }
+.studio-device-picker .race-info { margin:0; }
+.studio-presets { margin:var(--tv-gap) 0; }
+.race-dlg .studio-device-picker[hidden],.studio-review p[hidden] { display:none; }
+.studio-editor-controls [data-studio-66] { margin-bottom:var(--tv-gap); }
+.studio-editor-controls .studio-common .studio-options { grid-template-columns:minmax(0,1fr); }
+.race-dlg[data-studio-device="66"] .studio-editor-preview { position:sticky;top:0; }
+.race-dlg[data-studio-device="66"] .studio-marker .studio-letter { bottom:0;left:-2px;width:13px;height:15px;font-size:.6875rem; }
+.race-dlg[data-studio-device="66"] .studio-marker[data-slot="4"] .studio-letter { left:auto;right:-2px; }
+.race-dlg[data-studio-device="66"] [data-preview-view] .studio-choice-head { min-height:2.5rem; }
+.race-dlg[data-studio-device="66"] .studio-marker[data-slot="5"]::before,
+.race-dlg[data-studio-device="66"] .studio-marker[data-slot="4"]:has(+ [data-slot="5"])::before { content:"";position:absolute;inset:-14px 0; }
+.race-dlg[data-studio-device="66"] .studio-device .studio-profile { height:110px; }
+.race-dlg[data-studio-device="66"] .studio-field-row select { min-height:var(--tv-hit); }
+.race-dlg[data-studio-device="66"] .studio-view-tabs .btn { min-height:var(--tv-hit); }
+@media(max-width:640px){
+  .studio-device-picker { grid-template-columns:minmax(0,1fr);gap:var(--tv-step); }
+  .race-dlg[data-studio-device="66"] .studio-editor { grid-template-columns:minmax(0,1fr);gap:var(--tv-gap); }
+  .race-dlg[data-studio-device="66"] .studio-editor-preview { position:static; }
+  .race-dlg[data-studio-device="66"][data-studio-step-current="2"] #studio-device-note { display:none; }
+}
+@media(max-width:350px){
+  .race-dlg[data-studio-device="66"] .studio-view-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 @media(min-width:780px){
   .studio-screens { grid-template-columns:repeat(4,minmax(0,1fr));gap:10px; }
   .studio-choice { padding:12px; }

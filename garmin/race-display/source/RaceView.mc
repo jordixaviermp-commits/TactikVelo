@@ -328,7 +328,7 @@ class RaceView extends WatchUi.DataField {
         // compute continúa activo al cambiar de página. Ningún dibujo,
         // cambio de tamaño o retorno al perfil puede disparar un sonido.
         var route=plan;
-        if(route!=null && started && replay==null && !studioInvalid){
+        if(route!=null && started && replay==null && !studioInvalid && !segments.outside && !status.equals("FUERA DE RUTA")){
             book.sample(self);
             if(!paused && hasClock && stopIndex<0 && finishTime==null && !usesFitAlerts() &&
                cueAlerts.due(studio,route,progress,elapsed,intake.count)){cueAlerts.play();}
@@ -470,7 +470,10 @@ class RaceView extends WatchUi.DataField {
     private function estimatePosition(route as RacePlan,issue as String,previous as Float?,dt as Float) as Void {
         estimated=true;
         var now=measuredMeters;
-        if(!paused && hasClock && now!=null && dt>0){
+        // Los metros de un rodeo cuentan en el odómetro, no en las tomas
+        // por distancia. Se reanuda el avance al confirmar el nuevo enlace.
+        if(!paused && hasClock && now!=null && dt>0 &&
+           !segments.outside && !(verified && issue.equals("FUERA DE RUTA"))){
             // Si el sensor desaparece o se reinicia, conservar el último punto útil.
             var movement=previous!=null?now-previous:(!verified && progress==0?now:0.0);
             if(movement>=0 && movement<=50+dt*25){
@@ -826,7 +829,7 @@ class RaceView extends WatchUi.DataField {
 
     function pendingKinds() as Array<Number> {
         var out=[] as Array<Number>;
-        if(studioInvalid || finishTime!=null || (started && (reference==null || usesFitAlerts()))){return out;}
+        if(studioInvalid || finishTime!=null || (started && reference==null)){return out;}
         var kinds=studio.splitWater?[15,13,27]:[15,26,17,32];
         for(var i=0;i<kinds.size();i++){
             var kind=kinds[i];

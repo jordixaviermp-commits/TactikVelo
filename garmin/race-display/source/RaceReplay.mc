@@ -112,6 +112,9 @@ class RaceReplay {
             second++;
             v.samplePower(power,second*1000);
             if(!stopped){v.segments.window(v,segment);}
+            if(v.studio.layout>=2 && segment<last){
+                v.segments.replayStep(v,self,r,rows[segment+1]);
+            }
             if(spec!=null && spec.mode!=0 && second<duration){
                 var moving=second>=arrivals[segment]+r[2] &&
                     !(segment<last && second==arrivals[segment+1] && rows[segment+1][2]>0);
@@ -146,6 +149,7 @@ class RaceReplay {
         v.cadence=stop || segment==last?0:82+(second%11);
         v.heart=stop?110:135+(second%19);
         v.updateDelta(planned);
+        if(v.studio.layout>=2){v.segments.replaySync(v);}
         if(segment==last){v.finishTime=second;v.finishDelta=v.delta;}
         // Mantener cada aviso cruzado tres segundos de pantalla, aunque la
         // reproducción acelerada haya saltado sobre su distancia exacta.

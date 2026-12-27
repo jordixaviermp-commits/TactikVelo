@@ -270,6 +270,13 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
         cursor=next.arrivalAt(frame.progress)+dwell;
       } else cursor=Math.round(fraction*next.duration);
       field=next;
+      get('[data-sim-view="kj"]').textContent=field.v66?'Race XCM':'Race kJ';
+      if(field.v66){
+        get('[data-sim-fit]').textContent='El FIT emite los avisos. La próxima toma y bebida siguen visibles en Race Display.';
+        for(const hint of modal.querySelectorAll('p')){
+          if(hint.textContent.includes('Race Original, Race kJ'))hint.textContent=hint.textContent.replace('Race kJ','Race XCM')+' El círculo indica tu posición. La flecha azul sigue el plan de la etapa o, en Subida, el del puerto desde el pie.';
+        }
+      }
       get('[data-sim-fit]').hidden=!field.fitAlerts;
       energy?.reset();
       get('[data-sim-view="map"]').hidden=!field.hasMap;
