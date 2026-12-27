@@ -1,7 +1,129 @@
 // Brífing: lo que hay que saber antes de salir, por orden. Primero el día, después qué pasa y a qué hora, y por último qué llevar.
 // Aquí solo se elige y se pinta; las cifras llegan de app.js ya calculadas.
 import {numberKm} from './en-ruta-view.js';
-import {esc,badge} from './sheet-rows.js';
+import {esc,badge,n0,plural} from './sheet-rows.js';
+import {mobilePlan} from './en-ruta-plan.js';
+import {glanceHtml,glanceRead,glanceKey} from './glance.js';
+import {icon} from './book-view.js';
+
+const grams=g=>n0(g)+' g';
+const volume=ml=>ml>=1000?(ml/1000).toLocaleString('es-ES',{maximumFractionDigits:2})+' L':n0(ml)+' ml';
+const bottleHc=b=>b.hc>0?grams(b.hc)+' HC':b.na>0?'Sales · 0 g HC':'Solo agua';
+/** Conserva la mezcla de cada grupo aunque dos bidones tengan el mismo tamaño. */
+export function bottleText(bottles){
+  return bottles.map(b=>[(b.n>1?b.n+' × ':'')+b.ml+' ml',
+    bottleHc(b)+(b.n>1&&b.hc?' por bidón':'')].join(bottles.length===1?'\n':' · ')).join('\n');
+}
+
+/** Carga física, recogidas y consumo son tres lecturas distintas del mismo plan. */
+export function briefingCarbs(inv,supply){
+  const {bike:{bottles,sachets},totals:t}=inv;
+  const count=bottles.reduce((n,b)=>n+b.n,0);
+  // El inventario guarda la media redondeada por sobre. Sumar las recetas originales.
+  const powder=sachets&&count?Math.round(sachets.n/count*bottles.reduce((s,b)=>s+b.n*b.hc,0)):0;
+  const pickups=supply.events.filter(e=>e.kind==='pick');
+  const refills=supply.events.filter(e=>e.kind==='refill'&&e.ml>=1);
+  const picked=pickups.reduce((s,e)=>s+e.hc,0);
+  const refill=sachets?0:refills.reduce((s,e)=>s+e.hc,0);
+  const notes=[
+    sachets&&plural(sachets.n,'sobre','sobres')+' al salir ('+grams(powder)+')',
+    pickups.length&&plural(pickups.length,'bidón recogido','bidones recogidos')+' ('+grams(picked)+')',
+    refills.length&&plural(refills.length,'relleno','rellenos')+' · '+volume(refills.reduce((s,e)=>s+e.ml,0))+(refill?' ('+grams(refill)+')':sachets?' con sobres':' sin HC'),
+    t.stopHc&&grams(t.stopHc)+' de comida en puestos',
+    t.tomaDrinkHc&&grams(t.tomaDrinkHc)+' en tomas de bebida'
+  ].filter(Boolean);
+  return {start:t.bikeLoaded+t.pocketHc+powder,collect:Math.round(picked+refill)+t.stopHc,
+    total:t.hc+t.stopHc,objective:t.objective,notes};
+}
+
+export function carbsHtml(inv,time){
+  if(!inv)return '';
+  const {start,collect,total,objective,notes}=briefingCarbs(inv,inv.supply);
+  const value=(name,g)=>`<div><span>${name}</span><strong>${n0(g)} <small>g</small></strong></div>`;
+  return `<section class="bf-carbs bf-card" aria-label="Hidratos de la ruta">
+    <div class="bf-target"><b>Hidratos</b>${objective?'<span>Objetivo · '+grams(objective)+' en '+esc(time)+' h</span>':''}</div>
+    <div class="br-loaded">${value('Al salir',start)}${value('Recoges',collect)}${value('Consumo total',total)}</div>
+    ${notes.length?'<p>'+esc(notes.join(' · '))+'</p>':''}</section>`;
+}
+
+/** Una entrega y una recarga se distinguen incluso si coinciden en el mismo puesto. */
+export function supplyPoints(points,supply,refillName){
+  const events=new Map();
+  for(const e of supply.events){
+    const key=e.kind+'-'+e.ms;
+    if(!events.has(key))events.set(key,[]);
+    events.get(key).push(e);
+  }
+  return points.map(p=>{
+    const pick=p.ml!=null,kind=pick?'bottle':'water';
+    const e=events.get((pick?'pick':'refill')+'-'+p.ms)?.shift();
+    const change=e?.leftMl>=1?'Quedan al llegar '+volume(e.leftMl)+(e.leftHc>=.5?' ('+grams(e.leftHc)+' HC)':''):'';
+    const action=pick?'Recoge '+volume(p.ml)+' · '+bottleHc(p):
+      e&&e.ml<1?'Sin relleno necesario':(e?.leftMl>=1?'Cambia a':'Rellena')+(e?' '+volume(e.ml):'')+' · '+refillName+(e?.hc>=.5?' · '+grams(e.hc)+' HC':'');
+    return {...p,kind,skip:e&&e.ml<1,action:[change,action].filter(Boolean).join(' · ')};
+  });
+}
+
+/** Las mismas etiquetas de comida y bebida de En ruta, con la hora de paso del Planner. */
+export function briefingMarks({total,clock,meals,drinks,points,stops}){
+  const mobileMeals=meals.filter(t=>t.items.length).map(t=>({d:t.d,
+    items:t.items.map(i=>({n:i.n,kind:i.food?.kind,name:i.food?.name||i.name,hc:i.food?.hc??i.hc,ml:i.food?.ml}))}));
+  const takes=mobilePlan({distance:total,mobileMeals,drinkReminders:drinks})
+    .filter(x=>x.kind==='food'||x.kind==='drink');
+  const supplies=points.filter(p=>!p.skip).map(p=>({d:p.d,kind:p.kind,label:[p.action,
+    !stops.some(s=>s.kind==='stop'&&Math.abs(s.d-p.d)<1)&&(p.name||p.font),
+    !p.confirmed&&p.kind==='water'&&'Sin confirmar'].filter(Boolean).join(' · ')}));
+  const posts=stops.filter(s=>s.kind==='stop').map(s=>({d:s.d,kind:s.kind,label:[s.title,s.note].filter(Boolean).join(' · ')}));
+  return [...posts,...supplies,...takes].sort((a,b)=>a.d-b.d).map(x=>({...x,at:clock(x.d)}));
+}
+
+// En una ultra se agrupan únicamente los símbolos cercanos de la misma clase.
+// La leyenda y el listado conservan todas las tomas y sus kilómetros exactos.
+function profilePins(marks,total){
+  const pins=[];
+  for(const kind of new Set(marks.map(m=>m.kind))){
+    const same=marks.filter(m=>m.kind===kind);
+    const groups=[];
+    for(const m of same){
+      const last=groups.at(-1);
+      if(last&&m.d-last[0].d<total*(same.length>12 ? .06 : .025))last.push(m);
+      else groups.push([m]);
+    }
+    for(const group of groups){
+      const label=group.map(x=>'km '+numberKm(x.d)+' · '+x.at+' · '+x.label).join('\n');
+      pins.push({kind,d:group[0].d,label,group,text:group.length>1?'×'+group.length:''});
+    }
+  }
+  return pins;
+}
+
+function stepsHtml(marks,open,finish){
+  if(!marks.length&&!finish)return '';
+  const rows=list=>`<ol>${list.map(m=>`<li><b>km ${numberKm(m.d)}</b><time>${esc(m.at)}</time><i class="rm-${m.kind}">${icon(m.kind)}</i><span>${esc(m.label)}</span></li>`).join('')}</ol>`;
+  const limit=marks.length>6?4:marks.length;
+  const more=marks.length>limit?`<details data-sec="briefing-steps" ${open?'open':''}><summary>Ver ${marks.length-limit} más</summary>${rows(marks.slice(limit))}</details>`:'';
+  return `<div class="bf-steps" aria-label="Qué toca en cada kilómetro">${rows(marks.slice(0,limit))}${more}${finish?'<p>'+esc(finish)+'</p>':''}</div>`;
+}
+
+export function briefingProfile({id,track,marks,read,bands,dry,highlight,label,arrival,open,supply}){
+  const total=track.distance,pins=profilePins(marks,total);
+  glanceRead(id,d=>{
+    const nearest=marks.reduce((best,m)=>!best||Math.abs(m.d-d)<Math.abs(best.d-d)?m:best,null);
+    const near=nearest&&Math.abs(nearest.d-d)<=total*.015;
+    const here=near?marks.filter(x=>Math.abs(x.d-nearest.d)<1):[];
+    const where=near&&numberKm(d)!==numberKm(nearest.d)?'km '+numberKm(nearest.d)+' · '+esc(nearest.at)+' · ':'';
+    const grouped=near?pins.filter(p=>p.group.length>1&&Math.abs(p.d-nearest.d)<1).flatMap(p=>p.group.slice(1)):[];
+    const action=here.length?'<b>'+where+esc(here.map(x=>x.label).join(' · '))+'</b>':'';
+    const out=dry.some(x=>d>=x.from&&d<=x.to);
+    const extra=grouped.map(m=>'km '+numberKm(m.d)+' · '+esc(m.at)+' · '+esc(m.label));
+    return [read(d),out&&'<b class="pv-out">Sin agua</b>',action,...extra].filter(Boolean).join(' · ');
+  });
+  const plot=glanceHtml(id,track,{axis:true,tapPins:true,bands,dry,highlight,label,pins,
+    order:[['stop','water','bottle'],['food'],['drink']],ends:'Prevista '+arrival,
+    rest:marks.length?'Toca una marca o desliza':'Pasa el dedo por el perfil'});
+  const finish=supply?.finishMl>=1?'En meta · quedan '+volume(supply.finishMl)+(supply.finishHc>=.5?' con '+grams(supply.finishHc)+' HC':''):'';
+  return {plot:glanceKey(marks)+plot,steps:stepsHtml(marks,open,finish)};
+}
 
 const hasWind=w=>!w.out&&w.kind&&Number.isFinite(w.wind);
 // La muestra siguiente delimita el tramo incluso si queda fuera de la previsión.
@@ -71,7 +193,7 @@ export function packText(items,max=6){
 }
 /** Cuánto rato hay viento de cara, sumando todos los tramos. `ms(d)`: tiempo de paso. */
 export const headMs=(rows,total,ms)=>rows.reduce((n,w,i)=>hasWind(w)&&w.kind==='cara'?n+Math.max(0,ms(Math.min(total,rows[i+1]?.d??total))-ms(w.d)):n,0);
-export const skyHtml=(facts,plot,legend)=>`<section class="bf-card bf-sky" aria-label="La ruta y el tiempo"><p class="bf-air">${facts.map(([name,value])=>`<span>${name} <b>${esc(value)}</b></span>`).join('')}</p>${plot}${legend.length?`<p class="bf-legend">${legend.map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}</p>`:''}</section>`;
+export const skyHtml=(facts,plot,legend,steps='')=>`<section class="bf-card bf-sky" aria-label="Perfil, tomas, paradas y tiempo">${plot}${legend.length?`<p class="bf-legend">${legend.map(([c,t])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}</p>`:''}<p class="bf-air">${facts.map(([name,value])=>`<span>${name} <b>${esc(value)}</b></span>`).join('')}</p>${steps}</section>`;
 /** Horas de sol, ropa por tramos y equipo del día, con las mismas marcas que Tiempo. */
 export const wearHtml=(tips,gear,sun=[])=>tips.length||gear.length||sun.length?`<section class="bf-card briefing-group" aria-label="Sol, ropa y equipo"><h3 class="tv-section">Sol, ropa y equipo</h3>
   ${sun.length?`<p class="bf-air bf-sun">${sun.map(([name,at])=>`<span>${name} <b>${esc(at)}</b></span>`).join('')}</p>`:''}

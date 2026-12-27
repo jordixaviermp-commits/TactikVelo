@@ -14,7 +14,7 @@ import * as STRATS from '../estrategias.js';
 import * as HIST_LIB from '../historial.js';
 import {menuPanel,menuSearch,afterRideHtml,rideHtml} from '../menu.js';
 import {glanceHtml,glanceKey,glanceRead,heightText} from '../glance.js';
-import {moments,momentsHtml,dayHtml,skyHtml,wearHtml,sheetHtml,packText,briefingWind,headwinds} from '../briefing.js';
+import {moments,momentsHtml,dayHtml,skyHtml,wearHtml,sheetHtml,packText,briefingWind,headwinds,bottleText,carbsHtml,briefingMarks,briefingProfile,supplyPoints} from '../briefing.js';
 import {heroHtml,othersHtml,untilText} from '../home.js';
 import {pathSketch,savePaths,clearPaths} from '../en-ruta-paths.js';
 import * as mtbPlanner from '../mtb-planner.js';
@@ -64,7 +64,7 @@ function dashboard(view='completa') {
   const source = fs.readFileSync(new URL('../app.js',import.meta.url),'utf8')
     .replace(/^import .*$/gm,'').split('\nrenderHome();\nsharedFromHash();')[0];
   const api = vm.runInNewContext(source+'\n;update = () => {syncBottles(); retime(); saveLast(); renderTop()}; toast = () => {}; fetchFountains = () => {}; ({S,build,fetchDem,terrainRequest(f){ignElevation=f},rutaData,tiempoData,bookData,confidenceNow,wxAt,savedWx,arriveHtml,arrivalMax,pvClock,strategyArrival,surfaceEffect,loadRouteInputs,weekDays,weekRows,setWeek(v){Object.assign(WEEK,{key:weekKey(),at:Date.now(),memo:null,loading:false,err:""},v)},stepDelta,feedingPlan,fetchSurface,reviewSurface,resolveSurface,delayOverpass(request){overpass=()=>request},backupMap(f){surfaceTiles=f},coverMap(f){forestCover=f},waterComparison,chooseWaterRow,pvChanged,cutoffResults,noticeButton,noticeDestination,noticeEntries,avisosView,reviewNow(){pvChecked=pvTiming()},setPanel(id){plannerPage=id},readWx(){renderRest0();return document.getElementById("rest").innerHTML},renderTop,tacticaStart,strategyCheck,strategyApply,strategyEvaluate,tacticaOwn,noticeEntries,fuel,store,savePoi,poiPopup,poiData,waterPointInfo,stationRefills,refillsNow,saveLast,recentPlan,dwellsNow,viewInfoHtml,tacticInfoHtml,briefingHtml,briefingWater,inventoryState,K_INV,invRows,invData,menuHtml,timeRegistration,registerTimeActivity,briefingTotalsHtml,analyticsPlan,bestOfDay,wxKeyNow,retime,verdictData,applyEngine,mobileRoute,stepScenarios,stepEngines,stepConfidence,planDiagnostics,engineTimeline,pickEngine,engineWhy,adviceNow,analyticsSavePicker,setTableMode(key){weatherTableMode=key},setMotionHistory(rows){motionHistory=rows},setContestHistory(rows){contestHistory=rows},setUpdate(f){update=f},planTime,planTotal,drinkObj,foodSchedule,exportSettings,plannerRaceMode,plannerWeather,routeWork,departureCandidate,precisionFor,referenceTimeline,exportFIT,exportGPX,prepareRacePair,buildRacePair,studioTransfer,fitAlertsHtml,exportClimbs,catOf})', {
-    getComputedStyle:()=>({getPropertyValue:()=>''}), ...edge, ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, mtb2Study, astraStudy, energyFactor, ...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsClock, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
+    getComputedStyle:()=>({getPropertyValue:()=>''}), ...edge, ...USERSET, openMyFood(){}, openGarage(){}, openStart(){}, plural:ROWS.plural, foodIssues:NUTRI.foodIssues, ...STRATS, ...HIST_LIB, menuPanel, menuSearch, afterRideHtml, rideHtml, glanceHtml, glanceKey, glanceRead, heightText, moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds, bottleText, carbsHtml, briefingMarks, briefingProfile, supplyPoints, heroHtml, othersHtml, untilText, joinCells, paceCells, paceScale, paceMeans, diffPoints, countChanges, sheetIcon:k=>k, windFlow, ...layers, ...bookEdit, courseStops, pathSketch, savePaths, clearPaths, ...mtbPlanner, ...motionPlanner, mtb2Study, astraStudy, energyFactor, ...engineReasons, ...engineFolds, ...engineCompare, ...confidencePanel, ...drinkEffort, matchGround, motionSnapshot, isRoad, COMPANY, ...mtbRoute, ...habits, ...water, ...fit, ...strategy, Wizard, ...rider, ...bikeSetup, setTimeout, Blob, analyticsClock, analyticsDelta, hydrationReminders, portionTag, portionName, buildRacePlan, displayProfile, displayCues, displayTerrain, fingerprint, fitForSharing: f=>fitForSharing(f,{}),
     ...precision, ...work, ...settings, packAstraGrid, astraElevations, ignElevation:async()=>null, scheduleFuel, effectiveWorkConfig, autoCadence, R, clearTimeout, surfaceTiles:async()=>null, forestCover:async()=>[], freezePlan, analyzeRide, calibrationCandidate, calibrationReview, normalizeDisplay, DISPLAY_PRESETS, navigator:{}, matchMedia:()=>({matches:true}), AbortController, document, location, window:{addEventListener(){},location}, URLSearchParams, PACING_URL:'',
     ...xcm, ...distance, MutationObserver:class {observe(){}}, localStorage:{getItem(k){return mem.get(k)??null},setItem(k,v){mem.set(k,v)},removeItem(k){mem.delete(k)}}
   }, {filename:'app.js'});
@@ -568,7 +568,7 @@ test('Brífing separa la carga exacta de salida del consumo conservador hasta me
   assert.match(html,/2 × 625 ml/);
   assert.match(html,/data-briefing-need>1 L</);
   assert.doesNotMatch(html,/data-briefing-leg|data-sec="briefing-stops"/);
-  assert.match(html,/Hidratos al salir<\/span><strong>90 /);
+  assert.match(html,/Al salir<\/span><strong>90 /);
   assert.match(html,/Sodio al salir<\/span><strong>350 /);
   assert.match(html,/Hidratos previstos<\/span><b class="num">80 /);
   assert.match(html,/Sodio previsto<\/span><b class="num">300 /);
@@ -608,7 +608,7 @@ test('Brífing separa la recogida de la preparación en casa y avisa si no está
   assert.match(html,/data-briefing-leg>500 ml</);
   assert.match(html,/data-briefing-need>1 L</);
   assert.match(html,/Sin confirmar/);
-  assert.match(html,/Hidratos al salir<\/span><strong>70 /);
+  assert.match(html,/Al salir<\/span><strong>70 /);
   assert.match(html,/Sodio al salir<\/span><strong>200 /);
   assert.match(html,/data-briefing-progress>0\/3</);
   assert.match(html,/data-sec="briefing-stops"[\s\S]*1 recogida[\s\S]*data-inv="k-0"[\s\S]*Bidón de 600 ml/);
@@ -702,7 +702,7 @@ test('Tiempo: conserva el nivel de riesgo con varios motivos, las cifras y el er
 test('Brífing: cantidades existentes y desglose de inventario sin modificar ninguna configuración',()=>{
   const {api}=dashboard(), inv={totals:{hc:95,na:200,bikeHc:30,pocketHc:65,stopHc:20,objective:150,rest:35}};
   const before=JSON.stringify(inv), html=api.briefingTotalsHtml(inv);
-  assert.match(html,/95 <small>g/);
+  assert.match(html,/115 <small>g/);
   assert.match(html,/200 <small>mg/);
   assert.match(html,/<small class="planner-note">Faltan 35 g para el objetivo<\/small>/);
   assert.match(html,/En la bici.*30 g/);

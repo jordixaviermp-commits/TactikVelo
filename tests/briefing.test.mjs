@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {headwinds,firstRain,moments,packText,headMs,briefingWind} from '../briefing.js';
+import {headwinds,firstRain,moments,packText,headMs,briefingWind,bottleText,briefingCarbs,briefingMarks,briefingProfile,supplyPoints} from '../briefing.js';
 import {heroHtml,untilText} from '../home.js';
 
 const row=(d,kind,wind=20,x={})=>({d,kind,wind,gust:wind+10,...x});
@@ -73,4 +73,49 @@ test('Inicio destaca Compartir solo con plan, sea cual sea el día de la salida'
     assert.match(html,/data-home-garmin="ruta-1"/);
     assert.doesNotMatch(card(start,false),/lib-share|data-next|data-home-garmin/);
   }
+});
+
+test('Los bidones conservan la mezcla individual, incluso con el mismo volumen',()=>{
+  assert.equal(bottleText([{n:2,ml:600,hc:60}]),'2 × 600 ml\n60 g HC por bidón');
+  assert.equal(bottleText([{n:1,ml:600,hc:0},{n:1,ml:600,hc:60}]),'600 ml · Solo agua\n600 ml · 60 g HC');
+  assert.match(bottleText([{n:1,ml:500,hc:0,na:200}]),/Sales · 0 g HC/);
+});
+
+test('El polvo ya sale en el maillot, el bidón recogido se cuenta lleno y solo se consume una parte',()=>{
+  const bike={bottles:[{n:1,hc:30},{n:1,hc:51}],sachets:{n:2,hc:41}};
+  const totals={bikeLoaded:81,pocketHc:40,stopHc:25,hc:180,pickHc:30,refillHc:45,objective:210};
+  const supply={events:[{kind:'pick',ml:600,hc:60},{kind:'refill',ml:900,hc:65}]};
+  const {start,collect,total,notes}=briefingCarbs({bike,totals},supply);
+  assert.deepEqual([start,collect,total],[202,85,205]);
+  assert.match(notes.join(' '),/2 sobres al salir \(81 g\)/);
+  assert.equal(briefingCarbs({bike:{...bike,sachets:null},totals},supply).collect,150);
+});
+
+test('El perfil mantiene comida, bebida, puesto, recarga y recogida con kilómetros y horas',()=>{
+  const total=40000,d=18000,clock=x=>x===d?'00:44 +1':'00:12 +1';
+  const items=[{n:1,food:{kind:'gel',name:'Gel <prueba>',hc:30}},{n:1,food:{kind:'bebida',name:'Isotónica',hc:20}}];
+  const points=supplyPoints([{d,ms:100},{d,ms:100,ml:600,hc:40}],{events:[
+    {kind:'refill',ms:100,ml:500,hc:0},{kind:'pick',ms:100,ml:600,hc:40,leftMl:200,leftHc:12}
+  ]},'agua');
+  const marks=briefingMarks({total,clock,meals:[{d,items},{d:500,items:[]}],drinks:[{d:8000,portion:1}],
+    points,stops:[{kind:'stop',d,title:'Puesto A'}]});
+  assert.deepEqual(marks.map(m=>m.kind),['drink','stop','water','bottle','food','drink']);
+  assert.match(marks[0].label,/¼ bidón/);
+  assert.match(marks[2].label,/Rellena 500 ml · agua/);
+  assert.match(marks[3].label,/200 ml \(12 g HC\).*600 ml · 40 g HC/);
+  assert.equal(marks[4].at,'00:44 +1');
+  const graph=briefingProfile({id:'trial',track:{distance:total,points:[]},marks,read:()=>'',dry:[],arrival:'01:00 +1'});
+  assert.match(graph.plot,/gl-axis/);
+  assert.match(graph.plot,/km 18,0 · 00:44 \+1 · Gel &#60;prueba&#62; · 30 g/);
+  assert.doesNotMatch(graph.plot+graph.steps,/<prueba>|undefined|NaN/);
+  assert.equal(graph.steps.match(/<li>/g).length,6);
+});
+
+test('La ultra agrupa símbolos sin perder pasos ni alterar el recuento',()=>{
+  const marks=Array.from({length:80},(_,i)=>({d:i*2000,kind:'food',at:'09:45',label:'Barrita '+i}));
+  const {steps,plot}=briefingProfile({id:'ultra',track:{distance:160000,points:[]},marks,read:()=>'',dry:[],arrival:'23:55'});
+  assert.equal(steps.match(/<li>/g).length,80);
+  assert.match(steps,/Barrita 79/);
+  assert.match(plot,/80 tomas/);
+  assert.ok(plot.match(/class="gl-pin /g).length<20);
 });

@@ -2023,6 +2023,88 @@ test('drinkPlan etiqueta de dónde sale cada bidón y la suma por origen es lo b
   assert.ok(Math.abs(por.start + por.refill + por.pick - dp.hcAt(6 * H)) < 1e-6);
 });
 
+test('drinkPlan solo incluye el balance a petición y distingue el sobrante de una recarga', () => {
+  const H = 3600000;
+  const opts = {mlh: 400, bottles: R.bottlesFrom([{ml: 600, hc: 60}])};
+  const plain = R.drinkPlan(H, opts);
+  assert.ok(!('supply' in plain));
+  assert.deepEqual(R.drinkPlan(H, {...opts, traceSupply: true}).supply,
+    {events: [], finishMl: 200, finishHc: 20});
+  const plan = R.drinkPlan(H, {...opts, traceSupply: true, refills: [H/2, H/2]});
+  assert.deepEqual(plan.supply, {events: [
+    {ms: H/2, kind: 'refill', ml: 200, hc: 20, leftMl: 0, leftHc: 0}
+  ], finishMl: 400, finishHc: 40});
+  assert.equal(plan.hcAt(H), plain.hcAt(H));
+});
+
+test('drinkPlan sustituye la mezcla anterior una sola vez y después completa lo que falta', () => {
+  const H = 3600000;
+  const plan = R.drinkPlan(1.5*H, {mlh: 400, bottles: R.bottlesFrom([{ml: 600, hc: 60}]),
+    refills: [H/2, H], refill: {ml: 500, hc: 25, na: 100}, traceSupply: true});
+  assert.deepEqual(plan.supply, {events: [
+    {ms: H/2, kind: 'refill', ml: 600, hc: 30, leftMl: 400, leftHc: 40},
+    {ms: H, kind: 'refill', ml: 200, hc: 10, leftMl: 0, leftHc: 0}
+  ], finishMl: 400, finishHc: 20});
+  assert.equal(plan.hcAt(1.5*H), 40);
+});
+
+test('drinkPlan distingue recoger con hueco libre, sustituir un bidón y rellenar en ese mismo punto', () => {
+  const H = 3600000, ms = H/2;
+  const opts = {mlh: 400, bottles: R.bottlesFrom([{ml: 500, hc: 50},
+    {ml: 600, hc: 30, pick: {d: 1000}}], () => ms)};
+  const pick = {ms, kind: 'pick', ml: 600, hc: 30, leftMl: 0, leftHc: 0};
+  assert.deepEqual(R.drinkPlan(H, {...opts, holders: 2, traceSupply: true}).supply,
+    {events: [pick], finishMl: 700, finishHc: 40});
+  const replaced = {...pick, leftMl: 300, leftHc: 30};
+  assert.deepEqual(R.drinkPlan(H, {...opts, traceSupply: true}).supply,
+    {events: [replaced], finishMl: 400, finishHc: 20});
+  const concurrent = {...opts, refills: [ms], refill: {ml: 500, hc: 0, na: 0}};
+  const saved = structuredClone(concurrent);
+  const before = R.drinkPlan(H, concurrent), after = R.drinkPlan(H, {...concurrent, traceSupply: true});
+  assert.deepEqual(after.supply, {events: [
+    {ms, kind: 'refill', ml: 0, hc: 0, leftMl: 0, leftHc: 0}, replaced
+  ], finishMl: 400, finishHc: 20});
+  assert.deepEqual(after.legs, before.legs);
+  assert.equal(after.hcAt(H), before.hcAt(H));
+  assert.equal(after.runOut, before.runOut);
+  assert.deepEqual(concurrent, saved);
+});
+
+test('drinkPlan completa únicamente los bidones que se conservan al recoger varios a la vez', () => {
+  const H = 3600000, ms = H/2;
+  const bottles = R.bottlesFrom([{ml: 750, hc: 75}, {ml: 500, hc: 50}, {ml: 600, hc: 30},
+    {ml: 800, hc: 40, pick: {d: 1000}}, {ml: 900, hc: 45, pick: {d: 1000}}], () => ms);
+  const plan = R.drinkPlan(H, {mlh: 400, bottles, refills: [ms], traceSupply: true});
+  assert.deepEqual(plan.supply, {events: [
+    {ms, kind: 'refill', ml: 200, hc: 20, leftMl: 0, leftHc: 0},
+    {ms, kind: 'pick', ml: 800, hc: 40, leftMl: 500, leftHc: 50},
+    {ms, kind: 'pick', ml: 900, hc: 45, leftMl: 600, leftHc: 30}
+  ], finishMl: 2250, finishHc: 140});
+});
+
+test('drinkPlan conserva fracciones y evita restos ficticios por redondeo o falta de agua', () => {
+  const H = 3600000, bottles = R.bottlesFrom([{ml: 500, hc: 30}]);
+  const {supply} = R.drinkPlan(H, {mlh: 500, bottles, refills: [H/3], traceSupply: true});
+  assert.ok(Math.abs(supply.events[0].ml - 500/3) < 1e-8);
+  assert.equal(supply.events[0].hc, 10);
+  assert.equal(supply.finishHc, 10);
+  const empty = R.drinkPlan(3*H, {mlh: 500, bottles, refills: [2*H], traceSupply: true});
+  assert.equal(empty.runOut, H);
+  assert.deepEqual(empty.supply, {events: [
+    {ms: 2*H, kind: 'refill', ml: 500, hc: 30, leftMl: 0, leftHc: 0}
+  ], finishMl: 0, finishHc: 0});
+});
+
+test('inventory conserva los HC del puesto en una edición manual sin sumar de nuevo lo del maillot', () => {
+  const {totals} = R.inventory({tomas: [{ms: 1, station: 'Puesto', items: [
+    {id: 'avit', n: 1, food: {...R.AVIT_FOOD, hc: 45}},
+    {id: 'gel', n: 1, food: {id: 'gel', kind: 'gel', name: 'Gel', hc: 30}}
+  ]}], totalMs: 3600000, gph: 75});
+  assert.equal(totals.stopHc, 45);
+  assert.equal(totals.hc, 30);
+  assert.equal(totals.rest, 0);
+});
+
 test('inventory con drinkBySrc cuenta recargas y bidones que coges, como el plan de ingesta', () => {
   const H = 3600000;
   const gel = { id: 'gel', name: 'Gel', hc: 25, na: 50, kind: 'gel' };

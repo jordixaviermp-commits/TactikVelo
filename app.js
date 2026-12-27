@@ -56,7 +56,7 @@ import { PANTRY_ON, readSettings, writeSettings, mergeSettings, sameSettings, se
 import { menuPanel, menuSearch, afterRideHtml, rideHtml } from './menu.js';
 import { glanceHtml, glanceRead, heightText,glanceKey} from './glance.js';
 import { icon as sheetIcon } from './book-view.js';
-import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds } from './briefing.js';
+import { moments, momentsHtml, dayHtml, skyHtml, wearHtml, sheetHtml, packText, briefingWind, headwinds, bottleText, carbsHtml, briefingMarks, briefingProfile, supplyPoints } from './briefing.js';
 import {isXcm, compareImport, importHint, stagePlan, stageHtml} from './xcm-stage.js';
 import {distancePlan,distanceHtml,isUltra,routeLight,segmentDemand,dayClock,lightLabels} from './gravel-ultra.js';
 import { heroHtml, homeGarminHtml, othersHtml, untilText } from './home.js';
@@ -83,7 +83,7 @@ import { buildTubeSheet } from './tubo.js';
 import { buildTubeStrips } from './tubo-tiras.js';
 
 // Versión del código cargado, no de una consulta a la red. Mantener sincronizada con CACHE en sw.js.
-const APP_VERSION = 'v195';
+const APP_VERSION = 'v196';
 const versionHtml = () => `<span class="app-version" aria-label="Versión de TactikVelo ${APP_VERSION}">${APP_VERSION}</span>`;
 document.querySelector('.brandstatic')?.insertAdjacentHTML('beforeend', versionHtml());
 const main = document.getElementById('main');
@@ -814,15 +814,15 @@ const K_INV = (id) => `tv-inv-${id}`, K_POCKETS = 'tv-bolsillos';
 /** ¿Quiere el reparto por bolsillos? Es opcional y viene apagado: por defecto, una sola lista de lo que va en el maillot. */
 const pocketsOn = () => store.get(K_POCKETS, false) === true;
 function invData() { return withPlan(() => invDataPlan()); }
-function invDataPlan() {
-  const tomas = S.feeding ? feeding() : [], picks = picksNow();
+function invDataPlan(tomas=S.feeding?feeding():[], drink=null) {
+  const picks = picksNow();
   const F = fuel(), refHc = F.refillWith === 'igual' ? F.bottles.some((b) => !b.pick && b.hc > 0) : (foodsById()[F.refillWith]?.hc || 0) > 0;
   const stops = [...picks.map((x) => x.ms), ...(S.feeding && refHc ? [...refillsNow().map((r) => r.ms), ...stationRefills().map((x) => x.ms)] : []), ...tomas.filter((t) => t.items.some((i) => i.id === R.AVIT_FOOD.id)).map((t) => t.ms)].filter((x) => x > 0);
   // lo que bebes de cada origen (al salir, recargas, bidones que coges): es lo que cuenta el plan de ingesta
   let drinkBySrc = null;
   if (S.feeding) {
     drinkBySrc = { start: { hc: 0, na: 0 }, refill: { hc: 0, na: 0 }, pick: { hc: 0, na: 0 } };
-    for (const l of drinkObj().legs) { const o = drinkBySrc[l.src]; if (o) { o.hc += l.hc * (l.ms1 - l.ms0); o.na += l.na * (l.ms1 - l.ms0); } }
+    for (const l of (drink||drinkObj()).legs) { const o = drinkBySrc[l.src]; if (o) { o.hc += l.hc * (l.ms1 - l.ms0); o.na += l.na * (l.ms1 - l.ms0); } }
   }
   return R.inventory({ tomas, bottles: bottleGroups(), picks, sachets: powderSachets(), totalMs: S.tl.total, gph: S.gph, firstStopMs: stops.length ? Math.min(...stops) : null, byPocket: pocketsOn(), drinkBySrc });
 }
@@ -859,9 +859,9 @@ function briefingTotalsHtml(inv) {
   const note=totals.gap ? 'Faltan '+int(totals.gap)+' g para el objetivo'
     : totals.extra ? int(totals.extra)+' g sobre el objetivo'
     : t.objective ? 'Objetivo de '+int(t.objective)+' g' : 'Sin objetivo fijado';
-  return `<div class="br-plan-title"><b>Consumo en ruta</b><small>${t.stopHc?'Sin incluir paradas':S.exp?.engine?engineName():'Plan conservador'}</small></div><div class="briefing-totals" role="group" aria-label="Consumo previsto en ruta, sin aportes de las paradas">
-    <div><span class="eyebrow">Hidratos previstos</span><b class="num">${int(t.hc)} <small>g</small></b></div>
-    <div><span class="eyebrow">Sodio previsto</span><b class="num">${int(t.na)} <small>mg</small></b></div>
+  return `<div class="br-plan-title"><b>Consumo en ruta</b><small>${S.exp?.engine?engineName():'Plan conservador'}</small></div><div class="briefing-totals" role="group" aria-label="Consumo previsto en ruta">
+    <div><span class="eyebrow">Hidratos previstos</span><b class="num">${int(t.hc+t.stopHc)} <small>g</small></b></div>
+    <div><span class="eyebrow">${t.stopHc?'Sodio sin paradas':'Sodio previsto'}</span><b class="num">${int(t.na)} <small>mg</small></b></div>
   </div>${parts.length? `<details class="briefing-breakdown" data-sec="briefing-breakdown" ${isOpen('briefing-breakdown',false)?'open':''}><summary><b>Desglose de hidratos</b><small class="planner-note">${note}</small><span>Detalles</span></summary>
     <ul class="briefing-parts">${parts.map(p=>`<li><span><i class="ib-${p.key}"></i>${esc(p.label)}</span><b class="num">${int(p.g)} g</b></li>`).join('')}</ul>${totals.drinkNote?'<p class="hint">'+esc(totals.drinkNote)+'</p>':''}</details>`:''}`;
 }
@@ -998,15 +998,27 @@ function briefingRouteHtml(inv,m,st) {
   const review=schedule.length?`<details class="planner-detail" data-sec="briefing-stops" ${isOpen('briefing-stops')?'open':''}>
     <summary><b>En ruta</b><small class="planner-note">${schedule.join(' · ')}</small><span>Detalles</span></summary>
     ${lines?`<ul class="br-stops">${lines}</ul>`:''}${briefingGroup('Recogidas en ruta',supplies,st)}
-    ${served?`<p class="hint">En las paradas se cuentan aparte ${int(served)} g de hidratos.</p>`:''}
+    ${served?`<p class="hint">El consumo total incluye ${int(served)} g de hidratos de las paradas.</p>`:''}
     ${plannerButton('f-paradas','Revisar paradas','br-text')}
   </details>`:'';
-  const curve=routeWork(),n=S.feeding?foodSchedule().count:0;
+  const curve=routeWork(),n=inv.schedule.count;
   const work=curve?`<div class="br-work"><b><span class="num">${int(curve.total)} kJ</span> previstos</b><small>${n?n+(n===1?' toma prevista':' tomas previstas'):'Sin tomas previstas'}</small>${plannerButton('trabajo','Ver análisis','br-text')}</div>`:'';
   return `<div class="br-more">${review}${briefingTotalsHtml(inv)}${work}
     ${S.climbs.length?`<details class="planner-detail"><summary><b>Última subida</b><span>Detalles</span></summary>${climbWork(S.climbs.at(-1))}</details>`:''}</div>`;
 }
-/** Lo primero del Brífing (`top`): el día, lo crítico, la chuleta y la ruta con su viento. Lo que pasa a cada hora (`hours`) va después de lo que se lleva. */
+// Conserva las distancias del plan de alimentación antes de aplicar el reloj de paso.
+// Un punto sin agua tampoco puede aportar un bidón al balance de este resumen.
+function briefingInventory(){
+  return withPlan(()=>{
+    const schedule=foodSchedule(),{total,options,refills,picks}=waterInputs();
+    const unavailable=new Set(picks.filter(x=>x.unavailable).map(x=>x.ms));
+    const drink=R.drinkPlan(total,{...options,traceSupply:true,
+      bottles:options.bottles.filter(b=>!unavailable.has(b.pickMs)),
+      refills:refills.filter(r=>!r.unavailable).map(r=>r.ms)});
+    return {...invDataPlan(schedule.tomas,drink),schedule,supply:drink.supply,
+      drinks:drinkRemindersFor(S.tl,schedule,workConfig(),drink)};
+  });
+}
 function briefingDay(m,inv=null){
   // Los cortes conservan el mismo reloj de Objetivos, también en Automático.
   const xcm=isXcm(S.pace),gravel=S.pace.profile==='gravel';
@@ -1020,35 +1032,49 @@ function briefingDay(m,inv=null){
     const end=S.start+tl.total,arrival=R.arrivalClocks(S.start,tl.total,plannerMargin()),sun=lightForRoute(S.start,end),sts=stations().map(briefingPoint),kj=routeWork()?.total,bad=noticeEntries().filter(r=>r.level==='bad'&&!String(r.id).startsWith('data-'));
     const nums=k=>raw.map(w=>w[k]).filter(Number.isFinite),pop=nums('rainProb'),feels=nums('temp'),gust=nums('gust');
     const {cuts,against,share,partial}=briefingWind(rows,T,d=>R.timeAt(P,tl.t,d),kinds);
-    const points=(m?.points||[]).filter(p=>p.d>0&&p.d<T),stops=[
-      ...points.filter(p=>!sts.some(s=>s.water&&Math.abs(s.d-p.d)<300)).map(p=>({d:p.d,kind:p.ml!=null?'bottle':'water',go:'f-paradas',title:p.ml!=null?'Coge un bidón de '+p.ml+' ml':'Rellena bidones',note:[p.name||p.font,p.confirmed?'agua registrada':p.ml!=null?'':'sin confirmar'].filter(Boolean).join(' · ')||'Punto previsto',level:p.ml==null&&!p.confirmed?'warn':''})),
-      ...sts.filter(x=>x.d<T).map(x=>({d:x.d,kind:'stop',go:'f-paradas',title:x.name||'Avituallamiento',note:[x.stop?x.stop+' min':'sin parar',x.water?'agua':'',x.food==='no'?'':'comida'].filter(Boolean).join(' · ')})),
-      ...S.wps.filter(w=>w.stop>0&&w.type!=='oficial'&&w.d<T&&!points.some(p=>Math.abs(p.d-w.d)<300)).map(w=>({d:w.d,kind:'stop',go:'f-paradas',title:w.name||'Parada',note:w.stop+' min'}))];
+    const points=(m?.points||[]).filter(p=>p.d>0&&p.d<T);
+    const supplies=supplyPoints(points,inv?.supply||{events:[]},m?.official?'agua':inv?refillName():'');
+    const posts=[
+      ...sts.filter(x=>x.d<T).map(x=>({d:x.d,kind:'stop',go:'f-paradas',title:x.name||'Avituallamiento',
+        note:[x.stop?x.stop+' min':'sin parar',x.water&&(!m||points.some(p=>p.ml==null&&Math.abs(p.d-x.d)<1))?'agua':'',x.food==='no'?'':'comida'].filter(Boolean).join(' · ')})),
+      ...S.wps.filter(w=>!m?.official&&w.stop>0&&w.type!=='oficial'&&w.d<T)
+        .map(w=>({d:w.d,kind:'stop',go:'f-paradas',title:w.name||'Parada',note:w.stop+' min'}))];
+    // Un puesto puede dar agua y otro bidón sin que eso añada dos paradas.
+    const stops=[...posts];
+    for(const p of supplies){
+      if(p.skip||stops.some(s=>Math.abs(s.d-p.d)<1))continue;
+      stops.push({d:p.d,kind:p.kind,go:'f-paradas',title:p.ml!=null?'Coge un bidón de '+p.ml+' ml':'Rellena bidones',
+        note:[p.name||p.font,p.confirmed?'agua registrada':p.ml!=null?'':'sin confirmar'].filter(Boolean).join(' · ')||'Punto previsto',
+        level:p.ml==null&&!p.confirmed?'warn':''});
+    }
+    const firstSupply=supplies.find(p=>!p.skip);
     const sunsets=(sun?.nights||[]).filter(n=>n.from>S.start).map(n=>({d:R.distAtTime(P,tl.t,n.from-S.start),at:at(n.from)}));
     const list=moments({rows,total:T,clock,stops,climbs:shown().map(c=>({name:climbName(c)||'Subida '+climbNo(c),d0:c.start,d1:c.end,gain:c.gain,avg:c.avg})),dry,sunsets});
-    glanceRead('briefing',d=>{
+    const read=d=>{
       const w=rows.findLast(w=>w.d<=d),base=clock(d)+' · '+heightText(S.track,d,R.gradeAt(P,d,150));
       if(!w||w.out)return base+(rows.length?' · Sin previsión':'');
       return base+(w.kind&&Number.isFinite(w.wind)?' · '+int(w.wind)+' km/h '+KIND_TXT[w.kind]:' · Sin datos de viento')+(Number.isFinite(w.temp)?' · '+int(w.temp)+' °C':'');
-    });
+    };
     const wait=S.sources?.weather===false?'Previsión apagada':S.wxLoading?'Cargando la previsión':'Sin previsión todavía';
     const air=feels.length?[...new Set([int(Math.min(...feels)),int(Math.max(...feels))])].join('–')+'°':'—';
     const facts=raw.length?[['Aire',air],['Rachas',gust.length?int(Math.max(...gust))+' km/h':'—'],['Lluvia',pop.length?int(Math.max(...pop))+' %':'—']]:[['Tiempo',wait]];
     if(partial)facts.push(['Previsión','parcial']);
     const spans=headwinds(rows,T),worst=spans.sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0],halts=list.filter(x=>['water','bottle','stop'].includes(x.kind)),halt=halts[0];
-    const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0),sizes=[...cans.reduce((M,b)=>M.set(b.ml,(M.get(b.ml)||0)+b.n),new Map())].map(([ml,n])=>n+' × '+ml+' ml').join(' + ');
-    const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0),meals=inv&&S.feeding?foodSchedule().tomas.filter(t=>t.items.some(x=>x.food?.kind!=='bebida')):[];
+    const cans=inv?.bike.bottles||[],count=cans.reduce((n,b)=>n+b.n,0);
+    const food=inv?inv.pockets.flatMap(k=>k.items):[],pieces=food.reduce((n,x)=>n+x.n,0);
+    const marks=briefingMarks({total:T,clock,meals:inv?.schedule.tomas||[],drinks:inv?.drinks||[],points:supplies,stops});
+    const firstMeal=marks.find(x=>x.kind==='food');
     // El objetivo incluye la bebida. Los gramos del maillot solo describen lo que se lleva al salir.
     const hourly=m?.official?officialGph():S.gph;
     const source=m?.official?'Puestos':!S.gphAuto?'Manual':S.pace.intent==='custom'?'Plan':'Motor';
     const none={note:'Sin plan todavía',sub:'Toca para configurarlo',value:'—'},tiles=[
-      !m?{kind:'bottle',name:'Beber',...none}:{kind:'bottle',go:m.official?'f-paradas':'f-bidones',name:'Beber',value:briefingVolume(m.load),note:m.official?'de capacidad':sizes||'Sin bidones',sub:m.first&&m.first.d<T?`${m.first.ml!=null?'Coge otro':'Rellena'} en el km ${km(m.first.d)}`:'Sin rellenos',level:m.assessment.state==='deficit'?'bad':'',art:count?`<span class="br-can">${CAN.repeat(Math.min(3,count))}</span>`:''},
+      !m?{kind:'bottle',name:'Beber',...none}:{kind:'bottle',go:m.official?'f-paradas':'f-bidones',name:'Beber',value:briefingVolume(m.load),note:m.official?'de capacidad':bottleText(cans)||'Sin bidones',sub:firstSupply?`${firstSupply.ml!=null?'Coge otro':'Rellena'} en el km ${km(firstSupply.d)}`:'Sin rellenos',level:m.assessment.state==='deficit'?'bad':'',art:count?`<span class="br-can">${CAN.repeat(Math.min(3,count))}</span>`:''},
       !m?{kind:'food',name:'Comer',...none}:{
         kind:'food',name:'Comer',go:m.official?'f-paradas':'f-lista',value:int(hourly)+' g/h',unit:source,
         description:'Objetivo de hidratos por hora entre comida y bebida',
         detail:m.official?'':pieces?int(inv.totals.pocketHc)+' g en '+pieces+(pieces===1?' ud.':' uds.'):'',
         note:m.official?int(hourly*m.total/3600000)+' g de hidratos en los avituallamientos':packText(food)||'Nada en el maillot',
-        sub:!m.official&&meals.length?'Primera toma, '+passClock(meals[0].d):''},
+        sub:firstMeal?'Primera toma, '+firstMeal.at:''},
       {kind:'wind',go:'wx-chart',name:'Viento de cara',value:!cuts.length?'—':against>=60000?dur(against):against>0?'<1 min':'Nada',
         note:!cuts.length?(raw.length?'Sin datos de viento':wait):partial?'Previsión parcial':worst?`${spans.length>1?'Sobre todo de':'De'} ${clock(worst.from)} a ${clock(worst.to)}`:'En toda la ruta',
         sub:partial?`${int(share*100)} % de los km con datos`:worst?`${int(share*100)} % de la ruta, hasta ${int(worst.wind)} km/h`:'',level:against/planTotal()>=.4?'warn':''},
@@ -1066,13 +1092,14 @@ function briefingDay(m,inv=null){
       volume:briefingVolume,prudent:!S.exp.engine&&!!S.tlSlow,compact:xcm}):'';
     const highlight=key?{from:key.start,to:key.end}:long?.highlight;
     const focusLabel=key?(plan.key.wall?'Muro clave':'Subida clave'):long?.track?'Pista y sendero':long?.problem?'Tramo a revisar':'Tramo más largo';
-    const label='Perfil de la ruta con el viento y las paradas'+(highlight&&S.track.hasEle?', '+focusLabel+' del km '+km(highlight.from)+' al '+km(highlight.to):'');
-    const plot=glanceHtml('briefing',S.track,{bands:cuts,dry,highlight,pins:list.filter(x=>['water','bottle','stop'].includes(x.kind)),label,ends:'Prevista '+arrival.at});
+    const label='Perfil de la ruta con el viento, las tomas y las paradas'+(highlight&&S.track.hasEle?', '+focusLabel+' del km '+km(highlight.from)+' al '+km(highlight.to):'');
+    const {plot,steps}=briefingProfile({id:S.raceView?'briefing-saved':'briefing',track:S.track,
+      marks,read,bands:cuts,dry,highlight,label,arrival:arrival.at,open:isOpen('briefing-steps'),supply:inv?.supply});
     const legend=cuts.length?[[kinds.cara,'De cara'],[kinds.lateral,'Lateral'],[kinds.poco,'Poco'],[kinds.favor,'A favor']]:[];
     if(dry.length)legend.push(['var(--bad)','Sin agua']);
     if(highlight&&S.track.hasEle)legend.push(['var(--meteo)',focusLabel]);
     return {light:lightLabels(S.start,end,sun),top:dayHtml({name:S.name,day:dayShort(S.start),start:hm(S.start),end:arrival.at,range:arrival.margin,time:clockDuration(tl.total),bad,facts:[km(T)+' km',S.track.hasEle?'+'+int(S.track.gain)+' m':'',Number.isFinite(kj)?int(kj)+' kJ':'',untilText(S.start)]})+
-      sheetHtml(tiles)+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend),hours:momentsHtml(list)};
+      sheetHtml(tiles)+carbsHtml(inv,m&&clockDuration(m.total))+(stage?stageHtml(stage,plan):'')+blocks+skyHtml(facts,plot,legend,steps),hours:momentsHtml(list)};
   });
 }
 function briefingWear(light){
@@ -1083,7 +1110,7 @@ function briefingHtml() {
   if(!S.feeding&&!officialOnly()){const day=briefingDay(null);return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col"><div class="briefing-empty pv-priority"><b>Inventario de salida</b>
     <p class="hint">Crea tu TactikVelo en modo Rápida o Completa para ver los bidones y la comida de esta ruta.</p>
     <button type="button" class="btn small" data-act="step-configure">Configurar estrategia</button></div></div><div class="bf-col">${briefingWear(day.light)}${day.hours}</div></section>`;}
-  const inv=officialOnly()?null:invData(), m=briefingWater(inv);
+  const inv=officialOnly()?null:briefingInventory(), m=briefingWater(inv);
   const day=briefingDay(m,inv),top=briefingWaterHtml(m,inv);
   if(m.official)return `<section class="briefing br-official" aria-label="Brífing"><div class="bf-top">${day.top}</div><div class="bf-col">${top}<div class="tv-panel br-official-plan">
     <h3>Inventario de salida</h3><b>Hidratos del plan · ${int(officialGph()*m.total/3600000)} g</b>${officialLegsHtml()}</div></div><div class="bf-col">${briefingWear(day.light)}${day.hours}</div></section>`;
@@ -1092,7 +1119,7 @@ function briefingHtml() {
   const units=inv.pockets.reduce((n,pk)=>n+pk.items.reduce((a,i)=>a+i.n,0),0);
   const summary=`<div class="br-loaded" aria-label="Contenido al salir">
     <div><span>En el maillot</span><strong>${units} <small>${units===1?'ud.':'uds.'}</small></strong></div>
-    <div><span>Hidratos al salir</span><strong>${int(t.bikeLoaded+t.pocketHc)} <small>g</small></strong></div>
+    <div><span>HC en bidones</span><strong>${int(t.bikeLoaded)} <small>g</small></strong></div>
     <div><span>Sodio al salir</span><strong>${int(sodium)} <small>mg</small></strong></div>
   </div>`;
   return `<section class="briefing" aria-label="Brífing"><div class="bf-top">${day.top}</div>
@@ -7170,12 +7197,12 @@ function foodSchedule(tl=null,settings=workConfig(),tomas=withPlan(feedingPlan))
   const result=scheduleFuel({...shared,config:autoCadence({...shared,config})});
   return result.dynamic?result:{...result,tomas:result.tomas.map(f=>({...f,ms:R.timeAt(S.track.points,timeline.t,f.d)}))};
 }
-function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig()) {
+function drinkRemindersFor(tl=S.tl, schedule=null, config=workConfig(), drink=null) {
   if(!S.feeding||!config.drinkPortion||!tl)return [];
   const calculate=()=>{
     const food=schedule||foodSchedule(tl,config);
     const water=[...usedWaterNow(),...picksNow()].map(q=>({...q,ms:R.timeAt(S.track.points,tl.t,q.d)}));
-    return hydrationReminders({points:S.track.points,tl,legs:drinkObjPlan().legs,
+    return hydrationReminders({points:S.track.points,tl,legs:(drink||drinkObjPlan()).legs,
       portion:config.drinkPortion,meals:food.tomas,water,terrain:S.pace.terrain});
   };
   return tl===S.tl?calculate():withTimeline(tl,S.etas,S.along,calculate);
