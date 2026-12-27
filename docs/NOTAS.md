@@ -2,6 +2,14 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v207 · Mapa + XCM a media pantalla
+
+En Race Display, abre Mapa + XCM para elegir dos datos bajo el mapa. De inicio se muestran potencia de 3 segundos y trabajo acumulado en kJ. Puedes ver el resultado en el simulador. La pantalla principal y la banda de tres datos mantienen sus propios ajustes.
+
+En el Edge, coloca el campo TactikVelo a lo ancho de la mitad inferior de la página de mapa. Desde la v70, el campo detecta el tamaño y usa los ajustes de Connect IQ. Para que el plan indique qué dos datos mostrar, activa «Enviar los dos campos con el plan» y usa la v71 o posterior. Al editar uno de los dos campos se activa el envío. Desmarca la opción para mantener el formato anterior.
+
+El perfil se desplaza al avanzar. La estrella indica la posición prevista y el punto verde, la tuya. GEL y BEBIDA cuentan los avisos del plan que ya has alcanzado. El consumo real queda a tu criterio.
+
 ## v206 · Un solo menú para compartir
 
 Inicio, los dos botones de Compartir del Planner y Mis rutas abren «Llevar y compartir» con los mismos grupos y acciones. Comprueba el nombre y la salida junto al trazado. El Planner usa la estrategia en curso. Inicio y Mis rutas usan el plan de la tarjeta elegida.

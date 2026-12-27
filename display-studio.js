@@ -10,14 +10,26 @@ export function mapSlots(prefs){
 // El orden 0–15 coincide con los ajustes de campos de Connect IQ.
 export const FIELD66 = ['Potencia 3 s','Potencia objetivo','Velocidad media','NP tramo','NP ruta','Velocidad actual','Pulso','Cadencia','Altitud','Trabajo total (kJ)','Tiempo en desvíos','Desfase real','Desfase sin desvíos','Próximo avituallamiento','Distancia restante','Tiempo transcurrido','NP subida','Potencia objetivo de subida','Tiempo de subida','Tiempo objetivo de subida','Distancia a cima'];
 export const DEFAULT66 = {race66:[0,1,2,3],climb66:[0,16,17,18,19],xcm66:[0,9]};
+// Media pantalla con perfil. Si falta esta preferencia, decide Connect IQ.
+// La banda de tres campos (M) y la pantalla XCM completa son independientes.
+export const SPLIT71_FIELDS = Object.freeze([0,9,1,5,6,7,8,15]);
+function validSplit71(pair){
+  return Array.isArray(pair)&&pair.length===2&&pair[0]!==pair[1]&&
+    SPLIT71_FIELDS.includes(pair[0])&&SPLIT71_FIELDS.includes(pair[1]);
+}
+export function splitSlots(prefs){
+  return validSplit71(prefs?.split71)?[...prefs.split71]:[0,9];
+}
 function slots66(key,a){
   return Array.isArray(a)&&a.length===DEFAULT66[key].length&&new Set(a).size===a.length&&
     a.every(x=>Number.isInteger(x)&&x>=0&&x<(key==='climb66'?21:16));
 }
 function studio66(value){
-  if(value?.v66!==true)return {};
+  const split=validSplit71(value?.split71);
+  if(value?.v66!==true&&!split)return {};
   const result={v66:true};
   for(const key of Object.keys(DEFAULT66))result[key]=[...(slots66(key,value[key])?value[key]:DEFAULT66[key])];
+  if(split)result.split71=[...value.split71];
   return result;
 }
 export const DISPLAY_PRESETS = {
@@ -234,13 +246,20 @@ function write66(p,climbs,autoBudget){
     }
     titles.push(entry);
   });
-  return 'Y1'+[...p.race66,...p.climb66,...p.xcm66].map(x=>enc(x,1)).join('')+enc(titles.length,2)+titles.join('');
+  const header=p.split71?'Y2'+p.split71.map(x=>enc(x,1)).join(''):'Y1';
+  return header+[...p.race66,...p.climb66,...p.xcm66].map(x=>enc(x,1)).join('')+enc(titles.length,2)+titles.join('');
 }
 function read66(code,start,end){
   const invalid=()=>{throw Error('Configuración v66 inválida');};
-  if(start+15>end||code[start+1]!=='1')invalid();
+  const split=code[start+1]==='2';
+  if(start+(split?17:15)>end||(!split&&code[start+1]!=='1'))invalid();
   const prefs={v66:true},names=new Map();
   start+=2;
+  if(split){
+    prefs.split71=[parseInt(code[start],36),parseInt(code[start+1],36)];
+    if(!validSplit71(prefs.split71))throw Error('Campos de Mapa + XCM inválidos');
+    start+=2;
+  }
   for(const key of Object.keys(DEFAULT66)){
     const n=DEFAULT66[key].length;
     prefs[key]=[...code.slice(start,start+n)].map(x=>parseInt(x,36));
@@ -343,6 +362,7 @@ export function encodeDisplay(plan,prefs,profile,cues,work=null,ranges=[],stops=
   return encodeTerrainDisplay(plan,prefs,profile,cues,null,work,ranges,stops,portions);
 }
 export function encodeTerrainDisplay(plan,prefs,profile,cues,terrain,work=null,ranges=[],stops=[],portions=[]){
+  if(prefs?.split71!=null&&!validSplit71(prefs.split71))throw Error('Campos de Mapa + XCM inválidos');
   const p=normalizeDisplay(prefs,true), nums=p.profile&&profile.length>=24&&profile.length<=192?profile:[];
   const reminders=displayCues(cues,plan.distance),pins=displayStops(stops,plan.distance);
   const ordered=reminders.concat(pins).sort(pointOrder);
@@ -549,7 +569,7 @@ export function decodeDisplay(code,plan) {
     (STOP_TYPES.includes(type)?stops:cues).push({type,d});
   }
   if(portions)validateOrder(portions.length,cues,work);
-  const requiredVersion=custom?66:edge63?63:portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
+  const requiredVersion=custom?.prefs.split71?71:custom?66:edge63?63:portions?62:detail?61:stops.length?59:cues.some(q=>['Q','H'].includes(q.type))?56:positionResolution?55:null;
   return {fields,...custom?.prefs,...(edge63?{edge63}:{}),...(portions?{portions}:{}),...(requiredVersion?{requiredVersion}:{}),...(positionResolution?{positionResolution}:{}),
     ...(view?{view}:{}),...(mapFields?{mapFields}:{}),theme:code[8]==='D'?'dark':'light',profile,cues,
     ...(stops.length?{stops}:{}),...(work?{work}:{}),...(terrain?{terrain}:{})};
