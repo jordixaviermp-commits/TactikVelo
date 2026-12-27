@@ -2,6 +2,12 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
+## v208 · Race Display en Compartir
+
+En Inicio, Planner y Mis rutas, «Race Display» ocupa la primera fila de «Llevar y compartir». Abre directamente «Plan y pantalla». Puedes cambiar el diseño y los campos antes de pulsar «Enviar a Garmin». El acceso a Race Display de la portada conserva el editor.
+
+Debajo tienes «Trayecto FIT o GPX» y «Códigos manuales». La referencia TV del plan preparado y los avisos de cambios se ven con los códigos plegados.
+
 ## v207 · Mapa + XCM a media pantalla
 
 En Race Display, abre Mapa + XCM para elegir dos datos bajo el mapa. De inicio se muestran potencia de 3 segundos y trabajo acumulado en kJ. Puedes ver el resultado en el simulador. La pantalla principal y la banda de tres datos mantienen sus propios ajustes.

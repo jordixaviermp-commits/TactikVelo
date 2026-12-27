@@ -96,7 +96,10 @@ try {
     const rows=library.locator('.recent-list > li');
     const row=route=>rows.filter({has:page.locator('[data-act="lib-share"][data-id="'+route.id+'"]')});
     const search=library.locator('#lib-search'), filter=library.locator('#lib-filter');
-    const open=async route=>{await act('lib-share',row(route));await share.waitFor();};
+    const open=async (route,showCodes=true)=>{
+      await act('lib-share',row(route));await share.waitFor();
+      if(showCodes)await share.locator('.library-garmin summary').click();
+    };
     const back=async()=>{await share.locator('[data-act="lib-share-back"]').first().click();await library.waitFor();};
     const run=what=>share.locator('[data-act="lib-run"][data-do="'+what+'"]').click();
     async function reloadLibrary(){await page.reload();await act('recent',page.locator('.welcome'));await rows.first().waitFor();}
@@ -125,7 +128,11 @@ try {
       assert.deepEqual(await current(),last);await checkLayout();await back();
     }
     await copy(first,'plan');await copy(second,'display');
-    await open(second);assert.match(await share.locator('.library-code-diff').innerText(),/códigos guardados/);if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-share-'+width+'.png'});await back();
+    await open(second,false);
+    await share.getByText(/Se copian los códigos guardados/).waitFor();
+    assert.equal(await share.locator('.library-garmin').evaluate(el=>el.open),false);
+    if(process.env.TV_SCREENSHOTS)await page.screenshot({path:'/tmp/tv-share-'+width+'.png'});
+    await back();
     await search.fill('SECANS');assert.equal(await rows.count(),1);await copy(first,'display');
     await search.fill('');await filter.selectOption('todas');
     await page.evaluate(()=>{window.denyCopy=true;});await open(first);await act('lib-copy-display',share);
@@ -143,7 +150,7 @@ try {
     await ride.locator('[data-rm-back]').click();await ride.waitFor({state:'detached'});
     await share.waitFor();assert.deepEqual(await current(),last);
     await run('fit');await dialog.locator('.fit-dlg').waitFor();await act('llevar');await share.waitFor();
-    await run('race');await dialog.locator('.race-dlg').waitFor();await dialog.locator('[data-act="race-back"]').first().click();await share.waitFor();
+    await run('race');await dialog.locator('.race-dlg[data-studio-step-current="3"]').waitFor();await dialog.locator('[data-act="race-back"]').first().click();await share.waitFor();
     await run('brief');await share.waitFor();assert.match((await page.evaluate(()=>window.writes)).at(-1),/Volta als Secans/);
     await run('link');await page.waitForFunction(()=>window.writes.at(-1)?.includes('#p='));await share.waitFor();
     for(const what of ['tubo','chuleta','card']){
@@ -210,7 +217,7 @@ try {
     assert.deepEqual(await current(),last);await back();
     // Una pantalla de otro TV se conserva intacta y no se ofrece para copiar.
     await page.evaluate(async ({id,other})=>{const db=await import('./analytics-store.js');const saved=await db.get('races',id);saved.displayCode=other;await db.put('races',saved);},{id:first.id,other:second.display});
-    await open(first);await share.getByText(/No se han podido leer los códigos/).waitFor();
+    await open(first,false);await share.getByText(/No se han podido leer los códigos/).waitFor();
     assert.equal(await share.locator('[data-act^="lib-copy-"],[data-act="lib-prepare"]').count(),0);
     assert.equal(await page.evaluate(async id=>(await (await import('./analytics-store.js')).get('races',id)).displayCode,first.id),second.display);
     // Rutómetro se abre directamente en la ruta elegida y ofrece volver a la lista.

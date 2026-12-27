@@ -134,6 +134,13 @@ async function check(browser,width,height){
     await layout();
     const {tv,td}=await current();
     assert.match(td,/^TD2/);
+    await close();
+    await page.locator('#change').click();
+    await dialog.locator('[data-do="race"]').click();
+    await button('send').waitFor();
+    assert.equal(await button('send').innerText(),'Enviar a Garmin');
+    assert.deepEqual(await current(),{tv,td});
+    assert.equal(stub.requests.some(r=>r.p_action==='send'),false);
     await button('send').click();
     await sync.getByText(/Pendiente de descarga/i).first().waitFor();
     const sends=()=>stub.requests.filter(r=>r.p_action==='send');
@@ -163,6 +170,13 @@ async function check(browser,width,height){
     assert.equal(sends().length,1);
     await close();
     assert.equal(await page.evaluate(token=>JSON.stringify([localStorage,sessionStorage]).includes(token),secret),false);
+    // Volver desde Compartir consulta el vínculo y nunca reenvía el plan por su cuenta.
+    await page.locator('#change').click();
+    await dialog.locator('[data-do="race"]').click();
+    await sync.getByText(/Guardado en el Edge/i).first().waitFor();
+    assert.deepEqual(await current(),{tv,td});
+    assert.equal(sends().length,1);
+    await close();
 
     // La respuesta de una preparación que se cerró no puede marcar otra como descargada.
     const release=Promise.withResolvers();
@@ -172,6 +186,14 @@ async function check(browser,width,height){
     await started;
     await close();
     await page.locator('#homebtn').click();
+    await page.locator('.hm-plan [data-act="lib-share"]').click();
+    await dialog.locator('[data-do="race"]').click();
+    await sync.getByText(/Guardado en el Edge/i).first().waitFor();
+    assert.deepEqual(await current(),{tv,td});
+    assert.equal(sends().length,1);
+    await dialog.locator('.rd-back[data-act="race-back"]').click();
+    await dialog.locator('.library-share-dlg [aria-label="Cerrar"]').click();
+    await dialog.waitFor({state:'hidden'});
     await prepare('Font del Molí',550,false);
     await button('send').waitFor();
     const second=await current();

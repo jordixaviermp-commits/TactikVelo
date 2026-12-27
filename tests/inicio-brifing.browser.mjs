@@ -115,6 +115,7 @@ async function run(width,height){
   assert.equal(await ref.count(),0,'Abrir Inicio no genera un código');
   await share.tap();await sheet.waitFor();
   assert.equal(await sheet.locator('[data-lib-route]').getAttribute('data-lib-route'),id);
+  await sheet.locator('.library-garmin summary').tap();
   await sheet.locator('[data-act="lib-prepare"]').tap();
   const code=(await sheet.locator('.library-code-meta').innerText()).match(/TV[A-Z0-9]{3}\b/)[0];
   await sheet.getByRole('button',{name:'Volver a Inicio'}).tap();

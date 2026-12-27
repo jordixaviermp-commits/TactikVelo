@@ -1126,7 +1126,6 @@ main:has(>.hub) { max-width: 1080px; }
 .library-toolbar input,.library-toolbar select,.library-actions select { min-width:0; width:100%; min-height:44px; border:1px solid #CBD5E1; border-radius:2px; background:white; color:#0B111E; padding:.35rem; font:inherit; }
 .recent-list .library-codes { grid-column:1/-1; min-width:0; font-size:.78rem; overflow-wrap:anywhere; }
 .library-codes .library-code-meta { display:block; margin:0 0 .28rem; color:var(--muted); font:600 .72rem/1.35 var(--mono); }
-.library-codes .library-code-diff { display:block; color:var(--warn); font-size:.76rem; margin-bottom:.3rem; }
 .library-code-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
 .library-codes .btn.small { width:100%; min-width:0; min-height:44px; padding:.4rem .1rem; font-size:.8rem; line-height:1.15; white-space:normal; }
 .library-codes [data-lib-copy-status]:not([hidden]) { display:block; padding-top:.3rem; font-size:.78rem; font-weight:600; }
@@ -1461,24 +1460,36 @@ details.sec > summary.sechead { box-sizing:border-box; gap:.55rem; margin-bottom
 .library-share-head div {min-width:0;display:grid;gap:.3rem;overflow-wrap:anywhere;}
 .library-share-dlg h4 {margin:var(--tv-gap) 0 var(--tv-step);color:var(--muted);}
 .library-launch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(2 * var(--tv-step));}
-.library-launch + .library-launch,.library-garmin + .share-list {margin-top:calc(2 * var(--tv-step));}
+.library-launch + .library-launch,.share-device + .library-launch {margin-top:calc(2 * var(--tv-step));}
 .library-launch .btn {padding:var(--tv-step) calc(var(--tv-step) * 2);font-size:var(--tv-label);line-height:1.25;}
 .library-launch b {min-width:0;overflow-wrap:anywhere;font-weight:inherit;text-wrap:balance;}
 .share-list [data-share-status]:not(:empty) {margin-top:var(--tv-step);overflow-wrap:anywhere;}
 .library-share-dlg .btn {min-width:0;min-height:44px;white-space:normal;display:flex;align-items:center;justify-content:center;gap:.3rem;}
 .library-share-dlg .btn svg {flex:none;}
-.library-garmin {border:1px solid var(--line);padding:.55rem;background:var(--surface);}
+.share-device {display:grid;grid-template-columns:minmax(0,1fr);gap:calc(2 * var(--tv-step));}
+.share-device.tv-ui .tv-action {justify-content:flex-start;text-align:left;min-height:calc(var(--tv-hit) + var(--tv-step));}
+.share-device.tv-ui [data-do="race"] {min-height:calc(var(--tv-hit) + 5 * var(--tv-step));}
+.share-device .tv-action-copy {display:grid;gap:var(--tv-step);min-width:0;}
+.share-device .tv-action-copy b {font:700 var(--tv-section)/1.1 var(--font-display);}
+.share-device .tv-action > svg:first-child {width:24px;height:24px;}
+.share-device .is-navy > svg:first-child {color:var(--volt);height:28px;}
+.share-device .tv-action > svg:last-child {margin-left:auto;}
+.library-garmin {margin:calc(2 * var(--tv-step)) 0 var(--tv-gap);border:1px solid var(--line);background:var(--surface);}
+.library-garmin summary {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;min-height:var(--tv-hit);column-gap:calc(2 * var(--tv-step));padding:var(--tv-step) var(--tv-gap);font-size:var(--tv-label);font-weight:600;cursor:pointer;list-style:none;}
+.library-garmin summary::-webkit-details-marker {display:none;}
+.library-garmin summary svg {transform:rotate(90deg);}
+.library-garmin[open] summary svg {transform:rotate(-90deg);}
+.library-garmin summary .num {color:var(--muted);font-size:var(--tv-meta);}
 .library-garmin .library-code-buttons {grid-template-columns:minmax(0,1fr) 6rem;align-items:center;gap:.55rem;}
 .library-code-buttons > div {display:grid;gap:.1rem;}
 .library-code-buttons > div span {font:600 .68rem var(--font-display);text-transform:uppercase;color:var(--muted);}
 .library-code-buttons > div b {font-size:.84rem;}
-.library-garmin .library-codes {overflow-wrap:anywhere;}
-.library-share-dlg .library-code-diff {font-size:.76rem;color:var(--warn);}
+.library-garmin .library-codes {overflow-wrap:anywhere;padding:0 var(--tv-gap) var(--tv-gap);}
+.library-garmin .library-code-diff {grid-column:1/-1;color:var(--warn);font-size:var(--tv-meta);}
 .recent-list .library-share-btn svg.ic {color:#fff;width:21px;height:21px;margin:0;}
 .recent-list .library-route-name small {font-size:.69rem;white-space:normal;overflow-wrap:anywhere;}
 .recent-list .library-trace {width:40px;height:44px;}
 .recent-list .recent-open {gap:.4rem;min-height:44px;}
-.library-launch [data-do="enruta"]:not(:disabled) {background:var(--volt);color:var(--navy);border-color:var(--navy);}
 .library-share-dlg .btn.block {flex-direction:row;}
 @media(max-width:360px) {
   .recent-list .library-trace {width:34px;height:42px;}
