@@ -12,7 +12,13 @@ async function run(width,height){
   await saved(p=>p.fuel.sweat==='auto');const advised=await rate();
   await page.evaluate(()=>TV.setup());const pick=page.locator('[data-setup-sweat]'),row=page.locator('.nr-row',{has:pick});await pick.waitFor();
   assert.equal(await pick.inputValue(),'auto');assert.match(await pick.locator('option').first().textContent(),/Motor: media$/);
-  assert.match(await row.innerText(),/4 °C de media\. Con frío, menos que tu habitual \(alta\)/);{const h=(await row.boundingBox()).height;assert.ok(h>=44&&h<=130,'fila de '+h+' px')}await row.scrollIntoViewIfNeeded();await shot('sudor-nueva');
+  // La carga del firme puede volver a pintar la fila. Comprobar la interacción
+  // con el selector actual permite que Playwright lo vuelva a localizar.
+  await pick.click({trial:true});
+  assert.match(await row.innerText(),/4 °C de media\. Con frío, menos que tu habitual \(alta\)/);
+  const h=(await row.boundingBox()).height;
+  assert.ok(h>=44&&h<=130,'fila de '+h+' px');
+  await shot('sudor-nueva');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'cabe');
   await pick.selectOption('high');const mine=await rate();assert.ok(mine>advised,'la habitual pide más agua');
   await pick.selectOption('low');assert.ok(await rate()<advised,'se puede bajar más');await saved(p=>p.fuel.sweat==='low');await profile();
