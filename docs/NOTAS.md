@@ -2,7 +2,7 @@
 
 App web estática (sin servidor) para planificar rutas en bici. Es un proyecto propio, aparte de cualquier otra app.
 
-## v199 · Consumo de los bidones en el Brífing
+## v200 · Consumo de los bidones en el Brífing
 
 - El perfil marca cada cuarto o medio bidón previsto según la fracción elegida. La numeración sigue el orden de uso y vuelve a contar las fracciones con cada carga. Los avisos en marcha conservan el filtro de terreno, paradas y comida.
 - Al tocar una fracción se ve el bidón y el volumen acumulado en la ruta. Al deslizar se puede consultar el consumo previsto entre marcas. En meta se indican el último tramo parcial y los sobrantes. Sin recordatorios se conserva el balance sin añadir marcas.

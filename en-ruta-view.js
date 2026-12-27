@@ -31,12 +31,12 @@ export function makeView(route,canMap,canDownload){
     <header class="rm-top">
       <img alt="" src="icons/mark.svg" width="32" height="32">
       <div><small>En ruta</small><h2 class="tv-title" id="rm-title"></h2></div>
-      <button class="tv-action is-primary" data-rm-gps aria-pressed="false">${icon('gps')}<span>Seguir GPS</span></button>
+      <button class="tv-action is-primary" data-rm-gps aria-pressed="false">${icon('gps')}<span>Iniciar GPS</span></button>
       <button type="button" class="tv-action" data-rm-back aria-label="Volver" title="Volver">${icon('close')}${icon('back')}<span>Salir</span></button>
     </header>
     <div class="rm-tabs" role="group" aria-label="Modo de En ruta">
       <button class="tv-action is-navy" data-rm-mode="consult" aria-pressed="true">${icon('list')}Consulta</button>
-      <button class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('gps')}Navegación</button>
+      <button class="tv-action" data-rm-mode="nav" aria-pressed="false">${icon('locate')}Mapa</button>
       ${control('options','Ajustes de En ruta','options')}
     </div>
     <div class="rm-plan-clock" hidden></div>
@@ -124,7 +124,7 @@ export function makeView(route,canMap,canDownload){
   const arrival=arrivalClocks(route.start,route.timeline?.total,route.timeline?.marginTotal);
   if(arrival.at){
     const row=el.querySelector('.rm-plan-clock');
-    row.textContent='Prevista '+arrival.at+(arrival.margin?' · Con margen '+arrival.margin:'');
+    row.textContent='Llegada prevista '+arrival.at+(arrival.margin?' · Con margen '+arrival.margin:'');
     row.hidden=false;
   }
   return el;
@@ -140,15 +140,19 @@ export function drawProfile(box,points,hasEle,events,d,live,selected){
   const lo=Math.min(...sample),high=Math.max(1,Math.max(...sample)-lo);
   const y=h=>hasEle?57-27*(h-lo)/high:53;
   const line=sample.map((h,i)=>x(from+span*i/160).toFixed(1)+','+y(h).toFixed(1)).join(' ');
-  let last=-100;
+  const last=[-100,-100];
   const marks=[];
   for(const p of events){
     if(p.d<Math.max(from,d-1)||p.d>end||p.kind==='start')continue;
     const px=x(p.d);
-    if(px-last<24)continue;
-    last=px;
-    const py=y(hasEle?pointAt(points,p.d).es:0),cy=Math.max(11,py-16);
-    marks.push(`<g transform="translate(${px} ${cy})" class="rm-${p.kind}"><path stroke="var(--pin)" stroke-width="1.5" d="M0 9V${py-cy}"/><circle r="10" fill="var(--pin)"/><path transform="translate(-7 -7) scale(.58)" stroke="var(--glyph)" fill="none" stroke-width="2.5" stroke-linejoin="round" d="${shapes[p.kind]}"/></g>`);
+    const lane=px-last[0]>=22?0:1;
+    const py=y(hasEle?pointAt(points,p.d).es:0),cy=lane?11:34;
+    if(px-last[lane]<22){
+      marks.push(`<circle class="rm-${p.kind}" cx="${px}" cy="${py}" r="3" fill="var(--pin)"/>`);
+      continue;
+    }
+    last[lane]=px;
+    marks.push(`<g transform="translate(${px} ${cy})" class="rm-${p.kind}"><path stroke="var(--pin)" stroke-width="1.5" d="M0 0V${py-cy}"/><circle r="10" fill="var(--pin)"/><path transform="translate(-7 -7) scale(.58)" stroke="var(--glyph)" fill="none" stroke-width="2.5" stroke-linejoin="round" d="${shapes[p.kind]}"/></g>`);
   }
   const ticks=width<450?4:6;
   const axis=Array.from({length:ticks+1},(_,i)=>{
@@ -167,7 +171,7 @@ export function drawProfile(box,points,hasEle,events,d,live,selected){
   return {from,span};
 }
 
-export function makeSheet(modal,events,onSelect){
+export function makeSheet(modal,events,onSelect,planned=()=> ''){
   const find=s=>modal.querySelector(s),scroll=find('.rm-scroll'),list=find('.rm-rows');
   const select=find('.rm-sheet select'),history=find('[data-rm-history]'),taken=new Set();
   let selected=null,visible=[],position=0,follow=true,anchor=null;
@@ -180,6 +184,13 @@ export function makeSheet(modal,events,onSelect){
     row.innerHTML='<span class="rm-number"></span><span class="rm-label">'+badge(p.kind)+'<span><small>Siguiente</small><b></b></span></span><strong></strong>';
     row.firstChild.textContent=numberKm(p.d);
     row.querySelector('b').textContent=p.label;
+    const at=intake(p)&&planned(p.d);
+    if(at){
+      const time=document.createElement('span');
+      time.className='rm-water-note';
+      time.textContent='Plan '+at;
+      row.querySelector('b').after(time);
+    }
     if(p.refill&&!p.pickup){
       const water=document.createElement('span');
       water.className='rm-water-note';

@@ -65,7 +65,7 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
   const origin=document.activeElement;
   document.body.append(modal);
   modal.showModal();
-  const sheet=makeSheet(modal,events,select);
+  const sheet=makeSheet(modal,events,select,planned);
   const map=makeRideMap(modal,route,points,events,p=>{sheet.choose(p,false);select(p)},explore,signal);
   map.setInitial(focusD);
   function message(text,kind='preview'){
@@ -378,7 +378,7 @@ export function openRaceMobile({route,focusD,onExit,onPlannerMap,turns,preparePa
     wanted=pause;
     suspend();
     gps.setAttribute('aria-pressed',String(wanted));
-    gps.classList.toggle('is-primary',!wanted);gps.querySelector('span').textContent=wanted?'Parar GPS':'Seguir GPS';
+    gps.classList.toggle('is-primary',!wanted);gps.querySelector('span').textContent=wanted?'Parar GPS':'Iniciar GPS';
     if(messageText)signalLost(messageText);
   }
   function start(){
