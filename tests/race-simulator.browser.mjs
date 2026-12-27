@@ -180,9 +180,10 @@ try {
     };
     await select('original',/TOTAL kJ/);
     const original=await image();
-    await select('kj',/RACE kJ/);
+    assert.equal(await sim.locator('[data-sim-view="kj"]').innerText(),'Race XCM');
+    await select('kj',/POTENCIA 3 s.*TOTAL kJ/);
     assert.notEqual(await image(),original);
-    await select('climb',/CIMA kJ EST\..* SUBIDA /);
+    await select('climb',/NP SUBIDA.*PARCIAL.*PLAN TOTAL/);
     await select('map',/ESQUEMA.*TRABAJO kJ/);
     await select('race',/TOTAL kJ/);
     assert.equal(await image(),original);

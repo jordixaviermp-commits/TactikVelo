@@ -63,7 +63,7 @@ try {
     assert.ok(td.startsWith('TD2'+plan.id));
     const defaults=decodeDisplay(td,plan);
     assert.ok(defaults.profile.length);
-    assert.equal(defaults.requiredVersion,63);
+    assert.equal(defaults.requiredVersion,66);
     assert.equal(defaults.view.autoClimb,true);
     await act('race-back');
     const original=await fit();

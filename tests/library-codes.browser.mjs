@@ -49,14 +49,14 @@ try {
       await act('race-open');
       await dialog.locator('.rd-step[data-step="2"]').click();
       await dialog.locator('.studio-more > summary').click();
-      assert.equal(await dialog.locator('#studio-terrain-format,#studio-version').count(),0);
+      assert.equal(await dialog.locator('#studio-device,#studio-terrain-format,#studio-version').count(),0);
       assert.match(await dialog.locator('#studio-terrain-note').textContent(),terrain?/TD2/:/TD1/);
       const plan=await dialog.locator('#race-code-text').inputValue();
       const display=await dialog.locator('#studio-code').inputValue();
       const decoded=decodeRacePlan(plan);
       assert.ok(display.startsWith((terrain?'TD2':'TD1')+decoded.id));
       const screen=decodeDisplay(display,decoded);
-      assert.equal(screen.requiredVersion,63);
+      assert.equal(screen.requiredVersion,66);
       assert.equal(!!screen.terrain,terrain);
       assert.equal(screen.view.autoClimb,true);
       const {id}=await current();
@@ -157,8 +157,8 @@ try {
     const id=await duplicate.locator('[data-act="lib-share"]').getAttribute('data-id');assert.notEqual(id,first.id);
     await open({id});await act('lib-prepare',share);await share.locator('[data-act="lib-copy-plan"]').waitFor();
     const saved=await page.evaluate(async id=>{const snap=await (await import('./race-event.js')).savedRace(id);return {id:snap.routeId,plan:snap.plan.code,display:snap.transfer.code};},id);
-    assert.equal(decodeDisplay(saved.display,decodeRacePlan(saved.plan)).requiredVersion,63);assert.deepEqual(await current(),last);await back();
-    // Un código anterior sigue siendo legible, pero no se ofrece a la v63.
+    assert.equal(decodeDisplay(saved.display,decodeRacePlan(saved.plan)).requiredVersion,66);assert.deepEqual(await current(),last);await back();
+    // Un código anterior sigue siendo legible, pero se vuelve a preparar para la v66.
     const old=await page.evaluate(async id=>{
       const db=await import('./analytics-store.js'), {encodeDisplay}=await import('./display-studio.js');
       const row=await db.get('races',id);
@@ -177,10 +177,36 @@ try {
       return {id:snap.routeId,plan:snap.plan.code,td:snap.transfer.decoded,checks:snap.checks};
     },id);
     assert.equal(upgraded.id,id);assert.equal(upgraded.plan,saved.plan);
-    assert.equal(upgraded.td.requiredVersion,63);
+    assert.equal(upgraded.td.requiredVersion,66);
     assert.deepEqual(upgraded.td.fields,[3,2]);
     assert.equal(upgraded.td.view.autoClimb,true);
     assert.deepEqual(upgraded.checks,[false,false,false]);
+    assert.deepEqual(await current(),last);await back();
+    // La copia rápida también actualiza una preparación J antigua sin recalcular el plan.
+    const legacy=await page.evaluate(async id=>{
+      const db=await import('./analytics-store.js'),{edgeTransfer}=await import('./edge63.js');
+      const row=await db.get('races',id),data=row.displayData;
+      const prefs={fields:[3,2],theme:'light',profile:true,autoClimb:true,mapFields:[6,1,3]};
+      row.screen={slot:'personal1',edgeMode:'fit',prefs};
+      row.displayCode=edgeTransfer(row.plan,prefs,data.edge63,data.terrain,data.work,data.climbRanges).code;
+      await db.put('races',row);
+      return row.displayCode;
+    },id);
+    assert.equal(decodeDisplay(legacy,decodeRacePlan(saved.plan)).requiredVersion,63);
+    await open({id});
+    const quickCopy=async kind=>{
+      const count=await page.evaluate(()=>window.writes.length);
+      await act('lib-copy-'+kind,share);
+      await page.waitForFunction(n=>window.writes.length>n,count);
+      return page.evaluate(()=>window.writes.at(-1));
+    };
+    const fresh=decodeDisplay(await quickCopy('display'),decodeRacePlan(saved.plan));
+    assert.equal(fresh.requiredVersion,66);
+    assert.deepEqual(fresh.fields,[3,2]);
+    assert.deepEqual(fresh.mapFields,[6,1,3]);
+    assert.equal(fresh.theme,'light');
+    assert.equal(await quickCopy('plan'),saved.plan);
+    assert.doesNotMatch(await share.innerText(),/\bv6[3-5]\b|Race kJ/i);
     assert.deepEqual(await current(),last);await back();
     // Una pantalla de otro TV se conserva intacta y no se ofrece para copiar.
     await page.evaluate(async ({id,other})=>{const db=await import('./analytics-store.js');const saved=await db.get('races',id);saved.displayCode=other;await db.put('races',saved);},{id:first.id,other:second.display});

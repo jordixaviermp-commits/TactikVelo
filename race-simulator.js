@@ -75,7 +75,7 @@ function shell(hasRoute, route) {
         <div class="sim-meta"><b class="sim-name"></b><span class="sim-info"></span></div>
         ${hasRoute?`<div class="sim-map" role="region" aria-label="Mapa del recorrido simulado"></div>
         <p class="sim-map-note" hidden>Mapa base incompleto. Puedes seguir viendo el trazado.</p>`:''}
-        <div class="sim-tabs sim-layouts" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','Mi pantalla'],['original','Race Original'],['kj','Race kJ'],['climb','Subida'],['map','Mapa Edge']])}</div>
+        <div class="sim-tabs sim-layouts" role="group" aria-label="Vista del Edge">${buttons('view',[['start','Salida'],['race','Mi pantalla'],['original','Race Original'],['kj','Race XCM'],['climb','Subida'],['map','Mapa Edge']])}</div>
         <p class="sim-compare-note" role="status" hidden></p>
         <div class="sim-progress">
           <div class="sim-times"><span class="sim-now"></span><b class="sim-km"></b><span class="sim-end"></span></div>
@@ -99,11 +99,12 @@ function shell(hasRoute, route) {
         <details class="sim-help"><summary>Cómo probar tu pantalla</summary>
           ${hasRoute && route.work ? '<p>Compara los kJ al mismo kilómetro. La proyección en meta suma lo simulado y el trabajo que falta según el plan. El llano incluye pendientes entre −3 % y 3 %. Sin altimetría, se supone terreno llano.</p><p>Cambiar de esfuerzo o de ritmo reproduce los avisos desde la salida. Puedes saltar a cada aviso para comprobarlo. No se requiere confirmación ni se registra una ingesta.</p>' : ''}
           ${hasRoute?'<p>Toca el perfil o elige un punto para saltar a él. El mapa y el Edge siguen la misma distancia simulada. El mapa base requiere conexión.</p>':''}
-          <p>«Mi pantalla» reproduce tu configuración y subida automática. Los botones Race Original, Race kJ y Subida permiten comparar los diseños en el mismo instante sin modificar el Garmin. Reproduce o arrastra la barra para visitar cualquier tramo. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
+          <p>«Mi pantalla» reproduce tu configuración y el cambio automático en subida. Compara Race Original, Race XCM y Subida en el mismo instante. Al cambiar de escenario, el tiempo en marcha varía un 5 % y las paradas mantienen su duración.</p>
+          <p>El círculo lima indica tu posición. La flecha azul sigue el plan de la etapa o, en Subida, el del puerto desde el pie. Un aro azul indica que vais juntos.</p>
           <p>Los sensores son simulados. Las tomas proceden de la configuración de pantalla. No se graba ninguna actividad ni se cambia la configuración del Garmin.</p>
-          <p>Race muestra las cuatro casillas predeterminadas. Las puedes cambiar en Connect IQ. Las banderas lima indican avituallamientos y las violetas, otras paradas o recargas. El simulador muestra el cambio de vista en subida. La ventana flotante y el sonido se comprueban en el Edge.</p>
-          <p>Elige «Fuera de trayecto» y reproduce unos segundos. Al volver al trayecto, la franja superior conserva el tiempo de desvío y el desfase ajustado. En esta prueba el recorrido simulado sigue avanzando.</p>
-          <p data-sim-fit hidden>Has elegido los avisos del FIT. El perfil conserva las marcas de las tomas. La banda de avisos del campo queda libre al iniciar la marcha.</p>
+          <p>Cambia los campos en «Preparar el Garmin» y «Personalizar». Las banderas lima indican avituallamientos y las violetas, otras paradas o recargas. Los avisos sonoros se comprueban en el Edge.</p>
+          <p>Elige «Fuera de trayecto» y reproduce unos segundos para ver el aviso. Cuando vuelvas al trayecto verás cuánto tiempo estuviste fuera. En esta prueba el recorrido simulado sigue avanzando.</p>
+          <p data-sim-fit hidden>El FIT emite los avisos. La próxima toma y bebida siguen visibles en Race Display.</p>
           <p class="sim-terrain" hidden>La ruta no tiene altimetría. Cuando haya cotas, el Planner incluirá el desnivel y las subidas automáticamente.</p>
           <label>Señal en carrera<select data-sim-signal>
             <option value="ok">En el trayecto</option><option value="lost">Sin GPS</option>
@@ -216,9 +217,7 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
     mark('data-sim-view',map?'map':start?'start':layout==='configured'?'race':layout);
     const comparison=!start&&!map&&layout!=='configured',note=get('.sim-compare-note');
     note.hidden=!comparison;
-    if(comparison) note.textContent='Vista de comparación. No cambia tu configuración.'+
-      (layout==='kj'||layout==='climb' ? (!field.hasEncodedWork&&field.hasPreviewWork?' Estimaciones del Planner; inclúyelas en el código seleccionando el diseño en Display Studio.':!field.hasEncodedWork?' Sin curva de trabajo: las estimaciones quedan en blanco.':''):'')+
-      (layout==='climb'?' Subida forzada para comparar; «Mi pantalla» recupera el cambio automático.':'');
+    if(comparison)note.textContent=layout==='climb'?'Vista de subida. Los parciales aparecen dentro de una subida del plan.':'Vista de comparación. No cambia tu configuración.';
     mark('data-sim-theme',dark?'dark':'light');
     mark('data-sim-scene',scenario);
     get('.sim-length').textContent='Recorrido completo a '+speed+'× · '+realTime(field.duration/speed);
@@ -270,13 +269,6 @@ export function showRaceSimulator({ owner, demo, name, planCode, displayCode, mo
         cursor=next.arrivalAt(frame.progress)+dwell;
       } else cursor=Math.round(fraction*next.duration);
       field=next;
-      get('[data-sim-view="kj"]').textContent=field.v66?'Race XCM':'Race kJ';
-      if(field.v66){
-        get('[data-sim-fit]').textContent='El FIT emite los avisos. La próxima toma y bebida siguen visibles en Race Display.';
-        for(const hint of modal.querySelectorAll('p')){
-          if(hint.textContent.includes('Race Original, Race kJ'))hint.textContent=hint.textContent.replace('Race kJ','Race XCM')+' El círculo indica tu posición. La flecha azul sigue el plan de la etapa o, en Subida, el del puerto desde el pie.';
-        }
-      }
       get('[data-sim-fit]').hidden=!field.fitAlerts;
       energy?.reset();
       get('[data-sim-view="map"]').hidden=!field.hasMap;

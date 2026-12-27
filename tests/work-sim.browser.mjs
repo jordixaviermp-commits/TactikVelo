@@ -84,10 +84,10 @@ try {
     assert.equal(await txt('kj'),'168');
     assert.equal(await txt('delta'),'0');
     assert.equal(await txt('projection'),'390');
-    assert.match(await label(),/VS. PLAN kJ 0.*TOTAL kJ 168.*COMIDA EN.*12 kJ.*AGUA/);
+    assert.match(await label(),/TOTAL kJ 168.*COMIDA EN.*12 kJ.*AGUA/);
     await el('alert').click();
     assert.equal(await now(),810);
-    assert.match(await label(),/COMIDA 1\/3 AHORA.*IZQUIERDA/);
+    assert.match(await label(),/IZQUIERDA.*COMIDA 1\/3 AHORA/);
     assert.match(await txt('count'),/^1\/3 avisos emitidos/);
     assert.equal(await el('confirm').count(),0);
     assert.match(await sim.locator('.sim-fuel li').first().textContent(),/Aviso emitido/);
@@ -126,7 +126,7 @@ try {
     await seek(400);
     assert.equal(await txt('kj'),'—');
     assert.equal(await txt('delta'),'—');
-    assert.match(await label(),/VS. PLAN kJ --.*kJ PARC. --.*COMIDA RELOJ/);
+    assert.match(await label(),/kJ PARC. --.*COMIDA RELOJ/);
     await el('alert').click();
     assert.equal(await now(),780,'El reloj sin sensor excluye la parada');
     await effort('gap');
@@ -156,7 +156,7 @@ try {
     await open(fixture('kj',false),false);
     await seek(450);
     assert.doesNotMatch(await label(),/kJ/);
-    assert.match(await label(),/COMIDA EN [\d.,]+ k?m\b/,'Distancia al punto del plan, sin contador propio');
+    assert.match(await label(),/COMIDA [\d.,]+ k?m\b/,'Distancia al punto del plan, sin contador propio');
     await close();
     await open(fixture('time'));
     await seek(700);
